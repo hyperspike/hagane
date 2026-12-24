@@ -88,6 +88,10 @@ WorkloadToken:
     expires_at: {type: string, format: date-time}
     last_used_at: {type: string, format: date-time, nullable: true}
     revoked: {type: boolean}
+    approvals:
+      type: array
+      items: {$ref: 'users.yaml#/TokenApprovalRef'}
+      description: For a person's token, its requests to be used in orgs that require approval.
 WorkloadTokenPage:
   type: object
   required: [items]
@@ -126,3 +130,4 @@ CreateUserToken:
     expires_in: {type: integer, minimum: 60, description: 'Seconds, at most 366 days. 30 days by default.'}
     scopes: {type: array, minItems: 1, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes to narrow it to. Without them it does everything you may.'}
     repositories: {type: array, minItems: 1, maxItems: 100, items: {type: string, maxLength: 201}, description: 'Repositories to narrow it to, as owner/name (ones you can see). In others it does only what their visibility lets anyone in the enterprise do: read internal and public ones.'}
+    orgs: {type: array, maxItems: 50, items: {type: string, maxLength: 100}, description: 'Orgs to ask to approve it, where their token policy requires that. It is asked anyway the first time it is refused in one.'}

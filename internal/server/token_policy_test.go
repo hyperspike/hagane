@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -151,5 +152,99 @@ func TestEnterpriseTokenPolicy(t *testing.T) {
 	}
 	if g, _ := h.as(fixture.TokenDave).SetEnterpriseTokenPolicyWithResponse(ctx, "acme", policy(0, nil, false)); g.StatusCode() == 200 {
 		t.Fatal("dave set the enterprise's policy")
+	}
+}
+
+// An org that requires approval lets a person's token in once an owner
+// approves it; the token asks the first time it's refused, or when it
+// names the org. Bots' and agents' tokens need none.
+func TestTokenApprovals(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	aliceUI, bob := h.ui(fixture.SessionAlice), h.as(fixture.TokenBob)
+	yes := true
+	p := policy(0, nil, false)
+	p.RequireApproval = &yes
+	if r, err := aliceUI.SetOrgTokenPolicyWithResponse(ctx, "acme", p); err != nil || r.StatusCode() != 200 || !r.JSON200.RequireApproval {
+		t.Fatalf("set: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	g, _ := bob.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	if g.StatusCode() != 403 || code(t, g.Body) != "token_policy" || !strings.Contains(string(g.Body), "waiting") {
+		t.Fatalf("bob's unapproved token: %d %s", g.StatusCode(), g.Body)
+	}
+	// Asking again makes no second request.
+	bob.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	l, err := aliceUI.ListOrgTokenApprovalsWithResponse(ctx, "acme", &client.ListOrgTokenApprovalsParams{})
+	if err != nil || l.StatusCode() != 200 || len(l.JSON200.Items) != 1 || l.JSON200.Items[0].Owner != "bob" || l.JSON200.Items[0].State != "pending" {
+		t.Fatalf("requests: %v %d %s", err, l.StatusCode(), l.Body)
+	}
+	id := l.JSON200.Items[0].Id
+	if r, _ := h.as(fixture.TokenDave).ListOrgTokenApprovalsWithResponse(ctx, "acme", &client.ListOrgTokenApprovalsParams{}); r.StatusCode() == 200 {
+		t.Fatal("dave, a member, lists acme's requests")
+	}
+	// Agents' tokens are the org's own.
+	if g, _ := h.as(fixture.TokenAgentBob).GetRepositoryWithResponse(ctx, "acme", "widgets"); g.StatusCode() != 200 {
+		t.Fatalf("agent-bob: %d %s", g.StatusCode(), g.Body)
+	}
+
+	if r, err := aliceUI.ApproveOrgTokenApprovalWithResponse(ctx, "acme", id, client.ApprovalDecision{}); err != nil || r.StatusCode() != 200 || r.JSON200.State != "approved" || (r.JSON200.DecidedBy == nil || *r.JSON200.DecidedBy != "alice") {
+		t.Fatalf("approve: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	if g, _ := bob.GetRepositoryWithResponse(ctx, "acme", "widgets"); g.StatusCode() != 200 {
+		t.Fatalf("bob approved: %d %s", g.StatusCode(), g.Body)
+	}
+	if r, _ := aliceUI.DenyOrgTokenApprovalWithResponse(ctx, "acme", id, client.ApprovalDecision{}); r.StatusCode() != 409 {
+		t.Fatalf("denying an approved request: %d", r.StatusCode())
+	}
+	why := "rotate it"
+	if r, _ := aliceUI.RevokeOrgTokenApprovalWithResponse(ctx, "acme", id, client.ApprovalDecision{Reason: &why}); r.StatusCode() != 200 {
+		t.Fatalf("revoke: %d %s", r.StatusCode(), r.Body)
+	}
+	if g, _ := bob.GetRepositoryWithResponse(ctx, "acme", "widgets"); g.StatusCode() != 403 || !strings.Contains(string(g.Body), "revoked") {
+		t.Fatalf("bob revoked: %d %s", g.StatusCode(), g.Body)
+	}
+
+	// A new token naming the org asks at once, and its owner sees how it stands.
+	bobUI := h.ui(fixture.SessionBob)
+	tr, err := bobUI.CreateUserTokenWithResponse(ctx, client.CreateUserToken{Name: "ci", Orgs: &[]string{"acme"}})
+	if err != nil || tr.StatusCode() != 201 {
+		t.Fatalf("token naming acme: %v %d %s", err, tr.StatusCode(), tr.Body)
+	}
+	if tr, _ := bobUI.CreateUserTokenWithResponse(ctx, client.CreateUserToken{Name: "x", Orgs: &[]string{"nope"}}); tr.StatusCode() != 400 {
+		t.Fatalf("naming no org: %d", tr.StatusCode())
+	}
+	ls, _ := bobUI.ListUserTokensWithResponse(ctx)
+	var seen bool
+	for _, tok := range ls.JSON200.Items {
+		if tok.Id == tr.JSON201.Id {
+			seen = tok.Approvals != nil && len(*tok.Approvals) == 1 && (*tok.Approvals)[0].Org == "acme" && (*tok.Approvals)[0].State == "pending"
+		}
+	}
+	if !seen {
+		t.Fatalf("bob's token list doesn't show the request: %s", ls.Body)
+	}
+
+	// Leaving the org ends an approval there.
+	l, _ = aliceUI.ListOrgTokenApprovalsWithResponse(ctx, "acme", &client.ListOrgTokenApprovalsParams{})
+	for _, a := range l.JSON200.Items {
+		if a.TokenId == tr.JSON201.Id {
+			if r, _ := aliceUI.ApproveOrgTokenApprovalWithResponse(ctx, "acme", a.Id, client.ApprovalDecision{}); r.StatusCode() != 200 {
+				t.Fatalf("approve the new one: %d", r.StatusCode())
+			}
+		}
+	}
+	if r, err := aliceUI.RemoveOrgMemberWithResponse(ctx, "acme", "bob"); err != nil || r.StatusCode() >= 300 {
+		t.Fatalf("remove bob: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	l, _ = aliceUI.ListOrgTokenApprovalsWithResponse(ctx, "acme", &client.ListOrgTokenApprovalsParams{State: ptr(client.ListOrgTokenApprovalsParamsState("approved"))})
+	if len(l.JSON200.Items) != 0 {
+		t.Fatalf("approvals left after bob left: %s", l.Body)
+	}
+	var audited bool
+	for _, a := range h.srv.Audit(t) {
+		audited = audited || (a.Event == "token.approval.approved" && a.Actor == "alice")
+	}
+	if !audited {
+		t.Error("the approval isn't audited")
 	}
 }

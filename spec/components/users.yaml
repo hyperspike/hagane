@@ -277,7 +277,7 @@ SetRateLimits:
 TokenPolicyLayer:
   type: object
   description: One layer's limits on API tokens.
-  required: [max_lifetime_days, restrict_scopes, allowed_scopes, bots_and_agents]
+  required: [max_lifetime_days, restrict_scopes, allowed_scopes, bots_and_agents, require_approval]
   properties:
     max_lifetime_days:
       type: integer
@@ -294,6 +294,9 @@ TokenPolicyLayer:
     bots_and_agents:
       type: boolean
       description: Whether bots' and agents' tokens are held to it too, not only people's.
+    require_approval:
+      type: boolean
+      description: Whether a person's token works here only once an owner has approved it (listOrgTokenApprovals). Bots' and agents' tokens need none.
 TokenPolicy:
   description: An org's or enterprise's token policy.
   allOf:
@@ -313,3 +316,33 @@ SetTokenPolicy:
       type: array
       items: {type: string}
     bots_and_agents: {type: boolean, description: "Whether bots' and agents' tokens are held to it too; left out, only people's are."}
+    require_approval: {type: boolean, description: "Whether a person's token works here only once an owner has approved it."}
+TokenApprovalRef:
+  type: object
+  description: A request to use a token in an org.
+  required: [id, org, state]
+  properties:
+    id: {type: string, format: uuid}
+    org: {type: string}
+    state: {type: string, enum: [pending, approved, denied, revoked]}
+    reason: {type: string, description: 'Why it was denied or revoked, if the owner said.'}
+TokenApproval:
+  type: object
+  required: [id, token_id, token_name, owner, state, requested_at]
+  properties:
+    id: {type: string, format: uuid}
+    token_id: {type: string, format: uuid}
+    token_name: {type: string}
+    owner: {type: string, description: The login of the person whose token it is.}
+    permissions: {type: array, nullable: true, items: {type: string}, description: 'What the token is narrowed to; null is everything its owner may do.'}
+    expires_at: {type: string, format: date-time}
+    state: {type: string, enum: [pending, approved, denied, revoked]}
+    reason: {type: string}
+    requested_at: {type: string, format: date-time}
+    decided_by: {type: string, description: 'Who decided, by login.'}
+    decided_at: {type: string, format: date-time}
+TokenApprovalList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/TokenApproval'}}

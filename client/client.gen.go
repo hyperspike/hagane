@@ -2694,6 +2694,54 @@ func (e TimelineItemKind) Valid() bool {
 	}
 }
 
+// Defines values for TokenApprovalState.
+const (
+	TokenApprovalStateApproved TokenApprovalState = "approved"
+	TokenApprovalStateDenied   TokenApprovalState = "denied"
+	TokenApprovalStatePending  TokenApprovalState = "pending"
+	TokenApprovalStateRevoked  TokenApprovalState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the TokenApprovalState enum.
+func (e TokenApprovalState) Valid() bool {
+	switch e {
+	case TokenApprovalStateApproved:
+		return true
+	case TokenApprovalStateDenied:
+		return true
+	case TokenApprovalStatePending:
+		return true
+	case TokenApprovalStateRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TokenApprovalRefState.
+const (
+	TokenApprovalRefStateApproved TokenApprovalRefState = "approved"
+	TokenApprovalRefStateDenied   TokenApprovalRefState = "denied"
+	TokenApprovalRefStatePending  TokenApprovalRefState = "pending"
+	TokenApprovalRefStateRevoked  TokenApprovalRefState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the TokenApprovalRefState enum.
+func (e TokenApprovalRefState) Valid() bool {
+	switch e {
+	case TokenApprovalRefStateApproved:
+		return true
+	case TokenApprovalRefStateDenied:
+		return true
+	case TokenApprovalRefStatePending:
+		return true
+	case TokenApprovalRefStateRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TransferState.
 const (
 	TransferStateCancelled TransferState = "cancelled"
@@ -3327,6 +3375,30 @@ func (e ListOrgSignalsParamsOutcome) Valid() bool {
 	case ListOrgSignalsParamsOutcomeError:
 		return true
 	case ListOrgSignalsParamsOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOrgTokenApprovalsParamsState.
+const (
+	ListOrgTokenApprovalsParamsStateApproved ListOrgTokenApprovalsParamsState = "approved"
+	ListOrgTokenApprovalsParamsStateDenied   ListOrgTokenApprovalsParamsState = "denied"
+	ListOrgTokenApprovalsParamsStatePending  ListOrgTokenApprovalsParamsState = "pending"
+	ListOrgTokenApprovalsParamsStateRevoked  ListOrgTokenApprovalsParamsState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the ListOrgTokenApprovalsParamsState enum.
+func (e ListOrgTokenApprovalsParamsState) Valid() bool {
+	switch e {
+	case ListOrgTokenApprovalsParamsStateApproved:
+		return true
+	case ListOrgTokenApprovalsParamsStateDenied:
+		return true
+	case ListOrgTokenApprovalsParamsStatePending:
+		return true
+	case ListOrgTokenApprovalsParamsStateRevoked:
 		return true
 	default:
 		return false
@@ -5485,6 +5557,9 @@ type CreateUserToken struct {
 
 	// Name What it is for.
 	Name string `json:"name"`
+
+	// Orgs Orgs to ask to approve it, where their token policy requires that. It is asked anyway the first time it is refused in one.
+	Orgs *[]string `json:"orgs,omitempty"`
 
 	// Repositories Repositories to narrow it to, as owner/name (ones you can see). In others it does only what their visibility lets anyone in the enterprise do: read internal and public ones.
 	Repositories *[]string `json:"repositories,omitempty"`
@@ -10045,7 +10120,10 @@ type SetTokenPolicy struct {
 	BotsAndAgents *bool `json:"bots_and_agents,omitempty"`
 
 	// MaxLifetimeDays 0 for no limit.
-	MaxLifetimeDays *int  `json:"max_lifetime_days,omitempty"`
+	MaxLifetimeDays *int `json:"max_lifetime_days,omitempty"`
+
+	// RequireApproval Whether a person's token works here only once an owner has approved it.
+	RequireApproval *bool `json:"require_approval,omitempty"`
 	RestrictScopes  *bool `json:"restrict_scopes,omitempty"`
 }
 
@@ -10563,6 +10641,48 @@ type TimelinePage struct {
 	NextCursor *string        `json:"next_cursor"`
 }
 
+// TokenApproval defines model for TokenApproval.
+type TokenApproval struct {
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy Who decided, by login.
+	DecidedBy *string            `json:"decided_by,omitempty"`
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Owner The login of the person whose token it is.
+	Owner string `json:"owner"`
+
+	// Permissions What the token is narrowed to; null is everything its owner may do.
+	Permissions *[]string          `json:"permissions"`
+	Reason      *string            `json:"reason,omitempty"`
+	RequestedAt time.Time          `json:"requested_at"`
+	State       TokenApprovalState `json:"state"`
+	TokenId     openapi_types.UUID `json:"token_id"`
+	TokenName   string             `json:"token_name"`
+}
+
+// TokenApprovalState defines model for TokenApproval.State.
+type TokenApprovalState string
+
+// TokenApprovalList defines model for TokenApprovalList.
+type TokenApprovalList struct {
+	Items []TokenApproval `json:"items"`
+}
+
+// TokenApprovalRef A request to use a token in an org.
+type TokenApprovalRef struct {
+	Id  openapi_types.UUID `json:"id"`
+	Org string             `json:"org"`
+
+	// Reason Why it was denied or revoked, if the owner said.
+	Reason *string               `json:"reason,omitempty"`
+	State  TokenApprovalRefState `json:"state"`
+}
+
+// TokenApprovalRefState defines model for TokenApprovalRef.State.
+type TokenApprovalRefState string
+
 // TokenPolicy An org's or enterprise's token policy.
 type TokenPolicy struct {
 	// AllowedScopes The scopes a token may carry, when they're restricted.
@@ -10576,6 +10696,9 @@ type TokenPolicy struct {
 
 	// MaxLifetimeDays The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit.
 	MaxLifetimeDays int `json:"max_lifetime_days"`
+
+	// RequireApproval Whether a person's token works here only once an owner has approved it (listOrgTokenApprovals). Bots' and agents' tokens need none.
+	RequireApproval bool `json:"require_approval"`
 
 	// RestrictScopes Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it.
 	RestrictScopes bool `json:"restrict_scopes"`
@@ -10591,6 +10714,9 @@ type TokenPolicyLayer struct {
 
 	// MaxLifetimeDays The most days a token may have been made to live; 0 for no limit beyond Hagane's own. A token without an expiry breaks any limit.
 	MaxLifetimeDays int `json:"max_lifetime_days"`
+
+	// RequireApproval Whether a person's token works here only once an owner has approved it (listOrgTokenApprovals). Bots' and agents' tokens need none.
+	RequireApproval bool `json:"require_approval"`
 
 	// RestrictScopes Whether only `allowed_scopes` may be carried. A token without scopes (full access) breaks it.
 	RestrictScopes bool `json:"restrict_scopes"`
@@ -11297,11 +11423,13 @@ type WorkflowStep struct {
 
 // WorkloadToken defines model for WorkloadToken.
 type WorkloadToken struct {
-	CreatedAt  time.Time          `json:"created_at"`
-	ExpiresAt  time.Time          `json:"expires_at"`
-	Id         openapi_types.UUID `json:"id"`
-	LastUsedAt *time.Time         `json:"last_used_at"`
-	Name       string             `json:"name"`
+	// Approvals For a person's token, its requests to be used in orgs that require approval.
+	Approvals  *[]TokenApprovalRef `json:"approvals,omitempty"`
+	CreatedAt  time.Time           `json:"created_at"`
+	ExpiresAt  time.Time           `json:"expires_at"`
+	Id         openapi_types.UUID  `json:"id"`
+	LastUsedAt *time.Time          `json:"last_used_at"`
+	Name       string              `json:"name"`
 
 	// Permissions What it is narrowed to; null is everything its holder may do.
 	Permissions *[]string `json:"permissions"`
@@ -11954,6 +12082,14 @@ type ListTeamRepositoriesParams struct {
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListOrgTokenApprovalsParams defines parameters for ListOrgTokenApprovals.
+type ListOrgTokenApprovalsParams struct {
+	State *ListOrgTokenApprovalsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// ListOrgTokenApprovalsParamsState defines parameters for ListOrgTokenApprovals.
+type ListOrgTokenApprovalsParamsState string
 
 // ListOrgTransfersParams defines parameters for ListOrgTransfers.
 type ListOrgTransfersParams struct {
@@ -13655,6 +13791,15 @@ type AddTeamMemberJSONRequestBody = SetTeamMember
 
 // SetTeamRepositoryJSONRequestBody defines body for SetTeamRepository for application/json ContentType.
 type SetTeamRepositoryJSONRequestBody = SetTeamRepository
+
+// ApproveOrgTokenApprovalJSONRequestBody defines body for ApproveOrgTokenApproval for application/json ContentType.
+type ApproveOrgTokenApprovalJSONRequestBody = ApprovalDecision
+
+// DenyOrgTokenApprovalJSONRequestBody defines body for DenyOrgTokenApproval for application/json ContentType.
+type DenyOrgTokenApprovalJSONRequestBody = ApprovalDecision
+
+// RevokeOrgTokenApprovalJSONRequestBody defines body for RevokeOrgTokenApproval for application/json ContentType.
+type RevokeOrgTokenApprovalJSONRequestBody = ApprovalDecision
 
 // SetOrgTokenPolicyJSONRequestBody defines body for SetOrgTokenPolicy for application/json ContentType.
 type SetOrgTokenPolicyJSONRequestBody = SetTokenPolicy
@@ -16160,6 +16305,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 	SetTeamRepository(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgTokenApprovals List requests to use tokens in the org
+	//
+	// When the org's token policy, or its enterprise's, requires approval,
+	// a person's API token works here only once an owner has approved it.
+	// A request is made when the token names the org at creation, or the
+	// first time it's refused here. Newest first, at most 500.
+	//
+	// Corresponds with GET /orgs/{org}/token-approvals (the `ListOrgTokenApprovals` operationId).
+	ListOrgTokenApprovals(ctx context.Context, org OrgParam, params *ListOrgTokenApprovalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveOrgTokenApprovalWithBody Approve a token for the org
+	//
+	// Lets the token in, from now on. A denied or revoked request can be approved again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+	ApproveOrgTokenApprovalWithBody(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveOrgTokenApproval Approve a token for the org
+	//
+	// Lets the token in, from now on. A denied or revoked request can be approved again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+	ApproveOrgTokenApproval(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body ApproveOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenyOrgTokenApprovalWithBody Deny a token for the org
+	//
+	// Keeps a pending request out; the token is told why.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+	DenyOrgTokenApprovalWithBody(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenyOrgTokenApproval Deny a token for the org
+	//
+	// Keeps a pending request out; the token is told why.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+	DenyOrgTokenApproval(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body DenyOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeOrgTokenApprovalWithBody Revoke a token's approval in the org
+	//
+	// Ends an approved token's access here without revoking the token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+	RevokeOrgTokenApprovalWithBody(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeOrgTokenApproval Revoke a token's approval in the org
+	//
+	// Ends an approved token's access here without revoking the token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+	RevokeOrgTokenApproval(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body RevokeOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgTokenPolicy Get the org's token policy
 	//
@@ -24066,6 +24275,140 @@ func (c *Client) SetTeamRepositoryWithBody(ctx context.Context, org OrgParam, te
 // Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 func (c *Client) SetTeamRepository(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetTeamRepositoryRequest(c.Server, org, team, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgTokenApprovals List requests to use tokens in the org
+//
+// When the org's token policy, or its enterprise's, requires approval,
+// a person's API token works here only once an owner has approved it.
+// A request is made when the token names the org at creation, or the
+// first time it's refused here. Newest first, at most 500.
+//
+// Corresponds with GET /orgs/{org}/token-approvals (the `ListOrgTokenApprovals` operationId).
+func (c *Client) ListOrgTokenApprovals(ctx context.Context, org OrgParam, params *ListOrgTokenApprovalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgTokenApprovalsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveOrgTokenApprovalWithBody Approve a token for the org
+//
+// Lets the token in, from now on. A denied or revoked request can be approved again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+func (c *Client) ApproveOrgTokenApprovalWithBody(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveOrgTokenApprovalRequestWithBody(c.Server, org, approvalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveOrgTokenApproval Approve a token for the org
+//
+// Lets the token in, from now on. A denied or revoked request can be approved again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+func (c *Client) ApproveOrgTokenApproval(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body ApproveOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveOrgTokenApprovalRequest(c.Server, org, approvalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DenyOrgTokenApprovalWithBody Deny a token for the org
+//
+// Keeps a pending request out; the token is told why.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+func (c *Client) DenyOrgTokenApprovalWithBody(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenyOrgTokenApprovalRequestWithBody(c.Server, org, approvalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DenyOrgTokenApproval Deny a token for the org
+//
+// Keeps a pending request out; the token is told why.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+func (c *Client) DenyOrgTokenApproval(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body DenyOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenyOrgTokenApprovalRequest(c.Server, org, approvalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeOrgTokenApprovalWithBody Revoke a token's approval in the org
+//
+// Ends an approved token's access here without revoking the token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+func (c *Client) RevokeOrgTokenApprovalWithBody(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeOrgTokenApprovalRequestWithBody(c.Server, org, approvalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeOrgTokenApproval Revoke a token's approval in the org
+//
+// Ends an approved token's access here without revoking the token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+func (c *Client) RevokeOrgTokenApproval(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body RevokeOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeOrgTokenApprovalRequest(c.Server, org, approvalId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -40640,6 +40983,229 @@ func NewSetTeamRepositoryRequestWithBody(server string, org OrgParam, team TeamP
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgTokenApprovalsRequest constructs an http.Request for the ListOrgTokenApprovals method
+func NewListOrgTokenApprovalsRequest(server string, org OrgParam, params *ListOrgTokenApprovalsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/token-approvals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApproveOrgTokenApprovalRequest calls the generic ApproveOrgTokenApproval builder with application/json body
+func NewApproveOrgTokenApprovalRequest(server string, org OrgParam, approvalId ApprovalIDParam, body ApproveOrgTokenApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApproveOrgTokenApprovalRequestWithBody(server, org, approvalId, "application/json", bodyReader)
+}
+
+// NewApproveOrgTokenApprovalRequestWithBody constructs an http.Request for the ApproveOrgTokenApproval method, with any body, and a specified content type
+func NewApproveOrgTokenApprovalRequestWithBody(server string, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "approval_id", approvalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/token-approvals/" + pathParam1 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDenyOrgTokenApprovalRequest calls the generic DenyOrgTokenApproval builder with application/json body
+func NewDenyOrgTokenApprovalRequest(server string, org OrgParam, approvalId ApprovalIDParam, body DenyOrgTokenApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDenyOrgTokenApprovalRequestWithBody(server, org, approvalId, "application/json", bodyReader)
+}
+
+// NewDenyOrgTokenApprovalRequestWithBody constructs an http.Request for the DenyOrgTokenApproval method, with any body, and a specified content type
+func NewDenyOrgTokenApprovalRequestWithBody(server string, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "approval_id", approvalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/token-approvals/" + pathParam1 + "/deny"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeOrgTokenApprovalRequest calls the generic RevokeOrgTokenApproval builder with application/json body
+func NewRevokeOrgTokenApprovalRequest(server string, org OrgParam, approvalId ApprovalIDParam, body RevokeOrgTokenApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRevokeOrgTokenApprovalRequestWithBody(server, org, approvalId, "application/json", bodyReader)
+}
+
+// NewRevokeOrgTokenApprovalRequestWithBody constructs an http.Request for the RevokeOrgTokenApproval method, with any body, and a specified content type
+func NewRevokeOrgTokenApprovalRequestWithBody(server string, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "approval_id", approvalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/token-approvals/" + pathParam1 + "/revoke"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -62909,6 +63475,72 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/teams/{team}/repos/{repo} (the `SetTeamRepository` operationId).
 	SetTeamRepositoryWithResponse(ctx context.Context, org OrgParam, team TeamParam, repo RepoParam, body SetTeamRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTeamRepositoryResponse, error)
 
+	// ListOrgTokenApprovalsWithResponse List requests to use tokens in the org
+	//
+	// When the org's token policy, or its enterprise's, requires approval,
+	// a person's API token works here only once an owner has approved it.
+	// A request is made when the token names the org at creation, or the
+	// first time it's refused here. Newest first, at most 500.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/token-approvals (the `ListOrgTokenApprovals` operationId).
+	ListOrgTokenApprovalsWithResponse(ctx context.Context, org OrgParam, params *ListOrgTokenApprovalsParams, reqEditors ...RequestEditorFn) (*ListOrgTokenApprovalsResponse, error)
+
+	// ApproveOrgTokenApprovalWithBodyWithResponse Approve a token for the org
+	//
+	// Lets the token in, from now on. A denied or revoked request can be approved again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+	ApproveOrgTokenApprovalWithBodyWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveOrgTokenApprovalResponse, error)
+
+	// ApproveOrgTokenApprovalWithResponse Approve a token for the org
+	//
+	// Lets the token in, from now on. A denied or revoked request can be approved again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+	ApproveOrgTokenApprovalWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body ApproveOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveOrgTokenApprovalResponse, error)
+
+	// DenyOrgTokenApprovalWithBodyWithResponse Deny a token for the org
+	//
+	// Keeps a pending request out; the token is told why.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+	DenyOrgTokenApprovalWithBodyWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DenyOrgTokenApprovalResponse, error)
+
+	// DenyOrgTokenApprovalWithResponse Deny a token for the org
+	//
+	// Keeps a pending request out; the token is told why.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+	DenyOrgTokenApprovalWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body DenyOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*DenyOrgTokenApprovalResponse, error)
+
+	// RevokeOrgTokenApprovalWithBodyWithResponse Revoke a token's approval in the org
+	//
+	// Ends an approved token's access here without revoking the token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+	RevokeOrgTokenApprovalWithBodyWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeOrgTokenApprovalResponse, error)
+
+	// RevokeOrgTokenApprovalWithResponse Revoke a token's approval in the org
+	//
+	// Ends an approved token's access here without revoking the token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+	RevokeOrgTokenApprovalWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body RevokeOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeOrgTokenApprovalResponse, error)
+
 	// GetOrgTokenPolicyWithResponse Get the org's token policy
 	//
 	// Which API tokens may reach the org: how long a token may have been
@@ -77198,6 +77830,247 @@ func (r SetTeamRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetTeamRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgTokenApprovalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenApprovalList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgTokenApprovalsResponse) GetJSON200() *TokenApprovalList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgTokenApprovalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgTokenApprovalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgTokenApprovalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgTokenApprovalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgTokenApprovalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgTokenApprovalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApproveOrgTokenApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenApproval
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApproveOrgTokenApprovalResponse) GetJSON200() *TokenApproval {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApproveOrgTokenApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ApproveOrgTokenApprovalResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApproveOrgTokenApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApproveOrgTokenApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveOrgTokenApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveOrgTokenApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApproveOrgTokenApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DenyOrgTokenApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenApproval
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DenyOrgTokenApprovalResponse) GetJSON200() *TokenApproval {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DenyOrgTokenApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DenyOrgTokenApprovalResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DenyOrgTokenApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DenyOrgTokenApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DenyOrgTokenApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DenyOrgTokenApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DenyOrgTokenApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeOrgTokenApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenApproval
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RevokeOrgTokenApprovalResponse) GetJSON200() *TokenApproval {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeOrgTokenApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RevokeOrgTokenApprovalResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeOrgTokenApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeOrgTokenApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeOrgTokenApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeOrgTokenApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeOrgTokenApprovalResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -99622,6 +100495,114 @@ func (c *ClientWithResponses) SetTeamRepositoryWithResponse(ctx context.Context,
 	return ParseSetTeamRepositoryResponse(rsp)
 }
 
+// ListOrgTokenApprovalsWithResponse List requests to use tokens in the org
+//
+// When the org's token policy, or its enterprise's, requires approval,
+// a person's API token works here only once an owner has approved it.
+// A request is made when the token names the org at creation, or the
+// first time it's refused here. Newest first, at most 500.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/token-approvals (the `ListOrgTokenApprovals` operationId).
+func (c *ClientWithResponses) ListOrgTokenApprovalsWithResponse(ctx context.Context, org OrgParam, params *ListOrgTokenApprovalsParams, reqEditors ...RequestEditorFn) (*ListOrgTokenApprovalsResponse, error) {
+	rsp, err := c.ListOrgTokenApprovals(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgTokenApprovalsResponse(rsp)
+}
+
+// ApproveOrgTokenApprovalWithBodyWithResponse Approve a token for the org
+//
+// Lets the token in, from now on. A denied or revoked request can be approved again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+func (c *ClientWithResponses) ApproveOrgTokenApprovalWithBodyWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveOrgTokenApprovalResponse, error) {
+	rsp, err := c.ApproveOrgTokenApprovalWithBody(ctx, org, approvalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveOrgTokenApprovalResponse(rsp)
+}
+
+// ApproveOrgTokenApprovalWithResponse Approve a token for the org
+//
+// Lets the token in, from now on. A denied or revoked request can be approved again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/approve (the `ApproveOrgTokenApproval` operationId).
+func (c *ClientWithResponses) ApproveOrgTokenApprovalWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body ApproveOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveOrgTokenApprovalResponse, error) {
+	rsp, err := c.ApproveOrgTokenApproval(ctx, org, approvalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveOrgTokenApprovalResponse(rsp)
+}
+
+// DenyOrgTokenApprovalWithBodyWithResponse Deny a token for the org
+//
+// Keeps a pending request out; the token is told why.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+func (c *ClientWithResponses) DenyOrgTokenApprovalWithBodyWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DenyOrgTokenApprovalResponse, error) {
+	rsp, err := c.DenyOrgTokenApprovalWithBody(ctx, org, approvalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenyOrgTokenApprovalResponse(rsp)
+}
+
+// DenyOrgTokenApprovalWithResponse Deny a token for the org
+//
+// Keeps a pending request out; the token is told why.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/deny (the `DenyOrgTokenApproval` operationId).
+func (c *ClientWithResponses) DenyOrgTokenApprovalWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body DenyOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*DenyOrgTokenApprovalResponse, error) {
+	rsp, err := c.DenyOrgTokenApproval(ctx, org, approvalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenyOrgTokenApprovalResponse(rsp)
+}
+
+// RevokeOrgTokenApprovalWithBodyWithResponse Revoke a token's approval in the org
+//
+// Ends an approved token's access here without revoking the token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+func (c *ClientWithResponses) RevokeOrgTokenApprovalWithBodyWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeOrgTokenApprovalResponse, error) {
+	rsp, err := c.RevokeOrgTokenApprovalWithBody(ctx, org, approvalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeOrgTokenApprovalResponse(rsp)
+}
+
+// RevokeOrgTokenApprovalWithResponse Revoke a token's approval in the org
+//
+// Ends an approved token's access here without revoking the token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/token-approvals/{approval_id}/revoke (the `RevokeOrgTokenApproval` operationId).
+func (c *ClientWithResponses) RevokeOrgTokenApprovalWithResponse(ctx context.Context, org OrgParam, approvalId ApprovalIDParam, body RevokeOrgTokenApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeOrgTokenApprovalResponse, error) {
+	rsp, err := c.RevokeOrgTokenApproval(ctx, org, approvalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeOrgTokenApprovalResponse(rsp)
+}
+
 // GetOrgTokenPolicyWithResponse Get the org's token policy
 //
 // Which API tokens may reach the org: how long a token may have been
@@ -113741,6 +114722,187 @@ func ParseSetTeamRepositoryResponse(rsp *http.Response) (*SetTeamRepositoryRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgTokenApprovalsResponse parses an HTTP response from a ListOrgTokenApprovalsWithResponse call
+func ParseListOrgTokenApprovalsResponse(rsp *http.Response) (*ListOrgTokenApprovalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgTokenApprovalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenApprovalList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveOrgTokenApprovalResponse parses an HTTP response from a ApproveOrgTokenApprovalWithResponse call
+func ParseApproveOrgTokenApprovalResponse(rsp *http.Response) (*ApproveOrgTokenApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveOrgTokenApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenApproval
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDenyOrgTokenApprovalResponse parses an HTTP response from a DenyOrgTokenApprovalWithResponse call
+func ParseDenyOrgTokenApprovalResponse(rsp *http.Response) (*DenyOrgTokenApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DenyOrgTokenApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenApproval
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeOrgTokenApprovalResponse parses an HTTP response from a RevokeOrgTokenApprovalWithResponse call
+func ParseRevokeOrgTokenApprovalResponse(rsp *http.Response) (*RevokeOrgTokenApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeOrgTokenApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenApproval
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

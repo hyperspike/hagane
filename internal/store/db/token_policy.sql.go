@@ -25,7 +25,7 @@ func (q *Queries) EnterpriseTokenRefused(ctx context.Context) (string, error) {
 
 const setTokenPolicy = `-- name: SetTokenPolicy :one
 SELECT hagane_set_token_policy($1::text, $2::integer,
-  $3::text[], $4::boolean)::text AS result
+  $3::text[], $4::boolean, $5::boolean)::text AS result
 `
 
 type SetTokenPolicyParams struct {
@@ -33,6 +33,7 @@ type SetTokenPolicyParams struct {
 	MaxLifetimeDays *int32
 	AllowedScopes   []string
 	Workloads       bool
+	RequireApproval bool
 }
 
 // Replaces it: ” when done, else forbidden. NULLs are no limit.
@@ -42,6 +43,7 @@ func (q *Queries) SetTokenPolicy(ctx context.Context, arg SetTokenPolicyParams) 
 		arg.MaxLifetimeDays,
 		arg.AllowedScopes,
 		arg.Workloads,
+		arg.RequireApproval,
 	)
 	var result string
 	err := row.Scan(&result)
@@ -53,7 +55,8 @@ SELECT a.found::boolean AS found, coalesce(a.max_lifetime_days, 0)::integer AS m
   (a.allowed_scopes IS NOT NULL)::boolean AS restrict_scopes, coalesce(a.allowed_scopes, '{}')::text[] AS allowed_scopes,
   a.workloads::boolean AS workloads, coalesce(a.ent_max_lifetime_days, 0)::integer AS ent_max_lifetime_days,
   (a.ent_allowed_scopes IS NOT NULL)::boolean AS ent_restrict_scopes, coalesce(a.ent_allowed_scopes, '{}')::text[] AS ent_allowed_scopes,
-  a.ent_workloads::boolean AS ent_workloads
+  a.ent_workloads::boolean AS ent_workloads, a.require_approval::boolean AS require_approval,
+  a.ent_require_approval::boolean AS ent_require_approval
 FROM hagane_token_policy($1::text) a
 `
 
@@ -67,6 +70,8 @@ type TokenPolicyRow struct {
 	EntRestrictScopes  bool
 	EntAllowedScopes   []string
 	EntWorkloads       bool
+	RequireApproval    bool
+	EntRequireApproval bool
 }
 
 // An org's token policy (org_login set) or its enterprise's (”), when the
@@ -85,6 +90,8 @@ func (q *Queries) TokenPolicy(ctx context.Context, orgLogin string) (TokenPolicy
 		&i.EntRestrictScopes,
 		&i.EntAllowedScopes,
 		&i.EntWorkloads,
+		&i.RequireApproval,
+		&i.EntRequireApproval,
 	)
 	return i, err
 }

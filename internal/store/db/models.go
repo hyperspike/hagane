@@ -334,6 +334,7 @@ type Enterprise struct {
 	TokenMaxLifetimeDays *int32
 	TokenAllowedScopes   []string
 	TokenPolicyWorkloads bool
+	TokenRequireApproval bool
 }
 
 type EnterpriseMember struct {
@@ -932,6 +933,7 @@ type Org struct {
 	TokenMaxLifetimeDays *int32
 	TokenAllowedScopes   []string
 	TokenPolicyWorkloads bool
+	TokenRequireApproval bool
 }
 
 type OrgMember struct {
@@ -1438,6 +1440,18 @@ type TeamRepoGrant struct {
 	TeamID uuid.UUID
 	RepoID uuid.UUID
 	RoleID uuid.UUID
+}
+
+type TokenApproval struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	CredentialID uuid.UUID
+	State        string
+	Reason       string
+	RequestedAt  time.Time
+	DecidedBy    *uuid.UUID
+	DecidedAt    *time.Time
 }
 
 type TokenScope struct {

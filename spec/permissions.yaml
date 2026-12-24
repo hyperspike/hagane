@@ -221,6 +221,12 @@ permissions:
   org.tokenpolicy.read:
     resource: org
     description: See which API tokens may reach the org.
+  org.tokenapprovals.read:
+    resource: org
+    description: See requests to use people's API tokens in the org.
+  org.tokenapprovals.write:
+    resource: org
+    description: Approve, deny and revoke people's API tokens for the org.
   org.tokenpolicy.write:
     resource: org
     description: Limit which API tokens may reach the org, by lifetime and scopes. A policy change, for every token at once.
@@ -464,7 +470,8 @@ scopes:
     permissions: [enterprise.idps.read, enterprise.idps.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                   enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
   org:security:
-    permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write]
+    permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write,
+                  org.tokenapprovals.read, org.tokenapprovals.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
@@ -552,7 +559,8 @@ roles:
                     org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
                     org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
-                    org.tokenpolicy.read, org.tokenpolicy.write]
+                    org.tokenpolicy.read, org.tokenpolicy.write,
+                    org.tokenapprovals.read, org.tokenapprovals.write]
   team:
     # A team's maintainers, and the org's owners (org.teams.write) on every
     # team in the org.

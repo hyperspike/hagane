@@ -21,11 +21,12 @@ import (
 // policy, or its enterprise's (org ""), and refuse at creation a token
 // that could never meet the policy it's made under.
 
-func layerFrom(days int32, restrict bool, scopes []string, workloads bool) api.TokenPolicyLayer {
+func layerFrom(days int32, restrict bool, scopes []string, workloads, approval bool) api.TokenPolicyLayer {
 	if scopes == nil {
 		scopes = []string{}
 	}
-	return api.TokenPolicyLayer{MaxLifetimeDays: int(days), RestrictScopes: restrict, AllowedScopes: scopes, BotsAndAgents: workloads}
+	return api.TokenPolicyLayer{MaxLifetimeDays: int(days), RestrictScopes: restrict, AllowedScopes: scopes, BotsAndAgents: workloads,
+		RequireApproval: approval}
 }
 
 func (s *Server) tokenPolicy(ctx context.Context, org string) (api.TokenPolicy, error) {
@@ -36,11 +37,11 @@ func (s *Server) tokenPolicy(ctx context.Context, org string) (api.TokenPolicy, 
 	if !row.Found {
 		return api.TokenPolicy{}, notFound()
 	}
-	l := layerFrom(row.MaxLifetimeDays, row.RestrictScopes, row.AllowedScopes, row.Workloads)
+	l := layerFrom(row.MaxLifetimeDays, row.RestrictScopes, row.AllowedScopes, row.Workloads, row.RequireApproval)
 	out := api.TokenPolicy{MaxLifetimeDays: l.MaxLifetimeDays, RestrictScopes: l.RestrictScopes, AllowedScopes: l.AllowedScopes,
-		BotsAndAgents: l.BotsAndAgents}
+		BotsAndAgents: l.BotsAndAgents, RequireApproval: l.RequireApproval}
 	if org != "" {
-		out.Enterprise = layerFrom(row.EntMaxLifetimeDays, row.EntRestrictScopes, row.EntAllowedScopes, row.EntWorkloads)
+		out.Enterprise = layerFrom(row.EntMaxLifetimeDays, row.EntRestrictScopes, row.EntAllowedScopes, row.EntWorkloads, row.EntRequireApproval)
 	}
 	return out, nil
 }
@@ -49,7 +50,7 @@ func (s *Server) setTokenPolicy(ctx context.Context, org string, body *api.SetTo
 	if body.MaxLifetimeDays < 0 || body.MaxLifetimeDays > 366 {
 		return api.TokenPolicy{}, invalid("max_lifetime_days", "0 (no limit) to 366 days")
 	}
-	arg := db.SetTokenPolicyParams{OrgLogin: org, Workloads: body.BotsAndAgents}
+	arg := db.SetTokenPolicyParams{OrgLogin: org, Workloads: body.BotsAndAgents, RequireApproval: body.RequireApproval}
 	if body.MaxLifetimeDays > 0 {
 		d := int32(body.MaxLifetimeDays)
 		arg.MaxLifetimeDays = &d
@@ -86,7 +87,7 @@ func (s *Server) setTokenPolicy(ctx context.Context, org string, body *api.SetTo
 	}
 	layer := func(p api.TokenPolicy) map[string]any {
 		return map[string]any{"max_lifetime_days": p.MaxLifetimeDays, "restrict_scopes": p.RestrictScopes,
-			"allowed_scopes": p.AllowedScopes, "bots_and_agents": p.BotsAndAgents}
+			"allowed_scopes": p.AllowedScopes, "bots_and_agents": p.BotsAndAgents, "require_approval": p.RequireApproval}
 	}
 	stateFrom(ctx).detail = map[string]any{"policy": layer(out), "was": layer(was)}
 	return out, nil
@@ -194,9 +195,46 @@ func tokenPolicyRefused(why string) *Problem {
 		detail += ": it was made to live longer than the policy allows (or never to expire). Make a shorter-lived one."
 	case "scopes":
 		detail += ": it carries scopes the policy doesn't allow (or full access). Make one with only the allowed scopes."
+	case "approval":
+		detail += " until one of its owners approves it."
 	default:
 		detail += "."
 	}
 	p := problem(http.StatusForbidden, "token_policy", detail+" Its owners can tell you what it allows.")
+	return p
+}
+
+// unmet is the 403 for a caller who holds the access but hasn't met the
+// org's conditions (sso, from hagane_sso_unmet). A token that only lacks
+// an owner's approval asks for it here (org oid, or repo rid's), so the
+// owners see the request; it's written apart from this request, which
+// is refused and rolled back.
+func (s *Server) unmet(ctx context.Context, sso string, oid, rid *uuid.UUID) error {
+	if sso != "!token:approval" {
+		return ssoRequired(sso)
+	}
+	p := tokenPolicyRefused("approval")
+	cred := credentialFrom(ctx)
+	if cred == nil {
+		return p
+	}
+	cid, err := uuid.Parse(cred.ID)
+	if err != nil {
+		return p
+	}
+	rows, err := s.store.Queries().RequestTokenApproval(context.WithoutCancel(ctx), db.RequestTokenApprovalParams{
+		Credential: cid, OrgID: oid, RepoID: rid, At: s.now()})
+	if err != nil || len(rows) == 0 {
+		return p
+	}
+	switch rows[0].State {
+	case "pending":
+		p.Detail = "This organization's token policy lets your token in only once one of its owners approves it. " +
+			"It's asked for (request " + rows[0].ID.String() + "), and waiting."
+	case "denied":
+		p.Detail = "This organization's owners denied your token here (request " + rows[0].ID.String() + "). Ask one of them."
+	case "revoked":
+		p.Detail = "This organization's owners revoked your token's approval here (request " + rows[0].ID.String() + "). Ask one of them."
+	}
 	return p
 }

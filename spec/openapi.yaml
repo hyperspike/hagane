@@ -303,6 +303,14 @@ paths:
     $ref: paths/org-ip-allowlist.yaml
   /orgs/{org}/token-policy:
     $ref: paths/org-token-policy.yaml
+  /orgs/{org}/token-approvals:
+    $ref: paths/org-token-approvals.yaml
+  /orgs/{org}/token-approvals/{approval_id}/approve:
+    $ref: paths/org-token-approval-approve.yaml
+  /orgs/{org}/token-approvals/{approval_id}/deny:
+    $ref: paths/org-token-approval-deny.yaml
+  /orgs/{org}/token-approvals/{approval_id}/revoke:
+    $ref: paths/org-token-approval-revoke.yaml
   /orgs/{org}/actions/policy:
     $ref: paths/org-actions-policy.yaml
   /orgs/{org}/rulesets:
@@ -1882,6 +1890,12 @@ components:
       $ref: components/users.yaml#/SetTokenPolicy
     TokenPolicyLayer:
       $ref: components/users.yaml#/TokenPolicyLayer
+    TokenApproval:
+      $ref: components/users.yaml#/TokenApproval
+    TokenApprovalList:
+      $ref: components/users.yaml#/TokenApprovalList
+    TokenApprovalRef:
+      $ref: components/users.yaml#/TokenApprovalRef
     SetRateLimits:
       $ref: components/users.yaml#/SetRateLimits
     RateBudget:

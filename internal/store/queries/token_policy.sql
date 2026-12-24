@@ -6,13 +6,14 @@ SELECT a.found::boolean AS found, coalesce(a.max_lifetime_days, 0)::integer AS m
   (a.allowed_scopes IS NOT NULL)::boolean AS restrict_scopes, coalesce(a.allowed_scopes, '{}')::text[] AS allowed_scopes,
   a.workloads::boolean AS workloads, coalesce(a.ent_max_lifetime_days, 0)::integer AS ent_max_lifetime_days,
   (a.ent_allowed_scopes IS NOT NULL)::boolean AS ent_restrict_scopes, coalesce(a.ent_allowed_scopes, '{}')::text[] AS ent_allowed_scopes,
-  a.ent_workloads::boolean AS ent_workloads
+  a.ent_workloads::boolean AS ent_workloads, a.require_approval::boolean AS require_approval,
+  a.ent_require_approval::boolean AS ent_require_approval
 FROM hagane_token_policy(sqlc.arg(org_login)::text) a;
 
 -- name: SetTokenPolicy :one
 -- Replaces it: '' when done, else forbidden. NULLs are no limit.
 SELECT hagane_set_token_policy(sqlc.arg(org_login)::text, sqlc.narg(max_lifetime_days)::integer,
-  sqlc.narg(allowed_scopes)::text[], sqlc.arg(workloads)::boolean)::text AS result;
+  sqlc.narg(allowed_scopes)::text[], sqlc.arg(workloads)::boolean, sqlc.arg(require_approval)::boolean)::text AS result;
 
 -- name: TokenPolicyFor :many
 -- The policies a new token is made under: org oid's (NULL for none) and

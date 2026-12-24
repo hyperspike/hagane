@@ -4544,6 +4544,142 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/token-approvals:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgTokenApprovals
+      summary: List requests to use tokens in the org
+      description: |
+        When the org's token policy, or its enterprise's, requires approval,
+        a person's API token works here only once an owner has approved it.
+        A request is made when the token names the org at creation, or the
+        first time it's refused here. Newest first, at most 500.
+      tags:
+        - users
+      x-permission: org.tokenapprovals.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - approved
+              - denied
+              - revoked
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenApprovalList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/token-approvals/{approval_id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ApprovalIDParam'
+    post:
+      operationId: approveOrgTokenApproval
+      summary: Approve a token for the org
+      description: Lets the token in, from now on. A denied or revoked request can be approved again.
+      tags:
+        - users
+      x-permission: org.tokenapprovals.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: token.approval.approved
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecision'
+      responses:
+        '200':
+          description: The request, decided.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenApproval'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/token-approvals/{approval_id}/deny:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ApprovalIDParam'
+    post:
+      operationId: denyOrgTokenApproval
+      summary: Deny a token for the org
+      description: Keeps a pending request out; the token is told why.
+      tags:
+        - users
+      x-permission: org.tokenapprovals.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: token.approval.denied
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecision'
+      responses:
+        '200':
+          description: The request, decided.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenApproval'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/token-approvals/{approval_id}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ApprovalIDParam'
+    post:
+      operationId: revokeOrgTokenApproval
+      summary: Revoke a token's approval in the org
+      description: Ends an approved token's access here without revoking the token.
+      tags:
+        - users
+      x-permission: org.tokenapprovals.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: token.approval.revoked
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecision'
+      responses:
+        '200':
+          description: The request, decided.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenApproval'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/policy:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -22594,6 +22730,9 @@ components:
         bots_and_agents:
           type: boolean
           description: Whether bots' and agents' tokens are held to it too; left out, only people's are.
+        require_approval:
+          type: boolean
+          description: Whether a person's token works here only once an owner has approved it.
     TokenPolicyLayer:
       type: object
       description: One layer's limits on API tokens.
@@ -22602,6 +22741,7 @@ components:
         - restrict_scopes
         - allowed_scopes
         - bots_and_agents
+        - require_approval
       properties:
         max_lifetime_days:
           type: integer
@@ -22619,6 +22759,89 @@ components:
         bots_and_agents:
           type: boolean
           description: Whether bots' and agents' tokens are held to it too, not only people's.
+        require_approval:
+          type: boolean
+          description: Whether a person's token works here only once an owner has approved it (listOrgTokenApprovals). Bots' and agents' tokens need none.
+    TokenApproval:
+      type: object
+      required:
+        - id
+        - token_id
+        - token_name
+        - owner
+        - state
+        - requested_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        token_id:
+          type: string
+          format: uuid
+        token_name:
+          type: string
+        owner:
+          type: string
+          description: The login of the person whose token it is.
+        permissions:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: What the token is narrowed to; null is everything its owner may do.
+        expires_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+            - pending
+            - approved
+            - denied
+            - revoked
+        reason:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+          description: Who decided, by login.
+        decided_at:
+          type: string
+          format: date-time
+    TokenApprovalList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TokenApproval'
+    TokenApprovalRef:
+      type: object
+      description: A request to use a token in an org.
+      required:
+        - id
+        - org
+        - state
+      properties:
+        id:
+          type: string
+          format: uuid
+        org:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending
+            - approved
+            - denied
+            - revoked
+        reason:
+          type: string
+          description: Why it was denied or revoked, if the owner said.
     SetRateLimits:
       type: object
       required:
@@ -27958,6 +28181,11 @@ components:
           nullable: true
         revoked:
           type: boolean
+        approvals:
+          type: array
+          items:
+            $ref: '#/components/schemas/TokenApprovalRef'
+          description: For a person's token, its requests to be used in orgs that require approval.
     WorkloadTokenPage:
       type: object
       required:
@@ -28057,6 +28285,13 @@ components:
             type: string
             maxLength: 201
           description: 'Repositories to narrow it to, as owner/name (ones you can see). In others it does only what their visibility lets anyone in the enterprise do: read internal and public ones.'
+        orgs:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 100
+          description: Orgs to ask to approve it, where their token policy requires that. It is asked anyway the first time it is refused in one.
     LegalHoldScope:
       type: string
       enum:

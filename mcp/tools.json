@@ -11338,6 +11338,54 @@
     }
   },
   {
+    "name": "list_org_token_approvals",
+    "title": "List requests to use tokens in the org",
+    "description": "List requests to use tokens in the org. When the org's token policy, or its enterprise's, requires approval,\na person's API token works here only once an owner has approved it.\nA request is made when the token names the org at creation, or the\nfirst time it's refused here. Newest first, at most 500.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "approved",
+            "denied",
+            "revoked"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listOrgTokenApprovals",
+      "method": "GET",
+      "path": "/orgs/{org}/token-approvals"
+    }
+  },
+  {
     "name": "list_org_transfers",
     "title": "List the repositories offered to an org",
     "description": "List the repositories offered to an org. Pending offers, oldest first.",

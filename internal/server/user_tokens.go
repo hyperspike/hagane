@@ -39,10 +39,19 @@ func (s *Server) ListUserTokens(ctx context.Context, _ api.ListUserTokensRequest
 	if err != nil {
 		return nil, internalError(err)
 	}
+	approvals, err := q(ctx).MyTokenApprovals(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	byToken := map[uuid.UUID][]api.TokenApprovalRef{}
+	for _, a := range approvals {
+		byToken[a.CredentialID] = append(byToken[a.CredentialID], api.TokenApprovalRef{Id: a.ID, Org: a.OrgLogin,
+			State: api.TokenApprovalRefState(a.State), Reason: a.Reason})
+	}
 	page := api.WorkloadTokenPage{Items: []api.WorkloadToken{}}
 	for _, r := range rows {
 		t := api.WorkloadToken{Id: r.ID, Name: r.Name, Permissions: r.Permissions, CreatedAt: r.CreatedAt,
-			ExpiresAt: r.ExpiresAt, Revoked: r.Revoked}
+			ExpiresAt: r.ExpiresAt, Revoked: r.Revoked, Approvals: byToken[r.ID]}
 		if !r.LastUsedAt.Equal(time.Unix(0, 0)) {
 			t.LastUsedAt = r.LastUsedAt
 		}
@@ -86,6 +95,16 @@ func (s *Server) CreateUserToken(ctx context.Context, req api.CreateUserTokenReq
 	}
 	if id == nilID {
 		return nil, problem(http.StatusForbidden, "forbidden", "Only a signed-in session creates personal tokens.")
+	}
+	// Orgs it names that require approval are asked for it now.
+	for _, org := range req.Body.Orgs {
+		res, err := q(ctx).RequestTokenApprovalNamed(ctx, db.RequestTokenApprovalNamedParams{Credential: id, OrgLogin: org, At: now})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if res == "unknown" {
+			return nil, tokenField("orgs", "No org of your enterprise is called "+org+".")
+		}
 	}
 	names, err := repoNames(ctx, h, repos)
 	if err != nil {

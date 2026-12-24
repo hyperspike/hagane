@@ -2170,6 +2170,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/token-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List requests to use tokens in the org
+         * @description When the org's token policy, or its enterprise's, requires approval,
+         *     a person's API token works here only once an owner has approved it.
+         *     A request is made when the token names the org at creation, or the
+         *     first time it's refused here. Newest first, at most 500.
+         */
+        get: operations["listOrgTokenApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/token-approvals/{approval_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                approval_id: components["parameters"]["ApprovalIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a token for the org
+         * @description Lets the token in, from now on. A denied or revoked request can be approved again.
+         */
+        post: operations["approveOrgTokenApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/token-approvals/{approval_id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                approval_id: components["parameters"]["ApprovalIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deny a token for the org
+         * @description Keeps a pending request out; the token is told why.
+         */
+        post: operations["denyOrgTokenApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/token-approvals/{approval_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                approval_id: components["parameters"]["ApprovalIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a token's approval in the org
+         * @description Ends an approved token's access here without revoking the token.
+         */
+        post: operations["revokeOrgTokenApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/actions/policy": {
         parameters: {
             query?: never;
@@ -11411,6 +11505,8 @@ export interface components {
             allowed_scopes?: string[];
             /** @description Whether bots' and agents' tokens are held to it too; left out, only people's are. */
             bots_and_agents?: boolean;
+            /** @description Whether a person's token works here only once an owner has approved it. */
+            require_approval?: boolean;
         };
         /** @description One layer's limits on API tokens. */
         TokenPolicyLayer: {
@@ -11422,6 +11518,43 @@ export interface components {
             allowed_scopes: string[];
             /** @description Whether bots' and agents' tokens are held to it too, not only people's. */
             bots_and_agents: boolean;
+            /** @description Whether a person's token works here only once an owner has approved it (listOrgTokenApprovals). Bots' and agents' tokens need none. */
+            require_approval: boolean;
+        };
+        TokenApproval: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            token_id: string;
+            token_name: string;
+            /** @description The login of the person whose token it is. */
+            owner: string;
+            /** @description What the token is narrowed to; null is everything its owner may do. */
+            permissions?: string[] | null;
+            /** Format: date-time */
+            expires_at?: string;
+            /** @enum {string} */
+            state: "pending" | "approved" | "denied" | "revoked";
+            reason?: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** @description Who decided, by login. */
+            decided_by?: string;
+            /** Format: date-time */
+            decided_at?: string;
+        };
+        TokenApprovalList: {
+            items: components["schemas"]["TokenApproval"][];
+        };
+        /** @description A request to use a token in an org. */
+        TokenApprovalRef: {
+            /** Format: uuid */
+            id: string;
+            org: string;
+            /** @enum {string} */
+            state: "pending" | "approved" | "denied" | "revoked";
+            /** @description Why it was denied or revoked, if the owner said. */
+            reason?: string;
         };
         SetRateLimits: {
             budgets: components["schemas"]["RateBudgets"];
@@ -13852,6 +13985,8 @@ export interface components {
             /** Format: date-time */
             last_used_at?: string | null;
             revoked: boolean;
+            /** @description For a person's token, its requests to be used in orgs that require approval. */
+            approvals?: components["schemas"]["TokenApprovalRef"][];
         };
         WorkloadTokenPage: {
             items: components["schemas"]["WorkloadToken"][];
@@ -13889,6 +14024,8 @@ export interface components {
             scopes?: string[];
             /** @description Repositories to narrow it to, as owner/name (ones you can see). In others it does only what their visibility lets anyone in the enterprise do: read internal and public ones. */
             repositories?: string[];
+            /** @description Orgs to ask to approve it, where their token policy requires that. It is asked anyway the first time it is refused in one. */
+            orgs?: string[];
         };
         /**
          * @description What the hold covers. enterprise: everything in it. org: the org, its
@@ -18960,6 +19097,122 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgTokenApprovals: {
+        parameters: {
+            query?: {
+                state?: "pending" | "approved" | "denied" | "revoked";
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenApprovalList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approveOrgTokenApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                approval_id: components["parameters"]["ApprovalIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApprovalDecision"];
+            };
+        };
+        responses: {
+            /** @description The request, decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenApproval"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    denyOrgTokenApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                approval_id: components["parameters"]["ApprovalIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApprovalDecision"];
+            };
+        };
+        responses: {
+            /** @description The request, decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenApproval"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeOrgTokenApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                approval_id: components["parameters"]["ApprovalIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApprovalDecision"];
+            };
+        };
+        responses: {
+            /** @description The request, decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenApproval"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
