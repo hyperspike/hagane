@@ -77,7 +77,24 @@ const streams = useLoad(
   () => call(api.GET("/enterprises/{enterprise}/audit-log/streams", { params: { path: path.value } })),
 );
 const kinds = { https: "HTTPS (signed JSON lines)", splunk_hec: "Splunk HEC" } as const;
-const blank = () => ({ name: "", kind: "https" as keyof typeof kinds, url: "https://", secret: "", enabled: true, backfill: false });
+type StreamClass = AuditStream["classes"][number];
+const classes: Record<StreamClass, string> = {
+  audit: "Audit log",
+  "git.access": "Clones and fetches",
+  "git.refused": "Refused git access",
+  "lfs.download": "LFS downloads",
+  "registry.pull": "Registry pulls",
+  "archive.download": "Archive and release downloads",
+};
+const blank = () => ({
+  name: "",
+  kind: "https" as keyof typeof kinds,
+  url: "https://",
+  secret: "",
+  enabled: true,
+  backfill: false,
+  classes: ["audit"] as StreamClass[],
+});
 const adding = ref(false);
 const nf = reactive(blank());
 const streamError = ref("");
@@ -236,7 +253,12 @@ const behind = (s: AuditStream) => Math.max(0, (settings.data?.head_seq ?? 0) - 
           </p>
         </div>
         <label class="choice"><input v-model="nf.enabled" type="checkbox" /> Deliver now</label>
-        <label class="choice"><input v-model="nf.backfill" type="checkbox" /> Also deliver every record already kept</label>
+        <label class="choice"><input v-model="nf.backfill" type="checkbox" /> Also deliver every audit record already kept</label>
+        <fieldset class="stack-sm">
+          <legend>Send</legend>
+          <label v-for="(l, c) in classes" :key="c" class="choice"><input v-model="nf.classes" type="checkbox" :value="c" /> {{ l }}</label>
+          <p class="small secondary">Security signals go as OCSF events, from now on.</p>
+        </fieldset>
         <div class="field-row">
           <button type="submit" class="btn btn-primary" :disabled="busy === 'new'">Add stream</button>
           <button type="button" class="btn" @click="adding = false">Cancel</button>
@@ -252,6 +274,7 @@ const behind = (s: AuditStream) => Math.max(0, (settings.data?.head_seq ?? 0) - 
               <strong>{{ s.name }}</strong>{{ " " }}<span class="tag tag-outline">{{ kinds[s.kind] }}</span
               >{{ " " }}<span v-if="!s.enabled" class="tag tag-outline muted">Paused</span>
             </p>
+            <p class="small secondary">{{ s.classes.map((c) => classes[c]).join(", ") }}</p>
             <p class="small mono secondary ellipsis">{{ s.url }}</p>
             <p class="small secondary">
               Delivered through #{{ n(s.delivered_seq) }}<template v-if="behind(s)">, {{ n(behind(s)) }} behind</template
