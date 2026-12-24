@@ -98,7 +98,7 @@ func (s *Server) writeEvents(ctx context.Context, events []outEvent) error {
 		return nil // only signed-in callers' changes
 	}
 	for _, e := range events {
-		b, err := json.Marshal(e.payload)
+		b, err := json.Marshal(eventPayload(e.payload))
 		if err != nil {
 			return err
 		}
@@ -145,4 +145,48 @@ func (s *Server) ListRepoEvents(ctx context.Context, req api.ListRepoEventsReque
 		out.NextAfter = r.Seq
 	}
 	return api.ListRepoEvents200JSONResponse(out), nil
+}
+
+// readerOnly are an issue's fields that depend on who reads it: its
+// parent, its counts of sub-issues and links, and what closes it. An
+// event is stored once for all its readers, so it never carries them.
+var readerOnly = []string{"parent", "sub_issues_summary", "issue_dependencies_summary", "parent_ready_to_close", "closing_pulls"}
+
+// eventPayload is p with every issue in it, at the top, without the
+// fields of readerOnly.
+func eventPayload(p map[string]any) map[string]any {
+	var out map[string]any
+	for k, v := range p {
+		var is *api.Issue
+		switch x := v.(type) {
+		case api.Issue:
+			is = &x
+		case *api.Issue:
+			is = x
+		default:
+			continue
+		}
+		b, err := json.Marshal(is)
+		if err != nil {
+			continue // Marshal fails on the whole payload too
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			continue
+		}
+		for _, f := range readerOnly {
+			delete(m, f)
+		}
+		if out == nil {
+			out = make(map[string]any, len(p))
+			for k2, v2 := range p {
+				out[k2] = v2
+			}
+		}
+		out[k] = m
+	}
+	if out == nil {
+		return p
+	}
+	return out
 }

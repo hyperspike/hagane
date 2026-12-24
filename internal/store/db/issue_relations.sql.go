@@ -208,6 +208,22 @@ func (q *Queries) IssueRelationCounts(ctx context.Context, ids []uuid.UUID) ([]I
 	return items, nil
 }
 
+const lockIssueRelations = `-- name: LockIssueRelations :exec
+SELECT hagane_lock_issue_relations($1::uuid, $2::uuid)
+`
+
+type LockIssueRelationsParams struct {
+	A uuid.UUID
+	B uuid.UUID
+}
+
+// Before a change to sub-issues or links: the locks the triggers take, in
+// their order, before any issue's row is locked.
+func (q *Queries) LockIssueRelations(ctx context.Context, arg LockIssueRelationsParams) error {
+	_, err := q.db.Exec(ctx, lockIssueRelations, arg.A, arg.B)
+	return err
+}
+
 const rankSubIssue = `-- name: RankSubIssue :one
 SELECT hagane_rank_sub_issue($1::uuid, $2::uuid, $3::float8)::boolean AS moved
 `
@@ -399,4 +415,15 @@ func (q *Queries) SubIssues(ctx context.Context, parentID *uuid.UUID) ([]SubIssu
 		return nil, err
 	}
 	return items, nil
+}
+
+const subIssuesClosed = `-- name: SubIssuesClosed :one
+SELECT hagane_sub_issues_closed($1::uuid)::boolean
+`
+
+func (q *Queries) SubIssuesClosed(ctx context.Context, parent uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, subIssuesClosed, parent)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

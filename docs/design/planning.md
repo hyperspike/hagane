@@ -172,8 +172,11 @@ PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
 - An event, and so a webhook, names the other issue only when it is in the same repo, or in a public repo and not confidential. Otherwise that side gets no event. Links between two private repos send no webhooks.
 - Bleve isn't changed. A search with `parent-issue:`, `has:sub-issues`, `is:blocked` or `is:blocking` goes to Postgres, because what it finds depends on who asks.
 - `/compat`: Gitea's dependencies and blocks. Gitea has no sub-issues or related issues.
-- Closing through a commit or a pull request gives no offer and no notification. The banner on the parent still shows.
-- Replacing a parent the person can't see is refused, which tells them a parent exists.
+- **Ready to close** counts every sub-issue, those the closer can't see too, and answers with a yes or no only. A pull request merging gives the same notification. A commit pushed to the default branch closes in the worker, which gives none; the banner on the parent still shows.
+- **A hidden parent is revealed to the child's triagers.** Adding a sub-issue that already has a parent answers 409 `has_parent`, also when the person can't see that parent, and so tells them one exists. Replacing a parent they can't see is refused the same way.
+- An event stored about an issue carries none of its parent, its sub-issue and link counts, or what closes it, as those depend on who reads them.
+- Deleting an issue frees its parent and its sub-issues and drops its links. The other issues' timelines say so, naming no issue.
+- Changes to sub-issues and links lock, in order, the repos of both issues (shared, so neither moves to another owner meanwhile), then the owner, then the issues.
 
 ## 12. Later
 

@@ -325,6 +325,9 @@ func (s *Server) AddSubIssue(ctx context.Context, req api.AddSubIssueRequestObje
 	if child.ID == parent.ID {
 		return nil, problem(http.StatusBadRequest, "invalid_request", "An issue can't be its own sub-issue.")
 	}
+	if child, err = lockRelations(ctx, sc.rid, child); err != nil {
+		return nil, err
+	}
 	var old *db.Issue
 	var osc scope
 	switch {
@@ -388,6 +391,9 @@ func (s *Server) RemoveSubIssue(ctx context.Context, req api.RemoveSubIssueReque
 	if err != nil {
 		return nil, err
 	}
+	if child, err = lockRelations(ctx, sc.rid, child); err != nil {
+		return nil, err
+	}
 	if child.ParentID == nil || *child.ParentID != parent.ID {
 		return nil, problem(http.StatusNotFound, "not_found", issueRef(csc, child.Number)+" isn't a sub-issue of this one.")
 	}
@@ -425,6 +431,9 @@ func (s *Server) ReprioritizeSubIssue(ctx context.Context, req api.ReprioritizeS
 	}
 	child, csc, err := s.otherIssue(ctx, sc, b.SubIssueId, b.Repository, b.Number)
 	if err != nil {
+		return nil, err
+	}
+	if child, err = lockRelations(ctx, sc.rid, child); err != nil {
 		return nil, err
 	}
 	if child.ParentID == nil || *child.ParentID != parent.ID {
@@ -566,6 +575,9 @@ func (s *Server) link(ctx context.Context, number int64, k linkKind, add bool, o
 	if o.ID == i.ID {
 		return api.Issue{}, problem(http.StatusBadRequest, "invalid_request", "An issue isn't linked to itself.")
 	}
+	if o, err = lockRelations(ctx, sc.rid, o); err != nil {
+		return api.Issue{}, err
+	}
 	// Each pair is one row: the blocker first, or the smaller id.
 	src, tgt := o.ID, i.ID
 	if k == linkRelated && bytes.Compare(i.ID[:], o.ID[:]) < 0 {
@@ -695,11 +707,13 @@ func (s *Server) readyToClose(ctx context.Context, sc scope, child db.Issue) (ap
 	if p.State != "open" {
 		return api.IssueRef{}, nil
 	}
-	c, err := q(ctx).IssueRelationCounts(ctx, []uuid.UUID{p.ID})
+	// All of them, not only those the closer reads: everyone who reads the
+	// parent hears of it.
+	all, err := q(ctx).SubIssuesClosed(ctx, p.ID)
 	if err != nil {
 		return api.IssueRef{}, internalError(err)
 	}
-	if len(c) == 0 || c[0].SubTotal == 0 || c[0].SubClosed < c[0].SubTotal {
+	if !all {
 		return api.IssueRef{}, nil
 	}
 	psc, err := s.scopeOf(ctx, sc, p.RepoID)
@@ -712,4 +726,21 @@ func (s *Server) readyToClose(ctx context.Context, sc scope, child db.Issue) (ap
 	}
 	emitIn(ctx, psc.repo, "issue.sub_issues_completed", issuePerm(p.Confidential), map[string]any{"issue": pa})
 	return api.IssueRef{Owner: psc.repo.Owner, Repo: psc.repo.Name, Number: p.Number}, nil
+}
+
+// lockRelations takes the locks a change to sub-issues or links needs
+// (hagane_lock_issue_relations), before any issue's row lock, and reads
+// other again under them, as it may have changed meanwhile.
+func lockRelations(ctx context.Context, rid uuid.UUID, other db.Issue) (db.Issue, error) {
+	if err := q(ctx).LockIssueRelations(ctx, db.LockIssueRelationsParams{A: rid, B: other.RepoID}); err != nil {
+		return other, internalError(err)
+	}
+	again, err := q(ctx).IssueByID(ctx, other.ID)
+	if store.NotFound(err) {
+		return other, notFound()
+	}
+	if err != nil {
+		return other, internalError(err)
+	}
+	return again, nil
 }

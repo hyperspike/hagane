@@ -918,6 +918,10 @@ func (s *Server) DeleteIssue(ctx context.Context, req api.DeleteIssueRequestObje
 		return nil, err
 	}
 	actor, _ := sc.actor()
+	// Its sub-issues and links go with it (hagane_issue_relations_deleted).
+	if err := q(ctx).LockIssueRelations(ctx, db.LockIssueRelationsParams{A: sc.rid, B: sc.rid}); err != nil {
+		return nil, internalError(err)
+	}
 	if _, err := q(ctx).DeleteIssue(ctx, db.DeleteIssueParams{ID: i.ID, At: s.now(), By: actor}); err != nil {
 		return nil, internalError(err)
 	}

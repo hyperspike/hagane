@@ -367,68 +367,71 @@ func TestConfidentialNotifications(t *testing.T) {
 // when it asks whether the caller sees a confidential issue. One that isn't
 // here fails TestConfidentialFunctions: make the check, or say why not.
 var checkedFunctions = map[string]string{
-	"hagane_sees_issue":            "checks",
-	"hagane_hide_issue_events":     "checks",
-	"hagane_reads_issue":           "checks",
-	"hagane_may_link":              "sees both through hagane_reads_issue, and asks for triage",
-	"hagane_rank_sub_issue":        "sees both through hagane_reads_issue, and writes a rank",
-	"hagane_issues_nest":           "a trigger",
-	"hagane_issue_links_check":     "a trigger",
-	"hagane_issue_relations_moved": "a trigger",
-	"hagane_ref_links":             "checks",
-	"hagane_set_issue_refs":        "checks",
-	"hagane_issue_referrers":       "checks",
-	"hagane_closing_links":         "checks",
-	"hagane_close_issues":          "checks",
-	"hagane_search_issues":         "checks",
-	"hagane_apply_issue_template":  "checks",
-	"hagane_set_attachments":       "checks",
-	"hagane_webhook_context":       "checks",
-	"hagane_actions_issue":         "checks",
-	"hagane_actions_status":        "names the issues event, and reads no issue",
-	"hagane_reads_thread":          "checks",
-	"hagane_email_take":            "a worker's: takes only what hagane_reads_thread lets, and no confidential title or text",
-	"hagane_notify":                "a worker's: tells only those hagane_reads_thread lets",
-	"hagane_worker_close_issues":   "a worker's: gives a count, and events their permission",
-	"hagane_search_docs":           "a worker's: indexes the flag, which searches check",
-	"hagane_search_scan":           "a worker's: ids",
-	"hagane_search_changed":        "a trigger",
-	"hagane_issues_changed":        "a worker's: what it embeds is checked by hagane_search_issues",
-	"hagane_issue_comment_count":   "a trigger",
-	"hagane_import_issues":         "a worker's, under its lease: writes them",
-	"hagane_import_gone":           "a worker's, under its lease: deletes one",
-	"hagane_import_comments":       "a worker's, under its lease: writes them",
-	"hagane_import_even":           "a worker's, under its lease: deletes some",
-	"hagane_import_reactions":      "a worker's, under its lease: writes them",
-	"hagane_import_link":           "a worker's, under its lease: writes them",
-	"hagane_import_unlinked":       "a worker's, under its lease: reads the texts it wrote, to write them back",
-	"hagane_import_progress":       "a worker's, under its lease: counts",
-	"hagane_import_nodes":          "a worker's, under its lease: the source's ids of those it brought",
-	"hagane_import_events":         "a worker's, under its lease: writes them",
-	"hagane_import_apply":          "a worker's: fills in who wrote what, as owners mapped them",
-	"hagane_import_confidential":   "counts alone, not granted: for owners, to warn whom a mapping lets read them",
-	"hagane_import_identities":     "counts alone, for the enterprise's owners",
-	"hagane_import_open_pulls":     "a worker's, under its lease: numbers of pull requests alone",
-	"hagane_import_open":           "takes the highest number, and says nothing of it",
-	"hagane_ref_targets":           "not hagane_app's to call: its callers check",
-	"hagane_pull_closing":          "not hagane_app's to call: its callers check",
-	"hagane_actions_actor":         "pull requests only",
-	"hagane_actions_contributed":   "pull requests only",
-	"hagane_actions_merge_group":   "pull requests only",
-	"hagane_auto_merge_cancel":     "pull requests only",
-	"hagane_auto_merge_due":        "pull requests only",
-	"hagane_pull_merged_outside":   "pull requests only",
-	"hagane_pull_restack_queue":    "pull requests only",
-	"hagane_pull_synchronize":      "pull requests only",
-	"hagane_push_pulls":            "pull requests only",
-	"hagane_queue_batch":           "pull requests only",
-	"hagane_queue_land":            "pull requests only",
-	"hagane_queue_remove":          "pull requests only",
-	"hagane_lfs_expire":            "pull requests only",
-	"hagane_lfs_merged":            "pull requests only",
-	"hagane_queue_state":           "pull requests only",
-	"hagane_rename_pull_refs":      "pull requests only",
-	"hagane_restack_due":           "pull requests only",
+	"hagane_sees_issue":              "checks",
+	"hagane_hide_issue_events":       "checks",
+	"hagane_reads_issue":             "checks",
+	"hagane_may_link":                "sees both through hagane_reads_issue, and asks for triage",
+	"hagane_rank_sub_issue":          "sees both through hagane_reads_issue, and writes a rank",
+	"hagane_issues_nest":             "a trigger",
+	"hagane_issue_links_check":       "a trigger",
+	"hagane_issue_relations_moved":   "a trigger",
+	"hagane_issue_relations_deleted": "a trigger",
+	"hagane_lock_issue_pair":         "takes locks, and gives only an owner's id",
+	"hagane_sub_issues_closed":       "answers only a reader of the parent (hagane_reads_issue), with a yes or no",
+	"hagane_ref_links":               "checks",
+	"hagane_set_issue_refs":          "checks",
+	"hagane_issue_referrers":         "checks",
+	"hagane_closing_links":           "checks",
+	"hagane_close_issues":            "checks",
+	"hagane_search_issues":           "checks",
+	"hagane_apply_issue_template":    "checks",
+	"hagane_set_attachments":         "checks",
+	"hagane_webhook_context":         "checks",
+	"hagane_actions_issue":           "checks",
+	"hagane_actions_status":          "names the issues event, and reads no issue",
+	"hagane_reads_thread":            "checks",
+	"hagane_email_take":              "a worker's: takes only what hagane_reads_thread lets, and no confidential title or text",
+	"hagane_notify":                  "a worker's: tells only those hagane_reads_thread lets",
+	"hagane_worker_close_issues":     "a worker's: gives a count, and events their permission",
+	"hagane_search_docs":             "a worker's: indexes the flag, which searches check",
+	"hagane_search_scan":             "a worker's: ids",
+	"hagane_search_changed":          "a trigger",
+	"hagane_issues_changed":          "a worker's: what it embeds is checked by hagane_search_issues",
+	"hagane_issue_comment_count":     "a trigger",
+	"hagane_import_issues":           "a worker's, under its lease: writes them",
+	"hagane_import_gone":             "a worker's, under its lease: deletes one",
+	"hagane_import_comments":         "a worker's, under its lease: writes them",
+	"hagane_import_even":             "a worker's, under its lease: deletes some",
+	"hagane_import_reactions":        "a worker's, under its lease: writes them",
+	"hagane_import_link":             "a worker's, under its lease: writes them",
+	"hagane_import_unlinked":         "a worker's, under its lease: reads the texts it wrote, to write them back",
+	"hagane_import_progress":         "a worker's, under its lease: counts",
+	"hagane_import_nodes":            "a worker's, under its lease: the source's ids of those it brought",
+	"hagane_import_events":           "a worker's, under its lease: writes them",
+	"hagane_import_apply":            "a worker's: fills in who wrote what, as owners mapped them",
+	"hagane_import_confidential":     "counts alone, not granted: for owners, to warn whom a mapping lets read them",
+	"hagane_import_identities":       "counts alone, for the enterprise's owners",
+	"hagane_import_open_pulls":       "a worker's, under its lease: numbers of pull requests alone",
+	"hagane_import_open":             "takes the highest number, and says nothing of it",
+	"hagane_ref_targets":             "not hagane_app's to call: its callers check",
+	"hagane_pull_closing":            "not hagane_app's to call: its callers check",
+	"hagane_actions_actor":           "pull requests only",
+	"hagane_actions_contributed":     "pull requests only",
+	"hagane_actions_merge_group":     "pull requests only",
+	"hagane_auto_merge_cancel":       "pull requests only",
+	"hagane_auto_merge_due":          "pull requests only",
+	"hagane_pull_merged_outside":     "pull requests only",
+	"hagane_pull_restack_queue":      "pull requests only",
+	"hagane_pull_synchronize":        "pull requests only",
+	"hagane_push_pulls":              "pull requests only",
+	"hagane_queue_batch":             "pull requests only",
+	"hagane_queue_land":              "pull requests only",
+	"hagane_queue_remove":            "pull requests only",
+	"hagane_lfs_expire":              "pull requests only",
+	"hagane_lfs_merged":              "pull requests only",
+	"hagane_queue_state":             "pull requests only",
+	"hagane_rename_pull_refs":        "pull requests only",
+	"hagane_restack_due":             "pull requests only",
 }
 
 func TestConfidentialFunctions(t *testing.T) {
@@ -545,6 +548,15 @@ func TestConfidentialRelations(t *testing.T) {
 	r, err := carol.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "A hole: " + secretWord, Confidential: ptr(true)})
 	want(t, "carol reports", r, err, 201)
 	n := r.JSON201.Number
+	// A hook on site whose maker reads its issues, not its confidential ones.
+	rcv := newReceiver(t)
+	w := webhook.New(h.srv.DB.App, webhook.Options{HTTP: rcv.Client(), Secrets: h.srv.Secrets, URL: "https://forge.example/",
+		Now: func() time.Time { return fixture.Now.Add(time.Hour) }})
+	hk, err := alice.CreateRepoWebhookWithResponse(ctx, "acme", "site", client.CreateWebhook{Url: rcv.URL + "/dave", Events: []string{"*"}})
+	want(t, "a hook", hk, err, 201)
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE webhooks SET created_by = $1 WHERE id = $2`, fixture.Dave, hk.JSON201.Id); err != nil {
+		t.Fatal(err)
+	}
 	pub := h.openIssue(dave, "site", "Ordinary")
 	parent := h.openIssue(alice, "site", "Plan")
 	sec, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Fix the " + secretWord, Confidential: ptr(true)})
@@ -560,6 +572,48 @@ func TestConfidentialRelations(t *testing.T) {
 	// The public plan has a confidential sub-issue.
 	a, err := alice.AddSubIssueWithResponse(ctx, "acme", "site", parent.Number, client.AddSubIssue{SubIssueId: &sec.JSON201.Id})
 	want(t, "under the plan", a, err, 201)
+	// Alice, who sees the parent, changes pub and the plan: their events
+	// are for all of site's readers, and their webhooks.
+	u, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", pub.Number, client.UpdateIssue{Title: ptr("Ordinary, still")})
+	want(t, "alice edits pub", u, err, 200)
+	if u.JSON200.Parent == nil || !strings.Contains(u.JSON200.Parent.Title, secretWord) {
+		t.Fatalf("alice's own answer names the parent: %+v", u.JSON200.Parent)
+	}
+	u, err = alice.UpdateIssueWithResponse(ctx, "acme", "site", parent.Number, client.UpdateIssue{Body: ptr("The plan")})
+	want(t, "alice edits the plan", u, err, 200)
+	var leaked []string
+	rows, err := h.srv.DB.Super.Query(ctx, `SELECT type FROM events WHERE perm <> 'repo.issues.confidential.read' AND payload::text LIKE '%' || $1 || '%'`, secretWord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var typ string
+		if err := rows.Scan(&typ); err != nil {
+			t.Fatal(err)
+		}
+		leaked = append(leaked, typ)
+	}
+	rows.Close()
+	if len(leaked) > 0 {
+		t.Errorf("events for every reader of site name the confidential issue: %v", leaked)
+	}
+	if _, err := w.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := rcv.take("/dave")
+	if len(got) == 0 {
+		t.Error("the hook got nothing")
+	}
+	for _, m := range got {
+		if strings.Contains(string(m.body), secretWord) {
+			t.Errorf("a delivery names the confidential issue: %s", m.body)
+		}
+	}
+	var kept int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM events WHERE jsonb_typeof(payload->'issue') = 'object'
+		AND payload->'issue' ?| array['parent', 'sub_issues_summary', 'issue_dependencies_summary']`).Scan(&kept); err != nil || kept != 0 {
+		t.Errorf("%d events keep a reader's fields of an issue (%v)", kept, err)
+	}
 
 	for who, token := range map[string]string{"dave": fixture.TokenDave, "anonymous": "", "bob, whose app has repo:read": fixture.TokenBobReadOnly} {
 		if got := h.sweep(token, n, pub.Number, parent.Number); len(got) != 0 {

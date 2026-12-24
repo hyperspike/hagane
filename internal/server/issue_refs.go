@@ -193,6 +193,9 @@ func (s *Server) closeMerged(ctx context.Context, sc scope, i db.Issue, p db.Pul
 				return err
 			}
 			emitIn(ctx, in.repo, "issue.closed", issuePerm(is.Confidential), map[string]any{"issue": out})
+			if _, err := s.readyToClose(ctx, in, is); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

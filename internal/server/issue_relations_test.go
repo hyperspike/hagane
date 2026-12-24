@@ -181,6 +181,21 @@ func TestIssueLinks(t *testing.T) {
 		t.Fatalf("blocking %s", bl.Body)
 	}
 
+	// At the limit, adding one that's there already changes nothing.
+	if _, err := h.srv.DB.Super.Exec(ctx, `WITH n AS (INSERT INTO issues (repo_id, number, title, created_at, updated_at)
+		SELECT $1, 20000 + g, 'Filler', now(), now() FROM generate_series(1, 49) g RETURNING id)
+		INSERT INTO issue_links (source_id, target_id, kind, created_at) SELECT $2, n.id, 'blocks', now() FROM n`, fixture.RepoSite, a.Id); err != nil {
+		t.Fatal(err)
+	}
+	full, err := alice.AddIssueBlockedByWithResponse(ctx, "acme", "site", b.Number, client.LinkIssue{IssueId: &a.Id})
+	want(t, "again, at the limit", full, err, 201)
+	more := h.openIssue(alice, "site", "One more")
+	over, err := alice.AddIssueBlockedByWithResponse(ctx, "acme", "site", more.Number, client.LinkIssue{IssueId: &a.Id})
+	want(t, "past the limit", over, err, 409)
+	if _, err := h.srv.DB.Super.Exec(ctx, `DELETE FROM issue_links WHERE source_id = $1 AND target_id <> $2`, a.Id, b.Id); err != nil {
+		t.Fatal(err)
+	}
+
 	// Related, from either side, stored once.
 	rel, err := alice.AddRelatedIssueWithResponse(ctx, "acme", "widgets", c.Number, client.LinkIssue{Repository: ptr("acme/site"), Number: &a.Number})
 	want(t, "relate", rel, err, 201)
@@ -317,5 +332,82 @@ func TestSubIssueWebhooks(t *testing.T) {
 	}
 	if len(got) != 4 {
 		t.Errorf("got %d messages", len(got))
+	}
+}
+
+// TestIssueRelationsDeleted: a deleted issue leaves its parent and its
+// sub-issues free, and its links go, each other side saying so.
+func TestIssueRelationsDeleted(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	top, p, c, b, other := h.openIssue(alice, "site", "Top"), h.openIssue(alice, "site", "Doomed"), h.openIssue(alice, "site", "Child"),
+		h.openIssue(alice, "site", "Blocker"), h.openIssue(alice, "site", "Elsewhere")
+	for _, x := range [][2]int64{{top.Number, p.Number}, {p.Number, c.Number}} {
+		r, err := alice.AddSubIssueWithResponse(ctx, "acme", "site", x[0], client.AddSubIssue{Number: &x[1]})
+		want(t, "sub-issue", r, err, 201)
+	}
+	bl, err := alice.AddIssueBlockedByWithResponse(ctx, "acme", "site", p.Number, client.LinkIssue{Number: &b.Number})
+	want(t, "blocked", bl, err, 201)
+
+	d, err := alice.DeleteIssueWithResponse(ctx, "acme", "site", p.Number)
+	want(t, "delete", d, err, 204)
+	if g := h.getIssue(alice, "site", c.Number); g.Parent != nil {
+		t.Fatalf("the child keeps its parent %+v", g.Parent)
+	}
+	if s := h.getIssue(alice, "site", top.Number).SubIssuesSummary; s.Total != 0 {
+		t.Fatalf("top counts %+v", s)
+	}
+	if s := h.getIssue(alice, "site", b.Number).IssueDependenciesSummary; s.TotalBlocking != 0 {
+		t.Fatalf("the blocker %+v", s)
+	}
+	var n int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM issue_links`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d links left (%v)", n, err)
+	}
+	for _, x := range []struct {
+		n    int64
+		kind client.TimelineItemKind
+	}{{c.Number, client.TimelineParentRemoved}, {top.Number, client.TimelineSubIssueRemoved}, {b.Number, client.TimelineBlockingRemoved}} {
+		tl, err := alice.ListIssueTimelineWithResponse(ctx, "acme", "site", x.n, nil)
+		want(t, "timeline", tl, err, 200)
+		last := tl.JSON200.Items[len(tl.JSON200.Items)-1]
+		if last.Kind != x.kind || at(*last.Data, "reason") != "deleted" || at(*last.Data, "issue") != nil {
+			t.Errorf("#%d: %s", x.n, tl.Body)
+		}
+	}
+	// The child is free to go elsewhere.
+	r, err := alice.AddSubIssueWithResponse(ctx, "acme", "site", other.Number, client.AddSubIssue{Number: &c.Number})
+	want(t, "the child moves", r, err, 201)
+}
+
+// TestSubIssuesClosedForAll: the parent is ready to close only when every
+// sub-issue is, those the closer can't see too.
+func TestSubIssuesClosedForAll(t *testing.T) {
+	h := newHarness(t)
+	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
+	p, mine, hidden := h.openIssue(alice, "site", "Plan"), h.openIssue(dave, "site", "Dave's part"), h.openIssue(alice, "widgets", "Hidden part")
+	for _, c := range []struct {
+		repo string
+		n    int64
+	}{{"acme/site", mine.Number}, {"acme/widgets", hidden.Number}} {
+		r, err := alice.AddSubIssueWithResponse(ctx, "acme", "site", p.Number, client.AddSubIssue{Repository: &c.repo, Number: &c.n})
+		want(t, "sub-issue", r, err, 201)
+	}
+	cl, err := dave.UpdateIssueWithResponse(ctx, "acme", "site", mine.Number, client.UpdateIssue{State: ptr(client.Closed)})
+	want(t, "dave closes his", cl, err, 200)
+	if cl.JSON200.ParentReadyToClose != nil {
+		t.Fatalf("offered while a sub-issue dave can't see is open: %+v", cl.JSON200.ParentReadyToClose)
+	}
+	var n int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'issue.sub_issues_completed'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d completed events (%v)", n, err)
+	}
+	cl, err = alice.UpdateIssueWithResponse(ctx, "acme", "widgets", hidden.Number, client.UpdateIssue{State: ptr(client.Closed)})
+	want(t, "alice closes the other", cl, err, 200)
+	if r := cl.JSON200.ParentReadyToClose; r == nil || r.Number != p.Number {
+		t.Fatalf("offer %+v", r)
+	}
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'issue.sub_issues_completed'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d completed events (%v)", n, err)
 	}
 }

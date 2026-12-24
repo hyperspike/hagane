@@ -275,6 +275,10 @@ func (s *Server) ListIssueTimeline(ctx context.Context, req api.ListIssueTimelin
 			if slices.Contains(relationKinds, r.Kind) {
 				// The other issue as it is now, and only while the caller reads it.
 				raw, _ := it.Data["issue_id"].(string)
+				if raw == "" && it.Data["reason"] == "deleted" {
+					page.Items = append(page.Items, it) // it names no issue
+					continue
+				}
 				id, _ := uuid.Parse(raw)
 				o, ok := others[id]
 				if !ok {

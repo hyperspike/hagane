@@ -44,6 +44,31 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
       AND 'repo.issues.triage' = ANY(hagane_request_repo_perms(i.repo_id)))
 $$;
 
+-- Takes the locks a change to sub-issues or links takes, always in this
+-- order: the repos of both issues, shared, so that neither moves to
+-- another owner meanwhile (hagane_issue_relations_moved runs under the
+-- repo's row lock); then the owner's lock, so that two changes can't make
+-- a cycle together. The server calls it before it writes, so that it holds
+-- these before any issue's row lock; the triggers call it again, which
+-- costs nothing, for writes that don't come through the server.
+CREATE FUNCTION hagane_lock_issue_relations(a uuid, b uuid) RETURNS uuid
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE org uuid;
+BEGIN
+  PERFORM 1 FROM repos r WHERE r.id IN (a, b) ORDER BY r.id FOR SHARE;
+  SELECT r.org_id INTO org FROM repos r WHERE r.id = a;
+  IF org IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('hagane_issue_relations:' || org::text, 0));
+  END IF;
+  RETURN org;
+END $$;
+
+-- The repos of two issues, for hagane_lock_issue_relations.
+CREATE FUNCTION hagane_lock_issue_pair(x uuid, y uuid) RETURNS uuid
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT hagane_lock_issue_relations((SELECT i.repo_id FROM issues i WHERE i.id = x), (SELECT i.repo_id FROM issues i WHERE i.id = y))
+$$;
+
 -- Keeps sub-issues a tree of issues of one owner: no pull request, no
 -- cycle, at most 8 deep (the top one counted) and at most 100 children to
 -- a parent. A new child goes last in its parent's order.
@@ -61,9 +86,7 @@ BEGIN
     NEW.sub_issue_rank := NULL;
     RETURN NEW;
   END IF;
-  SELECT r.org_id INTO org FROM repos r WHERE r.id = NEW.repo_id;
-  -- One change to an owner's tree at a time, so two can't make a cycle.
-  PERFORM pg_advisory_xact_lock(hashtextextended('hagane_issue_tree:' || org::text, 0));
+  org := hagane_lock_issue_relations(NEW.repo_id, (SELECT p.repo_id FROM issues p WHERE p.id = NEW.parent_id));
   IF NEW.kind <> 'issue' OR EXISTS (SELECT 1 FROM issues p WHERE p.id = NEW.parent_id AND p.kind <> 'issue') THEN
     RAISE EXCEPTION 'a pull request is never a parent or a child' USING ERRCODE = 'check_violation', CONSTRAINT = 'issues_parent_kind';
   END IF;
@@ -104,22 +127,28 @@ DECLARE
   org uuid;
   n   int;
 BEGIN
-  SELECT r.org_id INTO org FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.id = NEW.source_id;
-  PERFORM pg_advisory_xact_lock(hashtextextended('hagane_issue_links:' || org::text, 0));
+  -- Already there: nothing to check, and nothing to add.
+  IF EXISTS (SELECT 1 FROM issue_links l WHERE l.source_id = NEW.source_id AND l.target_id = NEW.target_id AND l.kind = NEW.kind) THEN
+    RETURN NULL;
+  END IF;
+  org := hagane_lock_issue_pair(NEW.source_id, NEW.target_id);
   SELECT count(*) INTO n FROM issues i JOIN repos r ON r.id = i.repo_id
   WHERE i.id IN (NEW.source_id, NEW.target_id) AND i.kind = 'issue' AND i.deleted_at IS NULL AND r.org_id = org;
   IF n <> 2 THEN
     RAISE EXCEPTION 'links are between live issues of the same owner' USING ERRCODE = 'check_violation', CONSTRAINT = 'issue_links_owner';
   END IF;
-  IF (SELECT count(*) FROM issue_links l WHERE l.kind = NEW.kind AND (l.source_id = NEW.source_id OR l.target_id = NEW.source_id)) >= 50
-     OR (SELECT count(*) FROM issue_links l WHERE l.kind = NEW.kind AND (l.source_id = NEW.target_id OR l.target_id = NEW.target_id)) >= 50 THEN
+  IF (SELECT count(*) FROM issue_links l JOIN issues s ON s.id = l.source_id AND s.deleted_at IS NULL JOIN issues t ON t.id = l.target_id AND t.deleted_at IS NULL
+      WHERE l.kind = NEW.kind AND (l.source_id = NEW.source_id OR l.target_id = NEW.source_id)) >= 50
+     OR (SELECT count(*) FROM issue_links l JOIN issues s ON s.id = l.source_id AND s.deleted_at IS NULL JOIN issues t ON t.id = l.target_id AND t.deleted_at IS NULL
+      WHERE l.kind = NEW.kind AND (l.source_id = NEW.target_id OR l.target_id = NEW.target_id)) >= 50 THEN
     RAISE EXCEPTION 'an issue has at most 50 links of a kind' USING ERRCODE = 'check_violation', CONSTRAINT = 'issue_links_count';
   END IF;
   IF NEW.kind = 'blocks' AND EXISTS (
     WITH RECURSIVE b(id, n) AS (
       SELECT NEW.target_id, 1
       UNION
-      SELECT l.target_id, b.n + 1 FROM b JOIN issue_links l ON l.source_id = b.id AND l.kind = 'blocks' WHERE b.n < 1000
+      SELECT l.target_id, b.n + 1 FROM b JOIN issue_links l ON l.source_id = b.id AND l.kind = 'blocks'
+        JOIN issues t ON t.id = l.target_id AND t.deleted_at IS NULL WHERE b.n < 1000
     )
     SELECT 1 FROM b WHERE b.id = NEW.source_id) THEN
     RAISE EXCEPTION 'that would make issues block each other' USING ERRCODE = 'check_violation', CONSTRAINT = 'issue_links_cycle';
@@ -167,6 +196,54 @@ BEGIN
   RETURN NULL;
 END $$;
 
+-- An issue deleted leaves its parent and its sub-issues, and its links go,
+-- each other issue's timeline saying so. The entry names no issue, as the
+-- deleted one is read by nobody.
+CREATE FUNCTION hagane_issue_relations_deleted() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  actor  uuid := hagane_current_principal();
+  behalf uuid := (SELECT p.on_behalf_of FROM principals p WHERE p.id = hagane_current_principal());
+  why    jsonb := jsonb_build_object('reason', 'deleted');
+  r      record;
+BEGIN
+  IF OLD.deleted_at IS NOT NULL OR NEW.deleted_at IS NULL THEN
+    RETURN NULL;
+  END IF;
+  PERFORM hagane_lock_issue_relations(NEW.repo_id, NEW.repo_id);
+  IF NEW.parent_id IS NOT NULL THEN
+    INSERT INTO issue_events (issue_id, repo_id, kind, actor_id, on_behalf_of, data, at)
+    SELECT p.id, p.repo_id, 'sub_issue_removed', actor, behalf, why, NEW.deleted_at FROM issues p WHERE p.id = NEW.parent_id;
+    UPDATE issues SET parent_id = NULL WHERE id = NEW.id;
+  END IF;
+  FOR r IN SELECT c.id, c.repo_id FROM issues c WHERE c.parent_id = NEW.id ORDER BY c.id LOOP
+    UPDATE issues SET parent_id = NULL WHERE id = r.id;
+    INSERT INTO issue_events (issue_id, repo_id, kind, actor_id, on_behalf_of, data, at)
+      VALUES (r.id, r.repo_id, 'parent_removed', actor, behalf, why, NEW.deleted_at);
+  END LOOP;
+  FOR r IN
+    DELETE FROM issue_links l WHERE l.source_id = NEW.id OR l.target_id = NEW.id RETURNING l.source_id, l.target_id, l.kind
+  LOOP
+    INSERT INTO issue_events (issue_id, repo_id, kind, actor_id, on_behalf_of, data, at)
+    SELECT o.id, o.repo_id,
+      CASE WHEN r.kind = 'relates_to' THEN 'related_removed' WHEN o.id = r.source_id THEN 'blocking_removed' ELSE 'blocked_by_removed' END,
+      actor, behalf, why, NEW.deleted_at
+    FROM issues o WHERE o.id = CASE WHEN r.source_id = NEW.id THEN r.target_id ELSE r.source_id END;
+  END LOOP;
+  RETURN NULL;
+END $$;
+
+-- Whether every sub-issue of parent is closed, there being at least one:
+-- all of them, not only those the request reads, as the answer goes to
+-- everyone who reads the parent. Only a reader of the parent gets an
+-- answer, and only the yes or no.
+CREATE FUNCTION hagane_sub_issues_closed(parent uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT hagane_reads_issue(parent)
+    AND EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = parent AND c.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = parent AND c.deleted_at IS NULL AND c.state = 'open')
+$$;
+
 -- Moves a sub-issue in its parent's order, to rank: the server works the
 -- rank out from the neighbours the caller sees. It needs triage on the
 -- parent's repo, and sight of both.
@@ -206,9 +283,13 @@ CREATE TRIGGER issue_links_check BEFORE INSERT ON issue_links
   FOR EACH ROW EXECUTE FUNCTION hagane_issue_links_check();
 CREATE TRIGGER repos_issue_relations AFTER UPDATE OF org_id ON repos
   FOR EACH ROW EXECUTE FUNCTION hagane_issue_relations_moved();
+CREATE TRIGGER issues_relations_deleted AFTER UPDATE OF deleted_at ON issues
+  FOR EACH ROW EXECUTE FUNCTION hagane_issue_relations_deleted();
 
-REVOKE ALL ON FUNCTION hagane_reads_issue(uuid), hagane_may_link(uuid, uuid, text), hagane_rank_sub_issue(uuid, uuid, float8) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION hagane_reads_issue(uuid), hagane_may_link(uuid, uuid, text), hagane_rank_sub_issue(uuid, uuid, float8) TO hagane_app;
+REVOKE ALL ON FUNCTION hagane_reads_issue(uuid), hagane_may_link(uuid, uuid, text), hagane_rank_sub_issue(uuid, uuid, float8),
+  hagane_lock_issue_relations(uuid, uuid), hagane_lock_issue_pair(uuid, uuid), hagane_sub_issues_closed(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_reads_issue(uuid), hagane_may_link(uuid, uuid, text), hagane_rank_sub_issue(uuid, uuid, float8),
+  hagane_lock_issue_relations(uuid, uuid), hagane_lock_issue_pair(uuid, uuid), hagane_sub_issues_closed(uuid) TO hagane_app;
 
 ALTER TABLE issue_links ENABLE ROW LEVEL SECURITY;
 CREATE POLICY issue_links_read ON issue_links FOR SELECT TO hagane_app
@@ -439,12 +520,17 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 DROP TRIGGER repos_issue_relations ON repos;
+DROP TRIGGER issues_relations_deleted ON issues;
 DROP TRIGGER issues_nest ON issues;
 DROP TABLE issue_links;
+DROP FUNCTION hagane_sub_issues_closed(uuid);
+DROP FUNCTION hagane_issue_relations_deleted();
 DROP FUNCTION hagane_rank_sub_issue(uuid, uuid, float8);
 DROP FUNCTION hagane_issue_relations_moved();
 DROP FUNCTION hagane_issue_links_check();
 DROP FUNCTION hagane_issues_nest();
+DROP FUNCTION hagane_lock_issue_pair(uuid, uuid);
+DROP FUNCTION hagane_lock_issue_relations(uuid, uuid);
 DROP FUNCTION hagane_may_link(uuid, uuid, text);
 DROP FUNCTION hagane_reads_issue(uuid);
 DROP INDEX issues_parent;

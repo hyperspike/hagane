@@ -64,3 +64,11 @@ SELECT x.id::uuid AS id,
   (SELECT count(*) FROM issue_links l JOIN issues b ON b.id = l.target_id
    WHERE l.source_id = x.id AND l.kind = 'blocks' AND b.deleted_at IS NULL AND b.state = 'open')::int AS blocking_open
 FROM unnest(sqlc.arg(ids)::uuid[]) AS x(id);
+
+-- name: LockIssueRelations :exec
+-- Before a change to sub-issues or links: the locks the triggers take, in
+-- their order, before any issue's row is locked.
+SELECT hagane_lock_issue_relations(sqlc.arg(a)::uuid, sqlc.arg(b)::uuid);
+
+-- name: SubIssuesClosed :one
+SELECT hagane_sub_issues_closed(sqlc.arg(parent)::uuid)::boolean;

@@ -186,6 +186,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
             <RouterLink v-if="other(item).repository" :to="issueLink(splitName(other(item).repository!), other(item).number!)">
               {{ other(item).title }} {{ shortRef(repo, splitName(other(item).repository!), other(item).number!) }}
             </RouterLink>
+            <template v-else-if="str(item, 'reason') === 'deleted'">an issue that was deleted</template>
             <template v-if="str(item, 'reason') === 'transferred'"> when a repository moved to another owner</template>
           </template>
           <template v-else>unlocked this</template>
