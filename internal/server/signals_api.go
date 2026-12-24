@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/geoip"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -150,7 +151,7 @@ func signalNames(ctx context.Context, rows []signals.Signal) (signalNamer, error
 
 func (n signalNamer) toAPI(g signals.Signal) api.Signal {
 	out := api.Signal{Id: g.ID, At: g.At, Class: g.Class, Outcome: api.SignalOutcome(g.Outcome), ActorKind: g.PrincipalKind,
-		Run: g.Run, SourceIp: g.SourceIP, UserAgent: g.UserAgent, Asn: g.ASN, Detail: g.Detail}
+		Run: g.Run, SourceIp: g.SourceIP, UserAgent: g.UserAgent, Asn: g.ASN, Country: g.Country, City: g.City, Detail: g.Detail}
 	if out.Detail == nil {
 		out.Detail = map[string]any{}
 	}
@@ -222,6 +223,17 @@ func (s *Server) ListOrgSignals(ctx context.Context, req api.ListOrgSignalsReque
 		since: p.Since, until: p.Until, cursor: p.Cursor, limit: p.Limit})
 	if err != nil {
 		return nil, err
+	}
+	// An enterprise may keep its addresses from org owners (§2.5); then
+	// the network is all they see of one.
+	if !s.sigSettings.get(ctx, s, eid).orgAddresses {
+		for i := range page.Items {
+			it := &page.Items[i]
+			if _, ok := it.Detail["network"]; !ok && it.SourceIp != "" {
+				it.Detail["network"] = geoip.Network(it.SourceIp)
+			}
+			it.SourceIp = ""
+		}
 	}
 	return api.ListOrgSignals200JSONResponse(page), nil
 }
@@ -302,4 +314,145 @@ func (s *Server) VerifyEnterpriseSignals(ctx context.Context, req api.VerifyEnte
 		}
 	}
 	return api.VerifyEnterpriseSignals200JSONResponse(out), nil
+}
+
+// --- settings ---
+
+func (s *Server) signalSettings(ctx context.Context, eid uuid.UUID) (api.SignalSettings, error) {
+	row, err := q(ctx).GetSignalSettings(ctx, eid)
+	if store.NotFound(err) {
+		return api.SignalSettings{}, notFound()
+	}
+	if err != nil {
+		return api.SignalSettings{}, internalError(err)
+	}
+	return api.SignalSettings{RetentionDays: int(row.SignalsRetentionDays), Geo: api.SignalSettingsGeo(row.SignalsGeo),
+		OrgOwnersSeeAddresses: row.SignalsOrgAddresses, AsnDatabase: s.geo.Enabled(), GeoDatabase: s.geo.HasGeo()}, nil
+}
+
+func (s *Server) GetSignalSettings(ctx context.Context, req api.GetSignalSettingsRequestObject) (api.GetSignalSettingsResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.signalSettings(ctx, eid)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetSignalSettings200JSONResponse(out), nil
+}
+
+func (s *Server) UpdateSignalSettings(ctx context.Context, req api.UpdateSignalSettingsRequestObject) (api.UpdateSignalSettingsResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	arg := db.SetSignalSettingsParams{EnterpriseID: eid, OrgAddresses: b.OrgOwnersSeeAddresses}
+	detail := map[string]any{}
+	if b.RetentionDays != nil {
+		d := int32(*b.RetentionDays)
+		arg.Days = &d
+		detail["retention_days"] = *b.RetentionDays
+	}
+	if b.Geo != nil {
+		g := string(*b.Geo)
+		arg.Geo = &g
+		detail["geo"] = g
+	}
+	if b.OrgOwnersSeeAddresses != nil {
+		detail["org_owners_see_addresses"] = *b.OrgOwnersSeeAddresses
+	}
+	ok, err := q(ctx).SetSignalSettings(ctx, arg)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if !ok {
+		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change its signal settings.")
+	}
+	st := stateFrom(ctx)
+	st.resource = "enterprise:" + eid.String()
+	st.detail = detail
+	// This process sees the change at once; the others within a minute.
+	s.sigSettings.drop()
+	out, err := s.signalSettings(ctx, eid)
+	if err != nil {
+		return nil, err
+	}
+	return api.UpdateSignalSettings200JSONResponse(out), nil
+}
+
+// --- sightings ---
+
+func (s *Server) sightingList(ctx context.Context, sq signals.SightingQuery) (api.SightingList, error) {
+	out := api.SightingList{Items: []api.Sighting{}}
+	rows, err := s.sigStore.Sightings(ctx, sq)
+	if err != nil {
+		return out, internalError(err)
+	}
+	var ps []uuid.UUID
+	for _, g := range rows {
+		if g.PrincipalID != nil {
+			ps = append(ps, *g.PrincipalID)
+		}
+	}
+	logins := map[uuid.UUID]string{}
+	if len(ps) > 0 {
+		pr, err := q(ctx).SignalPrincipals(ctx, ps)
+		if err != nil {
+			return out, internalError(err)
+		}
+		for _, p := range pr {
+			logins[p.ID] = p.Login
+		}
+	}
+	for _, g := range rows {
+		it := api.Sighting{CredentialId: g.CredentialID, Network: g.Network, Asn: g.ASN, UaFamily: g.UAFamily, FirstSeen: g.FirstSeen,
+			LastSeen: g.LastSeen, Seen: g.Seen, LastIp: g.LastIP, Country: g.Country}
+		if g.PrincipalID != nil {
+			it.Actor = logins[*g.PrincipalID]
+		}
+		out.Items = append(out.Items, it)
+	}
+	return out, nil
+}
+
+func (s *Server) ListEnterpriseSightings(ctx context.Context, req api.ListEnterpriseSightingsRequestObject) (api.ListEnterpriseSightingsResponseObject, error) {
+	if s.sigStore == nil {
+		return nil, s.noSignals()
+	}
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	sq := signals.SightingQuery{EnterpriseID: eid, Limit: limitOr(req.Params.Limit)}
+	if a := req.Params.Actor; a != "" {
+		ids, err := q(ctx).SignalPrincipalByLogin(ctx, db.SignalPrincipalByLoginParams{EnterpriseID: eid, Login: a})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if len(ids) == 0 {
+			return api.ListEnterpriseSightings200JSONResponse{Items: []api.Sighting{}}, nil
+		}
+		sq.PrincipalID = &ids[0]
+	}
+	out, err := s.sightingList(ctx, sq)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListEnterpriseSightings200JSONResponse(out), nil
+}
+
+func (s *Server) ListMySightings(ctx context.Context, req api.ListMySightingsRequestObject) (api.ListMySightingsResponseObject, error) {
+	if s.sigStore == nil {
+		return nil, s.noSignals()
+	}
+	p := principalFrom(ctx)
+	pid := uuid.MustParse(p.ID)
+	out, err := s.sightingList(ctx, signals.SightingQuery{EnterpriseID: uuid.MustParse(p.Enterprise), PrincipalID: &pid,
+		Limit: limitOr(req.Params.Limit)})
+	if err != nil {
+		return nil, err
+	}
+	return api.ListMySightings200JSONResponse(out), nil
 }

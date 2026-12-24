@@ -1,0 +1,27 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseSightings
+  summary: List where the enterprise's credentials were used from
+  description: |
+    Sightings: one for each credential, network, ASN and user-agent family
+    it was used with. Newest first, at most limit.
+  tags: [signals]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: actor
+      in: query
+      description: The principal's login.
+      schema: {type: string, maxLength: 100}
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: The sightings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SightingList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

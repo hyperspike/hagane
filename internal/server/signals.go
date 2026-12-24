@@ -191,6 +191,7 @@ func (s *Server) ConsumeGitAccess(ctx context.Context, gs GitAccessStream) error
 				return err
 			}
 			if ok {
+				s.enrich(ctx, &g)
 				batch = append(batch, g)
 			}
 		}
@@ -342,10 +343,7 @@ func (s *Server) signal(ctx context.Context, r *http.Request, class string, repo
 			g.CredentialID = &cid
 		}
 	}
-	if g.EnterpriseID == uuid.Nil {
-		return
-	}
-	s.signals.Record(g)
+	s.recordSignal(ctx, g)
 }
 
 // FlushSignals writes the signals recorded so far, for tests (RunSignals

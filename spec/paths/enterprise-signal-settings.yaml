@@ -1,0 +1,43 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getSignalSettings
+  summary: Get the enterprise's security signal settings
+  tags: [signals]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SignalSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateSignalSettings
+  summary: Change the enterprise's security signal settings
+  description: |
+    Retention, whether signals keep the address's country or city (off by
+    default), and whether org owners see addresses. Turning geo on applies
+    to signals from then: earlier ones aren't resolved again.
+  tags: [signals]
+  x-permission: enterprise.audit.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: signals.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateSignalSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SignalSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

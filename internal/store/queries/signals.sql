@@ -44,3 +44,23 @@ SELECT o.id, o.login FROM orgs o WHERE o.id = ANY(sqlc.arg(ids)::uuid[]);
 -- enterprise-wide, a bot or agent within its org.
 SELECT p.id FROM principals p
 WHERE p.enterprise_id = sqlc.arg(enterprise_id)::uuid AND lower(p.login) = lower(sqlc.arg(login)::text) AND p.deleted_at IS NULL;
+
+-- name: SignalSettings :many
+SELECT s.enterprise_id::uuid AS enterprise_id, s.geo::text AS geo, s.org_addresses::boolean AS org_addresses,
+  s.retention_days::int AS retention_days
+FROM hagane_signal_settings() AS s;
+
+-- name: SignalOrg :many
+SELECT o.enterprise_id::uuid AS enterprise_id, o.org_id::uuid AS org_id FROM hagane_signal_org(sqlc.arg(login)::text) AS o;
+
+-- name: SetSignalSettings :one
+SELECT hagane_set_signal_settings(sqlc.arg(enterprise_id)::uuid, sqlc.narg(days)::int, sqlc.narg(geo)::text,
+  sqlc.narg(org_addresses)::boolean)::boolean AS ok;
+
+-- name: GetSignalSettings :one
+-- The request's enterprise's settings, as its owners may read them.
+SELECT e.signals_retention_days, e.signals_geo, e.signals_org_addresses FROM enterprises e WHERE e.id = sqlc.arg(id);
+
+-- name: AuditRefusedIP :exec
+SELECT hagane_audit_refused_ip(sqlc.arg(principal)::uuid, sqlc.narg(credential)::uuid, sqlc.narg(org)::uuid, sqlc.arg(op)::text,
+  sqlc.arg(refused)::bigint, sqlc.arg(ip)::text, sqlc.arg(user_agent)::text, sqlc.arg(at)::timestamptz);

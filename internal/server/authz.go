@@ -253,6 +253,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, denied(meta, true)
 			}
 		}
+		passedAuthorize(ctx)
 		return f(ctx, w, r, req)
 	}
 }

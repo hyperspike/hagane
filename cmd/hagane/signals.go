@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/hyperspike/hagane/internal/geoip"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 )
@@ -117,4 +118,19 @@ func openSignals(ctx context.Context, appDSN string) (*signals.Store, func(), er
 		return nil, nil, fmt.Errorf("signals database: %w", err)
 	}
 	return &signals.Store{Pool: pool}, pool.Close, nil
+}
+
+// openGeo opens the ASN and geo databases HAGANE_ASN_DB and HAGANE_GEO_DB
+// name, with HAGANE_ASN_TAGS and HAGANE_TOR_EXITS (security-signals.md
+// §3.2). With none, signals carry no network; without signals, none is
+// opened.
+func openGeo(sigs *signals.Store) (*geoip.Resolver, error) {
+	cfg := geoip.ConfigFromEnv()
+	if sigs == nil || cfg.ASN == "" && cfg.Geo == "" && cfg.Tags == "" && cfg.TorExits == "" {
+		if sigs != nil {
+			slog.Info("signals: no ASN database (HAGANE_ASN_DB): signals carry addresses, not networks")
+		}
+		return nil, nil
+	}
+	return geoip.Open(cfg)
 }

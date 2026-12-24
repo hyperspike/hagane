@@ -63,7 +63,7 @@ func ConfigFromEnv() Config {
 var DefaultTags = map[int64][]string{
 	16509: {"hosting"}, 14618: {"hosting"}, // Amazon
 	15169: {"hosting"}, 396982: {"hosting"}, // Google
-	8075: {"hosting"},  // Microsoft
+	8075:  {"hosting"}, // Microsoft
 	31898: {"hosting"}, // Oracle
 	45102: {"hosting"}, // Alibaba
 	14061: {"hosting"}, // DigitalOcean

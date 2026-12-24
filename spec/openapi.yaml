@@ -221,6 +221,12 @@ paths:
     $ref: paths/enterprise-signals.yaml
   /enterprises/{enterprise}/signals/verify:
     $ref: paths/enterprise-signals-verify.yaml
+  /enterprises/{enterprise}/signals/settings:
+    $ref: paths/enterprise-signal-settings.yaml
+  /enterprises/{enterprise}/sightings:
+    $ref: paths/enterprise-sightings.yaml
+  /user/sightings:
+    $ref: paths/user-sightings.yaml
   /enterprises/{enterprise}/trust-domains:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
@@ -2311,6 +2317,14 @@ components:
       $ref: components/signals.yaml#/SignalHour
     SignalVerification:
       $ref: components/signals.yaml#/SignalVerification
+    SignalSettings:
+      $ref: components/signals.yaml#/SignalSettings
+    UpdateSignalSettings:
+      $ref: components/signals.yaml#/UpdateSignalSettings
+    Sighting:
+      $ref: components/signals.yaml#/Sighting
+    SightingList:
+      $ref: components/signals.yaml#/SightingList
     AuditEvent:
       $ref: components/audit.yaml#/AuditEvent
     AuditEventPage:

@@ -952,9 +952,14 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer closeSignals()
+	geo, err := openGeo(sigs)
+	if err != nil {
+		return err
+	}
+	defer geo.Close()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter, Signals: sigs})
+		Limiter: limiter, Signals: sigs, Geo: geo})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}

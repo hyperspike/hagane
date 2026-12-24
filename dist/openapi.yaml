@@ -2514,6 +2514,122 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/signals/settings:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getSignalSettings
+      summary: Get the enterprise's security signal settings
+      tags:
+        - signals
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignalSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateSignalSettings
+      summary: Change the enterprise's security signal settings
+      description: |
+        Retention, whether signals keep the address's country or city (off by
+        default), and whether org owners see addresses. Turning geo on applies
+        to signals from then: earlier ones aren't resolved again.
+      tags:
+        - signals
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: signals.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSignalSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignalSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/sightings:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseSightings
+      summary: List where the enterprise's credentials were used from
+      description: |
+        Sightings: one for each credential, network, ASN and user-agent family
+        it was used with. Newest first, at most limit.
+      tags:
+        - signals
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: actor
+          in: query
+          description: The principal's login.
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The sightings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SightingList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/sightings:
+    get:
+      operationId: listMySightings
+      summary: List where your credentials were used from
+      description: |
+        Your sightings: each network, ASN and user-agent family each of your
+        tokens and sessions was used with, newest first. For an agent, the
+        agent's own.
+      tags:
+        - signals
+      x-permission: user.tokens.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The sightings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SightingList'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/trust-domains:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -27974,6 +28090,8 @@ components:
         - repo
         - source_ip
         - user_agent
+        - country
+        - city
         - detail
       properties:
         id:
@@ -27989,7 +28107,9 @@ components:
             What was seen: git.access (a clone, fetch or ref advertisement),
             git.refused (refused at gitdb's door, or a pushed ref refused),
             lfs.download, registry.pull, archive.download (a source archive or
-            release file).
+            release file), api.refused (an API request refused: 401, 403, 429,
+            or 404 for a repo or org the caller can't see), credential.use (a
+            credential used from a new place, or again an hour later).
         outcome:
           type: string
           enum:
@@ -28029,6 +28149,12 @@ components:
           type: integer
           format: int64
           description: The address's network, when the forge has an ASN database; 0 when not.
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city).
+        city:
+          type: string
+          description: When the enterprise keeps cities.
         detail:
           type: object
           additionalProperties: true
@@ -28038,7 +28164,14 @@ components:
             bytes_in, bytes_out, duration_ms, auth_method, and for a refusal
             reason, message and ref. lfs.download: objects, bytes.
             registry.pull: image, ref, digest. archive.download: kind (source
-            or release_asset), ref or tag and name.
+            or release_asset), ref or tag and name. api.refused: status, code
+            (unauthenticated, forbidden, insufficient_scope, sso_required,
+            ip_not_allowed, token_policy, agent_denied, not_found,
+            rate_limited), method, operation, org, repo, and for a token that
+            didn't authenticate token_sha256_prefix (8 hex characters).
+            credential.use: network, ua_family, credential_kind. Any class,
+            with an ASN database: asn_name, and network_tags (hosting, vpn,
+            tor).
     SignalPage:
       type: object
       required:
@@ -28105,6 +28238,107 @@ components:
           items:
             $ref: '#/components/schemas/SignalHour'
           description: The hours that don't match their anchor, or have rows and none.
+    SignalSettings:
+      type: object
+      required:
+        - retention_days
+        - geo
+        - org_owners_see_addresses
+        - asn_database
+        - geo_database
+      properties:
+        retention_days:
+          type: integer
+          description: Signals older than this are removed (a legal hold keeps them).
+        geo:
+          type: string
+          enum:
+            - 'off'
+            - country
+            - city
+          description: 'How much of an address''s place is kept with each signal. Off keeps none: the country and city are never resolved.'
+        org_owners_see_addresses:
+          type: boolean
+          description: Whether org owners see the addresses in their org's signals. Enterprise owners always do.
+        asn_database:
+          type: boolean
+          description: Whether the forge has an ASN database (HAGANE_ASN_DB).
+        geo_database:
+          type: boolean
+          description: Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database).
+    UpdateSignalSettings:
+      type: object
+      properties:
+        retention_days:
+          type: integer
+          minimum: 30
+          maximum: 3650
+          x-go-type-skip-optional-pointer: false
+        geo:
+          type: string
+          enum:
+            - 'off'
+            - country
+            - city
+          x-go-type-skip-optional-pointer: false
+        org_owners_see_addresses:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    Sighting:
+      type: object
+      required:
+        - credential_id
+        - actor
+        - network
+        - asn
+        - ua_family
+        - first_seen
+        - last_seen
+        - seen
+        - last_ip
+        - country
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        actor:
+          type: string
+          description: The principal's login now.
+        network:
+          type: string
+          description: The address's /24 (IPv4) or /48 (IPv6).
+        asn:
+          type: integer
+          format: int64
+          description: 0 without an ASN database.
+        ua_family:
+          type: string
+          description: 'The user agent''s product and major version: git/2, Firefox/133.'
+        first_seen:
+          type: string
+          format: date-time
+        last_seen:
+          type: string
+          format: date-time
+        seen:
+          type: integer
+          format: int64
+          description: Hours it was seen in, not every use.
+        last_ip:
+          type: string
+          description: The last full address; empty once the signal retention has passed.
+        country:
+          type: string
+          description: When the enterprise keeps countries.
+    SightingList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sighting'
     AuditEvent:
       type: object
       required:

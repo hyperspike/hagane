@@ -89,8 +89,10 @@ func (s *Server) RateLimit(next http.Handler) http.Handler {
 				s.auditRefusal(r, class, id, auth)
 			}
 			h.Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds())+1))
-			writeProblem(w, r, problem(http.StatusTooManyRequests, "rate_limited",
-				"You've made too many requests: wait for Retry-After seconds. GET /api/v1/rate_limit shows your budget."))
+			pr := problem(http.StatusTooManyRequests, "rate_limited",
+				"You've made too many requests: wait for Retry-After seconds. GET /api/v1/rate_limit shows your budget.")
+			s.refusedRateLimited(r, class, id, auth, pr)
+			writeProblem(w, r, pr)
 			return
 		}
 		next.ServeHTTP(w, r)

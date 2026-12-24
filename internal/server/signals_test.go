@@ -68,14 +68,15 @@ func TestSignals(t *testing.T) {
 	l, err := alice.ListEnterpriseSignalsWithResponse(ctx, "acme", nil)
 	want(t, "the enterprise owner reads", l, err, 200)
 	items := l.JSON200.Items
-	if len(items) != 4 {
+	// The four, and bob's token's first use from here (credential.use).
+	if len(items) != 5 {
 		t.Fatalf("signals %+v", items)
 	}
 	byClass := map[string]int{}
 	for _, g := range items {
 		byClass[g.Class]++
 	}
-	if byClass["git.access"] != 1 || byClass["git.refused"] != 2 || byClass["archive.download"] != 1 {
+	if byClass["git.access"] != 1 || byClass["git.refused"] != 2 || byClass["archive.download"] != 1 || byClass["credential.use"] != 1 {
 		t.Fatalf("classes %v", byClass)
 	}
 	for _, g := range items {
@@ -109,7 +110,7 @@ func TestSignals(t *testing.T) {
 	}{
 		{"refusals", client.ListEnterpriseSignalsParams{Class: ptr("git.refused")}, 2},
 		{"refused", client.ListEnterpriseSignalsParams{Outcome: ptr(client.ListEnterpriseSignalsParamsOutcomeRefused)}, 2},
-		{"bob's", client.ListEnterpriseSignalsParams{Actor: ptr("BOB")}, 3},
+		{"bob's", client.ListEnterpriseSignalsParams{Actor: ptr("BOB")}, 4},
 		{"no one's", client.ListEnterpriseSignalsParams{Actor: ptr("nobody")}, 0},
 		{"widgets'", client.ListEnterpriseSignalsParams{Repo: ptr("acme/widgets")}, 3},
 		{"acme's", client.ListEnterpriseSignalsParams{Org: ptr("acme")}, 3},
@@ -123,7 +124,7 @@ func TestSignals(t *testing.T) {
 	}
 	seen := map[int64]bool{}
 	var cursor *client.CursorParam
-	for range 4 {
+	for range 5 {
 		p, err := alice.ListEnterpriseSignalsWithResponse(ctx, "acme", &client.ListEnterpriseSignalsParams{Limit: ptr(client.LimitParam(1)), Cursor: cursor})
 		want(t, "a page", p, err, 200)
 		if len(p.JSON200.Items) != 1 || seen[p.JSON200.Items[0].Id] {
@@ -133,7 +134,7 @@ func TestSignals(t *testing.T) {
 		cursor = (*client.CursorParam)(p.JSON200.NextCursor)
 	}
 	if cursor != nil {
-		t.Fatal("a fifth page")
+		t.Fatal("a sixth page")
 	}
 
 	// The org's owners read the org's; members and agents don't.
@@ -169,7 +170,7 @@ func TestSignals(t *testing.T) {
 	since := start
 	v, err := alice.VerifyEnterpriseSignalsWithResponse(ctx, "acme", &client.VerifyEnterpriseSignalsParams{Since: &since})
 	want(t, "verify", v, err, 200)
-	if !v.JSON200.Verified || v.JSON200.RowsChecked != 4 || v.JSON200.HoursChecked < 3 || v.JSON200.AnchoredThrough == nil {
+	if !v.JSON200.Verified || v.JSON200.RowsChecked != 5 || v.JSON200.HoursChecked < 3 || v.JSON200.AnchoredThrough == nil {
 		t.Fatalf("verify %+v", v.JSON200)
 	}
 	// Changed after the fact, it shows.

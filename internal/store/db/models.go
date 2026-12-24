@@ -375,6 +375,8 @@ type Enterprise struct {
 	TokenAllowedScopes   []string
 	TokenPolicyWorkloads bool
 	TokenRequireApproval bool
+	SignalsGeo           string
+	SignalsOrgAddresses  bool
 }
 
 type EnterpriseMember struct {

@@ -1,6 +1,6 @@
 Signal:
   type: object
-  required: [id, at, class, outcome, actor, actor_kind, on_behalf_of, org, repo, source_ip, user_agent, detail]
+  required: [id, at, class, outcome, actor, actor_kind, on_behalf_of, org, repo, source_ip, user_agent, country, city, detail]
   properties:
     id: {type: integer, format: int64}
     at: {type: string, format: date-time, description: 'When it happened.'}
@@ -10,7 +10,9 @@ Signal:
         What was seen: git.access (a clone, fetch or ref advertisement),
         git.refused (refused at gitdb's door, or a pushed ref refused),
         lfs.download, registry.pull, archive.download (a source archive or
-        release file).
+        release file), api.refused (an API request refused: 401, 403, 429,
+        or 404 for a repo or org the caller can't see), credential.use (a
+        credential used from a new place, or again an hour later).
     outcome: {type: string, enum: [allowed, refused, error]}
     actor: {type: string, description: 'The principal''s login now; empty for an anonymous caller, or one since erased.'}
     actor_id: {type: string, format: uuid, nullable: true}
@@ -23,6 +25,8 @@ Signal:
     source_ip: {type: string}
     user_agent: {type: string}
     asn: {type: integer, format: int64, description: 'The address''s network, when the forge has an ASN database; 0 when not.'}
+    country: {type: string, description: 'ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city).'}
+    city: {type: string, description: 'When the enterprise keeps cities.'}
     detail:
       type: object
       additionalProperties: true
@@ -32,7 +36,14 @@ Signal:
         bytes_in, bytes_out, duration_ms, auth_method, and for a refusal
         reason, message and ref. lfs.download: objects, bytes.
         registry.pull: image, ref, digest. archive.download: kind (source
-        or release_asset), ref or tag and name.
+        or release_asset), ref or tag and name. api.refused: status, code
+        (unauthenticated, forbidden, insufficient_scope, sso_required,
+        ip_not_allowed, token_policy, agent_denied, not_found,
+        rate_limited), method, operation, org, repo, and for a token that
+        didn't authenticate token_sha256_prefix (8 hex characters).
+        credential.use: network, ua_family, credential_kind. Any class,
+        with an ASN database: asn_name, and network_tags (hosting, vpn,
+        tor).
 SignalPage:
   type: object
   required: [items]
@@ -57,3 +68,40 @@ SignalVerification:
     rows_checked: {type: integer, format: int64}
     anchored_through: {type: string, format: date-time, nullable: true, description: 'Hours before this are anchored; later ones aren''t yet, and aren''t checked.'}
     mismatches: {type: array, items: {$ref: '#/SignalHour'}, description: 'The hours that don''t match their anchor, or have rows and none.'}
+SignalSettings:
+  type: object
+  required: [retention_days, geo, org_owners_see_addresses, asn_database, geo_database]
+  properties:
+    retention_days: {type: integer, description: 'Signals older than this are removed (a legal hold keeps them).'}
+    geo:
+      type: string
+      enum: ['off', country, city]
+      description: 'How much of an address''s place is kept with each signal. Off keeps none: the country and city are never resolved.'
+    org_owners_see_addresses: {type: boolean, description: 'Whether org owners see the addresses in their org''s signals. Enterprise owners always do.'}
+    asn_database: {type: boolean, description: 'Whether the forge has an ASN database (HAGANE_ASN_DB).'}
+    geo_database: {type: boolean, description: 'Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database).'}
+UpdateSignalSettings:
+  type: object
+  properties:
+    retention_days: {type: integer, minimum: 30, maximum: 3650, x-go-type-skip-optional-pointer: false}
+    geo: {type: string, enum: ['off', country, city], x-go-type-skip-optional-pointer: false}
+    org_owners_see_addresses: {type: boolean, x-go-type-skip-optional-pointer: false}
+Sighting:
+  type: object
+  required: [credential_id, actor, network, asn, ua_family, first_seen, last_seen, seen, last_ip, country]
+  properties:
+    credential_id: {type: string, format: uuid}
+    actor: {type: string, description: 'The principal''s login now.'}
+    network: {type: string, description: 'The address''s /24 (IPv4) or /48 (IPv6).'}
+    asn: {type: integer, format: int64, description: '0 without an ASN database.'}
+    ua_family: {type: string, description: 'The user agent''s product and major version: git/2, Firefox/133.'}
+    first_seen: {type: string, format: date-time}
+    last_seen: {type: string, format: date-time}
+    seen: {type: integer, format: int64, description: 'Hours it was seen in, not every use.'}
+    last_ip: {type: string, description: 'The last full address; empty once the signal retention has passed.'}
+    country: {type: string, description: 'When the enterprise keeps countries.'}
+SightingList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Sighting'}}

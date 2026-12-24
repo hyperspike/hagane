@@ -48,7 +48,7 @@ An audit record says what changed. A signal says what was attempted or read.
 | `lfs.download` | Hagane LFS handler | repo, objects, bytes |
 | `registry.pull` | Hagane registry | repository, digest, bytes (replaces the `package.pulled` log line) |
 | `archive.download` | Hagane archive and release-asset handlers | repo, ref, format |
-| `api.refused` | `authorize`, `agentPolicy`, `bearerAuth`, the rate limiter, the validator's 404s for unknown repos | operation, status, problem code (`forbidden`, `insufficient_scope`, `sso_required`, `ip_refused`, `token_policy`, `rate_limited`, `unauthenticated`, `trust_boundary`, `frozen`) |
+| `api.refused` | `authorize`, `agentPolicy`, `bearerAuth`, the rate limiter, the validator's 404s for unknown repos | operation, status, problem code (`forbidden`, `insufficient_scope`, `sso_required`, `ip_not_allowed`, `token_policy`, `agent_denied`, `not_found`, `rate_limited`, `unauthenticated`; later `trust_boundary`, `frozen`) |
 | `git.refused` | gitdb router (a denied `Check`), policy hook, secret scanning | repo, op, ref, reason |
 | `auth.signin` | `internal/login` | provider, outcome, failure reason, amr, acr. The audit log keeps its own records, and these sit alongside them |
 | `credential.use` | `authenticate` | credential kind, network (§3.1), ASN, user-agent family. Written only when a sighting is new or an hour has passed since it was last written (§3.1) |
@@ -93,11 +93,13 @@ The stream also answers roadmap #13 by itself. Clone and fetch records go to the
 
 ### 2.3 Refusals, in Hagane
 
-- **`audit` middleware.** Today it returns on error. It will hand the error to the signal writer instead, together with the operation, the principal (if any), the credential, and the problem's code. The audit record itself is unchanged: refusals don't enter `audit_log`, except as below.
-- **`bearerAuth`.** A 401 has no principal. The signal carries the address and a hash prefix of the presented token, the first 8 hex characters of its SHA-256. That is enough to group probes with one stolen token, and too little to reverse.
-- **`hagane_sso_satisfied`.** It is SQL and can't write a signal cheaply, so it says why it refused. A transaction setting, `hagane.refusal` (`sso`, `ip`, `token_policy`), is read by `authorize` when the permission check fails.
+- **The `refusals` middleware** (built in slice 2). It sits just outside `authorize`, so it sees what `authorize`, `agentPolicy` and the handlers refuse: every 401, 403 and 429, and the 404s `authorize` gives for a repo or org the caller can't see. A handler's own 404 (no such issue) comes after `authorize` let the request through, and isn't a refusal. The signal has the operation, status, problem code, method, and the org and repo the path names.
+  - **Whose it is:** the caller's enterprise. For an anonymous caller, the enterprise of the org the path names; with neither, it isn't recorded. A caller from another enterprise is recorded in both: the caller's copy says who, and the target's says only that someone foreign probed it (`foreign: true`, no principal or credential).
+- **`bearerAuth`.** A 401 has no principal. The signal carries the address and a hash prefix of the presented token, the first 8 hex characters of its SHA-256. That is enough to group probes with one stolen token, and too little to reverse. The path's org, read before routing, says whose it is.
+- **The rate limiter.** A 429 is an `api.refused` signal at most once a minute per caller and class. A flood is one signal a minute, and the audit log's hourly `rate_limit.exceeded` count sits beside it.
+- **Why, without `hagane.refusal`.** The design had `hagane_sso_satisfied` say why it refused in a transaction setting. It wasn't needed: `authorize` already answers with the reason's own problem code (`sso_required`, `ip_not_allowed`, `token_policy`), and the code goes in the signal.
 - **The policy hook and secret scanning** tell gitdb why they refused, and gitdb records the refusal in `git_access`. A rejected push that contained a Hagane token also raises a finding at once (§4.3, `leaked-token-push`).
-- **In the audit log.** Three refusals also go to `audit_log`, at most one record per principal and rule per hour, as `rate_limit.exceeded` does: `security.refused.ip`, `security.refused.frozen` and `security.refused.trust_boundary`. Those are the refusals an auditor asks about.
+- **In the audit log.** Three refusals also go to `audit_log`, at most one record per principal and rule per hour, as `rate_limit.exceeded` does: `security.refused.ip`, `security.refused.frozen` and `security.refused.trust_boundary`. Those are the refusals an auditor asks about. Slice 2 writes `security.refused.ip`, with the org whose allowlist refused and how many refusals the hour before had; the other two come with freezing and agents.
 
 ### 2.4 Storage: a database of its own
 
@@ -168,6 +170,10 @@ A principal's profile is the union of its credentials' sightings. Profiles are k
 
 - **Learning.** A credential is learning for its first 7 days or first 50 uses, whichever is later. While a credential is learning, no rule that keys on newness fires for it. A credential unused for 30 days goes back to learning, but the wake-up itself is a signal (§4.3, `dormant-credential`).
 - **In-line check.** `authenticate` already reads the credential. It looks the sighting up in Valkey (`hagane:sight:<cred>`, a set of network/ASN/UA keys with a 30-day TTL), with the database as the source of truth. The lookup is one round trip, and the token-policy limiter already makes one per request, so the two are pipelined.
+- **As built (slice 2).** Simpler than the above, and enough until slice 3's rules need newness in-line.
+  - `bearerAuth` and `sessionAuth` write a `credential.use` signal when (credential, network, ASN, UA family) is new to the process this hour, and then new to every replica this hour, through the rate limiter's Valkey (one round trip, only on the process's first sight of the key in the hour).
+  - `signals_insert` keeps `sightings` from those rows. So `seen` counts hours seen in, not uses, and slice 3's "first 50 uses" becomes 50 hours seen.
+  - Retention clears `last_ip` from sightings last seen before the enterprise's signal retention; a legal hold keeps it. The network stays.
 
 ### 3.2 ASN and geolocation
 
@@ -179,6 +185,10 @@ A principal's profile is the union of its credentials' sightings. Profiles are k
   - Tor from the exit list, if supplied.
 - **Geo is per enterprise:** `geo: off | country | city`, default `off`. With it off, `country` and `city` are never stored, not just hidden. Turning it on applies from then on; it is not retroactive.
 - **Without an ASN file,** the rules that need ASN fall back to the network prefix, which is noisier, and the security pages say so.
+- **As built (slice 2):** `internal/geoip` reads MaxMind's and DB-IP's layouts and IPinfo Lite's (whose one file has the ASN and the country), checking the files once a minute and reopening one replaced by rename.
+  - `HAGANE_ASN_TAGS` is `<asn> hosting|vpn` a line; `HAGANE_TOR_EXITS` is the Tor Project's exit list, or one address a line.
+  - Each signal gets `asn`, and in `detail` `asn_name` and `network_tags`; `country` and `city` only at the enterprise's level.
+  - The settings are `GET` and `PATCH /enterprises/{e}/signals/settings`: `retention_days`, `geo`, and `org_owners_see_addresses` (default on; off, an org's owners see the network, not the address). They also say whether the forge has each database.
 
 ## 4. Detection
 
@@ -419,6 +429,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
    - This closes roadmap #13 and the LFS and registry gaps.
    - On main 2026-12-24 (Hagane 00139, gitdb 0044): everything here, the stream classes following the same day (00144). With it come `hagane migrate` making `hagane_signals` and the `HAGANE_SIGNALS=off` switch. Without the database, `serve` warns and records nothing, and the three operations answer 503.
 2. **Refusals and sightings.** `api.refused`, `git.refused`, `credential.use`, `hagane.refusal`, sightings, and ASN/geo files.
+   - Built 2026-12-24 (Hagane 00151, signals 0002): `api.refused` from the `refusals` middleware, `bearerAuth` and the rate limiter (§2.3); `security.refused.ip` in the audit log; `credential.use` and the `sightings` table (§3.1), read at `GET /user/sightings` and `GET /enterprises/{e}/sightings`; the ASN and geo files and the enterprise's settings (§3.2). `git.refused` came with slice 1. `hagane.refusal` wasn't needed (§2.3).
 3. **Findings, freezing, built-in rules.**
    - The rule engine (in-line and streaming), findings, notifications, frozen state, and owners' credential management.
    - Built-ins ship in `notify` for one release on our own instance, to tune thresholds, then switch to their default modes.

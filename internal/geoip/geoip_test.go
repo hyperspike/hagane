@@ -112,15 +112,15 @@ func TestNetworkAndUA(t *testing.T) {
 		}
 	}
 	for ua, want := range map[string]string{
-		"git/2.47.1":                    "git/2",
-		"git/2.47.1 (Apple Git-154)":    "git/2",
-		"Go-http-client/1.1":            "Go-http-client/1",
-		"curl/8.7.1":                    "curl/8",
-		"":                              "",
-		"weird":                         "weird",
-		"Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0":                                          "Firefox/133",
-		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36":             "Chrome/131",
-		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0": "Edge/131",
+		"git/2.47.1":                 "git/2",
+		"git/2.47.1 (Apple Git-154)": "git/2",
+		"Go-http-client/1.1":         "Go-http-client/1",
+		"curl/8.7.1":                 "curl/8",
+		"":                           "",
+		"weird":                      "weird",
+		"Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0":                                             "Firefox/133",
+		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36":                "Chrome/131",
+		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0":    "Edge/131",
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15": "Safari/18",
 	} {
 		if got := geoip.UAFamily(ua); got != want {

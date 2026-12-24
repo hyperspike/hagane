@@ -1,0 +1,21 @@
+get:
+  operationId: listMySightings
+  summary: List where your credentials were used from
+  description: |
+    Your sightings: each network, ASN and user-agent family each of your
+    tokens and sessions was used with, newest first. For an agent, the
+    agent's own.
+  tags: [signals]
+  x-permission: user.tokens.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: The sightings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SightingList'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

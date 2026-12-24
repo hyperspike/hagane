@@ -25,6 +25,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/egress"
+	"github.com/hyperspike/hagane/internal/geoip"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/ratelimit"
@@ -85,6 +86,14 @@ type Server struct {
 	// none, when nothing is recorded (security-signals.md §2).
 	sigStore *signals.Store
 	signals  *signals.Writer
+	// geo resolves signals' addresses (nil: none); sigSettings caches each
+	// enterprise's signal settings; hourly is onceAnHour without Valkey,
+	// minutely the 429s' gate.
+	geo         *geoip.Resolver
+	sigSettings sigSettings
+	sigOrgs     sigOrgs
+	hourly      gate
+	minutely    gate
 }
 
 // Options configure a Server.
@@ -143,6 +152,8 @@ type Options struct {
 	// Signals is the security signals database; without it, no signals are
 	// recorded. RunSignals runs its workers.
 	Signals *signals.Store
+	// Geo resolves signals' addresses to networks and places; nil for none.
+	Geo *geoip.Resolver
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -164,6 +175,8 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
+	s.geo = opts.Geo
+	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {
 		s.sigStore, s.signals = opts.Signals, signals.NewWriter(opts.Signals, 10000)
 	}
@@ -191,8 +204,9 @@ func New(s *Server) http.Handler {
 	mux := http.NewServeMux()
 	for _, m := range []struct{ prefix, surface string }{{"/api/v1", "public"}, {"/api/ui", "ui"}} {
 		strict := api.NewStrictHandlerWithOptions(s,
-			// Run order is the reverse of this list: the span's name, surface, a large upload's bytes, tx, authorize, agentPolicy, audit.
-			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.txMiddleware, s.spoolUploads, surface(m.surface), traceOperation},
+			// Run order is the reverse of this list: the span's name, surface, a large upload's bytes, tx, refusals, authorize,
+			// agentPolicy, audit.
+			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.refusals, s.txMiddleware, s.spoolUploads, surface(m.surface), traceOperation},
 			api.StrictHTTPServerOptions{RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: responseError})
 		h := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 			BaseURL:          m.prefix,
@@ -310,9 +324,12 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 			}
 			// A session cookie's secret is not a bearer token.
 			if p == nil || (c.Kind != "token" && c.Kind != "svid") {
-				writeProblem(w, r, problem(http.StatusUnauthorized, "unauthenticated", "Invalid token."))
+				pr := problem(http.StatusUnauthorized, "unauthenticated", "Invalid token.")
+				s.refusedUnauthenticated(r, tok, pr)
+				writeProblem(w, r, pr)
 				return
 			}
+			s.sight(r, p, c)
 			ctx := context.WithValue(r.Context(), principalKey, p)
 			r = r.WithContext(context.WithValue(ctx, credentialKey, c))
 		}
@@ -331,6 +348,7 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 			// Sessions are for humans: an agent credential is never a session,
 			// so x-agent approval (202) can't happen on /api/ui.
 			if p != nil && c.Kind == "session" && p.Kind != "agent" {
+				s.sight(r, p, c)
 				ctx := context.WithValue(r.Context(), principalKey, p)
 				r = r.WithContext(context.WithValue(ctx, credentialKey, c))
 			}

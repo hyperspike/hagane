@@ -11212,6 +11212,40 @@
     }
   },
   {
+    "name": "list_my_sightings",
+    "title": "List where your credentials were used from",
+    "description": "List where your credentials were used from. Your sightings: each network, ASN and user-agent family each of your\ntokens and sessions was used with, newest first. For an agent, the\nagent's own.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listMySightings",
+      "method": "GET",
+      "path": "/user/sightings"
+    }
+  },
+  {
     "name": "list_notifications",
     "title": "Read your inbox",
     "description": "Read your inbox. The issues and pull requests something happened on that you should know\nof, newest first, each once. Titles and states are as they are now, and\na thread you can no longer read isn't listed.",

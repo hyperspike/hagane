@@ -2397,6 +2397,27 @@ func (e SignalOutcome) Valid() bool {
 	}
 }
 
+// Defines values for SignalSettingsGeo.
+const (
+	SignalSettingsGeoCity    SignalSettingsGeo = "city"
+	SignalSettingsGeoCountry SignalSettingsGeo = "country"
+	SignalSettingsGeoOff     SignalSettingsGeo = "off"
+)
+
+// Valid indicates whether the value is a known member of the SignalSettingsGeo enum.
+func (e SignalSettingsGeo) Valid() bool {
+	switch e {
+	case SignalSettingsGeoCity:
+		return true
+	case SignalSettingsGeoCountry:
+		return true
+	case SignalSettingsGeoOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SigningKeyKind.
 const (
 	SigningKeyGPG SigningKeyKind = "gpg"
@@ -2928,6 +2949,27 @@ func (e UpdatePullBranchMethod) Valid() bool {
 	case UpdateByMerge:
 		return true
 	case UpdateByRebase:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateSignalSettingsGeo.
+const (
+	UpdateSignalSettingsGeoCity    UpdateSignalSettingsGeo = "city"
+	UpdateSignalSettingsGeoCountry UpdateSignalSettingsGeo = "country"
+	UpdateSignalSettingsGeoOff     UpdateSignalSettingsGeo = "off"
+)
+
+// Valid indicates whether the value is a known member of the UpdateSignalSettingsGeo enum.
+func (e UpdateSignalSettingsGeo) Valid() bool {
+	switch e {
+	case UpdateSignalSettingsGeoCity:
+		return true
+	case UpdateSignalSettingsGeoCountry:
+		return true
+	case UpdateSignalSettingsGeoOff:
 		return true
 	default:
 		return false
@@ -10367,6 +10409,38 @@ type SetTokenPolicy struct {
 	RestrictScopes  *bool `json:"restrict_scopes,omitempty"`
 }
 
+// Sighting defines model for Sighting.
+type Sighting struct {
+	// Actor The principal's login now.
+	Actor string `json:"actor"`
+
+	// Asn 0 without an ASN database.
+	Asn int64 `json:"asn"`
+
+	// Country When the enterprise keeps countries.
+	Country      string             `json:"country"`
+	CredentialId openapi_types.UUID `json:"credential_id"`
+	FirstSeen    time.Time          `json:"first_seen"`
+
+	// LastIp The last full address; empty once the signal retention has passed.
+	LastIp   string    `json:"last_ip"`
+	LastSeen time.Time `json:"last_seen"`
+
+	// Network The address's /24 (IPv4) or /48 (IPv6).
+	Network string `json:"network"`
+
+	// Seen Hours it was seen in, not every use.
+	Seen int64 `json:"seen"`
+
+	// UaFamily The user agent's product and major version: git/2, Firefox/133.
+	UaFamily string `json:"ua_family"`
+}
+
+// SightingList defines model for SightingList.
+type SightingList struct {
+	Items []Sighting `json:"items"`
+}
+
 // Signal defines model for Signal.
 type Signal struct {
 	// Actor The principal's login now; empty for an anonymous caller, or one since erased.
@@ -10382,11 +10456,19 @@ type Signal struct {
 	// At When it happened.
 	At time.Time `json:"at"`
 
+	// City When the enterprise keeps cities.
+	City string `json:"city"`
+
 	// Class What was seen: git.access (a clone, fetch or ref advertisement),
 	// git.refused (refused at gitdb's door, or a pushed ref refused),
 	// lfs.download, registry.pull, archive.download (a source archive or
-	// release file).
-	Class        string              `json:"class"`
+	// release file), api.refused (an API request refused: 401, 403, 429,
+	// or 404 for a repo or org the caller can't see), credential.use (a
+	// credential used from a new place, or again an hour later).
+	Class string `json:"class"`
+
+	// Country ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city).
+	Country      string              `json:"country"`
 	CredentialId *openapi_types.UUID `json:"credential_id"`
 
 	// Detail By class. git.access and git.refused: transport, service, kind
@@ -10394,7 +10476,14 @@ type Signal struct {
 	// bytes_in, bytes_out, duration_ms, auth_method, and for a refusal
 	// reason, message and ref. lfs.download: objects, bytes.
 	// registry.pull: image, ref, digest. archive.download: kind (source
-	// or release_asset), ref or tag and name.
+	// or release_asset), ref or tag and name. api.refused: status, code
+	// (unauthenticated, forbidden, insufficient_scope, sso_required,
+	// ip_not_allowed, token_policy, agent_denied, not_found,
+	// rate_limited), method, operation, org, repo, and for a token that
+	// didn't authenticate token_sha256_prefix (8 hex characters).
+	// credential.use: network, ua_family, credential_kind. Any class,
+	// with an ASN database: asn_name, and network_tags (hosting, vpn,
+	// tor).
 	Detail map[string]any `json:"detail"`
 	Id     int64          `json:"id"`
 
@@ -10438,6 +10527,27 @@ type SignalPage struct {
 	Items      []Signal `json:"items"`
 	NextCursor *string  `json:"next_cursor"`
 }
+
+// SignalSettings defines model for SignalSettings.
+type SignalSettings struct {
+	// AsnDatabase Whether the forge has an ASN database (HAGANE_ASN_DB).
+	AsnDatabase bool `json:"asn_database"`
+
+	// Geo How much of an address's place is kept with each signal. Off keeps none: the country and city are never resolved.
+	Geo SignalSettingsGeo `json:"geo"`
+
+	// GeoDatabase Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database).
+	GeoDatabase bool `json:"geo_database"`
+
+	// OrgOwnersSeeAddresses Whether org owners see the addresses in their org's signals. Enterprise owners always do.
+	OrgOwnersSeeAddresses bool `json:"org_owners_see_addresses"`
+
+	// RetentionDays Signals older than this are removed (a legal hold keeps them).
+	RetentionDays int `json:"retention_days"`
+}
+
+// SignalSettingsGeo How much of an address's place is kept with each signal. Off keeps none: the country and city are never resolved.
+type SignalSettingsGeo string
 
 // SignalVerification defines model for SignalVerification.
 type SignalVerification struct {
@@ -11324,6 +11434,16 @@ type UpdateRuleset struct {
 	Target       *RulesetTarget      `json:"target,omitempty"`
 }
 
+// UpdateSignalSettings defines model for UpdateSignalSettings.
+type UpdateSignalSettings struct {
+	Geo                   *UpdateSignalSettingsGeo `json:"geo,omitempty"`
+	OrgOwnersSeeAddresses *bool                    `json:"org_owners_see_addresses,omitempty"`
+	RetentionDays         *int                     `json:"retention_days,omitempty"`
+}
+
+// UpdateSignalSettingsGeo defines model for UpdateSignalSettings.Geo.
+type UpdateSignalSettingsGeo string
+
 // UpdateTeam A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
 // false) so that empty values can be set, not mistaken for absent.
 type UpdateTeam struct {
@@ -12088,6 +12208,13 @@ type ListEnterpriseRulesetsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEnterpriseSightingsParams defines parameters for ListEnterpriseSightings.
+type ListEnterpriseSightingsParams struct {
+	// Actor The principal's login.
+	Actor *string     `form:"actor,omitempty" json:"actor,omitempty"`
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListEnterpriseSignalsParams defines parameters for ListEnterpriseSignals.
@@ -13833,6 +13960,11 @@ type CreateUserRepositoryParams struct {
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
 }
 
+// ListMySightingsParams defines parameters for ListMySightings.
+type ListMySightingsParams struct {
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListStarredReposParams defines parameters for ListStarredRepos.
 type ListStarredReposParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -13961,6 +14093,9 @@ type CreateEnterpriseRulesetJSONRequestBody = CreateRuleset
 
 // UpdateEnterpriseRulesetJSONRequestBody defines body for UpdateEnterpriseRuleset for application/json ContentType.
 type UpdateEnterpriseRulesetJSONRequestBody = UpdateRuleset
+
+// UpdateSignalSettingsJSONRequestBody defines body for UpdateSignalSettings for application/json ContentType.
+type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
 
 // SetEnterpriseTokenPolicyJSONRequestBody defines body for SetEnterpriseTokenPolicy for application/json ContentType.
 type SetEnterpriseTokenPolicyJSONRequestBody = SetTokenPolicy
@@ -15416,6 +15551,14 @@ type ClientInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseSightings List where the enterprise's credentials were used from
+	//
+	// Sightings: one for each credential, network, ASN and user-agent family
+	// it was used with. Newest first, at most limit.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/sightings (the `ListEnterpriseSightings` operationId).
+	ListEnterpriseSightings(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListEnterpriseSignals Read the enterprise's security signals
 	//
 	// What was attempted or read in the enterprise: clones and fetches,
@@ -15424,6 +15567,33 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
 	ListEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSignalSettings Get the enterprise's security signal settings
+	//
+	// Corresponds with GET /enterprises/{enterprise}/signals/settings (the `GetSignalSettings` operationId).
+	GetSignalSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSignalSettingsWithBody Change the enterprise's security signal settings
+	//
+	// Retention, whether signals keep the address's country or city (off by
+	// default), and whether org owners see addresses. Turning geo on applies
+	// to signals from then: earlier ones aren't resolved again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+	UpdateSignalSettingsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSignalSettings Change the enterprise's security signal settings
+	//
+	// Retention, whether signals keep the address's country or city (off by
+	// default), and whether org owners see addresses. Turning geo on applies
+	// to signals from then: earlier ones aren't resolved again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+	UpdateSignalSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateSignalSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// VerifyEnterpriseSignals Verify the security signals against their anchors
 	//
@@ -20022,6 +20192,15 @@ type ClientInterface interface {
 	// Corresponds with DELETE /user/sessions/{session_id} (the `RevokeUserSession` operationId).
 	RevokeUserSession(ctx context.Context, sessionId SessionIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMySightings List where your credentials were used from
+	//
+	// Your sightings: each network, ASN and user-agent family each of your
+	// tokens and sessions was used with, newest first. For an agent, the
+	// agent's own.
+	//
+	// Corresponds with GET /user/sightings (the `ListMySightings` operationId).
+	ListMySightings(ctx context.Context, params *ListMySightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListSigningKeys List your signing keys
 	//
 	// The SSH and OpenPGP keys your commits' signatures verify with.
@@ -22058,6 +22237,24 @@ func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise Enterpr
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseSightings List where the enterprise's credentials were used from
+//
+// Sightings: one for each credential, network, ASN and user-agent family
+// it was used with. Newest first, at most limit.
+//
+// Corresponds with GET /enterprises/{enterprise}/sightings (the `ListEnterpriseSightings` operationId).
+func (c *Client) ListEnterpriseSightings(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseSightingsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListEnterpriseSignals Read the enterprise's security signals
 //
 // What was attempted or read in the enterprise: clones and fetches,
@@ -22067,6 +22264,63 @@ func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise Enterpr
 // Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
 func (c *Client) ListEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListEnterpriseSignalsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSignalSettings Get the enterprise's security signal settings
+//
+// Corresponds with GET /enterprises/{enterprise}/signals/settings (the `GetSignalSettings` operationId).
+func (c *Client) GetSignalSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSignalSettingsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSignalSettingsWithBody Change the enterprise's security signal settings
+//
+// Retention, whether signals keep the address's country or city (off by
+// default), and whether org owners see addresses. Turning geo on applies
+// to signals from then: earlier ones aren't resolved again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+func (c *Client) UpdateSignalSettingsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSignalSettingsRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSignalSettings Change the enterprise's security signal settings
+//
+// Retention, whether signals keep the address's country or city (off by
+// default), and whether org owners see addresses. Turning geo on applies
+// to signals from then: earlier ones aren't resolved again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+func (c *Client) UpdateSignalSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateSignalSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSignalSettingsRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -31864,6 +32118,25 @@ func (c *Client) RevokeUserSession(ctx context.Context, sessionId SessionIDParam
 	return c.Client.Do(req)
 }
 
+// ListMySightings List where your credentials were used from
+//
+// Your sightings: each network, ASN and user-agent family each of your
+// tokens and sessions was used with, newest first. For an agent, the
+// agent's own.
+//
+// Corresponds with GET /user/sightings (the `ListMySightings` operationId).
+func (c *Client) ListMySightings(ctx context.Context, params *ListMySightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMySightingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListSigningKeys List your signing keys
 //
 // The SSH and OpenPGP keys your commits' signatures verify with.
@@ -35752,6 +36025,79 @@ func NewUpdateEnterpriseRulesetRequestWithBody(server string, enterprise Enterpr
 	return req, nil
 }
 
+// NewListEnterpriseSightingsRequest constructs an http.Request for the ListEnterpriseSightings method
+func NewListEnterpriseSightingsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/sightings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListEnterpriseSignalsRequest constructs an http.Request for the ListEnterpriseSignals method
 func NewListEnterpriseSignalsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams) (*http.Request, error) {
 	var err error
@@ -35905,6 +36251,87 @@ func NewListEnterpriseSignalsRequest(server string, enterprise EnterpriseParam, 
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetSignalSettingsRequest constructs an http.Request for the GetSignalSettings method
+func NewGetSignalSettingsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/signals/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSignalSettingsRequest calls the generic UpdateSignalSettings builder with application/json body
+func NewUpdateSignalSettingsRequest(server string, enterprise EnterpriseParam, body UpdateSignalSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSignalSettingsRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateSignalSettingsRequestWithBody constructs an http.Request for the UpdateSignalSettings method, with any body, and a specified content type
+func NewUpdateSignalSettingsRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/signals/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -61277,6 +61704,60 @@ func NewRevokeUserSessionRequest(server string, sessionId SessionIDParam) (*http
 	return req, nil
 }
 
+// NewListMySightingsRequest constructs an http.Request for the ListMySightings method
+func NewListMySightingsRequest(server string, params *ListMySightingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/sightings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListSigningKeysRequest constructs an http.Request for the ListSigningKeys method
 func NewListSigningKeysRequest(server string) (*http.Request, error) {
 	var err error
@@ -62986,6 +63467,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
 
+	// ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
+	//
+	// Sightings: one for each credential, network, ASN and user-agent family
+	// it was used with. Newest first, at most limit.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/sightings (the `ListEnterpriseSightings` operationId).
+	ListEnterpriseSightingsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSightingsResponse, error)
+
 	// ListEnterpriseSignalsWithResponse Read the enterprise's security signals
 	//
 	// What was attempted or read in the enterprise: clones and fetches,
@@ -62996,6 +63487,35 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
 	ListEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSignalsResponse, error)
+
+	// GetSignalSettingsWithResponse Get the enterprise's security signal settings
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/signals/settings (the `GetSignalSettings` operationId).
+	GetSignalSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetSignalSettingsResponse, error)
+
+	// UpdateSignalSettingsWithBodyWithResponse Change the enterprise's security signal settings
+	//
+	// Retention, whether signals keep the address's country or city (off by
+	// default), and whether org owners see addresses. Turning geo on applies
+	// to signals from then: earlier ones aren't resolved again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+	UpdateSignalSettingsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSignalSettingsResponse, error)
+
+	// UpdateSignalSettingsWithResponse Change the enterprise's security signal settings
+	//
+	// Retention, whether signals keep the address's country or city (off by
+	// default), and whether org owners see addresses. Turning geo on applies
+	// to signals from then: earlier ones aren't resolved again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+	UpdateSignalSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateSignalSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSignalSettingsResponse, error)
 
 	// VerifyEnterpriseSignalsWithResponse Verify the security signals against their anchors
 	//
@@ -68144,6 +68664,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /user/sessions/{session_id} (the `RevokeUserSession` operationId).
 	RevokeUserSessionWithResponse(ctx context.Context, sessionId SessionIDParam, reqEditors ...RequestEditorFn) (*RevokeUserSessionResponse, error)
 
+	// ListMySightingsWithResponse List where your credentials were used from
+	//
+	// Your sightings: each network, ASN and user-agent family each of your
+	// tokens and sessions was used with, newest first. For an agent, the
+	// agent's own.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/sightings (the `ListMySightings` operationId).
+	ListMySightingsWithResponse(ctx context.Context, params *ListMySightingsParams, reqEditors ...RequestEditorFn) (*ListMySightingsResponse, error)
+
 	// ListSigningKeysWithResponse List your signing keys
 	//
 	// The SSH and OpenPGP keys your commits' signatures verify with.
@@ -72507,6 +73038,68 @@ func (r UpdateEnterpriseRulesetResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseSightingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SightingList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseSightingsResponse) GetJSON200() *SightingList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseSightingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListEnterpriseSightingsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseSightingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseSightingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseSightingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseSightingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseSightingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListEnterpriseSignalsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -72563,6 +73156,123 @@ func (r ListEnterpriseSignalsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListEnterpriseSignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSignalSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SignalSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSignalSettingsResponse) GetJSON200() *SignalSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSignalSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSignalSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSignalSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSignalSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSignalSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSignalSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSignalSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SignalSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSignalSettingsResponse) GetJSON200() *SignalSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateSignalSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateSignalSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateSignalSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSignalSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSignalSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSignalSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSignalSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -97107,6 +97817,61 @@ func (r RevokeUserSessionResponse) ContentType() string {
 	return ""
 }
 
+type ListMySightingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SightingList
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMySightingsResponse) GetJSON200() *SightingList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListMySightingsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMySightingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMySightingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMySightingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMySightingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMySightingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListSigningKeysResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -99542,6 +100307,22 @@ func (c *ClientWithResponses) UpdateEnterpriseRulesetWithResponse(ctx context.Co
 	return ParseUpdateEnterpriseRulesetResponse(rsp)
 }
 
+// ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
+//
+// Sightings: one for each credential, network, ASN and user-agent family
+// it was used with. Newest first, at most limit.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/sightings (the `ListEnterpriseSightings` operationId).
+func (c *ClientWithResponses) ListEnterpriseSightingsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSightingsResponse, error) {
+	rsp, err := c.ListEnterpriseSightings(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseSightingsResponse(rsp)
+}
+
 // ListEnterpriseSignalsWithResponse Read the enterprise's security signals
 //
 // What was attempted or read in the enterprise: clones and fetches,
@@ -99557,6 +100338,53 @@ func (c *ClientWithResponses) ListEnterpriseSignalsWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseListEnterpriseSignalsResponse(rsp)
+}
+
+// GetSignalSettingsWithResponse Get the enterprise's security signal settings
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/signals/settings (the `GetSignalSettings` operationId).
+func (c *ClientWithResponses) GetSignalSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetSignalSettingsResponse, error) {
+	rsp, err := c.GetSignalSettings(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSignalSettingsResponse(rsp)
+}
+
+// UpdateSignalSettingsWithBodyWithResponse Change the enterprise's security signal settings
+//
+// Retention, whether signals keep the address's country or city (off by
+// default), and whether org owners see addresses. Turning geo on applies
+// to signals from then: earlier ones aren't resolved again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+func (c *ClientWithResponses) UpdateSignalSettingsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSignalSettingsResponse, error) {
+	rsp, err := c.UpdateSignalSettingsWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSignalSettingsResponse(rsp)
+}
+
+// UpdateSignalSettingsWithResponse Change the enterprise's security signal settings
+//
+// Retention, whether signals keep the address's country or city (off by
+// default), and whether org owners see addresses. Turning geo on applies
+// to signals from then: earlier ones aren't resolved again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/signals/settings (the `UpdateSignalSettings` operationId).
+func (c *ClientWithResponses) UpdateSignalSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateSignalSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSignalSettingsResponse, error) {
+	rsp, err := c.UpdateSignalSettings(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSignalSettingsResponse(rsp)
 }
 
 // VerifyEnterpriseSignalsWithResponse Verify the security signals against their anchors
@@ -107820,6 +108648,23 @@ func (c *ClientWithResponses) RevokeUserSessionWithResponse(ctx context.Context,
 	return ParseRevokeUserSessionResponse(rsp)
 }
 
+// ListMySightingsWithResponse List where your credentials were used from
+//
+// Your sightings: each network, ASN and user-agent family each of your
+// tokens and sessions was used with, newest first. For an agent, the
+// agent's own.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/sightings (the `ListMySightings` operationId).
+func (c *ClientWithResponses) ListMySightingsWithResponse(ctx context.Context, params *ListMySightingsParams, reqEditors ...RequestEditorFn) (*ListMySightingsResponse, error) {
+	rsp, err := c.ListMySightings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMySightingsResponse(rsp)
+}
+
 // ListSigningKeysWithResponse List your signing keys
 //
 // The SSH and OpenPGP keys your commits' signatures verify with.
@@ -111315,6 +112160,53 @@ func ParseUpdateEnterpriseRulesetResponse(rsp *http.Response) (*UpdateEnterprise
 	return response, nil
 }
 
+// ParseListEnterpriseSightingsResponse parses an HTTP response from a ListEnterpriseSightingsWithResponse call
+func ParseListEnterpriseSightingsResponse(rsp *http.Response) (*ListEnterpriseSightingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseSightingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SightingList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListEnterpriseSignalsResponse parses an HTTP response from a ListEnterpriseSignalsWithResponse call
 func ParseListEnterpriseSignalsResponse(rsp *http.Response) (*ListEnterpriseSignalsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -111349,6 +112241,93 @@ func ParseListEnterpriseSignalsResponse(rsp *http.Response) (*ListEnterpriseSign
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSignalSettingsResponse parses an HTTP response from a GetSignalSettingsWithResponse call
+func ParseGetSignalSettingsResponse(rsp *http.Response) (*GetSignalSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSignalSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SignalSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSignalSettingsResponse parses an HTTP response from a UpdateSignalSettingsWithResponse call
+func ParseUpdateSignalSettingsResponse(rsp *http.Response) (*UpdateSignalSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSignalSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SignalSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -130955,6 +131934,46 @@ func ParseRevokeUserSessionResponse(rsp *http.Response) (*RevokeUserSessionRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMySightingsResponse parses an HTTP response from a ListMySightingsWithResponse call
+func ParseListMySightingsResponse(rsp *http.Response) (*ListMySightingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMySightingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SightingList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

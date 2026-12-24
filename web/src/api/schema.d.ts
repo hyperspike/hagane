@@ -1107,6 +1107,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/signals/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** Get the enterprise's security signal settings */
+        get: operations["getSignalSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the enterprise's security signal settings
+         * @description Retention, whether signals keep the address's country or city (off by
+         *     default), and whether org owners see addresses. Turning geo on applies
+         *     to signals from then: earlier ones aren't resolved again.
+         */
+        patch: operations["updateSignalSettings"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/sightings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List where the enterprise's credentials were used from
+         * @description Sightings: one for each credential, network, ASN and user-agent family
+         *     it was used with. Newest first, at most limit.
+         */
+        get: operations["listEnterpriseSightings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/sightings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List where your credentials were used from
+         * @description Your sightings: each network, ASN and user-agent family each of your
+         *     tokens and sessions was used with, newest first. For an agent, the
+         *     agent's own.
+         */
+        get: operations["listMySightings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/trust-domains": {
         parameters: {
             query?: never;
@@ -13888,7 +13960,9 @@ export interface components {
              * @description What was seen: git.access (a clone, fetch or ref advertisement),
              *     git.refused (refused at gitdb's door, or a pushed ref refused),
              *     lfs.download, registry.pull, archive.download (a source archive or
-             *     release file).
+             *     release file), api.refused (an API request refused: 401, 403, 429,
+             *     or 404 for a repo or org the caller can't see), credential.use (a
+             *     credential used from a new place, or again an hour later).
              */
             class: string;
             /** @enum {string} */
@@ -13915,13 +13989,24 @@ export interface components {
              * @description The address's network, when the forge has an ASN database; 0 when not.
              */
             asn?: number;
+            /** @description ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city). */
+            country: string;
+            /** @description When the enterprise keeps cities. */
+            city: string;
             /**
              * @description By class. git.access and git.refused: transport, service, kind
              *     (clone, fetch, ls-refs, advertise, push, auth), wants, haves,
              *     bytes_in, bytes_out, duration_ms, auth_method, and for a refusal
              *     reason, message and ref. lfs.download: objects, bytes.
              *     registry.pull: image, ref, digest. archive.download: kind (source
-             *     or release_asset), ref or tag and name.
+             *     or release_asset), ref or tag and name. api.refused: status, code
+             *     (unauthenticated, forbidden, insufficient_scope, sso_required,
+             *     ip_not_allowed, token_policy, agent_denied, not_found,
+             *     rate_limited), method, operation, org, repo, and for a token that
+             *     didn't authenticate token_sha256_prefix (8 hex characters).
+             *     credential.use: network, ua_family, credential_kind. Any class,
+             *     with an ASN database: asn_name, and network_tags (hosting, vpn,
+             *     tor).
              */
             detail: {
                 [key: string]: unknown;
@@ -13966,6 +14051,58 @@ export interface components {
             anchored_through?: string | null;
             /** @description The hours that don't match their anchor, or have rows and none. */
             mismatches: components["schemas"]["SignalHour"][];
+        };
+        SignalSettings: {
+            /** @description Signals older than this are removed (a legal hold keeps them). */
+            retention_days: number;
+            /**
+             * @description How much of an address's place is kept with each signal. Off keeps none: the country and city are never resolved.
+             * @enum {string}
+             */
+            geo: "off" | "country" | "city";
+            /** @description Whether org owners see the addresses in their org's signals. Enterprise owners always do. */
+            org_owners_see_addresses: boolean;
+            /** @description Whether the forge has an ASN database (HAGANE_ASN_DB). */
+            asn_database: boolean;
+            /** @description Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database). */
+            geo_database: boolean;
+        };
+        UpdateSignalSettings: {
+            retention_days?: number;
+            /** @enum {string} */
+            geo?: "off" | "country" | "city";
+            org_owners_see_addresses?: boolean;
+        };
+        Sighting: {
+            /** Format: uuid */
+            credential_id: string;
+            /** @description The principal's login now. */
+            actor: string;
+            /** @description The address's /24 (IPv4) or /48 (IPv6). */
+            network: string;
+            /**
+             * Format: int64
+             * @description 0 without an ASN database.
+             */
+            asn: number;
+            /** @description The user agent's product and major version: git/2, Firefox/133. */
+            ua_family: string;
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: date-time */
+            last_seen: string;
+            /**
+             * Format: int64
+             * @description Hours it was seen in, not every use.
+             */
+            seen: number;
+            /** @description The last full address; empty once the signal retention has passed. */
+            last_ip: string;
+            /** @description When the enterprise keeps countries. */
+            country: string;
+        };
+        SightingList: {
+            items: components["schemas"]["Sighting"][];
         };
         AuditEvent: {
             /**
@@ -17382,6 +17519,115 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSignalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateSignalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSignalSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseSightings: {
+        parameters: {
+            query?: {
+                /** @description The principal's login. */
+                actor?: string;
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sightings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SightingList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMySightings: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sightings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SightingList"];
+                };
+            };
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

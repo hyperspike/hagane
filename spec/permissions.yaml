@@ -265,7 +265,7 @@ permissions:
     description: Create, change and delete the enterprise's custom roles.
   enterprise.audit.read:
     resource: enterprise
-    description: Read and export the enterprise's whole audit log, verify its hash chain, and see its anchors, streams and retention.
+    description: Read and export the enterprise's whole audit log, verify its hash chain, and see its anchors, streams and retention; read its security signals, sightings and signal settings.
   enterprise.spiffe.read:
     resource: enterprise
     description: See the SPIFFE trust domains the enterprise trusts, and their keys.
@@ -381,7 +381,7 @@ permissions:
     description: Get a short-lived token for git over HTTPS, within your access and your credential's.
   user.tokens.read:
     resource: self
-    description: See your personal tokens, never their secrets, and, signed in, your sessions.
+    description: See your personal tokens, never their secrets, and, signed in, your sessions and where your credentials were used from.
   user.tokens.write:
     resource: self
     description: Revoke your personal tokens and, signed in, create them and end your sessions.

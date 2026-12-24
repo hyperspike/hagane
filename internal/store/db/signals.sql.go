@@ -12,6 +12,107 @@ import (
 	"github.com/google/uuid"
 )
 
+const auditRefusedIP = `-- name: AuditRefusedIP :exec
+SELECT hagane_audit_refused_ip($1::uuid, $2::uuid, $3::uuid, $4::text,
+  $5::bigint, $6::text, $7::text, $8::timestamptz)
+`
+
+type AuditRefusedIPParams struct {
+	Principal  uuid.UUID
+	Credential *uuid.UUID
+	Org        *uuid.UUID
+	Op         string
+	Refused    int64
+	Ip         string
+	UserAgent  string
+	At         time.Time
+}
+
+func (q *Queries) AuditRefusedIP(ctx context.Context, arg AuditRefusedIPParams) error {
+	_, err := q.db.Exec(ctx, auditRefusedIP,
+		arg.Principal,
+		arg.Credential,
+		arg.Org,
+		arg.Op,
+		arg.Refused,
+		arg.Ip,
+		arg.UserAgent,
+		arg.At,
+	)
+	return err
+}
+
+const getSignalSettings = `-- name: GetSignalSettings :one
+SELECT e.signals_retention_days, e.signals_geo, e.signals_org_addresses FROM enterprises e WHERE e.id = $1
+`
+
+type GetSignalSettingsRow struct {
+	SignalsRetentionDays int32
+	SignalsGeo           string
+	SignalsOrgAddresses  bool
+}
+
+// The request's enterprise's settings, as its owners may read them.
+func (q *Queries) GetSignalSettings(ctx context.Context, id uuid.UUID) (GetSignalSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getSignalSettings, id)
+	var i GetSignalSettingsRow
+	err := row.Scan(&i.SignalsRetentionDays, &i.SignalsGeo, &i.SignalsOrgAddresses)
+	return i, err
+}
+
+const setSignalSettings = `-- name: SetSignalSettings :one
+SELECT hagane_set_signal_settings($1::uuid, $2::int, $3::text,
+  $4::boolean)::boolean AS ok
+`
+
+type SetSignalSettingsParams struct {
+	EnterpriseID uuid.UUID
+	Days         *int32
+	Geo          *string
+	OrgAddresses *bool
+}
+
+func (q *Queries) SetSignalSettings(ctx context.Context, arg SetSignalSettingsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, setSignalSettings,
+		arg.EnterpriseID,
+		arg.Days,
+		arg.Geo,
+		arg.OrgAddresses,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const signalOrg = `-- name: SignalOrg :many
+SELECT o.enterprise_id::uuid AS enterprise_id, o.org_id::uuid AS org_id FROM hagane_signal_org($1::text) AS o
+`
+
+type SignalOrgRow struct {
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+}
+
+func (q *Queries) SignalOrg(ctx context.Context, login string) ([]SignalOrgRow, error) {
+	rows, err := q.db.Query(ctx, signalOrg, login)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SignalOrgRow{}
+	for rows.Next() {
+		var i SignalOrgRow
+		if err := rows.Scan(&i.EnterpriseID, &i.OrgID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const signalOrgs = `-- name: SignalOrgs :many
 SELECT o.id, o.login FROM orgs o WHERE o.id = ANY($1::uuid[])
 `
@@ -202,6 +303,44 @@ func (q *Queries) SignalRepos(ctx context.Context, ids []uuid.UUID) ([]SignalRep
 	for rows.Next() {
 		var i SignalReposRow
 		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const signalSettings = `-- name: SignalSettings :many
+SELECT s.enterprise_id::uuid AS enterprise_id, s.geo::text AS geo, s.org_addresses::boolean AS org_addresses,
+  s.retention_days::int AS retention_days
+FROM hagane_signal_settings() AS s
+`
+
+type SignalSettingsRow struct {
+	EnterpriseID  uuid.UUID
+	Geo           string
+	OrgAddresses  bool
+	RetentionDays int32
+}
+
+func (q *Queries) SignalSettings(ctx context.Context) ([]SignalSettingsRow, error) {
+	rows, err := q.db.Query(ctx, signalSettings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SignalSettingsRow{}
+	for rows.Next() {
+		var i SignalSettingsRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.Geo,
+			&i.OrgAddresses,
+			&i.RetentionDays,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
