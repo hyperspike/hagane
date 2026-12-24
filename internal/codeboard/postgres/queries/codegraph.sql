@@ -133,10 +133,14 @@ ORDER BY updated_at LIMIT @batch FOR UPDATE SKIP LOCKED;
 -- sync log sees only nodes whose degree moved.
 -- name: RefreshCodeNodeDegrees :execrows
 -- Similarity and change-pair edges are left out: degree measures structure.
+-- So are the planning file's (planning.md §6): an issue's degree would
+-- count the projects it is in, private ones too.
 WITH ends AS (
     SELECT src AS id FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+      AND origin_path <> '.hagane/planning'
     UNION ALL
     SELECT dst FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+      AND origin_path <> '.hagane/planning'
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -153,13 +157,16 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree;
 SELECT id, community FROM code_nodes WHERE graph_id = @graph_id::uuid ORDER BY key;
 
 -- Similarity and change-pair edges are left out: communities are structural.
+-- So are the planning file's.
 -- name: CodeEdgesForCommunities :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in');
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+  AND origin_path <> '.hagane/planning';
 
 -- Hub scores (hubscore.go): dependency edges, and the nodes of test and
 -- generated code, whose edges are left out.
 -- name: CodeEdgesForHubScores :many
-SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind = ANY(@kinds::text[]);
+SELECT src, dst, confidence FROM code_edges WHERE graph_id = @graph_id::uuid AND kind = ANY(@kinds::text[])
+  AND origin_path <> '.hagane/planning';
 
 -- name: CodePlumbingNodeIDs :many
 SELECT id FROM code_nodes
@@ -296,9 +303,10 @@ LIMIT @max_rows;
 
 -- Hubs rank by hub score, then degree; by degree alone with @by_degree, or
 -- before the worker has scored the graph (scores NULL).
+-- The planning file's issues and projects are never hubs.
 -- name: CodeHubs :many
 SELECT * FROM code_nodes
-WHERE graph_id = @graph_id AND NOT (kind = ANY(@exclude_kinds::text[]))
+WHERE graph_id = @graph_id AND NOT (kind = ANY(@exclude_kinds::text[])) AND file_path <> '.hagane/planning'
 ORDER BY CASE WHEN @by_degree::boolean THEN NULL ELSE hub_score END DESC NULLS LAST, degree DESC, key
 LIMIT @max_rows;
 
@@ -326,8 +334,11 @@ LIMIT @max_rows;
 SELECT coalesce((SELECT (attrs->>'commits')::integer FROM code_nodes
   WHERE graph_id = @graph_id AND key = 'churn:' || @path::text AND kind = 'churn'), 0)::integer AS commits;
 
+-- The planning file isn't counted: the stored report is every reader's,
+-- and a private project's nodes are not.
 -- name: CodeNodeKindCounts :many
-SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = @graph_id GROUP BY kind ORDER BY 2 DESC;
+SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = @graph_id AND file_path <> '.hagane/planning'
+GROUP BY kind ORDER BY 2 DESC;
 
 -- What extraction could not resolve, per language (graph_report): files,
 -- call edges, calls whose target is unknown (file attrs.unresolved_calls),
@@ -355,10 +366,11 @@ ORDER BY 4 DESC, 3 DESC, 1;
 
 -- name: CodeEdgeKindCounts :many
 SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = @graph_id
+  AND origin_path <> '.hagane/planning'
 GROUP BY kind, provenance ORDER BY 3 DESC;
 
 -- name: CodeFileCount :one
-SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = @graph_id;
+SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = @graph_id AND file_path <> '.hagane/planning';
 
 -- name: PresentCodeEdgeKinds :many
 SELECT DISTINCT kind FROM code_edges WHERE graph_id = @graph_id AND kind = ANY(@kinds::text[]);
@@ -458,8 +470,8 @@ SELECT coalesce(h.key, b.key)::text AS key, coalesce(h.kind, b.kind)::text AS ki
        coalesce(h.file_path, b.file_path)::text AS file_path,
        (CASE WHEN b.id IS NULL THEN 'added' WHEN h.id IS NULL THEN 'removed' ELSE 'changed' END)::text AS change,
        b.signature AS old_signature, h.signature AS new_signature
-FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @base::uuid) b
-FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @head::uuid) h ON h.key = b.key
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @base::uuid AND file_path <> '.hagane/planning') b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @head::uuid AND file_path <> '.hagane/planning') h ON h.key = b.key
 WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
 ORDER BY 3, 1
 LIMIT @max_rows;
@@ -470,8 +482,8 @@ SELECT coalesce(h.file_path, b.file_path)::text AS file_path,
        count(*) FILTER (WHERE b.id IS NULL)::bigint AS added,
        count(*) FILTER (WHERE h.id IS NULL)::bigint AS removed,
        count(*) FILTER (WHERE b.id IS NOT NULL AND h.id IS NOT NULL)::bigint AS changed
-FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @base::uuid) b
-FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @head::uuid) h ON h.key = b.key
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @base::uuid AND file_path <> '.hagane/planning') b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = @head::uuid AND file_path <> '.hagane/planning') h ON h.key = b.key
 WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
 GROUP BY 1
 ORDER BY count(*) DESC, 1;
@@ -484,10 +496,12 @@ ORDER BY count(*) DESC, 1;
 -- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)
@@ -507,10 +521,12 @@ LIMIT @max_rows;
 -- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = @base::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = @head::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = @base::uuid AND n.key = h.src)

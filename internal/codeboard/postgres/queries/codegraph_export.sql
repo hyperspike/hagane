@@ -1,3 +1,6 @@
+-- The planning file (.hagane/planning) is synthetic too: left out unless
+-- asked for, and then what the caller may read of it.
+--
 -- Whole-graph reads for exports and the portal's community overview
 -- (internal/codegraph/export.go, communitygraph.go). Both page by key so an
 -- export of a large graph streams in bounded memory inside one snapshot.
@@ -5,7 +8,7 @@
 -- name: CodeExportNodes :many
 SELECT * FROM code_nodes
 WHERE graph_id = @graph_id AND key > @after::text
-  AND (@include_synthetic::boolean OR NOT (kind = ANY(@synthetic_node_kinds::text[])))
+  AND (@include_synthetic::boolean OR NOT (kind = ANY(@synthetic_node_kinds::text[]) OR file_path = '.hagane/planning'))
 ORDER BY key
 LIMIT @max_rows;
 
@@ -17,7 +20,8 @@ FROM code_edges e
 JOIN code_nodes a ON a.id = e.src
 JOIN code_nodes b ON b.id = e.dst
 WHERE e.src = ANY(@src_ids::uuid[]) AND e.graph_id = @graph_id
-  AND (@include_synthetic::boolean OR NOT (e.kind = ANY(@synthetic_kinds::text[]) OR b.kind = ANY(@synthetic_node_kinds::text[])))
+  AND (@include_synthetic::boolean OR NOT (e.kind = ANY(@synthetic_kinds::text[]) OR b.kind = ANY(@synthetic_node_kinds::text[])
+                                         OR e.origin_path = '.hagane/planning' OR b.file_path = '.hagane/planning'))
 ORDER BY a.key, b.key, e.kind;
 
 -- Edge counts between pairs of the given communities, structural edges only.

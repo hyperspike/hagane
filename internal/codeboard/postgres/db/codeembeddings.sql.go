@@ -36,7 +36,7 @@ func (q *Queries) BackfillCodeEmbedJobs(ctx context.Context, model string) (int6
 
 const countCodeNodesWithoutEmbedding = `-- name: CountCodeNodesWithoutEmbedding :one
 SELECT count(*) FROM code_nodes n
-WHERE n.graph_id = $1 AND n.kind <> 'file'
+WHERE n.graph_id = $1 AND n.kind <> 'file' AND n.file_path <> '.hagane/planning'
   AND NOT EXISTS (SELECT 1 FROM code_node_embeddings e WHERE e.node_id = n.id AND e.model = $2::text)
 `
 
@@ -124,7 +124,7 @@ const listCodeNodesForEmbedding = `-- name: ListCodeNodesForEmbedding :many
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path, n.signature, n.summary, e.text_hash
 FROM code_nodes n
 LEFT JOIN code_node_embeddings e ON e.node_id = n.id AND e.model = $1::text
-WHERE n.graph_id = $2 AND n.kind NOT IN ('file', 'churn') AND n.id > $3
+WHERE n.graph_id = $2 AND n.kind NOT IN ('file', 'churn') AND n.file_path <> '.hagane/planning' AND n.id > $3
 ORDER BY n.id
 LIMIT $4::integer
 `

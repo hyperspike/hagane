@@ -701,10 +701,12 @@ func (q *Queries) CodeDocLinks(ctx context.Context, arg CodeDocLinksParams) ([]C
 const codeEdgeDiff = `-- name: CodeEdgeDiff :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = $3::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $2::uuid AND n.key = h.src)
@@ -777,10 +779,12 @@ func (q *Queries) CodeEdgeDiff(ctx context.Context, arg CodeEdgeDiffParams) ([]C
 const codeEdgeDiffCounts = `-- name: CodeEdgeDiffCounts :many
 WITH b AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = $1::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      h AS (SELECT s.key AS src, e.kind, d.key AS dst, e.origin_path, e.line, e.provenance
            FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
-           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')),
+           WHERE e.graph_id = $2::uuid AND e.kind NOT IN ('contains', 'method', 'semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+             AND e.origin_path <> '.hagane/planning'),
      changes AS (
        SELECT 'added'::text AS change, h.src, h.kind, h.dst, h.origin_path, h.line, h.provenance,
               (EXISTS (SELECT 1 FROM code_nodes n WHERE n.graph_id = $1::uuid AND n.key = h.src)
@@ -828,6 +832,7 @@ func (q *Queries) CodeEdgeDiffCounts(ctx context.Context, arg CodeEdgeDiffCounts
 
 const codeEdgeKindCounts = `-- name: CodeEdgeKindCounts :many
 SELECT kind, provenance, count(*)::bigint AS edges FROM code_edges WHERE graph_id = $1
+  AND origin_path <> '.hagane/planning'
 GROUP BY kind, provenance ORDER BY 3 DESC
 `
 
@@ -1011,6 +1016,7 @@ func (q *Queries) CodeEdgesBetweenCommunities(ctx context.Context, arg CodeEdges
 
 const codeEdgesForCommunities = `-- name: CodeEdgesForCommunities :many
 SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+  AND origin_path <> '.hagane/planning'
 `
 
 type CodeEdgesForCommunitiesRow struct {
@@ -1020,6 +1026,7 @@ type CodeEdgesForCommunitiesRow struct {
 }
 
 // Similarity and change-pair edges are left out: communities are structural.
+// So are the planning file's.
 func (q *Queries) CodeEdgesForCommunities(ctx context.Context, graphID uuid.UUID) ([]CodeEdgesForCommunitiesRow, error) {
 	rows, err := q.db.Query(ctx, codeEdgesForCommunities, graphID)
 	if err != nil {
@@ -1042,6 +1049,7 @@ func (q *Queries) CodeEdgesForCommunities(ctx context.Context, graphID uuid.UUID
 
 const codeEdgesForHubScores = `-- name: CodeEdgesForHubScores :many
 SELECT src, dst, confidence FROM code_edges WHERE graph_id = $1::uuid AND kind = ANY($2::text[])
+  AND origin_path <> '.hagane/planning'
 `
 
 type CodeEdgesForHubScoresParams struct {
@@ -1131,7 +1139,7 @@ func (q *Queries) CodeFileCommunities(ctx context.Context, graphID uuid.UUID) ([
 }
 
 const codeFileCount = `-- name: CodeFileCount :one
-SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = $1
+SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = $1 AND file_path <> '.hagane/planning'
 `
 
 func (q *Queries) CodeFileCount(ctx context.Context, graphID uuid.UUID) (int64, error) {
@@ -1462,7 +1470,7 @@ func (q *Queries) CodeHotspots(ctx context.Context, arg CodeHotspotsParams) ([]C
 
 const codeHubs = `-- name: CodeHubs :many
 SELECT id, org_id, repo_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes
-WHERE graph_id = $1 AND NOT (kind = ANY($2::text[]))
+WHERE graph_id = $1 AND NOT (kind = ANY($2::text[])) AND file_path <> '.hagane/planning'
 ORDER BY CASE WHEN $3::boolean THEN NULL ELSE hub_score END DESC NULLS LAST, degree DESC, key
 LIMIT $4
 `
@@ -1476,6 +1484,7 @@ type CodeHubsParams struct {
 
 // Hubs rank by hub score, then degree; by degree alone with @by_degree, or
 // before the worker has scored the graph (scores NULL).
+// The planning file's issues and projects are never hubs.
 func (q *Queries) CodeHubs(ctx context.Context, arg CodeHubsParams) ([]CodeNode, error) {
 	rows, err := q.db.Query(ctx, codeHubs,
 		arg.GraphID,
@@ -1732,8 +1741,8 @@ SELECT coalesce(h.key, b.key)::text AS key, coalesce(h.kind, b.kind)::text AS ki
        coalesce(h.file_path, b.file_path)::text AS file_path,
        (CASE WHEN b.id IS NULL THEN 'added' WHEN h.id IS NULL THEN 'removed' ELSE 'changed' END)::text AS change,
        b.signature AS old_signature, h.signature AS new_signature
-FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid) b
-FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $2::uuid) h ON h.key = b.key
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid AND file_path <> '.hagane/planning') b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $2::uuid AND file_path <> '.hagane/planning') h ON h.key = b.key
 WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
 ORDER BY 3, 1
 LIMIT $3
@@ -1788,8 +1797,8 @@ SELECT coalesce(h.file_path, b.file_path)::text AS file_path,
        count(*) FILTER (WHERE b.id IS NULL)::bigint AS added,
        count(*) FILTER (WHERE h.id IS NULL)::bigint AS removed,
        count(*) FILTER (WHERE b.id IS NOT NULL AND h.id IS NOT NULL)::bigint AS changed
-FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid) b
-FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $2::uuid) h ON h.key = b.key
+FROM (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $1::uuid AND file_path <> '.hagane/planning') b
+FULL JOIN (SELECT id, key, kind, file_path, signature FROM code_nodes WHERE graph_id = $2::uuid AND file_path <> '.hagane/planning') h ON h.key = b.key
 WHERE b.id IS NULL OR h.id IS NULL OR h.kind <> b.kind OR h.signature IS DISTINCT FROM b.signature
 GROUP BY 1
 ORDER BY count(*) DESC, 1
@@ -1899,7 +1908,8 @@ func (q *Queries) CodeNodeIDsOfKinds(ctx context.Context, arg CodeNodeIDsOfKinds
 }
 
 const codeNodeKindCounts = `-- name: CodeNodeKindCounts :many
-SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = $1 GROUP BY kind ORDER BY 2 DESC
+SELECT kind, count(*)::bigint AS nodes FROM code_nodes WHERE graph_id = $1 AND file_path <> '.hagane/planning'
+GROUP BY kind ORDER BY 2 DESC
 `
 
 type CodeNodeKindCountsRow struct {
@@ -1907,6 +1917,8 @@ type CodeNodeKindCountsRow struct {
 	Nodes int64
 }
 
+// The planning file isn't counted: the stored report is every reader's,
+// and a private project's nodes are not.
 func (q *Queries) CodeNodeKindCounts(ctx context.Context, graphID uuid.UUID) ([]CodeNodeKindCountsRow, error) {
 	rows, err := q.db.Query(ctx, codeNodeKindCounts, graphID)
 	if err != nil {
@@ -3435,8 +3447,10 @@ func (q *Queries) PruneCodeGraphChanges(ctx context.Context, maxRows int32) (int
 const refreshCodeNodeDegrees = `-- name: RefreshCodeNodeDegrees :execrows
 WITH ends AS (
     SELECT src AS id FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+      AND origin_path <> '.hagane/planning'
     UNION ALL
     SELECT dst FROM code_edges WHERE graph_id = $1::uuid AND kind NOT IN ('semantically_similar_to', 'changes_with', 'member', 'documents', 'documented_in')
+      AND origin_path <> '.hagane/planning'
 ), d AS (
     SELECT n.id, count(ends.id)::integer AS degree
     FROM code_nodes n LEFT JOIN ends ON ends.id = n.id
@@ -3450,6 +3464,8 @@ FROM d WHERE c.id = d.id AND c.degree <> d.degree
 // In+out edge count per node. Only changed values are written, so pgGraph's
 // sync log sees only nodes whose degree moved.
 // Similarity and change-pair edges are left out: degree measures structure.
+// So are the planning file's (planning.md §6): an issue's degree would
+// count the projects it is in, private ones too.
 func (q *Queries) RefreshCodeNodeDegrees(ctx context.Context, graphID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, refreshCodeNodeDegrees, graphID)
 	if err != nil {

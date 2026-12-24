@@ -602,6 +602,9 @@ FROM cb_graph_traverse($1::uuid, $2::uuid, $3::integer, $4::text[], $5::text, $6
 func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, root db.CodeNode, depth int, direction string, kinds []string, limit int) (Subgraph, error) {
 	sg := Subgraph{Root: nodeView(root, true)}
 	edgeTypes, none, err := presentKinds(ctx, q, graph, kinds)
+	if err == nil && !none && root.FilePath == PlanningPath {
+		edgeTypes, none, err = unprojected(ctx, tx, graph, kinds, edgeTypes)
+	}
 	if err != nil || none {
 		d := 0
 		sg.Root.Depth = &d

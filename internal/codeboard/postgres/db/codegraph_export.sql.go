@@ -75,7 +75,8 @@ FROM code_edges e
 JOIN code_nodes a ON a.id = e.src
 JOIN code_nodes b ON b.id = e.dst
 WHERE e.src = ANY($1::uuid[]) AND e.graph_id = $2
-  AND ($3::boolean OR NOT (e.kind = ANY($4::text[]) OR b.kind = ANY($5::text[])))
+  AND ($3::boolean OR NOT (e.kind = ANY($4::text[]) OR b.kind = ANY($5::text[])
+                                         OR e.origin_path = '.hagane/planning' OR b.file_path = '.hagane/planning'))
 ORDER BY a.key, b.key, e.kind
 `
 
@@ -137,7 +138,7 @@ const codeExportNodes = `-- name: CodeExportNodes :many
 
 SELECT id, org_id, repo_id, graph_id, key, kind, name, qualified_name, file_path, language, start_line, end_line, signature, summary, attrs, community, degree, hub_score, updated_at, reference FROM code_nodes
 WHERE graph_id = $1 AND key > $2::text
-  AND ($3::boolean OR NOT (kind = ANY($4::text[])))
+  AND ($3::boolean OR NOT (kind = ANY($4::text[]) OR file_path = '.hagane/planning'))
 ORDER BY key
 LIMIT $5
 `
@@ -150,6 +151,9 @@ type CodeExportNodesParams struct {
 	MaxRows            int32
 }
 
+// The planning file (.hagane/planning) is synthetic too: left out unless
+// asked for, and then what the caller may read of it.
+//
 // Whole-graph reads for exports and the portal's community overview
 // (internal/codegraph/export.go, communitygraph.go). Both page by key so an
 // export of a large graph streams in bounded memory inside one snapshot.

@@ -20,11 +20,13 @@ type Tx struct {
 
 // Actor is the request identity a transaction runs as. RLS policies read
 // the principal (cb_principal()) and the sets Hagane granted
-// (cb_read_repos() and the rest, migration 00061).
+// (cb_read_repos() and the rest, migration 00061), and the projects whose
+// planning nodes it may read (cb_read_projects(), 00069).
 type Actor struct {
 	ID                                uuid.UUID
 	ReadRepos, WriteRepos, AdminRepos []uuid.UUID
 	ReadOrgs, AdminOrgs               []uuid.UUID
+	ReadProjects                      []uuid.UUID
 }
 
 // WithTx runs fn in a transaction as the given principal with no auth
@@ -67,9 +69,9 @@ func withTx(ctx context.Context, pool *pgxpool.Pool, opts pgx.TxOptions, a Actor
 	if _, err = tx.Exec(ctx, `SELECT set_config('app.principal_id', $1, true),
 		set_config('app.read_repos', $2, true), set_config('app.write_repos', $3, true),
 		set_config('app.admin_repos', $4, true), set_config('app.read_orgs', $5, true),
-		set_config('app.admin_orgs', $6, true)`,
+		set_config('app.admin_orgs', $6, true), set_config('app.read_projects', $7, true)`,
 		principal, uuidSet(a.ReadRepos), uuidSet(a.WriteRepos), uuidSet(a.AdminRepos),
-		uuidSet(a.ReadOrgs), uuidSet(a.AdminOrgs)); err != nil {
+		uuidSet(a.ReadOrgs), uuidSet(a.AdminOrgs), uuidSet(a.ReadProjects)); err != nil {
 		return fmt.Errorf("set principal: %w", err)
 	}
 	if err = fn(Tx{Tx: tx, Q: db.New(tx)}); err != nil {

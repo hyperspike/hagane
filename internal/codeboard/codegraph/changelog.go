@@ -53,6 +53,10 @@ type changeCounts struct {
 // the head. It reads the nodes and edges the ingest can touch before the
 // ingest writes, then is told each node upserted and each edge inserted.
 //
+// The planning file (PlanningPath) is left out: issues and projects are
+// not code, and the log is every reader's, while a private project's
+// nodes are not.
+//
 // Edges are compared by fingerprint (a 64-bit hash of source key, kind
 // and target key), so a full re-ingest of a million edges holds two hash
 // sets, not the edges.
@@ -94,7 +98,7 @@ func newChangeLog(ctx context.Context, tx postgres.Tx, graph uuid.UUID, full boo
 	// Removed nodes, in key order so the log is deterministic.
 	var gone []string
 	for k, n := range c.before {
-		if (full || c.paths[n.file]) && !c.keep[k] {
+		if (full || c.paths[n.file]) && !c.keep[k] && n.file != PlanningPath {
 			gone = append(gone, k)
 		}
 	}
@@ -166,6 +170,9 @@ func (c *changeLog) readEdges(ctx context.Context, tx postgres.Tx, graph uuid.UU
 		if err := rows.Scan(&src, &kind, &dst, &origin, &prov, &line); err != nil {
 			return err
 		}
+		if origin == PlanningPath {
+			continue
+		}
 		fp := c.edgeFP(src, kind, dst)
 		byOrigin := c.full || c.paths[origin]
 		if byOrigin {
@@ -182,6 +189,9 @@ func (c *changeLog) readEdges(ctx context.Context, tx postgres.Tx, graph uuid.UU
 
 // node records an upserted node as added or changed.
 func (c *changeLog) node(file string, n Node) {
+	if file == PlanningPath {
+		return
+	}
 	prev, ok := c.before[n.Key]
 	if !ok {
 		c.counts.nodesAdded++
@@ -206,7 +216,7 @@ func (c *changeLog) node(file string, n Node) {
 
 // edge records an inserted edge as added unless it was only re-extracted.
 func (c *changeLog) edge(src, kind, dst, origin, prov string, line int32) {
-	if !loggedEdgeKind(kind) {
+	if !loggedEdgeKind(kind) || origin == PlanningPath {
 		return
 	}
 	if _, ok := c.replaced[c.edgeFP(src, kind, dst)]; ok {
