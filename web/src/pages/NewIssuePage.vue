@@ -3,6 +3,8 @@
 // title and a Markdown body. A template's labels and assignees are set by
 // the server; others are set on the issue's page by those who triage. It can
 // be opened as confidential, which is how an outsider reports a security hole.
+// Whoever opens one may give it a type, a template's to start with; those
+// who triage may give its fields' values too.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -15,6 +17,7 @@ import { compose, missing, start, type Answer } from "@/lib/issueForm";
 import { blobLink, issueLink } from "@/lib/links";
 import { ApiError, call, useLoad } from "@/lib/load";
 import { callSettled, failure } from "@/lib/mutate";
+import { fieldsFor, parsed } from "@/lib/planning";
 import { useRepo } from "@/lib/repo";
 
 const route = useRoute();
@@ -24,6 +27,8 @@ const title = ref("");
 const body = ref("");
 const confidential = ref(false);
 const answers = ref<Answer[]>([]);
+const typeName = ref("");
+const values = ref<Record<string, string>>({});
 const busy = ref(false);
 const error = ref("");
 const allowed = computed(() => !!repo.data?.viewer_permissions?.includes("repo.issues.create") && !repo.data.archived);
@@ -34,12 +39,21 @@ const found = useLoad(repoRef, () => call(api.GET("/repos/{owner}/{repo}/templat
 const chosen = computed(() => found.data?.issues.find((t) => t.file === route.query.template && !t.error));
 const choosing = computed(() => !chosen.value && route.query.blank === undefined && !!found.data && found.data.issues.length + found.data.contact_links.length > 0);
 const triage = computed(() => !!repo.data?.viewer_permissions?.includes("repo.issues.triage"));
+const types = useLoad(repoRef, () => call(api.GET("/repos/{owner}/{repo}/issue-types", { params: { path: repoRef.value } })));
+const fields = useLoad(repoRef, () => call(api.GET("/repos/{owner}/{repo}/issue-fields", { params: { path: repoRef.value } })));
+const usable = computed(() => (types.data?.items ?? []).filter((t) => t.is_enabled));
+const chosenType = computed(() => usable.value.find((t) => t.name === typeName.value));
+const ownFields = computed(() => (triage.value ? fieldsFor(fields.data?.items ?? [], chosenType.value) : []));
+function fieldValues() {
+  return ownFields.value.filter((f) => values.value[f.id]?.trim()).map((f) => ({ field: f.id, value: f.data_type === "single_select" ? values.value[f.id] : parsed(f, values.value[f.id]!) }));
+}
 watch(
   chosen,
   (t) => {
     title.value = t?.title ?? "";
     body.value = t?.body ?? "";
     answers.value = (t?.fields ?? []).map(start);
+    typeName.value = t?.type ?? "";
     error.value = "";
   },
   { immediate: true },
@@ -56,7 +70,14 @@ async function create() {
     const i = await callSettled(
       api.POST("/repos/{owner}/{repo}/issues", {
         params: { path: repoRef.value },
-        body: { title: title.value.trim(), ...(text.trim() ? { body: text } : {}), ...(t ? { template: t.file } : {}), ...(confidential.value ? { confidential: true } : {}) },
+        body: {
+          title: title.value.trim(),
+          ...(text.trim() ? { body: text } : {}),
+          ...(t ? { template: t.file } : {}),
+          ...(confidential.value ? { confidential: true } : {}),
+          ...(chosenType.value ? { type: chosenType.value.name } : {}),
+          ...(fieldValues().length ? { issue_field_values: fieldValues() } : {}),
+        },
       }),
     );
     await router.push(issueLink(repoRef.value, i.number));
@@ -109,6 +130,32 @@ async function create() {
         <label for="ni-body">Description</label>
         <MarkdownInput id="ni-body" v-model="body" rows="12" maxlength="65536" placeholder="Markdown is supported" />
       </div>
+      <div v-if="usable.length" class="field">
+        <label for="ni-type">Type</label>
+        <select id="ni-type" v-model="typeName" class="input narrow">
+          <option value="">None</option>
+          <option v-for="ty in usable" :key="ty.id" :value="ty.name">{{ ty.name }}</option>
+        </select>
+      </div>
+      <div v-if="ownFields.length" class="planning">
+        <div v-for="f in ownFields" :key="f.id" class="field">
+          <label :for="`ni-f-${f.id}`">{{ f.name }}</label>
+          <select v-if="f.data_type === 'single_select'" :id="`ni-f-${f.id}`" v-model="values[f.id]" class="input">
+            <option :value="undefined">None</option>
+            <option v-for="o in f.options" :key="o.id" :value="o.id">{{ o.name }}</option>
+          </select>
+          <input
+            v-else
+            :id="`ni-f-${f.id}`"
+            v-model="values[f.id]"
+            class="input"
+            :type="f.data_type === 'number' ? 'number' : f.data_type === 'date' ? 'date' : 'text'"
+            :step="f.data_type === 'number' ? 'any' : undefined"
+            maxlength="1024"
+            autocomplete="off"
+          />
+        </div>
+      </div>
       <label class="choice">
         <input v-model="confidential" type="checkbox" />
         <span><strong>Confidential</strong> <span class="help">Only you, its assignees and people who can read confidential issues here will see it. Use it for security problems and private data.</span></span>
@@ -153,5 +200,15 @@ async function create() {
 .h {
   margin: 0;
   font-size: var(--font-size-h3);
+}
+
+.narrow {
+  width: 220px;
+}
+
+.planning {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
 }
 </style>

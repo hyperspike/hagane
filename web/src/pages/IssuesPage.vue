@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // A repo's issues: open or closed, filtered by text, label, milestone,
-// author and assignee, all kept in the URL's query so a filtered list can
-// be linked to.
+// author, assignee, type and a field's value, all kept in the URL's query
+// so a filtered list can be linked to. It sorts by a field too.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
-import type { Issue } from "@/api/types";
+import type { Issue, IssueField, IssueType } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -18,10 +18,11 @@ import { foreign, from, nameOf } from "@/lib/byline";
 import { issueLink, issuesLink, labelsLink, milestonesLink, newIssueLink } from "@/lib/links";
 import { call } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
+import { COLORS, shown } from "@/lib/planning";
 import { useRepo } from "@/lib/repo";
 import { session } from "@/lib/session";
 
-type Sort = "created" | "updated" | "comments";
+type Sort = "created" | "updated" | "comments" | "field";
 const route = useRoute();
 const router = useRouter();
 const { ref: repoRef, repo } = useRepo();
@@ -34,7 +35,10 @@ const filters = computed(() => ({
   author: q("author"),
   assignee: q("assignee"),
   confidential: q("confidential") === "true",
-  sort: (["updated", "comments"].includes(q("sort")) ? q("sort") : "created") as Sort,
+  type: q("type"),
+  field: q("field"),
+  sort: (["updated", "comments", "field"].includes(q("sort")) && (q("sort") !== "field" || q("sort_field")) ? q("sort") : "created") as Sort,
+  sortField: q("sort_field"),
 }));
 const issues = usePaged(
   () => JSON.stringify([repoRef.value, filters.value]),
@@ -50,11 +54,38 @@ const issues = usePaged(
       ...(f.author ? { author: f.author } : {}),
       ...(f.assignee ? { assignee: f.assignee } : {}),
       ...(f.confidential ? { confidential: true } : {}),
+      ...(f.type ? { type: f.type } : {}),
+      ...(f.field ? { field: [f.field] } : {}),
+      ...(f.sort === "field" ? { sort_field: f.sortField, direction: "asc" as const } : {}),
       ...(cursor ? { cursor } : {}),
     };
     return call(api.GET("/repos/{owner}/{repo}/issues", { params: { path: repoRef.value, query } }));
   },
 );
+
+// The owner's types and fields, for the filters and sorting.
+const types = ref<IssueType[]>([]);
+const fields = ref<IssueField[]>([]);
+watch(
+  repoRef,
+  async (r) => {
+    try {
+      const [ts, fs] = await Promise.all([
+        call(api.GET("/repos/{owner}/{repo}/issue-types", { params: { path: r } })),
+        call(api.GET("/repos/{owner}/{repo}/issue-fields", { params: { path: r } })),
+      ]);
+      types.value = ts.items;
+      fields.value = fs.items;
+    } catch {
+      types.value = [];
+      fields.value = [];
+    }
+  },
+  { immediate: true },
+);
+const sortKey = computed(() => (filters.value.sort === "field" ? `field:${filters.value.sortField}` : filters.value.sort));
+const sortBy = (v: string) => go(v.startsWith("field:") ? { sort: "field", sort_field: v.slice(6) } : { sort: v, sort_field: "" });
+const fieldLink = (name: string, value: string) => issuesLink(repoRef.value, withFilters({ field: `${name}:${value}` }));
 
 /** The query with some filters changed; empty values drop out. */
 function withFilters(change: Record<string, string>): Record<string, string> {
@@ -67,7 +98,7 @@ function withFilters(change: Record<string, string>): Record<string, string> {
 const go = (change: Record<string, string>) => router.push(issuesLink(repoRef.value, withFilters(change)));
 const search = ref(filters.value.q);
 watch(() => filters.value.q, (v) => (search.value = v));
-const filtered = computed(() => ["q", "labels", "milestone", "author", "assignee", "confidential"].some((k) => q(k)));
+const filtered = computed(() => ["q", "labels", "milestone", "author", "assignee", "confidential", "type", "field"].some((k) => q(k)));
 const canCreate = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.issues.create"));
 const labelLink = (name: string) => issuesLink(repoRef.value, withFilters({ labels: name }));
 const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "" : "s"}`;
@@ -108,11 +139,20 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
         >
           <Icon name="eye-closed" />Confidential
         </RouterLink>
+        <template v-if="types.length">
+          <label for="itype" class="sr-only">Type</label>
+          <select id="itype" class="input input-small" :value="filters.type" @change="go({ type: ($event.target as HTMLSelectElement).value })">
+            <option value="">Any type</option>
+            <option value="none">No type</option>
+            <option v-for="ty in types" :key="ty.id" :value="ty.name">{{ ty.name }}</option>
+          </select>
+        </template>
         <label for="isort" class="sr-only">Sort</label>
-        <select id="isort" class="input input-small" :value="filters.sort" @change="go({ sort: ($event.target as HTMLSelectElement).value })">
+        <select id="isort" class="input input-small" :value="sortKey" @change="sortBy(($event.target as HTMLSelectElement).value)">
           <option value="created">Newest</option>
           <option value="updated">Recently updated</option>
           <option value="comments">Most commented</option>
+          <option v-for="f in fields.filter((x) => x.is_enabled)" :key="f.id" :value="`field:${f.name}`">By {{ f.name }}</option>
         </select>
       </header>
       <ErrorState v-if="issues.error" :error="issues.error" />
@@ -127,6 +167,7 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
           <Icon v-else name="issue-closed" class="done" label="Closed" />
           <div class="main">
             <div class="title-line">
+              <LabelChip v-if="i.type" :name="i.type.name" :color="COLORS[i.type.color]" :description="i.type.description" :to="issuesLink(repoRef, withFilters({ type: i.type.name }))" />
               <RouterLink :to="issueLink(repoRef, i.number)" class="title">{{ i.title }}</RouterLink>
               <ConfidentialTag v-if="i.confidential" />
               <LabelChip v-for="l in i.labels" :key="l.id" :name="l.name" :color="l.color" :description="l.description" :to="labelLink(l.name)" />
@@ -138,6 +179,9 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
               by <template v-if="foreign(i.author)">{{ nameOf(i.author) }} ({{ from(i.author) }})</template><RouterLink v-else :to="issuesLink(repoRef, withFilters({ author: i.author.login }))" class="link-plain">{{ i.author.login }}</RouterLink>
               <template v-if="i.milestone">
                 · <RouterLink :to="issuesLink(repoRef, withFilters({ milestone: i.milestone.id }))" class="link-plain"><Icon name="milestone" :size="12" />{{ i.milestone.title }}</RouterLink>
+              </template>
+              <template v-for="v in i.issue_field_values" :key="v.issue_field_id">
+                · <RouterLink :to="fieldLink(v.name, shown(v))" class="link-plain">{{ v.name }}: {{ shown(v) }}</RouterLink>
               </template>
             </p>
           </div>

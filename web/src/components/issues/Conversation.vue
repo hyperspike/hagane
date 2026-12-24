@@ -27,6 +27,7 @@ import { session } from "@/lib/session";
 import { str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
 import CommentBox from "./CommentBox.vue";
 import Confidentiality from "./Confidentiality.vue";
+import IssuePlanning from "./IssuePlanning.vue";
 
 const props = withDefaults(defineProps<{ t: Thread; repo: RepoRef; noun?: string; closable?: boolean }>(), { noun: "issue", closable: true });
 const emit = defineEmits<{ deleted: [] }>();
@@ -41,7 +42,7 @@ defineSlots<{
 const i = computed(() => props.t.issue.data!);
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
-const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", ...RELATION_KINDS]);
+const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", ...RELATION_KINDS]);
 
 const draft = ref("");
 const closeAs = ref<CloseReason>("completed");
@@ -102,11 +103,21 @@ const ICONS: Record<string, IconName> = {
   blocking_removed: "blocked",
   related_added: "link",
   related_removed: "link",
+  typed: "issue-opened",
+  untyped: "issue-opened",
+  field_changed: "pencil",
 };
 /** The other issue a relation entry names. */
 const other = (t: TimelineItem) => (t.data?.issue ?? {}) as { repository?: string; number?: number; title?: string };
 const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
 const c = (t: TimelineItem) => t.comment as IssueComment;
+/** A typed entry's type name, at "type" or "from". */
+const typeOf = (t: TimelineItem, k: string) => ((t.data as Record<string, { name?: string } | undefined> | undefined)?.[k]?.name ?? "");
+/** A field change's new value as it reads ("" when cleared). */
+const fieldTo = (t: TimelineItem) => {
+  const v = (t.data as Record<string, unknown> | undefined)?.to;
+  return v === null || v === undefined ? "" : typeof v === "object" ? String((v as { name?: string }).name ?? "") : String(v);
+};
 /** Who was assigned: someone here, or on the forge an issue came from. */
 const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assignee");
 </script>
@@ -169,6 +180,15 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
             <template v-else>mentioned this</template>
           </template>
           <template v-else-if="item.kind === 'reopened'">reopened this</template>
+          <template v-else-if="item.kind === 'typed'">
+            <template v-if="typeOf(item, 'from')">changed the type from <strong>{{ typeOf(item, "from") }}</strong> to</template><template v-else>added the type</template>
+            <strong>{{ typeOf(item, "type") }}</strong>
+          </template>
+          <template v-else-if="item.kind === 'untyped'">removed the type <strong>{{ typeOf(item, "type") }}</strong></template>
+          <template v-else-if="item.kind === 'field_changed'">
+            <template v-if="!fieldTo(item)">cleared <strong>{{ str(item, "field") }}</strong></template>
+            <template v-else>set <strong>{{ str(item, "field") }}</strong> to <strong>{{ fieldTo(item) }}</strong></template>
+          </template>
           <template v-else-if="item.kind === 'renamed'">changed the title from <del>{{ str(item, "from") }}</del> to <ins>{{ str(item, "to") }}</ins></template>
           <template v-else-if="item.kind === 'labeled' || item.kind === 'unlabeled'">
             {{ item.kind === "labeled" ? "added" : "removed" }}
@@ -299,6 +319,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           <Icon name="milestone" :size="12" />{{ i.milestone.title }}
         </RouterLink>
       </section>
+      <IssuePlanning v-if="!i.pull_request" :t="t" :repo="repo" />
       <Confidentiality v-if="!i.pull_request" :t="t" />
       <slot name="sidebar-bottom" />
       <FollowThread v-if="session.user?.kind === 'user'" :id="i.id" :repo="repo" :number="i.number" />

@@ -18,4 +18,4 @@ export function useOrg(): OrgContext {
 }
 
 /** Any of these opens an org's settings; each section asks for its own. */
-export const ORG_SETTINGS_PERMS = ["org.delete", "org.profile.write", "org.email.write", "org.members.read", "org.teams.read", "org.bots.read", "org.agents.read", "org.rulesets.read", "org.runners.write", "org.secrets.write", "org.webhooks.read", "org.audit.read", "org.transfers.respond", "org.imports.read", "org.graph.settings.read", "org.ipallowlist.read"];
+export const ORG_SETTINGS_PERMS = ["org.delete", "org.profile.write", "org.email.write", "org.members.read", "org.teams.read", "org.bots.read", "org.agents.read", "org.rulesets.read", "org.runners.write", "org.secrets.write", "org.webhooks.read", "org.audit.read", "org.transfers.respond", "org.imports.read", "org.graph.settings.read", "org.ipallowlist.read", "org.issues.types.write", "org.issues.fields.write"];
