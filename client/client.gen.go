@@ -177,6 +177,36 @@ func (e ApprovalState) Valid() bool {
 	}
 }
 
+// Defines values for AuditStreamClass.
+const (
+	ArchiveDownload AuditStreamClass = "archive.download"
+	Audit           AuditStreamClass = "audit"
+	GitAccess       AuditStreamClass = "git.access"
+	GitRefused      AuditStreamClass = "git.refused"
+	LfsDownload     AuditStreamClass = "lfs.download"
+	RegistryPull    AuditStreamClass = "registry.pull"
+)
+
+// Valid indicates whether the value is a known member of the AuditStreamClass enum.
+func (e AuditStreamClass) Valid() bool {
+	switch e {
+	case ArchiveDownload:
+		return true
+	case Audit:
+		return true
+	case GitAccess:
+		return true
+	case GitRefused:
+		return true
+	case LfsDownload:
+		return true
+	case RegistryPull:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditStreamKind.
 const (
 	Https     AuditStreamKind = "https"
@@ -4489,7 +4519,9 @@ type AuditSettings struct {
 
 // AuditStream defines model for AuditStream.
 type AuditStream struct {
-	CreatedAt time.Time `json:"created_at"`
+	// Classes What the stream carries.
+	Classes   []AuditStreamClass `json:"classes"`
+	CreatedAt time.Time          `json:"created_at"`
 
 	// DeliveredSeq Records through this seq have been delivered.
 	DeliveredSeq int64              `json:"delivered_seq"`
@@ -4507,8 +4539,20 @@ type AuditStream struct {
 	LastError     string     `json:"last_error"`
 	LastSuccessAt *time.Time `json:"last_success_at"`
 	Name          string     `json:"name"`
-	Url           string     `json:"url"`
+
+	// SignalsDeliveredAt Signals recorded through this time have been delivered.
+	SignalsDeliveredAt *time.Time `json:"signals_delivered_at"`
+	Url                string     `json:"url"`
 }
+
+// AuditStreamClass audit is the audit log, each record as AuditEvent with its enterprise.
+// The others are security signals' classes (Signal): each is sent as an
+// OCSF 1.3 API Activity event (class_uid 6003), with the Signal's detail
+// under unmapped. A batch of signals carries X-Hagane-Content: signals
+// and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
+// Signals are sent from when the class is added, a minute or so behind,
+// and only by a forge with a signals database.
+type AuditStreamClass string
 
 // AuditStreamKind https: POSTs batches of JSON lines (application/x-ndjson), each an
 // AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
@@ -4950,9 +4994,12 @@ type CreateAgent struct {
 
 // CreateAuditStream defines model for CreateAuditStream.
 type CreateAuditStream struct {
-	// Backfill Deliver every record kept, not only those from now on.
+	// Backfill Deliver every audit record kept, not only those from now on. Signals start from now either way.
 	Backfill *bool `json:"backfill,omitempty"`
-	Enabled  *bool `json:"enabled,omitempty"`
+
+	// Classes What to send; the audit log alone by default.
+	Classes *[]AuditStreamClass `json:"classes,omitempty"`
+	Enabled *bool               `json:"enabled,omitempty"`
 
 	// Kind https: POSTs batches of JSON lines (application/x-ndjson), each an
 	// AuditEvent with its enterprise, signed with HMAC-SHA256 of the body
@@ -10543,10 +10590,12 @@ type UpdateAuditSettings struct {
 
 // UpdateAuditStream defines model for UpdateAuditStream.
 type UpdateAuditStream struct {
-	Enabled *bool   `json:"enabled,omitempty"`
-	Name    *string `json:"name,omitempty"`
-	Secret  *string `json:"secret,omitempty"`
-	Url     *string `json:"url,omitempty"`
+	// Classes What to send. A class added now starts from now.
+	Classes *[]AuditStreamClass `json:"classes,omitempty"`
+	Enabled *bool               `json:"enabled,omitempty"`
+	Name    *string             `json:"name,omitempty"`
+	Secret  *string             `json:"secret,omitempty"`
+	Url     *string             `json:"url,omitempty"`
 }
 
 // UpdateBot defines model for UpdateBot.

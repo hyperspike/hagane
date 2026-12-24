@@ -65,23 +65,28 @@ SELECT hagane_set_audit_retention(sqlc.arg(enterprise_id)::uuid, sqlc.narg(days)
 -- ---- streams ----
 
 -- name: ListAuditStreams :many
-SELECT id, name, kind, url, enabled, delivered_seq, last_error, last_attempt_at, last_success_at, created_at
+SELECT id, name, kind, url, enabled, delivered_seq, last_error, last_attempt_at, last_success_at, created_at, classes,
+  signals_at
 FROM audit_streams WHERE enterprise_id = sqlc.arg(enterprise_id) AND deleted_at IS NULL
   AND (sqlc.narg(id)::uuid IS NULL OR id = sqlc.narg(id)::uuid)
 ORDER BY lower(name), id;
 
 -- name: CreateAuditStream :one
 -- A new stream starts at the chain's head, or with backfill at its start.
-INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at)
+-- Signals start from now either way: they aren't kept long enough to be
+-- worth sending again.
+INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at,
+  classes, signals_at)
 VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(url), sqlc.arg(secret), sqlc.arg(enabled),
   CASE WHEN sqlc.arg(backfill)::boolean THEN 0
     ELSE coalesce((SELECT max(seq) FROM audit_log WHERE enterprise_id = sqlc.arg(enterprise_id)), 0) END,
-  hagane_current_principal(), sqlc.arg(at), sqlc.arg(at))
+  hagane_current_principal(), sqlc.arg(at), sqlc.arg(at), sqlc.arg(classes)::text[], sqlc.arg(at))
 RETURNING id;
 
 -- name: UpdateAuditStream :execrows
 UPDATE audit_streams SET name = coalesce(sqlc.narg(name), name), url = coalesce(sqlc.narg(url), url),
   secret = coalesce(sqlc.narg(secret), secret), enabled = coalesce(sqlc.narg(enabled), enabled),
+  classes = coalesce(sqlc.narg(classes)::text[], classes), signals_at = coalesce(signals_at, sqlc.arg(at)),
   last_error = CASE WHEN sqlc.narg(url)::text IS NOT NULL OR sqlc.narg(secret)::text IS NOT NULL THEN '' ELSE last_error END,
   updated_at = sqlc.arg(at)
 WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id) AND deleted_at IS NULL;
@@ -102,8 +107,17 @@ SELECT hagane_audit_record_anchor(sqlc.arg(enterprise_id)::uuid, sqlc.arg(seq)::
 
 -- name: PendingAuditStreams :many
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, slug::text AS slug, kind::text AS kind, url::text AS url,
-  secret::text AS secret, delivered_seq::bigint AS delivered_seq
+  secret::text AS secret, delivered_seq::bigint AS delivered_seq, classes::text[] AS classes,
+  signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id
 FROM hagane_audit_pending_streams();
+
+-- name: AuditStreamSignalsResult :exec
+SELECT hagane_audit_stream_signals_result(sqlc.arg(id)::uuid, sqlc.arg(through_at)::timestamptz, sqlc.arg(through_id)::bigint,
+  sqlc.arg(err)::text, sqlc.arg(at)::timestamptz);
+
+-- name: StreamSignalNames :many
+SELECT kind::text AS kind, id::uuid AS id, name::text AS name
+FROM hagane_signal_names(sqlc.arg(principals)::uuid[], sqlc.arg(orgs)::uuid[], sqlc.arg(repos)::uuid[]);
 
 -- name: AuditStreamBatch :many
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,

@@ -13580,6 +13580,17 @@ export interface components {
          * @enum {string}
          */
         AuditStreamKind: "https" | "splunk_hec";
+        /**
+         * @description audit is the audit log, each record as AuditEvent with its enterprise.
+         *     The others are security signals' classes (Signal): each is sent as an
+         *     OCSF 1.3 API Activity event (class_uid 6003), with the Signal's detail
+         *     under unmapped. A batch of signals carries X-Hagane-Content: signals
+         *     and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
+         *     Signals are sent from when the class is added, a minute or so behind,
+         *     and only by a forge with a signals database.
+         * @enum {string}
+         */
+        AuditStreamClass: "audit" | "git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download";
         AuditStream: {
             /** Format: uuid */
             id: string;
@@ -13600,6 +13611,13 @@ export interface components {
             last_success_at?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description What the stream carries. */
+            classes: components["schemas"]["AuditStreamClass"][];
+            /**
+             * Format: date-time
+             * @description Signals recorded through this time have been delivered.
+             */
+            signals_delivered_at?: string | null;
         };
         AuditStreamPage: {
             items: components["schemas"]["AuditStream"][];
@@ -13613,16 +13631,25 @@ export interface components {
             /** @default true */
             enabled: boolean;
             /**
-             * @description Deliver every record kept, not only those from now on.
+             * @description Deliver every audit record kept, not only those from now on. Signals start from now either way.
              * @default false
              */
             backfill: boolean;
+            /**
+             * @description What to send; the audit log alone by default.
+             * @default [
+             *       "audit"
+             *     ]
+             */
+            classes: components["schemas"]["AuditStreamClass"][];
         };
         UpdateAuditStream: {
             name?: string;
             url?: string;
             secret?: string;
             enabled?: boolean;
+            /** @description What to send. A class added now starts from now. */
+            classes?: components["schemas"]["AuditStreamClass"][];
         };
         Bot: {
             login: string;

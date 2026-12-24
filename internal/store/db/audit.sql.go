@@ -139,6 +139,30 @@ func (q *Queries) AuditStreamResult(ctx context.Context, arg AuditStreamResultPa
 	return err
 }
 
+const auditStreamSignalsResult = `-- name: AuditStreamSignalsResult :exec
+SELECT hagane_audit_stream_signals_result($1::uuid, $2::timestamptz, $3::bigint,
+  $4::text, $5::timestamptz)
+`
+
+type AuditStreamSignalsResultParams struct {
+	ID        uuid.UUID
+	ThroughAt time.Time
+	ThroughID int64
+	Err       string
+	At        time.Time
+}
+
+func (q *Queries) AuditStreamSignalsResult(ctx context.Context, arg AuditStreamSignalsResultParams) error {
+	_, err := q.db.Exec(ctx, auditStreamSignalsResult,
+		arg.ID,
+		arg.ThroughAt,
+		arg.ThroughID,
+		arg.Err,
+		arg.At,
+	)
+	return err
+}
+
 const auditUnanchored = `-- name: AuditUnanchored :many
 
 SELECT enterprise_id::uuid AS enterprise_id, slug::text AS slug, seq::bigint AS seq, hash::bytea AS hash
@@ -179,11 +203,12 @@ func (q *Queries) AuditUnanchored(ctx context.Context) ([]AuditUnanchoredRow, er
 }
 
 const createAuditStream = `-- name: CreateAuditStream :one
-INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at)
+INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at,
+  classes, signals_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
   CASE WHEN $8::boolean THEN 0
     ELSE coalesce((SELECT max(seq) FROM audit_log WHERE enterprise_id = $2), 0) END,
-  hagane_current_principal(), $9, $9)
+  hagane_current_principal(), $9, $9, $10::text[], $9)
 RETURNING id
 `
 
@@ -197,9 +222,12 @@ type CreateAuditStreamParams struct {
 	Enabled      bool
 	Backfill     bool
 	At           time.Time
+	Classes      []string
 }
 
 // A new stream starts at the chain's head, or with backfill at its start.
+// Signals start from now either way: they aren't kept long enough to be
+// worth sending again.
 func (q *Queries) CreateAuditStream(ctx context.Context, arg CreateAuditStreamParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createAuditStream,
 		arg.ID,
@@ -211,6 +239,7 @@ func (q *Queries) CreateAuditStream(ctx context.Context, arg CreateAuditStreamPa
 		arg.Enabled,
 		arg.Backfill,
 		arg.At,
+		arg.Classes,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -506,7 +535,8 @@ func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]L
 
 const listAuditStreams = `-- name: ListAuditStreams :many
 
-SELECT id, name, kind, url, enabled, delivered_seq, last_error, last_attempt_at, last_success_at, created_at
+SELECT id, name, kind, url, enabled, delivered_seq, last_error, last_attempt_at, last_success_at, created_at, classes,
+  signals_at
 FROM audit_streams WHERE enterprise_id = $1 AND deleted_at IS NULL
   AND ($2::uuid IS NULL OR id = $2::uuid)
 ORDER BY lower(name), id
@@ -528,6 +558,8 @@ type ListAuditStreamsRow struct {
 	LastAttemptAt *time.Time
 	LastSuccessAt *time.Time
 	CreatedAt     time.Time
+	Classes       []string
+	SignalsAt     *time.Time
 }
 
 // ---- streams ----
@@ -551,6 +583,8 @@ func (q *Queries) ListAuditStreams(ctx context.Context, arg ListAuditStreamsPara
 			&i.LastAttemptAt,
 			&i.LastSuccessAt,
 			&i.CreatedAt,
+			&i.Classes,
+			&i.SignalsAt,
 		); err != nil {
 			return nil, err
 		}
@@ -564,7 +598,8 @@ func (q *Queries) ListAuditStreams(ctx context.Context, arg ListAuditStreamsPara
 
 const pendingAuditStreams = `-- name: PendingAuditStreams :many
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, slug::text AS slug, kind::text AS kind, url::text AS url,
-  secret::text AS secret, delivered_seq::bigint AS delivered_seq
+  secret::text AS secret, delivered_seq::bigint AS delivered_seq, classes::text[] AS classes,
+  signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id
 FROM hagane_audit_pending_streams()
 `
 
@@ -576,6 +611,9 @@ type PendingAuditStreamsRow struct {
 	Url          string
 	Secret       string
 	DeliveredSeq int64
+	Classes      []string
+	SignalsAt    time.Time
+	SignalsID    int64
 }
 
 func (q *Queries) PendingAuditStreams(ctx context.Context) ([]PendingAuditStreamsRow, error) {
@@ -595,6 +633,9 @@ func (q *Queries) PendingAuditStreams(ctx context.Context) ([]PendingAuditStream
 			&i.Url,
 			&i.Secret,
 			&i.DeliveredSeq,
+			&i.Classes,
+			&i.SignalsAt,
+			&i.SignalsID,
 		); err != nil {
 			return nil, err
 		}
@@ -681,12 +722,50 @@ func (q *Queries) SetAuditRetention(ctx context.Context, arg SetAuditRetentionPa
 	return ok, err
 }
 
+const streamSignalNames = `-- name: StreamSignalNames :many
+SELECT kind::text AS kind, id::uuid AS id, name::text AS name
+FROM hagane_signal_names($1::uuid[], $2::uuid[], $3::uuid[])
+`
+
+type StreamSignalNamesParams struct {
+	Principals []uuid.UUID
+	Orgs       []uuid.UUID
+	Repos      []uuid.UUID
+}
+
+type StreamSignalNamesRow struct {
+	Kind string
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) StreamSignalNames(ctx context.Context, arg StreamSignalNamesParams) ([]StreamSignalNamesRow, error) {
+	rows, err := q.db.Query(ctx, streamSignalNames, arg.Principals, arg.Orgs, arg.Repos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StreamSignalNamesRow{}
+	for rows.Next() {
+		var i StreamSignalNamesRow
+		if err := rows.Scan(&i.Kind, &i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateAuditStream = `-- name: UpdateAuditStream :execrows
 UPDATE audit_streams SET name = coalesce($1, name), url = coalesce($2, url),
   secret = coalesce($3, secret), enabled = coalesce($4, enabled),
+  classes = coalesce($5::text[], classes), signals_at = coalesce(signals_at, $6),
   last_error = CASE WHEN $2::text IS NOT NULL OR $3::text IS NOT NULL THEN '' ELSE last_error END,
-  updated_at = $5
-WHERE id = $6 AND enterprise_id = $7 AND deleted_at IS NULL
+  updated_at = $6
+WHERE id = $7 AND enterprise_id = $8 AND deleted_at IS NULL
 `
 
 type UpdateAuditStreamParams struct {
@@ -694,6 +773,7 @@ type UpdateAuditStreamParams struct {
 	Url          *string
 	Secret       *string
 	Enabled      *bool
+	Classes      []string
 	At           time.Time
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -705,6 +785,7 @@ func (q *Queries) UpdateAuditStream(ctx context.Context, arg UpdateAuditStreamPa
 		arg.Url,
 		arg.Secret,
 		arg.Enabled,
+		arg.Classes,
 		arg.At,
 		arg.ID,
 		arg.EnterpriseID,

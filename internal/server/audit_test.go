@@ -213,6 +213,37 @@ func TestAuditSettingsAndStreams(t *testing.T) {
 		t.Fatalf("backfilled %+v", bf.JSON201)
 	}
 
+	if c := cr.JSON201.Classes; len(c) != 1 || c[0] != client.Audit || cr.JSON201.SignalsDeliveredAt != nil {
+		t.Fatalf("default classes %s", cr.Body)
+	}
+
+	// Signals' classes, in a stream of their own or beside the audit log.
+	ns.Name, ns.Backfill, ns.Classes = "signals", nil, &[]client.AuditStreamClass{client.GitRefused, client.GitAccess}
+	sg, err := alice.CreateAuditStreamWithResponse(ctx, "acme", ns)
+	want(t, "a stream of signals", sg, err, 201)
+	if c := sg.JSON201.Classes; len(c) != 2 || c[0] != client.GitAccess || sg.JSON201.SignalsDeliveredAt == nil {
+		t.Fatalf("signal stream %s", sg.Body)
+	}
+	if a := h.srv.Last(t); a.Event != "audit.stream.created" || len(a.Detail["classes"].([]any)) != 2 {
+		t.Fatalf("audit %+v", a)
+	}
+	ns.Name, ns.Classes = "nothing", &[]client.AuditStreamClass{}
+	no, err := alice.CreateAuditStreamWithResponse(ctx, "acme", ns)
+	want(t, "no classes", no, err, 400)
+	ns.Classes = &[]client.AuditStreamClass{"git.everything"}
+	no, err = alice.CreateAuditStreamWithResponse(ctx, "acme", ns)
+	want(t, "an unknown class", no, err, 400)
+	ns.Classes = nil
+	uc, err := alice.UpdateAuditStreamWithResponse(ctx, "acme", cr.JSON201.Id,
+		client.UpdateAuditStream{Classes: &[]client.AuditStreamClass{client.LfsDownload, client.Audit}})
+	want(t, "add a class", uc, err, 200)
+	if c := uc.JSON200.Classes; len(c) != 2 || c[0] != client.Audit || c[1] != client.LfsDownload || uc.JSON200.SignalsDeliveredAt == nil {
+		t.Fatalf("updated classes %+v", uc.JSON200)
+	}
+	if _, err := alice.DeleteAuditStreamWithResponse(ctx, "acme", sg.JSON201.Id); err != nil {
+		t.Fatal(err)
+	}
+
 	id := cr.JSON201.Id
 	up, err := alice.UpdateAuditStreamWithResponse(ctx, "acme", id, client.UpdateAuditStream{Enabled: ptr(false)})
 	want(t, "disable it", up, err, 200)

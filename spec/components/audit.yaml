@@ -84,7 +84,7 @@ AuditStreamKind:
     to a Splunk HTTP Event Collector URL with Authorization: Splunk <secret>.
 AuditStream:
   type: object
-  required: [id, name, kind, url, enabled, delivered_seq, last_error, created_at]
+  required: [id, name, kind, url, enabled, delivered_seq, last_error, created_at, classes]
   properties:
     id: {type: string, format: uuid}
     name: {type: string}
@@ -96,6 +96,26 @@ AuditStream:
     last_attempt_at: {type: string, format: date-time, nullable: true}
     last_success_at: {type: string, format: date-time, nullable: true}
     created_at: {type: string, format: date-time}
+    classes:
+      type: array
+      items: {$ref: '#/AuditStreamClass'}
+      description: What the stream carries.
+    signals_delivered_at:
+      type: string
+      format: date-time
+      nullable: true
+      description: 'Signals recorded through this time have been delivered.'
+AuditStreamClass:
+  type: string
+  enum: [audit, git.access, git.refused, lfs.download, registry.pull, archive.download]
+  description: |
+    audit is the audit log, each record as AuditEvent with its enterprise.
+    The others are security signals' classes (Signal): each is sent as an
+    OCSF 1.3 API Activity event (class_uid 6003), with the Signal's detail
+    under unmapped. A batch of signals carries X-Hagane-Content: signals
+    and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
+    Signals are sent from when the class is added, a minute or so behind,
+    and only by a forge with a signals database.
 AuditStreamPage:
   type: object
   required: [items]
@@ -110,7 +130,15 @@ CreateAuditStream:
     url: {type: string, maxLength: 2048, pattern: '^https://'}
     secret: {type: string, minLength: 16, maxLength: 512, description: 'The HMAC key, or the HEC token. It is sealed in the secret store (OpenBao) and never shown again; 503 when the server has no secret store.'}
     enabled: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
-    backfill: {type: boolean, default: false, description: 'Deliver every record kept, not only those from now on.'}
+    backfill: {type: boolean, default: false, description: 'Deliver every audit record kept, not only those from now on. Signals start from now either way.'}
+    classes:
+      type: array
+      minItems: 1
+      maxItems: 6
+      uniqueItems: true
+      items: {$ref: '#/AuditStreamClass'}
+      default: [audit]
+      description: What to send; the audit log alone by default.
 UpdateAuditStream:
   type: object
   minProperties: 1
@@ -119,3 +147,11 @@ UpdateAuditStream:
     url: {type: string, maxLength: 2048, pattern: '^https://', x-go-type-skip-optional-pointer: false}
     secret: {type: string, minLength: 16, maxLength: 512, x-go-type-skip-optional-pointer: false}
     enabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+    classes:
+      type: array
+      minItems: 1
+      maxItems: 6
+      uniqueItems: true
+      items: {$ref: '#/AuditStreamClass'}
+      x-go-type-skip-optional-pointer: false
+      description: What to send. A class added now starts from now.

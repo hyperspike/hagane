@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -56,6 +58,9 @@ type Options struct {
 	// Secrets opens the streams' sealed secrets; secrets.None (legacy
 	// plaintext only) if nil.
 	Secrets secrets.Sealer
+	// Signals is the security signals database, for streams whose classes
+	// name signals; nil sends them none.
+	Signals *signals.Store
 	// Now is the clock (default time.Now).
 	Now func() time.Time
 }
@@ -220,7 +225,11 @@ func (w *Worker) Prune(ctx context.Context) ([]db.PruneAuditLogRow, error) {
 
 // Deliver sends each enabled stream its next records, in order, and
 // returns how many records it delivered. A stream that failed waits,
-// doubling from 10s up to 15 minutes, before it is tried again.
+// doubling from 10s up to 15 minutes, before it is tried again. A stream
+// carries the audit log if its classes have audit, and the signals of its
+// other classes (as OCSF events, ocsf.go) from the signals database. A
+// stream without audit still moves past each audit record, unsent, so
+// retention doesn't wait on it.
 func (w *Worker) Deliver(ctx context.Context) (int, error) {
 	streams, err := db.New(w.pool).PendingAuditStreams(ctx)
 	if err != nil {
@@ -233,29 +242,113 @@ func (w *Worker) Deliver(ctx context.Context) (int, error) {
 			continue
 		}
 		err := w.lock(ctx, "stream:"+s.ID.String(), func(q *db.Queries) error {
-			rows, err := q.AuditStreamBatch(ctx, db.AuditStreamBatchParams{ID: s.ID, Lim: int32(w.opt.Batch)})
-			if err != nil || len(rows) == 0 {
+			n, failed, err := w.deliverAudit(ctx, q, s)
+			total += n
+			if err != nil || failed {
 				return err
 			}
-			recs := make([]Row, len(rows))
-			for i, r := range rows {
-				recs[i] = Row(r)
-			}
-			now := w.opt.Now().UTC()
-			if derr := w.send(ctx, s, recs); derr != nil {
-				w.failed(s.ID)
-				slog.Warn("audit: stream delivery failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
-				return q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Err: derr.Error(), At: now})
-			}
-			w.succeeded(s.ID)
-			total += len(recs)
-			return q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Through: recs[len(recs)-1].Seq, At: now})
+			n, err = w.deliverSignals(ctx, q, s)
+			total += n
+			return err
 		})
 		if err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return total, errors.Join(errs...)
+}
+
+// deliverAudit sends s its next audit records. failed: they didn't go,
+// and the stream waits (its last_error says why).
+func (w *Worker) deliverAudit(ctx context.Context, q *db.Queries, s db.PendingAuditStreamsRow) (n int, failed bool, err error) {
+	rows, err := q.AuditStreamBatch(ctx, db.AuditStreamBatchParams{ID: s.ID, Lim: int32(w.opt.Batch)})
+	if err != nil || len(rows) == 0 {
+		return 0, false, err
+	}
+	now := w.opt.Now().UTC()
+	through := rows[len(rows)-1].Seq
+	if !slices.Contains(s.Classes, "audit") {
+		return 0, false, q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Through: through, At: now})
+	}
+	recs := make([]Row, len(rows))
+	for i, r := range rows {
+		recs[i] = Row(r)
+	}
+	if derr := w.sendAudit(ctx, s, recs); derr != nil {
+		w.failed(s.ID)
+		slog.Warn("audit: stream delivery failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
+		return 0, true, q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Err: derr.Error(), At: now})
+	}
+	w.succeeded(s.ID)
+	return len(recs), false, q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Through: through, At: now})
+}
+
+// signalLag is how far behind now a stream reads signals: a batch is
+// written in one short transaction, and recorded_at is its start.
+const signalLag = time.Minute
+
+func (w *Worker) deliverSignals(ctx context.Context, q *db.Queries, s db.PendingAuditStreamsRow) (int, error) {
+	var classes []string
+	for _, c := range s.Classes {
+		if c != "audit" {
+			classes = append(classes, c)
+		}
+	}
+	if len(classes) == 0 || w.opt.Signals == nil {
+		return 0, nil
+	}
+	now := w.opt.Now().UTC()
+	rows, err := w.opt.Signals.Recorded(ctx, s.EnterpriseID, classes, s.SignalsAt, s.SignalsID, now.Add(-signalLag), w.opt.Batch)
+	if err != nil || len(rows) == 0 {
+		return 0, err
+	}
+	names, err := w.names(ctx, q, rows)
+	if err != nil {
+		return 0, err
+	}
+	last := rows[len(rows)-1]
+	if derr := w.sendSignals(ctx, s, rows, names); derr != nil {
+		w.failed(s.ID)
+		slog.Warn("audit: stream delivery of signals failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
+		return 0, q.AuditStreamSignalsResult(ctx, db.AuditStreamSignalsResultParams{ID: s.ID, Err: derr.Error(), At: now,
+			ThroughAt: s.SignalsAt, ThroughID: s.SignalsID})
+	}
+	w.succeeded(s.ID)
+	return len(rows), q.AuditStreamSignalsResult(ctx, db.AuditStreamSignalsResultParams{ID: s.ID, ThroughAt: last.RecordedAt,
+		ThroughID: last.ID, At: now})
+}
+
+func (w *Worker) names(ctx context.Context, q *db.Queries, rows []signals.Signal) (Names, error) {
+	n := Names{Principals: map[uuid.UUID]string{}, Orgs: map[uuid.UUID]string{}, Repos: map[uuid.UUID]string{}}
+	var ps, os, rs []uuid.UUID
+	for _, g := range rows {
+		for _, p := range []*uuid.UUID{g.PrincipalID, g.OnBehalfOf} {
+			if p != nil {
+				ps = append(ps, *p)
+			}
+		}
+		if g.OrgID != nil {
+			os = append(os, *g.OrgID)
+		}
+		if g.RepoID != nil {
+			rs = append(rs, *g.RepoID)
+		}
+	}
+	got, err := q.StreamSignalNames(ctx, db.StreamSignalNamesParams{Principals: ps, Orgs: os, Repos: rs})
+	if err != nil {
+		return n, err
+	}
+	for _, r := range got {
+		switch r.Kind {
+		case "principal":
+			n.Principals[r.ID] = r.Name
+		case "org":
+			n.Orgs[r.ID] = r.Name
+		case "repo":
+			n.Repos[r.ID] = r.Name
+		}
+	}
+	return n, nil
 }
 
 func (w *Worker) due(id uuid.UUID) bool {
@@ -293,11 +386,7 @@ func Signature(secret string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(m.Sum(nil))
 }
 
-func (w *Worker) send(ctx context.Context, s db.PendingAuditStreamsRow, rows []Row) error {
-	secret, err := w.opt.Secrets.Open(ctx, s.Secret, secrets.AAD("audit_streams", "secret", s.ID.String()))
-	if err != nil {
-		return fmt.Errorf("the stream's secret doesn't open: %w", err)
-	}
+func (w *Worker) sendAudit(ctx context.Context, s db.PendingAuditStreamsRow, rows []Row) error {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	for _, r := range rows {
@@ -317,7 +406,38 @@ func (w *Worker) send(ctx context.Context, s db.PendingAuditStreamsRow, rows []R
 			return err
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Url, bytes.NewReader(body.Bytes()))
+	return w.post(ctx, s, body.Bytes(), map[string]string{"X-Hagane-Content": "audit",
+		"X-Hagane-Seq-Range": fmt.Sprintf("%d-%d", rows[0].Seq, rows[len(rows)-1].Seq)})
+}
+
+func (w *Worker) sendSignals(ctx context.Context, s db.PendingAuditStreamsRow, rows []signals.Signal, n Names) error {
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	for _, g := range rows {
+		e := OCSF(g, s.Slug, n)
+		var err error
+		switch s.Kind {
+		case "splunk_hec":
+			err = enc.Encode(map[string]any{"time": float64(g.At.UnixMicro()) / 1e6, "source": "hagane",
+				"sourcetype": "hagane:signal", "host": s.Slug, "event": e})
+		default:
+			err = enc.Encode(e)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return w.post(ctx, s, body.Bytes(), map[string]string{"X-Hagane-Content": "signals",
+		"X-Hagane-Signal-Range": fmt.Sprintf("%d-%d", rows[0].ID, rows[len(rows)-1].ID)})
+}
+
+// post sends body to s, signed (https) or with the HEC token.
+func (w *Worker) post(ctx context.Context, s db.PendingAuditStreamsRow, body []byte, headers map[string]string) error {
+	secret, err := w.opt.Secrets.Open(ctx, s.Secret, secrets.AAD("audit_streams", "secret", s.ID.String()))
+	if err != nil {
+		return fmt.Errorf("the stream's secret doesn't open: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Url, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -328,9 +448,11 @@ func (w *Worker) send(ctx context.Context, s db.PendingAuditStreamsRow, rows []R
 		req.Header.Set("Authorization", "Splunk "+secret)
 	default:
 		req.Header.Set("Content-Type", "application/x-ndjson")
-		req.Header.Set("X-Hagane-Signature", Signature(secret, body.Bytes()))
+		req.Header.Set("X-Hagane-Signature", Signature(secret, body))
 		req.Header.Set("X-Hagane-Enterprise", s.Slug)
-		req.Header.Set("X-Hagane-Seq-Range", fmt.Sprintf("%d-%d", rows[0].Seq, rows[len(rows)-1].Seq))
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
 	}
 	resp, err := w.opt.HTTP.Do(req)
 	if err != nil {

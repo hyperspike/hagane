@@ -136,9 +136,18 @@ The audit record is chained and anchored to S3 like any other, so tampering with
 
 ### 2.6 Delivery
 
-- **Audit streams** gain a filter: `classes`, defaulting to `audit` only.
-  - An enterprise adds `git.access`, `refusals` and `findings` to send those as well, in the same HMAC-signed JSON lines or Splunk HEC.
-  - Signals are sent as OCSF-shaped JSON: API Activity 6003 for access and refusals, Authentication 3002 for sign-ins, Detection Finding 2004 for findings.
+- **Audit streams** carry `classes`, defaulting to `audit` only (00144).
+  - An enterprise adds signal classes (`git.access`, `git.refused`, `lfs.download`, `registry.pull`, `archive.download`) to send those as well. They go to the same endpoint with the same HMAC signature, or to Splunk HEC with sourcetype `hagane:signal`. A stream may carry signals alone.
+  - Each signal is an OCSF 1.3 API Activity event (class 6003, activity Read):
+    - `actor.user` is the principal, `actor.invoked_by` the human an agent acted for, `actor.session` the credential;
+    - `src_endpoint.ip` and `http_request.user_agent` are where the request came from and what sent it;
+    - `resources` is the repo;
+    - `status` and `status_detail` give the outcome;
+    - the Signal's `detail`, its org and the enterprise go under `unmapped`.
+    A batch of signals carries `X-Hagane-Content: signals` and `X-Hagane-Signal-Range` in place of `X-Hagane-Seq-Range`.
+  - Signals are read from the signals database in the order they were recorded, a minute behind now, as the anchor reads them. Each stream keeps its place (`signals_at`, `signals_id`), starting when it first carries a signal class: signals aren't backfilled.
+  - A stream without `audit` still moves past each audit record unsent, so audit retention never waits on it.
+  - Findings (slice 3) will go as OCSF Detection Finding 2004, and sign-ins (slice 2) as Authentication 3002.
 - **The Iceberg export** (siem-export.md) reads `hagane_signals` with its own cursor. It needs no change to this design.
 
 ## 3. Mapping
@@ -408,7 +417,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
    - In gitdb: `git_access` (0044), the writer, `StreamGitAccess`, `ListGitAccess`.
    - In Hagane: the signals database and writer, the git-access consumer, the `lfs.download`, `registry.pull` and `archive.download` signals, the hourly anchor and verify, and the stream classes.
    - This closes roadmap #13 and the LFS and registry gaps.
-   - On main 2026-12-24 (Hagane 00139, gitdb 0044): everything here but the stream classes, which follow with the OCSF shapes. With it come `hagane migrate` making `hagane_signals` and the `HAGANE_SIGNALS=off` switch. Without the database, `serve` warns and records nothing, and the three operations answer 503.
+   - On main 2026-12-24 (Hagane 00139, gitdb 0044): everything here, the stream classes following the same day (00144). With it come `hagane migrate` making `hagane_signals` and the `HAGANE_SIGNALS=off` switch. Without the database, `serve` warns and records nothing, and the three operations answer 503.
 2. **Refusals and sightings.** `api.refused`, `git.refused`, `credential.use`, `hagane.refusal`, sightings, and ASN/geo files.
 3. **Findings, freezing, built-in rules.**
    - The rule engine (in-line and streaming), findings, notifications, frozen state, and owners' credential management.

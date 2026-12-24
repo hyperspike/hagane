@@ -170,6 +170,9 @@ type AuditStream struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     *time.Time
+	Classes       []string
+	SignalsAt     *time.Time
+	SignalsID     int64
 }
 
 type Avatar struct {

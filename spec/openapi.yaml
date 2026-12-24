@@ -2264,6 +2264,8 @@ components:
       $ref: components/audit.yaml#/UpdateAuditSettings
     AuditStreamKind:
       $ref: components/audit.yaml#/AuditStreamKind
+    AuditStreamClass:
+      $ref: components/audit.yaml#/AuditStreamClass
     AuditStream:
       $ref: components/audit.yaml#/AuditStream
     AuditStreamPage:

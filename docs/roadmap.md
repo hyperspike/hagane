@@ -31,7 +31,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing (bypass actors only) |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
 | 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
-| 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly; streaming to SIEMs next |
+| 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144) |
 | 14 | SBOM export | Dependencies and advisories are there already | S | Missing |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | SP-initiated only (00120); certificates refused |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |

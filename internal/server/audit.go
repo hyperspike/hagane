@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -289,7 +290,13 @@ func (s *Server) UpdateAuditSettings(ctx context.Context, req api.UpdateAuditSet
 
 func streamAPI(r db.ListAuditStreamsRow) api.AuditStream {
 	out := api.AuditStream{Id: r.ID, Name: r.Name, Kind: api.AuditStreamKind(r.Kind), Url: r.Url, Enabled: r.Enabled,
-		DeliveredSeq: r.DeliveredSeq, LastError: r.LastError, CreatedAt: r.CreatedAt}
+		DeliveredSeq: r.DeliveredSeq, LastError: r.LastError, CreatedAt: r.CreatedAt, Classes: []api.AuditStreamClass{}}
+	for _, c := range r.Classes {
+		out.Classes = append(out.Classes, api.AuditStreamClass(c))
+	}
+	if r.SignalsAt != nil && len(r.Classes) > 0 && !(len(r.Classes) == 1 && r.Classes[0] == "audit") {
+		out.SignalsDeliveredAt = *r.SignalsAt
+	}
 	if r.LastAttemptAt != nil {
 		out.LastAttemptAt = *r.LastAttemptAt
 	}
@@ -308,6 +315,21 @@ func auditStream(ctx context.Context, eid, id uuid.UUID) (api.AuditStream, error
 		return api.AuditStream{}, problem(http.StatusNotFound, "not_found", "The enterprise has no audit stream with that id.")
 	}
 	return streamAPI(rows[0]), nil
+}
+
+// streamClasses is a request's classes as stored, in the spec's order:
+// nil when it named none.
+func streamClasses(cs []api.AuditStreamClass) []string {
+	if cs == nil {
+		return nil
+	}
+	out := []string{}
+	for _, c := range []string{"audit", "git.access", "git.refused", "lfs.download", "registry.pull", "archive.download"} {
+		if slices.Contains(cs, api.AuditStreamClass(c)) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func streamNameTaken() *Problem {
@@ -349,6 +371,10 @@ func (s *Server) CreateAuditStream(ctx context.Context, req api.CreateAuditStrea
 	}
 	b := req.Body
 	enabled := b.Enabled == nil || *b.Enabled
+	classes := streamClasses(b.Classes)
+	if classes == nil {
+		classes = []string{"audit"}
+	}
 	// The id is chosen here so the secret can be sealed to its row.
 	sid := uuid.New()
 	sealed, err := s.sealSecret(ctx, "audit_streams", "secret", sid, b.Secret)
@@ -356,7 +382,7 @@ func (s *Server) CreateAuditStream(ctx context.Context, req api.CreateAuditStrea
 		return nil, err
 	}
 	id, err := q(ctx).CreateAuditStream(ctx, db.CreateAuditStreamParams{ID: sid, EnterpriseID: eid, Name: b.Name, Kind: string(b.Kind),
-		Url: b.Url, Secret: sealed, Enabled: enabled, Backfill: b.Backfill, At: s.now()})
+		Url: b.Url, Secret: sealed, Enabled: enabled, Backfill: b.Backfill, Classes: classes, At: s.now()})
 	switch {
 	case store.IsUniqueViolation(err, "audit_streams_name"):
 		return nil, streamNameTaken()
@@ -367,7 +393,8 @@ func (s *Server) CreateAuditStream(ctx context.Context, req api.CreateAuditStrea
 	}
 	st := stateFrom(ctx)
 	st.resource = "audit_stream:" + id.String()
-	st.detail = map[string]any{"name": b.Name, "kind": b.Kind, "url": b.Url, "enabled": enabled, "backfill": b.Backfill}
+	st.detail = map[string]any{"name": b.Name, "kind": b.Kind, "url": b.Url, "enabled": enabled, "backfill": b.Backfill,
+		"classes": classes}
 	out, err := auditStream(ctx, eid, id)
 	if err != nil {
 		return nil, err
@@ -381,6 +408,10 @@ func (s *Server) UpdateAuditStream(ctx context.Context, req api.UpdateAuditStrea
 		return nil, err
 	}
 	b := req.Body
+	var classes []string
+	if b.Classes != nil {
+		classes = streamClasses(*b.Classes)
+	}
 	var sealed *string
 	if b.Secret != nil {
 		v, err := s.sealSecret(ctx, "audit_streams", "secret", req.StreamId, *b.Secret)
@@ -390,7 +421,7 @@ func (s *Server) UpdateAuditStream(ctx context.Context, req api.UpdateAuditStrea
 		sealed = &v
 	}
 	n, err := q(ctx).UpdateAuditStream(ctx, db.UpdateAuditStreamParams{ID: req.StreamId, EnterpriseID: eid, Name: b.Name,
-		Url: b.Url, Secret: sealed, Enabled: b.Enabled, At: s.now()})
+		Url: b.Url, Secret: sealed, Enabled: b.Enabled, Classes: classes, At: s.now()})
 	switch {
 	case store.IsUniqueViolation(err, "audit_streams_name"):
 		return nil, streamNameTaken()
@@ -410,6 +441,9 @@ func (s *Server) UpdateAuditStream(ctx context.Context, req api.UpdateAuditStrea
 	}
 	if b.Enabled != nil {
 		st.detail["enabled"] = *b.Enabled
+	}
+	if classes != nil {
+		st.detail["classes"] = classes
 	}
 	out, err := auditStream(ctx, eid, req.StreamId)
 	if err != nil {

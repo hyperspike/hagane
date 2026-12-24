@@ -291,6 +291,7 @@ import (
 	"github.com/hyperspike/hagane/internal/searchidx"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
@@ -1018,7 +1019,7 @@ func serve(ctx context.Context, args []string) error {
 		defer stopAuthz()
 	}
 
-	worker, err := auditWorker(ctx, pool, seal)
+	worker, err := auditWorker(ctx, pool, seal, sigs)
 	if err != nil {
 		return err
 	}
@@ -1135,9 +1136,10 @@ func refreshBundles(ctx context.Context, sv *spiffe.Verifier) {
 }
 
 // auditWorker is the audit log's background worker: anchors (with
-// HAGANE_AUDIT_ANCHOR_BUCKET), SIEM streams and retention.
-func auditWorker(ctx context.Context, pool *pgxpool.Pool, seal secrets.Sealer) (*auditlog.Worker, error) {
-	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal}
+// HAGANE_AUDIT_ANCHOR_BUCKET), SIEM streams (with sigs' signals, if any) and
+// retention.
+func auditWorker(ctx context.Context, pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store) (*auditlog.Worker, error) {
+	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal, Signals: sigs}
 	if b := os.Getenv("HAGANE_AUDIT_ANCHOR_BUCKET"); b != "" {
 		st, err := auditlog.NewS3(ctx, auditlog.S3Options{URL: b, Endpoint: os.Getenv("HAGANE_AUDIT_S3_ENDPOINT"),
 			PathStyle: os.Getenv("HAGANE_AUDIT_S3_PATH_STYLE") == "1"})
