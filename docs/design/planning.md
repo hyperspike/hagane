@@ -181,13 +181,14 @@ PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
 **PL2 is built** (00136, 18 operations). What it has:
 - 25 types and 25 fields an owner at most, and 50 options a field. An org's defaults are made with it, and a user's with their personal org.
 - `org.issues.types.write` and `org.issues.fields.write` are the org owner role's, and a user holds them in their own personal org through `user.profile.write`.
-- `type` and `issue_field_values` on issues, `type:` and `field.<name>:` in lists and search (a range as `>3` or `1..5`), and `sort=field`. In search, `type:issue` and `type:pr` keep their old meaning.
+- `type` and `issue_field_values` on issues, `type:` and `field.<name>:` in lists and search (a range as `>3` or `1..5`), and `sort=field`. In search, `type:issue`, `type:pr` and `type:pull` keep their old meaning, and `type:` with one of `is:`'s words (`open`, `closed`, `merged` and the rest) is still an error, so issue types of those names can't be searched for with `type:`. Both filters run inside the search's and the list's own query, per issue, scoped and paged with the rest; the search index (Bleve) knows neither, so such a search is Postgres's.
+- A value goes when it stops fitting: its issue's type changes, its field's types change, or the repo moves to an owner whose field of that name is for other types. Each leaves a `field_changed` entry with a `reason` (`retyped`, `field_types_changed`, `transferred`), and no outbox event.
 - A template's `type:`, the timeline's `typed`, `untyped` and `field_changed`, and the events `issue.typed`, `issue.untyped` and `issue.field_changed`. GitHub-format webhooks get `typed` and `untyped`, and `issue_field_values` in the issue.
 - Settings pages for orgs and users, and the issue page's, new issue's and list's parts.
 
 What it hasn't:
 - Org-level events when a type or field is defined. The audit log has them.
-- A timeline entry when a move to another owner drops a type or value.
+- A timeline entry when a move to another owner drops a type, or drops a value for want of a same-named field or option.
 - Type and values in the issue a comment's webhook carries.
 
 ## 12. Later

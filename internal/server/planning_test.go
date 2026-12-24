@@ -171,6 +171,85 @@ func TestIssueTypesAndFields(t *testing.T) {
 	// A personal org is no org under /orgs.
 	po, err := bob.ListOrgIssueTypesWithResponse(ctx, "bob")
 	want(t, "bob's under /orgs", po, err, 404)
+	pc, err := bob.CreateOrgIssueTypeWithResponse(ctx, "bob", client.CreateIssueType{Name: "Via org"})
+	want(t, "bob makes one under /orgs", pc, err, 404)
+	pu, err := bob.UpdateOrgIssueTypeWithResponse(ctx, "bob", uc.JSON201.Id, client.UpdateIssueType{Name: ptr("Via org")})
+	want(t, "bob changes his under /orgs", pu, err, 404)
+	pd, err := bob.DeleteOrgIssueTypeWithResponse(ctx, "bob", uc.JSON201.Id)
+	want(t, "bob deletes his under /orgs", pd, err, 404)
+	dd, err := bob.DeleteUserIssueTypeWithResponse(ctx, uc.JSON201.Id)
+	want(t, "bob deletes his", dd, err, 204)
+	dd, err = bob.DeleteUserIssueTypeWithResponse(ctx, uc.JSON201.Id)
+	want(t, "bob deletes it again", dd, err, 404)
+}
+
+// TestIssueValuesFit: a value of a field for some types goes when its
+// issue's type changes, or its field's types do, with a timeline entry.
+func TestIssueValuesFit(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	lt, err := alice.ListOrgIssueTypesWithResponse(ctx, "acme")
+	want(t, "types", lt, err, 200)
+	ids := map[string]uuid.UUID{}
+	for _, ty := range lt.JSON200.Items {
+		ids[ty.Name] = ty.Id
+	}
+	sev, err := alice.CreateOrgIssueFieldWithResponse(ctx, "acme", client.CreateIssueField{Name: "Severity", DataType: client.FieldNumber,
+		TypeIds: &[]uuid.UUID{ids["Bug"], ids["Task"]}})
+	want(t, "severity", sev, err, 201)
+	open := func(title string) int64 {
+		t.Helper()
+		r, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: title, Type: ptr("Bug"),
+			IssueFieldValues: &[]client.SetIssueFieldValue{{Field: "Severity", Value: 2}, {Field: "Effort", Value: 1}}})
+		want(t, "open "+title, r, err, 201)
+		return r.JSON201.Number
+	}
+	get := func(n int64) client.Issue {
+		t.Helper()
+		r, err := alice.GetIssueWithResponse(ctx, "acme", "site", n, nil)
+		want(t, "get", r, err, 200)
+		return *r.JSON200
+	}
+	a, b := open("a"), open("b")
+	u, err := alice.UpdateIssueWithResponse(ctx, "acme", "site", a, client.UpdateIssue{Type: ptr("Task")})
+	want(t, "to a task", u, err, 200)
+	if valueOf(*u.JSON200, "Severity") != 2.0 {
+		t.Fatalf("a task keeps its severity: %+v", u.JSON200.IssueFieldValues)
+	}
+	u, err = alice.UpdateIssueWithResponse(ctx, "acme", "site", a, client.UpdateIssue{Type: ptr("Feature")})
+	want(t, "to a feature", u, err, 200)
+	if valueOf(*u.JSON200, "Severity") != nil || valueOf(*u.JSON200, "Effort") != 1.0 {
+		t.Fatalf("a feature has no severity: %+v", u.JSON200.IssueFieldValues)
+	}
+	tl, err := alice.ListIssueTimelineWithResponse(ctx, "acme", "site", a, nil)
+	want(t, "timeline", tl, err, 200)
+	last := tl.JSON200.Items[len(tl.JSON200.Items)-1]
+	if last.Kind != "field_changed" || last.Data == nil || (*last.Data)["field"] != "Severity" || (*last.Data)["from"] != 2.0 ||
+		(*last.Data)["reason"] != "retyped" || last.Actor == nil || last.Actor.Login != "alice" {
+		t.Fatalf("the prune's entry: %+v %+v", last.Kind, last.Data)
+	}
+	// Setting it for a type it isn't for is refused.
+	u, err = alice.UpdateIssueWithResponse(ctx, "acme", "site", a, client.UpdateIssue{IssueFieldValues: &[]client.SetIssueFieldValue{{Field: "Severity", Value: 1}}})
+	want(t, "severity on a feature", u, err, 400)
+	// The field no longer for bugs: b's goes.
+	f, err := alice.UpdateOrgIssueFieldWithResponse(ctx, "acme", sev.JSON201.Id, client.UpdateIssueField{TypeIds: &[]uuid.UUID{ids["Task"]}})
+	want(t, "severity for tasks", f, err, 200)
+	if v := valueOf(get(b), "Severity"); v != nil {
+		t.Fatalf("a bug keeps a task's severity: %v", v)
+	}
+	// A type deleted takes itself off the field; an untyped issue has no
+	// value of a field for some types.
+	f, err = alice.UpdateOrgIssueFieldWithResponse(ctx, "acme", sev.JSON201.Id, client.UpdateIssueField{TypeIds: &[]uuid.UUID{ids["Task"], ids["Bug"]}})
+	want(t, "severity for bugs again", f, err, 200)
+	c := open("c")
+	d, err := alice.DeleteOrgIssueTypeWithResponse(ctx, "acme", ids["Bug"])
+	want(t, "delete Bug", d, err, 204)
+	if i := get(c); i.Type != nil || valueOf(i, "Severity") != nil || valueOf(i, "Effort") != 1.0 {
+		t.Fatalf("c after Bug went: %+v %+v", i.Type, i.IssueFieldValues)
+	}
+	// A type given to a field must be the owner's, and still there.
+	f, err = alice.UpdateOrgIssueFieldWithResponse(ctx, "acme", sev.JSON201.Id, client.UpdateIssueField{TypeIds: &[]uuid.UUID{ids["Bug"]}})
+	want(t, "a deleted type", f, err, 400)
 }
 
 // TestIssueTypeAndValues: giving issues a type and values, who may, the
@@ -417,6 +496,21 @@ func TestIssuePlanningMoves(t *testing.T) {
 		return r.JSON201.Number
 	}
 	bugN, epicN := mk("Bug"), mk("Epic")
+	// Size is anyone's at acme, and only features' at beta: the bug's goes.
+	sz, err := alice.CreateOrgIssueFieldWithResponse(ctx, "acme", client.CreateIssueField{Name: "Size", DataType: client.FieldNumber})
+	want(t, "acme's size", sz, err, 201)
+	sv, err := alice.UpdateIssueWithResponse(ctx, "acme", "widgets", bugN, client.UpdateIssue{IssueFieldValues: &[]client.SetIssueFieldValue{{Field: "Size", Value: 8}}})
+	want(t, "the bug's size", sv, err, 200)
+	bt, err := dave.ListOrgIssueTypesWithResponse(ctx, "beta")
+	want(t, "beta's types", bt, err, 200)
+	var feature uuid.UUID
+	for _, ty := range bt.JSON200.Items {
+		if ty.Name == "Feature" {
+			feature = ty.Id
+		}
+	}
+	bs, err := dave.CreateOrgIssueFieldWithResponse(ctx, "beta", client.CreateIssueField{Name: "size", DataType: client.FieldNumber, TypeIds: &[]uuid.UUID{feature}})
+	want(t, "beta's size", bs, err, 201)
 	// beta's Priority has other options: Low goes.
 	lf, err := dave.ListOrgIssueFieldsWithResponse(ctx, "beta")
 	want(t, "beta's fields", lf, err, 200)
@@ -441,7 +535,7 @@ func TestIssuePlanningMoves(t *testing.T) {
 	if b.Type == nil || b.Type.Name != "Bug" || !slices.ContainsFunc(lt.JSON200.Items, func(x client.IssueType) bool { return x.Id == b.Type.Id }) {
 		t.Fatalf("Bug isn't beta's: %+v", b.Type)
 	}
-	if valueOf(b, "Effort") != 3.0 || valueOf(b, "Priority") != nil {
+	if valueOf(b, "Effort") != 3.0 || valueOf(b, "Priority") != nil || valueOf(b, "size") != nil {
 		t.Fatalf("values %+v", b.IssueFieldValues)
 	}
 	if e := get(epicN); e.Type != nil {

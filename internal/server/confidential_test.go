@@ -400,6 +400,7 @@ var checkedFunctions = map[string]string{
 	"hagane_issue_comment_count":     "a trigger",
 	"hagane_issue_field_value_check": "a trigger: reads the issue's repo and owner, and says nothing of it",
 	"hagane_issue_planning_moved":    "a trigger: remaps a moved repo's types and values",
+	"hagane_issue_values_prune":      "a trigger's: deletes values that no longer fit, and writes the issue's own timeline",
 	"hagane_import_issues":           "a worker's, under its lease: writes them",
 	"hagane_import_gone":             "a worker's, under its lease: deletes one",
 	"hagane_import_comments":         "a worker's, under its lease: writes them",

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store"
@@ -74,6 +75,24 @@ func myPlanningOrg(ctx context.Context) (uuid.UUID, bool, error) {
 	return id, true, nil
 }
 
+// planningOrg is the org at login for its types and fields. A user's
+// personal org answers 404 here: theirs are under /user, where the
+// credential's user.profile.write is what RLS checks too.
+func planningOrg(ctx context.Context, login string) (uuid.UUID, error) {
+	oid, err := orgID(ctx, login)
+	if err != nil {
+		return oid, err
+	}
+	personal, err := q(ctx).OrgIsPersonal(ctx, oid)
+	if store.NotFound(err) || personal {
+		return uuid.Nil, notFound()
+	}
+	if err != nil {
+		return uuid.Nil, internalError(err)
+	}
+	return oid, nil
+}
+
 // planningAudited names what the request changed, for its audit record.
 func planningAudited(ctx context.Context, oid uuid.UUID, resource, name string) {
 	st := stateFrom(ctx)
@@ -86,15 +105,16 @@ func planningError(err error, what, name string) error {
 	case store.IsUniqueViolation(err, "issue_types_name"), store.IsUniqueViolation(err, "issue_fields_name"):
 		return problem(http.StatusConflict, "name_taken", "The owner has "+what+" named "+name+".")
 	case store.IsConstraint(err, "issue_types_limit"), store.IsConstraint(err, "issue_fields_limit"):
-		return problem(http.StatusConflict, "too_many", "An owner has at most "+strconv.Itoa(maxPlanning)+" "+what+"s.")
+		return problem(http.StatusConflict, "too_many", "An owner has at most "+strconv.Itoa(maxPlanning)+" "+strings.TrimPrefix(what, "an ")+"s.")
 	case store.IsCode(err, "23505"):
 		return problem(http.StatusBadRequest, "invalid_options", "A field's options need different names.")
 	case store.IsCode(err, "23503"):
 		return problem(http.StatusBadRequest, "unknown_type", "A field is only for its owner's types.")
 	case store.IsCode(err, "23514"):
 		return problem(http.StatusBadRequest, "invalid_request", "That isn't a "+what+" Hagane can keep.")
-	case store.IsCode(err, "42501"):
-		return problem(http.StatusForbidden, "forbidden", "You may not change the owner's "+what+"s.")
+	case store.NotFound(err), store.IsCode(err, "42501"):
+		// Seen but not changed: row security let the read and not the write.
+		return problem(http.StatusForbidden, "forbidden", "You may not change the owner's "+strings.TrimPrefix(what, "an ")+"s.")
 	}
 	return internalError(err)
 }
@@ -195,7 +215,11 @@ func (s *Server) deleteIssueType(ctx context.Context, oid, id uuid.UUID) error {
 	if err != nil {
 		return internalError(err)
 	}
-	if _, err := q(ctx).DeleteIssueType(ctx, db.DeleteIssueTypeParams{OrgID: oid, ID: id}); err != nil {
+	n, err := q(ctx).DeleteIssueType(ctx, db.DeleteIssueTypeParams{OrgID: oid, ID: id})
+	if err == nil && n == 0 {
+		err = pgx.ErrNoRows // seen, and row security kept it
+	}
+	if err != nil {
 		return planningError(err, "an issue type", t.Name)
 	}
 	planningAudited(ctx, oid, "issue_type:"+t.ID.String(), t.Name)
@@ -322,7 +346,11 @@ func (s *Server) deleteIssueField(ctx context.Context, oid, id uuid.UUID) error 
 	if err != nil {
 		return internalError(err)
 	}
-	if _, err := q(ctx).DeleteIssueField(ctx, db.DeleteIssueFieldParams{OrgID: oid, ID: id}); err != nil {
+	n, err := q(ctx).DeleteIssueField(ctx, db.DeleteIssueFieldParams{OrgID: oid, ID: id})
+	if err == nil && n == 0 {
+		err = pgx.ErrNoRows // seen, and row security kept it
+	}
+	if err != nil {
 		return planningError(err, "an issue field", f.Name)
 	}
 	planningAudited(ctx, oid, "issue_field:"+f.ID.String(), f.Name)
@@ -332,7 +360,7 @@ func (s *Server) deleteIssueField(ctx context.Context, oid, id uuid.UUID) error 
 // --- the operations ---
 
 func (s *Server) ListOrgIssueTypes(ctx context.Context, req api.ListOrgIssueTypesRequestObject) (api.ListOrgIssueTypesResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +372,7 @@ func (s *Server) ListOrgIssueTypes(ctx context.Context, req api.ListOrgIssueType
 }
 
 func (s *Server) CreateOrgIssueType(ctx context.Context, req api.CreateOrgIssueTypeRequestObject) (api.CreateOrgIssueTypeResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +384,7 @@ func (s *Server) CreateOrgIssueType(ctx context.Context, req api.CreateOrgIssueT
 }
 
 func (s *Server) UpdateOrgIssueType(ctx context.Context, req api.UpdateOrgIssueTypeRequestObject) (api.UpdateOrgIssueTypeResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +396,7 @@ func (s *Server) UpdateOrgIssueType(ctx context.Context, req api.UpdateOrgIssueT
 }
 
 func (s *Server) DeleteOrgIssueType(ctx context.Context, req api.DeleteOrgIssueTypeRequestObject) (api.DeleteOrgIssueTypeResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +407,7 @@ func (s *Server) DeleteOrgIssueType(ctx context.Context, req api.DeleteOrgIssueT
 }
 
 func (s *Server) ListOrgIssueFields(ctx context.Context, req api.ListOrgIssueFieldsRequestObject) (api.ListOrgIssueFieldsResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +419,7 @@ func (s *Server) ListOrgIssueFields(ctx context.Context, req api.ListOrgIssueFie
 }
 
 func (s *Server) CreateOrgIssueField(ctx context.Context, req api.CreateOrgIssueFieldRequestObject) (api.CreateOrgIssueFieldResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +431,7 @@ func (s *Server) CreateOrgIssueField(ctx context.Context, req api.CreateOrgIssue
 }
 
 func (s *Server) UpdateOrgIssueField(ctx context.Context, req api.UpdateOrgIssueFieldRequestObject) (api.UpdateOrgIssueFieldResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +443,7 @@ func (s *Server) UpdateOrgIssueField(ctx context.Context, req api.UpdateOrgIssue
 }
 
 func (s *Server) DeleteOrgIssueField(ctx context.Context, req api.DeleteOrgIssueFieldRequestObject) (api.DeleteOrgIssueFieldResponseObject, error) {
-	oid, err := orgID(ctx, req.Org)
+	oid, err := planningOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}

@@ -624,7 +624,7 @@ func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject
 	if pr.Count {
 		n, err := q(ctx).CountIssues(ctx, db.CountIssuesParams{RepoID: arg.RepoID, State: arg.State, Labels: arg.Labels, MilestoneMode: arg.MilestoneMode, MilestoneID: arg.MilestoneID,
 			AssigneeMode: arg.AssigneeMode, AssigneeID: arg.AssigneeID, AuthorID: arg.AuthorID, Confidential: arg.Confidential, Q: arg.Q,
-			TypeMode: arg.TypeMode, TypeID: arg.TypeID, OnlyIds: arg.OnlyIds})
+			TypeMode: arg.TypeMode, TypeID: arg.TypeID, Fields: arg.Fields})
 		if err != nil {
 			return nil, internalError(err)
 		}

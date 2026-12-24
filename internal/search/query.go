@@ -212,6 +212,11 @@ type IssueName struct {
 // only Postgres answers: whether a link counts depends on who asks.
 func (q Issues) Relational() bool { return q.Parent != nil || q.SubIssues || q.Blocked || q.Blocking }
 
+// isWords are is:'s words. As a type: they stay errors, as they were
+// before types: no issue type of these names can be searched for.
+var isWords = map[string]bool{"open": true, "closed": true, "merged": true, "unmerged": true, "draft": true,
+	"confidential": true, "blocked": true, "blocking": true}
+
 var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort", "parent-issue", "has", "field"}
 
 func issueName(v string) (IssueName, error) {
@@ -285,7 +290,7 @@ func ParseIssues(q string) (Issues, error) {
 				err = kind("issue")
 			case v == "blocking" && t.key == "is":
 				out.Blocking = true
-			case t.key == "type":
+			case t.key == "type" && !isWords[v]:
 				out.Types = append(out.Types, t.value)
 				err = kind("issue")
 			default:

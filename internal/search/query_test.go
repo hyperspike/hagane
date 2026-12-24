@@ -64,6 +64,9 @@ func TestParseIssuesErrors(t *testing.T) {
 		"has:parents":            "has: takes",
 		"is:pr is:blocked":       "not both",
 		"type:pr type:Bug":       "not both",
+		"type:open":              "is: takes",
+		"type:closed":            "is: takes",
+		"type:merged":            "is: takes",
 		"field.x:":               "needs a name and a value",
 		"-field.x:1":             "isn't supported yet",
 	} {

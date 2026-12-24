@@ -210,14 +210,14 @@ func login(ctx context.Context, l string) (*uuid.UUID, error) {
 }
 
 func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
-	sq, err := narrowPlanning(ctx, sq)
+	types, fields, err := searchPlanning(ctx, sq)
 	if err != nil {
 		return search.Hits{}, err
 	}
 	arg := db.SearchIssuesParams{Text: sq.Text, Kind: sq.Kind, State: sq.State, Merged: sq.Merged, Draft: sq.Draft,
 		Repos: []string{}, Orgs: lowerAll(sq.Orgs), Labels: lowerAll(sq.Labels), Sort: sq.Sort, Descending: sq.Desc,
 		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential,
-		HasSubIssues: sq.SubIssues, Blocked: sq.Blocked, Blocking: sq.Blocking}
+		HasSubIssues: sq.SubIssues, Blocked: sq.Blocked, Blocking: sq.Blocking, Types: types, Fields: fields}
 	if sq.Only != nil && len(sq.Only) == 0 {
 		return search.Hits{}, nil
 	}

@@ -154,150 +154,6 @@ func (q *Queries) DeleteIssueType(ctx context.Context, arg DeleteIssueTypeParams
 	return result.RowsAffected(), nil
 }
 
-const fieldIssuesByDate = `-- name: FieldIssuesByDate :many
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY($1::uuid[]) AND v.date_value BETWEEN $2::date AND $3::date
-  AND ($4::uuid IS NULL OR v.repo_id = $4::uuid)
-`
-
-type FieldIssuesByDateParams struct {
-	FieldIds []uuid.UUID
-	Lo       pgtype.Date
-	Hi       pgtype.Date
-	RepoID   *uuid.UUID
-}
-
-// The issues whose value of a date field is in [lo, hi].
-func (q *Queries) FieldIssuesByDate(ctx context.Context, arg FieldIssuesByDateParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, fieldIssuesByDate,
-		arg.FieldIds,
-		arg.Lo,
-		arg.Hi,
-		arg.RepoID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var issue_id uuid.UUID
-		if err := rows.Scan(&issue_id); err != nil {
-			return nil, err
-		}
-		items = append(items, issue_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const fieldIssuesByNumber = `-- name: FieldIssuesByNumber :many
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY($1::uuid[]) AND v.number_value BETWEEN $2::float8 AND $3::float8
-  AND ($4::uuid IS NULL OR v.repo_id = $4::uuid)
-`
-
-type FieldIssuesByNumberParams struct {
-	FieldIds []uuid.UUID
-	Lo       float64
-	Hi       float64
-	RepoID   *uuid.UUID
-}
-
-// The issues whose value of a number field is in [lo, hi].
-func (q *Queries) FieldIssuesByNumber(ctx context.Context, arg FieldIssuesByNumberParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, fieldIssuesByNumber,
-		arg.FieldIds,
-		arg.Lo,
-		arg.Hi,
-		arg.RepoID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var issue_id uuid.UUID
-		if err := rows.Scan(&issue_id); err != nil {
-			return nil, err
-		}
-		items = append(items, issue_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const fieldIssuesByOption = `-- name: FieldIssuesByOption :many
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY($1::uuid[]) AND v.option_id = ANY($2::uuid[])
-  AND ($3::uuid IS NULL OR v.repo_id = $3::uuid)
-`
-
-type FieldIssuesByOptionParams struct {
-	FieldIds  []uuid.UUID
-	OptionIds []uuid.UUID
-	RepoID    *uuid.UUID
-}
-
-// The issues whose value of a select field is one of these options.
-func (q *Queries) FieldIssuesByOption(ctx context.Context, arg FieldIssuesByOptionParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, fieldIssuesByOption, arg.FieldIds, arg.OptionIds, arg.RepoID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var issue_id uuid.UUID
-		if err := rows.Scan(&issue_id); err != nil {
-			return nil, err
-		}
-		items = append(items, issue_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const fieldIssuesByText = `-- name: FieldIssuesByText :many
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY($1::uuid[]) AND lower(v.text_value) = lower($2::text)
-  AND ($3::uuid IS NULL OR v.repo_id = $3::uuid)
-`
-
-type FieldIssuesByTextParams struct {
-	FieldIds []uuid.UUID
-	Value    string
-	RepoID   *uuid.UUID
-}
-
-// The issues whose value of a text field is this, ignoring case.
-func (q *Queries) FieldIssuesByText(ctx context.Context, arg FieldIssuesByTextParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, fieldIssuesByText, arg.FieldIds, arg.Value, arg.RepoID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var issue_id uuid.UUID
-		if err := rows.Scan(&issue_id); err != nil {
-			return nil, err
-		}
-		items = append(items, issue_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getIssueField = `-- name: GetIssueField :one
 SELECT id, org_id, name, description, kind, options, type_ids, position, archived_at, created_at, updated_at FROM issue_fields WHERE org_id = $1 AND id = $2
 `
@@ -352,6 +208,32 @@ func (q *Queries) GetIssueType(ctx context.Context, arg GetIssueTypeParams) (Iss
 	return i, err
 }
 
+const issueFieldKindsByName = `-- name: IssueFieldKindsByName :many
+SELECT DISTINCT kind FROM issue_fields WHERE lower(name) = lower($1::text)
+`
+
+// The kinds of the fields of this name that the request can see, of any
+// owner: whether a search's field.<name>: value is one of them takes.
+func (q *Queries) IssueFieldKindsByName(ctx context.Context, name string) ([]string, error) {
+	rows, err := q.db.Query(ctx, issueFieldKindsByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const issueFieldValues = `-- name: IssueFieldValues :many
 SELECT v.issue_id, v.field_id, v.repo_id, v.text_value, v.number_value, v.date_value, v.option_id, v.updated_at FROM issue_field_values v JOIN issue_fields f ON f.id = v.field_id
 WHERE v.issue_id = ANY($1::uuid[])
@@ -394,44 +276,6 @@ SELECT id, org_id, name, description, kind, options, type_ids, position, archive
 
 func (q *Queries) IssueFieldsByID(ctx context.Context, ids []uuid.UUID) ([]IssueField, error) {
 	rows, err := q.db.Query(ctx, issueFieldsByID, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []IssueField{}
-	for rows.Next() {
-		var i IssueField
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.Name,
-			&i.Description,
-			&i.Kind,
-			&i.Options,
-			&i.TypeIds,
-			&i.Position,
-			&i.ArchivedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const issueFieldsByName = `-- name: IssueFieldsByName :many
-SELECT id, org_id, name, description, kind, options, type_ids, position, archived_at, created_at, updated_at FROM issue_fields WHERE lower(name) = lower($1::text)
-`
-
-// The fields of this name that the request can see, of any owner: what a
-// search across owners filters on.
-func (q *Queries) IssueFieldsByName(ctx context.Context, name string) ([]IssueField, error) {
-	rows, err := q.db.Query(ctx, issueFieldsByName, name)
 	if err != nil {
 		return nil, err
 	}
@@ -515,73 +359,6 @@ func (q *Queries) IssueTypesByID(ctx context.Context, ids []uuid.UUID) ([]IssueT
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const issueTypesByName = `-- name: IssueTypesByName :many
-SELECT id, org_id, name, description, color, position, archived_at, created_at, updated_at FROM issue_types WHERE lower(name) = ANY($1::text[])
-`
-
-// Likewise the types.
-func (q *Queries) IssueTypesByName(ctx context.Context, names []string) ([]IssueType, error) {
-	rows, err := q.db.Query(ctx, issueTypesByName, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []IssueType{}
-	for rows.Next() {
-		var i IssueType
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.Name,
-			&i.Description,
-			&i.Color,
-			&i.Position,
-			&i.ArchivedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const issuesOfTypes = `-- name: IssuesOfTypes :many
-SELECT i.id FROM issues i
-WHERE i.type_id = ANY($1::uuid[]) AND i.deleted_at IS NULL
-  AND ($2::uuid IS NULL OR i.repo_id = $2::uuid)
-`
-
-type IssuesOfTypesParams struct {
-	TypeIds []uuid.UUID
-	RepoID  *uuid.UUID
-}
-
-// The issues of these types, in one repo or in any: what a filter keeps.
-func (q *Queries) IssuesOfTypes(ctx context.Context, arg IssuesOfTypesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, issuesOfTypes, arg.TypeIds, arg.RepoID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -693,6 +470,17 @@ func (q *Queries) NextIssueTypePosition(ctx context.Context, orgID uuid.UUID) (i
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const orgIsPersonal = `-- name: OrgIsPersonal :one
+SELECT (personal_principal_id IS NOT NULL)::boolean AS personal FROM orgs WHERE id = $1
+`
+
+func (q *Queries) OrgIsPersonal(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, orgIsPersonal, id)
+	var personal bool
+	err := row.Scan(&personal)
+	return personal, err
 }
 
 const setIssueFieldValue = `-- name: SetIssueFieldValue :exec

@@ -79,44 +79,13 @@ UPDATE issues SET type_id = sqlc.narg(type_id), updated_at = sqlc.arg(at)
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING *;
 
--- name: IssuesOfTypes :many
--- The issues of these types, in one repo or in any: what a filter keeps.
-SELECT i.id FROM issues i
-WHERE i.type_id = ANY(sqlc.arg(type_ids)::uuid[]) AND i.deleted_at IS NULL
-  AND (sqlc.narg(repo_id)::uuid IS NULL OR i.repo_id = sqlc.narg(repo_id)::uuid);
+-- name: IssueFieldKindsByName :many
+-- The kinds of the fields of this name that the request can see, of any
+-- owner: whether a search's field.<name>: value is one of them takes.
+SELECT DISTINCT kind FROM issue_fields WHERE lower(name) = lower(sqlc.arg(name)::text);
 
--- name: FieldIssuesByText :many
--- The issues whose value of a text field is this, ignoring case.
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY(sqlc.arg(field_ids)::uuid[]) AND lower(v.text_value) = lower(sqlc.arg(value)::text)
-  AND (sqlc.narg(repo_id)::uuid IS NULL OR v.repo_id = sqlc.narg(repo_id)::uuid);
-
--- name: FieldIssuesByNumber :many
--- The issues whose value of a number field is in [lo, hi].
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY(sqlc.arg(field_ids)::uuid[]) AND v.number_value BETWEEN sqlc.arg(lo)::float8 AND sqlc.arg(hi)::float8
-  AND (sqlc.narg(repo_id)::uuid IS NULL OR v.repo_id = sqlc.narg(repo_id)::uuid);
-
--- name: FieldIssuesByDate :many
--- The issues whose value of a date field is in [lo, hi].
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY(sqlc.arg(field_ids)::uuid[]) AND v.date_value BETWEEN sqlc.arg(lo)::date AND sqlc.arg(hi)::date
-  AND (sqlc.narg(repo_id)::uuid IS NULL OR v.repo_id = sqlc.narg(repo_id)::uuid);
-
--- name: FieldIssuesByOption :many
--- The issues whose value of a select field is one of these options.
-SELECT v.issue_id FROM issue_field_values v
-WHERE v.field_id = ANY(sqlc.arg(field_ids)::uuid[]) AND v.option_id = ANY(sqlc.arg(option_ids)::uuid[])
-  AND (sqlc.narg(repo_id)::uuid IS NULL OR v.repo_id = sqlc.narg(repo_id)::uuid);
-
--- name: IssueFieldsByName :many
--- The fields of this name that the request can see, of any owner: what a
--- search across owners filters on.
-SELECT * FROM issue_fields WHERE lower(name) = lower(sqlc.arg(name)::text);
-
--- name: IssueTypesByName :many
--- Likewise the types.
-SELECT * FROM issue_types WHERE lower(name) = ANY(sqlc.arg(names)::text[]);
+-- name: OrgIsPersonal :one
+SELECT (personal_principal_id IS NOT NULL)::boolean AS personal FROM orgs WHERE id = $1;
 
 -- name: IssueFieldsByID :many
 SELECT * FROM issue_fields WHERE id = ANY(sqlc.arg(ids)::uuid[]);

@@ -50,6 +50,8 @@ CREATE TABLE issue_fields (
   CHECK ((kind = 'single_select') = (jsonb_array_length(options) > 0))
 );
 CREATE UNIQUE INDEX issue_fields_name ON issue_fields (org_id, lower(name));
+-- Search looks fields up by name across owners.
+CREATE INDEX issue_fields_lname ON issue_fields (lower(name));
 
 ALTER TABLE issues ADD COLUMN type_id uuid REFERENCES issue_types(id) ON DELETE SET NULL;
 CREATE INDEX issues_type ON issues (type_id) WHERE type_id IS NOT NULL AND deleted_at IS NULL;
@@ -113,8 +115,11 @@ BEGIN
       FROM jsonb_array_elements(NEW.options) o) THEN
     RAISE EXCEPTION 'a field''s options have different names' USING ERRCODE = 'unique_violation';
   END IF;
-  IF EXISTS (SELECT 1 FROM unnest(NEW.type_ids) t(id)
-             WHERE NOT EXISTS (SELECT 1 FROM issue_types x WHERE x.id = t.id AND x.org_id = NEW.org_id)) THEN
+  -- FOR SHARE holds the types until this commits: a type deleted at the
+  -- same moment waits, then takes itself off the field (issue_types_gone).
+  -- One deleted first isn't found.
+  IF (SELECT count(*) FROM (SELECT 1 FROM issue_types x WHERE x.id = ANY(NEW.type_ids) AND x.org_id = NEW.org_id FOR SHARE) l)
+     <> (SELECT count(DISTINCT u) FROM unnest(NEW.type_ids) u) THEN
     RAISE EXCEPTION 'a field is only for its owner''s types' USING ERRCODE = 'foreign_key_violation';
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.kind <> OLD.kind THEN
@@ -153,6 +158,7 @@ CREATE TRIGGER issue_fields_options_gone AFTER UPDATE OF options ON issue_fields
 -- +goose StatementBegin
 CREATE FUNCTION hagane_issue_type_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE owner_ uuid;
 BEGIN
   IF NEW.type_id IS NULL THEN
     RETURN NEW;
@@ -160,7 +166,9 @@ BEGIN
   IF NEW.kind <> 'issue' THEN
     RAISE EXCEPTION 'a pull request has no type' USING ERRCODE = 'check_violation';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM issue_types t JOIN repos r ON r.org_id = t.org_id WHERE t.id = NEW.type_id AND r.id = NEW.repo_id) THEN
+  -- FOR SHARE: a transfer, which remaps types, waits for this, or this for it.
+  SELECT r.org_id INTO owner_ FROM repos r WHERE r.id = NEW.repo_id FOR SHARE;
+  IF NOT EXISTS (SELECT 1 FROM issue_types t WHERE t.id = NEW.type_id AND t.org_id = owner_) THEN
     RAISE EXCEPTION 'an issue''s type is its owner''s' USING ERRCODE = 'foreign_key_violation';
   END IF;
   RETURN NEW;
@@ -174,14 +182,16 @@ CREATE TRIGGER issues_type_check BEFORE INSERT OR UPDATE OF type_id ON issues FO
 -- +goose StatementBegin
 CREATE FUNCTION hagane_issue_field_value_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE f issue_fields; i issues;
+DECLARE f issue_fields; i issues; owner_ uuid;
 BEGIN
   SELECT * INTO i FROM issues WHERE id = NEW.issue_id;
   SELECT * INTO f FROM issue_fields WHERE id = NEW.field_id;
   IF i.kind <> 'issue' THEN
     RAISE EXCEPTION 'a pull request has no issue fields' USING ERRCODE = 'check_violation';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM repos r WHERE r.id = i.repo_id AND r.org_id = f.org_id) THEN
+  -- FOR SHARE: a transfer, which remaps values, waits for this, or this for it.
+  SELECT r.org_id INTO owner_ FROM repos r WHERE r.id = i.repo_id FOR SHARE;
+  IF owner_ IS DISTINCT FROM f.org_id THEN
     RAISE EXCEPTION 'an issue''s fields are its owner''s' USING ERRCODE = 'foreign_key_violation';
   END IF;
   NEW.repo_id := i.repo_id;
@@ -199,15 +209,63 @@ END $$;
 CREATE TRIGGER issue_field_values_check BEFORE INSERT OR UPDATE ON issue_field_values FOR EACH ROW
   EXECUTE FUNCTION hagane_issue_field_value_check();
 
+-- A value outlives no fit: when an issue's type changes, a field's types
+-- change, or a repo moves, the values of fields for other types go, each
+-- with a field_changed entry on the issue's timeline (reason says why).
+-- iid, fid and rid narrow it to an issue, a field or a repo.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_issue_values_prune(iid uuid, fid uuid, rid uuid, why text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  actor  uuid := hagane_current_principal();
+  behalf uuid := (SELECT p.on_behalf_of FROM principals p WHERE p.id = hagane_current_principal());
+  r      record;
+BEGIN
+  FOR r IN
+    DELETE FROM issue_field_values v USING issue_fields f, issues i
+    WHERE f.id = v.field_id AND i.id = v.issue_id AND cardinality(f.type_ids) > 0
+      AND (i.type_id IS NULL OR NOT i.type_id = ANY(f.type_ids))
+      AND (iid IS NULL OR v.issue_id = iid) AND (fid IS NULL OR v.field_id = fid) AND (rid IS NULL OR v.repo_id = rid)
+    RETURNING v.issue_id, v.repo_id, f.name, f.kind,
+      coalesce(to_jsonb(v.text_value), to_jsonb(v.number_value), to_jsonb(v.date_value::text),
+        (SELECT to_jsonb(o->>'name') FROM jsonb_array_elements(f.options) o WHERE o->>'id' = v.option_id::text)) AS was
+  LOOP
+    INSERT INTO issue_events (issue_id, repo_id, kind, actor_id, on_behalf_of, data, at) VALUES
+      (r.issue_id, r.repo_id, 'field_changed', actor, behalf,
+       jsonb_build_object('field', r.name, 'data_type', r.kind, 'from', r.was, 'reason', why), now());
+  END LOOP;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION hagane_issue_values_prune(uuid, uuid, uuid, text) FROM PUBLIC;
+
+-- +goose StatementBegin
+CREATE FUNCTION hagane_issue_retyped() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_issue_values_prune(NEW.id, NULL, NULL, 'retyped');
+  RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER issues_retyped AFTER UPDATE OF type_id ON issues FOR EACH ROW
+  WHEN (OLD.type_id IS DISTINCT FROM NEW.type_id) EXECUTE FUNCTION hagane_issue_retyped();
+
+-- +goose StatementBegin
+CREATE FUNCTION hagane_issue_field_retyped() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_issue_values_prune(NULL, NEW.id, NULL, 'field_types_changed');
+  RETURN NULL;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER issue_fields_retyped AFTER UPDATE OF type_ids ON issue_fields FOR EACH ROW
+  WHEN (OLD.type_ids IS DISTINCT FROM NEW.type_ids) EXECUTE FUNCTION hagane_issue_field_retyped();
+
 -- A repo moved to another owner (a transfer, or a personal repo given to
 -- an org): its issues' types and values follow by name, or are dropped.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_issue_planning_moved() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
-  UPDATE issues i SET type_id = (SELECT t2.id FROM issue_types t1
-      JOIN issue_types t2 ON t2.org_id = NEW.org_id AND lower(t2.name) = lower(t1.name) WHERE t1.id = i.type_id)
-  WHERE i.repo_id = NEW.id AND i.type_id IS NOT NULL;
   -- Each old field matches one new one at most: names are unique.
   DELETE FROM issue_field_values v USING issue_fields f1
   WHERE v.repo_id = NEW.id AND f1.id = v.field_id AND NOT EXISTS (
@@ -222,6 +280,12 @@ BEGIN
   FROM issue_fields f1, issue_fields f2
   WHERE v.repo_id = NEW.id AND f1.id = v.field_id
     AND f2.org_id = NEW.org_id AND lower(f2.name) = lower(f1.name) AND f2.kind = f1.kind;
+  -- Types after values, so that a retype prunes against the new owner's
+  -- fields; then what no longer fits an untyped issue goes too.
+  UPDATE issues i SET type_id = (SELECT t2.id FROM issue_types t1
+      JOIN issue_types t2 ON t2.org_id = NEW.org_id AND lower(t2.name) = lower(t1.name) WHERE t1.id = i.type_id)
+  WHERE i.repo_id = NEW.id AND i.type_id IS NOT NULL;
+  PERFORM hagane_issue_values_prune(NULL, NULL, NEW.id, 'transferred');
   RETURN NEW;
 END $$;
 -- +goose StatementEnd
@@ -369,6 +433,121 @@ LANGUAGE sql IMMUTABLE AS $$
 $$;
 -- +goose StatementEnd
 
+-- Whether an issue's values hold every term of a field filter. A term is
+-- {name, field_id?, text?, opts?, nlo?, nhi?, dlo?, dhi?}: a field of that
+-- name (and id, when given) whose value is the text (ignoring case), one
+-- of the options, or in the number or date range. The server builds the
+-- terms; each kind reads its value by the issue and field (the key).
+-- +goose StatementBegin
+CREATE FUNCTION hagane_issue_fields_match(iid uuid, terms jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(terms) t
+    WHERE NOT EXISTS (
+      SELECT 1 FROM issue_field_values v JOIN issue_fields f ON f.id = v.field_id
+      WHERE v.issue_id = iid AND lower(f.name) = t->>'name'
+        AND (t->>'field_id' IS NULL OR f.id = (t->>'field_id')::uuid)
+        AND CASE f.kind
+          WHEN 'text' THEN t ? 'text' AND lower(v.text_value) = t->>'text'
+          WHEN 'number' THEN t ? 'nlo' AND v.number_value BETWEEN (t->>'nlo')::float8 AND (t->>'nhi')::float8
+          WHEN 'date' THEN t ? 'dlo' AND v.date_value BETWEEN (t->>'dlo')::date AND (t->>'dhi')::date
+          ELSE t ? 'opts' AND EXISTS (SELECT 1 FROM jsonb_array_elements(f.options) o
+            WHERE o->>'id' = v.option_id::text AND lower(o->>'name') IN (SELECT jsonb_array_elements_text(t->'opts')))
+          END))
+$$;
+-- +goose StatementEnd
+GRANT EXECUTE ON FUNCTION hagane_issue_fields_match(uuid, jsonb) TO hagane_app;
+
+-- Search gains type: (any of the names) and field.<name>: (each term), in
+-- the query, scoped and paged with the rest. 00135's, with types_ and fields_.
+DROP FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean);
+-- +goose StatementBegin
+CREATE FUNCTION hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean,
+  repos_ text[], orgs_ text[], author_ uuid, assignee_ uuid, labels_ text[], sort_ text, descending_ boolean,
+  off_ integer, lim_ integer, only_ uuid[], confidential_ boolean, parent_ uuid, has_sub_ boolean, blocked_ boolean,
+  blocking_ boolean, types_ text[], fields_ jsonb)
+RETURNS TABLE (id uuid, score float8, total integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  ids uuid[];
+  pull_ids uuid[];
+BEGIN
+  SELECT coalesce(array_agg(r.id), '{}'), coalesce(array_agg(r.id) FILTER (WHERE 'repo.pulls.read' = ANY(rp.perms)), '{}')
+  INTO ids, pull_ids
+  FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+  JOIN hagane_request_repos_perms(NULL) rp ON rp.repo_id = r.id
+  WHERE r.deleted_at IS NULL AND 'repo.issues.read' = ANY(rp.perms)
+    AND (cardinality(repos_) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY(repos_))
+    AND (cardinality(orgs_) = 0 OR lower(o.login) = ANY(orgs_));
+  IF cardinality(ids) = 0 THEN
+    RETURN;
+  END IF;
+  RETURN QUERY EXECUTE $q$
+  WITH q AS MATERIALIZED (SELECT websearch_to_tsquery('simple', $1) AS tsq),
+  matched AS (
+    SELECT i.id FROM issues i
+    WHERE $1 = '' AND $15 IS NULL AND i.deleted_at IS NULL AND i.repo_id = ANY($13)
+    UNION
+    SELECT i.id FROM issues i
+    WHERE $1 = '' AND $15 IS NOT NULL AND i.id = ANY($15) AND i.deleted_at IS NULL AND i.repo_id = ANY($13)
+    UNION
+    SELECT i.id FROM issues i
+    WHERE $1 <> '' AND i.deleted_at IS NULL AND i.repo_id = ANY($13)
+      AND hagane_issue_search(i.title, i.body) @@ websearch_to_tsquery('simple', $1)
+    UNION
+    SELECT c.issue_id FROM issue_comments c
+    WHERE $1 <> '' AND c.deleted_at IS NULL AND c.repo_id = ANY($13)
+      AND hagane_comment_search(c.body) @@ websearch_to_tsquery('simple', $1)
+  ),
+  hits AS (
+    SELECT i.id, i.number, i.created_at, i.updated_at, i.comments, lower(o.login) AS owner, lower(r.name) AS name,
+           CASE WHEN $1 = '' THEN 0 ELSE ts_rank(hagane_issue_search(i.title, i.body), (SELECT tsq FROM q)) END::float8 AS score
+    FROM matched m
+    JOIN issues i ON i.id = m.id AND i.deleted_at IS NULL AND i.repo_id = ANY($13) AND ($15 IS NULL OR i.id = ANY($15))
+    JOIN repos r ON r.id = i.repo_id
+    JOIN orgs o ON o.id = r.org_id
+    LEFT JOIN pulls p ON p.issue_id = i.id
+    WHERE (i.kind = 'issue' OR (i.repo_id = ANY($14) AND p.issue_id IS NOT NULL))
+      AND (NOT i.confidential OR hagane_request_sees_confidential(i.repo_id, i.id, i.author_id, i.on_behalf_of))
+      AND ($16 IS NULL OR i.confidential = $16)
+      AND ($2 = '' OR i.kind = $2)
+      AND ($3 = '' OR i.state = $3)
+      AND ($4 IS NULL OR (p.merged_at IS NOT NULL) = $4)
+      AND ($5 IS NULL OR p.draft = $5)
+      AND ($6 IS NULL OR i.author_id = $6)
+      AND ($7 IS NULL OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = $7))
+      AND (cardinality($8) = 0 OR (
+        SELECT count(DISTINCT lower(l.name)) FROM issue_labels il JOIN labels l ON l.id = il.label_id
+        WHERE il.issue_id = i.id AND lower(l.name) = ANY($8)) = cardinality($8))
+      AND ($17 IS NULL OR i.parent_id = $17)
+      AND (NOT $18 OR EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = i.id AND c.deleted_at IS NULL AND hagane_reads_issue(c.id)))
+      AND (NOT $19 OR EXISTS (SELECT 1 FROM issue_links l JOIN issues b ON b.id = l.source_id
+        WHERE l.target_id = i.id AND l.kind = 'blocks' AND b.state = 'open' AND hagane_reads_issue(b.id)))
+      AND (NOT $20 OR (i.state = 'open' AND EXISTS (SELECT 1 FROM issue_links l JOIN issues b ON b.id = l.target_id
+        WHERE l.source_id = i.id AND l.kind = 'blocks' AND b.state = 'open' AND hagane_reads_issue(b.id))))
+      AND (cardinality($21) = 0 OR EXISTS (SELECT 1 FROM issue_types t WHERE t.id = i.type_id AND lower(t.name) = ANY($21)))
+      AND ($22 IS NULL OR hagane_issue_fields_match(i.id, $22))
+  )
+  SELECT h.id, h.score, (count(*) OVER ())::integer
+  FROM hits h
+  ORDER BY
+    CASE WHEN $9 = 'best-match' THEN h.score END DESC,
+    CASE WHEN $9 = 'created' AND $10 THEN h.created_at END DESC,
+    CASE WHEN $9 = 'created' AND NOT $10 THEN h.created_at END ASC,
+    CASE WHEN $9 = 'updated' AND $10 THEN h.updated_at END DESC,
+    CASE WHEN $9 = 'updated' AND NOT $10 THEN h.updated_at END ASC,
+    CASE WHEN $9 = 'comments' AND $10 THEN h.comments END DESC,
+    CASE WHEN $9 = 'comments' AND NOT $10 THEN h.comments END ASC,
+    h.created_at DESC, h.number DESC, h.owner, h.name
+  LIMIT $12 OFFSET $11
+  $q$ USING text_, kind_, state_, merged_, draft_, author_, assignee_, labels_, sort_, descending_, off_, lim_, ids, pull_ids, only_,
+    confidential_, parent_, coalesce(has_sub_, false), coalesce(blocked_, false), coalesce(blocking_, false),
+    coalesce(types_, '{}'), fields_;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean, text[], jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean, text[], jsonb) TO hagane_app;
+
 -- +goose Down
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_webhook_translates(fmt text, typ text) RETURNS boolean
@@ -390,21 +569,110 @@ LANGUAGE sql IMMUTABLE AS $$
       'pull_review_comment.deleted', 'issue.parent_changed', 'issue.sub_issues_changed', 'issue.links_changed')
 $$;
 -- +goose StatementEnd
+DROP FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean, text[], jsonb);
+-- +goose StatementBegin
+CREATE FUNCTION hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean,
+  repos_ text[], orgs_ text[], author_ uuid, assignee_ uuid, labels_ text[], sort_ text, descending_ boolean,
+  off_ integer, lim_ integer, only_ uuid[], confidential_ boolean, parent_ uuid, has_sub_ boolean, blocked_ boolean,
+  blocking_ boolean)
+RETURNS TABLE (id uuid, score float8, total integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  ids uuid[];
+  pull_ids uuid[];
+BEGIN
+  SELECT coalesce(array_agg(r.id), '{}'), coalesce(array_agg(r.id) FILTER (WHERE 'repo.pulls.read' = ANY(rp.perms)), '{}')
+  INTO ids, pull_ids
+  FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+  JOIN hagane_request_repos_perms(NULL) rp ON rp.repo_id = r.id
+  WHERE r.deleted_at IS NULL AND 'repo.issues.read' = ANY(rp.perms)
+    AND (cardinality(repos_) = 0 OR lower(o.login) || '/' || lower(r.name) = ANY(repos_))
+    AND (cardinality(orgs_) = 0 OR lower(o.login) = ANY(orgs_));
+  IF cardinality(ids) = 0 THEN
+    RETURN;
+  END IF;
+  RETURN QUERY EXECUTE $q$
+  WITH q AS MATERIALIZED (SELECT websearch_to_tsquery('simple', $1) AS tsq),
+  matched AS (
+    SELECT i.id FROM issues i
+    WHERE $1 = '' AND $15 IS NULL AND i.deleted_at IS NULL AND i.repo_id = ANY($13)
+    UNION
+    SELECT i.id FROM issues i
+    WHERE $1 = '' AND $15 IS NOT NULL AND i.id = ANY($15) AND i.deleted_at IS NULL AND i.repo_id = ANY($13)
+    UNION
+    SELECT i.id FROM issues i
+    WHERE $1 <> '' AND i.deleted_at IS NULL AND i.repo_id = ANY($13)
+      AND hagane_issue_search(i.title, i.body) @@ websearch_to_tsquery('simple', $1)
+    UNION
+    SELECT c.issue_id FROM issue_comments c
+    WHERE $1 <> '' AND c.deleted_at IS NULL AND c.repo_id = ANY($13)
+      AND hagane_comment_search(c.body) @@ websearch_to_tsquery('simple', $1)
+  ),
+  hits AS (
+    SELECT i.id, i.number, i.created_at, i.updated_at, i.comments, lower(o.login) AS owner, lower(r.name) AS name,
+           CASE WHEN $1 = '' THEN 0 ELSE ts_rank(hagane_issue_search(i.title, i.body), (SELECT tsq FROM q)) END::float8 AS score
+    FROM matched m
+    JOIN issues i ON i.id = m.id AND i.deleted_at IS NULL AND i.repo_id = ANY($13) AND ($15 IS NULL OR i.id = ANY($15))
+    JOIN repos r ON r.id = i.repo_id
+    JOIN orgs o ON o.id = r.org_id
+    LEFT JOIN pulls p ON p.issue_id = i.id
+    WHERE (i.kind = 'issue' OR (i.repo_id = ANY($14) AND p.issue_id IS NOT NULL))
+      AND (NOT i.confidential OR hagane_request_sees_confidential(i.repo_id, i.id, i.author_id, i.on_behalf_of))
+      AND ($16 IS NULL OR i.confidential = $16)
+      AND ($2 = '' OR i.kind = $2)
+      AND ($3 = '' OR i.state = $3)
+      AND ($4 IS NULL OR (p.merged_at IS NOT NULL) = $4)
+      AND ($5 IS NULL OR p.draft = $5)
+      AND ($6 IS NULL OR i.author_id = $6)
+      AND ($7 IS NULL OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.principal_id = $7))
+      AND (cardinality($8) = 0 OR (
+        SELECT count(DISTINCT lower(l.name)) FROM issue_labels il JOIN labels l ON l.id = il.label_id
+        WHERE il.issue_id = i.id AND lower(l.name) = ANY($8)) = cardinality($8))
+      AND ($17 IS NULL OR i.parent_id = $17)
+      AND (NOT $18 OR EXISTS (SELECT 1 FROM issues c WHERE c.parent_id = i.id AND c.deleted_at IS NULL AND hagane_reads_issue(c.id)))
+      AND (NOT $19 OR EXISTS (SELECT 1 FROM issue_links l JOIN issues b ON b.id = l.source_id
+        WHERE l.target_id = i.id AND l.kind = 'blocks' AND b.state = 'open' AND hagane_reads_issue(b.id)))
+      AND (NOT $20 OR (i.state = 'open' AND EXISTS (SELECT 1 FROM issue_links l JOIN issues b ON b.id = l.target_id
+        WHERE l.source_id = i.id AND l.kind = 'blocks' AND b.state = 'open' AND hagane_reads_issue(b.id))))
+  )
+  SELECT h.id, h.score, (count(*) OVER ())::integer
+  FROM hits h
+  ORDER BY
+    CASE WHEN $9 = 'best-match' THEN h.score END DESC,
+    CASE WHEN $9 = 'created' AND $10 THEN h.created_at END DESC,
+    CASE WHEN $9 = 'created' AND NOT $10 THEN h.created_at END ASC,
+    CASE WHEN $9 = 'updated' AND $10 THEN h.updated_at END DESC,
+    CASE WHEN $9 = 'updated' AND NOT $10 THEN h.updated_at END ASC,
+    CASE WHEN $9 = 'comments' AND $10 THEN h.comments END DESC,
+    CASE WHEN $9 = 'comments' AND NOT $10 THEN h.comments END ASC,
+    h.created_at DESC, h.number DESC, h.owner, h.name
+  LIMIT $12 OFFSET $11
+  $q$ USING text_, kind_, state_, merged_, draft_, author_, assignee_, labels_, sort_, descending_, off_, lim_, ids, pull_ids, only_,
+    confidential_, parent_, coalesce(has_sub_, false), coalesce(blocked_, false), coalesce(blocking_, false);
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean) TO hagane_app;
+DROP FUNCTION hagane_issue_fields_match(uuid, jsonb);
 DROP FUNCTION hagane_issue_field_text(uuid, uuid);
 DROP FUNCTION hagane_issue_field_key(uuid, uuid);
 DROP TABLE issue_field_values;
+DROP TRIGGER issues_retyped ON issues;
+DROP FUNCTION hagane_issue_retyped();
 DROP TRIGGER issues_type_check ON issues;
 DROP INDEX issues_type;
 ALTER TABLE issues DROP COLUMN type_id;
 DROP TRIGGER repos_issue_planning_moved ON repos;
 DROP TRIGGER orgs_planning_defaults ON orgs;
 DROP TABLE issue_fields;
+DROP FUNCTION hagane_issue_field_retyped();
 DROP TABLE issue_types;
 DROP FUNCTION hagane_reads_org_planning(uuid);
 DROP FUNCTION hagane_request_planning_perms(uuid);
 DROP FUNCTION hagane_org_planning_defaults();
 DROP FUNCTION hagane_issue_planning_defaults(uuid, timestamptz);
 DROP FUNCTION hagane_issue_planning_moved();
+DROP FUNCTION hagane_issue_values_prune(uuid, uuid, uuid, text);
 DROP FUNCTION hagane_issue_field_value_check();
 DROP FUNCTION hagane_issue_type_check();
 DROP FUNCTION hagane_issue_field_options_gone();

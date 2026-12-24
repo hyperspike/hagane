@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"net/http"
 	"slices"
@@ -430,13 +431,14 @@ func numberSpan(v string) (float64, float64, bool) {
 	return lo, hi, !math.IsNaN(lo) && !math.IsNaN(hi)
 }
 
-func dateSpan(v string) (pgtype.Date, pgtype.Date, bool) {
+// dateSpan is a date filter's [lo, hi], as YYYY-MM-DD.
+func dateSpan(v string) (string, string, bool) {
 	sp := spanOf(v)
 	lo, hi := time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 	var err error
 	if sp.lo != "" {
 		if lo, err = time.Parse(time.DateOnly, strings.TrimSpace(sp.lo)); err != nil {
-			return pgtype.Date{}, pgtype.Date{}, false
+			return "", "", false
 		}
 		if sp.loStrict {
 			lo = lo.AddDate(0, 0, 1)
@@ -444,94 +446,77 @@ func dateSpan(v string) (pgtype.Date, pgtype.Date, bool) {
 	}
 	if sp.hi != "" {
 		if hi, err = time.Parse(time.DateOnly, strings.TrimSpace(sp.hi)); err != nil {
-			return pgtype.Date{}, pgtype.Date{}, false
+			return "", "", false
 		}
 		if sp.hiStrict {
 			hi = hi.AddDate(0, 0, -1)
 		}
 	}
-	return pgtype.Date{Time: lo, Valid: true}, pgtype.Date{Time: hi, Valid: true}, true
+	return lo.Format(time.DateOnly), hi.Format(time.DateOnly), true
 }
 
-// fieldMatches are the issues, of repo or of any, whose value of one of
-// fields (one name, perhaps of several owners) matches v. Each kind
-// reads its own index.
-func fieldMatches(ctx context.Context, fields []db.IssueField, name, v string, repo *uuid.UUID) ([]uuid.UUID, error) {
-	byKind := map[string][]uuid.UUID{}
-	var opts []uuid.UUID
-	for _, f := range fields {
-		byKind[f.Kind] = append(byKind[f.Kind], f.ID)
-		if f.Kind == string(api.FieldSingleSelect) {
-			for _, want := range strings.Split(v, ",") {
-				for _, o := range optionsOf(f) {
-					if strings.EqualFold(o.Name, strings.TrimSpace(want)) {
-						opts = append(opts, o.ID)
-					}
-				}
-			}
+// fieldFilter is one term of hagane_issue_fields_match: a field by name
+// (and id, in a list), and what each kind of it would match. A kind the
+// value isn't one of is left out, and matches nothing.
+type fieldFilter struct {
+	Name    string     `json:"name"`
+	FieldID *uuid.UUID `json:"field_id,omitempty"`
+	Text    *string    `json:"text,omitempty"`
+	Opts    []string   `json:"opts,omitempty"`
+	NLo     *float64   `json:"nlo,omitempty"`
+	NHi     *float64   `json:"nhi,omitempty"`
+	DLo     *string    `json:"dlo,omitempty"`
+	DHi     *string    `json:"dhi,omitempty"`
+}
+
+// filterFor is the term for field.<name>:v, given the kinds of the fields
+// of that name: 400 when none of them takes v. No kinds (no such field)
+// matches nothing, as a label no issue has.
+func filterFor(name, v string, kinds []string, id *uuid.UUID) (fieldFilter, error) {
+	low := strings.ToLower(strings.TrimSpace(v))
+	t := fieldFilter{Name: strings.ToLower(name), FieldID: id, Text: &low}
+	for _, o := range strings.Split(v, ",") {
+		if o = strings.ToLower(strings.TrimSpace(o)); o != "" {
+			t.Opts = append(t.Opts, o)
 		}
 	}
-	var out []uuid.UUID
-	parsed := false
-	for kind, ids := range byKind {
-		var rows []uuid.UUID
-		var err error
-		switch kind {
-		case string(api.FieldText):
-			parsed = true
-			rows, err = q(ctx).FieldIssuesByText(ctx, db.FieldIssuesByTextParams{FieldIds: ids, Value: v, RepoID: repo})
+	if lo, hi, ok := numberSpan(v); ok {
+		t.NLo, t.NHi = &lo, &hi
+	}
+	if lo, hi, ok := dateSpan(v); ok {
+		t.DLo, t.DHi = &lo, &hi
+	}
+	takes := false
+	for _, k := range kinds {
+		switch k {
 		case string(api.FieldNumber):
-			lo, hi, ok := numberSpan(v)
-			if !ok {
-				continue
-			}
-			parsed = true
-			rows, err = q(ctx).FieldIssuesByNumber(ctx, db.FieldIssuesByNumberParams{FieldIds: ids, Lo: lo, Hi: hi, RepoID: repo})
+			takes = takes || t.NLo != nil
 		case string(api.FieldDate):
-			lo, hi, ok := dateSpan(v)
-			if !ok {
-				continue
-			}
-			parsed = true
-			rows, err = q(ctx).FieldIssuesByDate(ctx, db.FieldIssuesByDateParams{FieldIds: ids, Lo: lo, Hi: hi, RepoID: repo})
+			takes = takes || t.DLo != nil
 		default:
-			parsed = true
-			if len(opts) == 0 {
-				continue
-			}
-			rows, err = q(ctx).FieldIssuesByOption(ctx, db.FieldIssuesByOptionParams{FieldIds: ids, OptionIds: opts, RepoID: repo})
+			takes = true
 		}
-		if err != nil {
-			return nil, internalError(err)
-		}
-		out = append(out, rows...)
 	}
-	if !parsed && len(fields) > 0 {
-		return nil, problem(http.StatusBadRequest, "invalid_value", "field."+name+": "+v+" isn't a value of it: a number or a date takes >, >=, <, <=, a..b or one value.")
+	if !takes && len(kinds) > 0 {
+		return t, problem(http.StatusBadRequest, "invalid_value", "field."+name+": "+v+" isn't a value of it: a number or a date takes >, >=, <, <=, a..b or one value.")
 	}
-	return out, nil
+	return t, nil
 }
 
-// intersect keeps what is in both; a nil a is everything.
-func intersect(a, b []uuid.UUID) []uuid.UUID {
-	if a == nil {
-		return append([]uuid.UUID{}, b...)
+func filtersJSON(ts []fieldFilter) ([]byte, error) {
+	if len(ts) == 0 {
+		return nil, nil
 	}
-	in := make(map[uuid.UUID]bool, len(b))
-	for _, id := range b {
-		in[id] = true
+	b, err := json.Marshal(ts)
+	if err != nil {
+		return nil, internalError(err)
 	}
-	out := []uuid.UUID{}
-	for _, id := range a {
-		if in[id] {
-			out = append(out, id)
-		}
-	}
-	return out
+	return b, nil
 }
 
 // listPlanning sets a list's type and field filters, and its sort by a
-// field. The fields are the repo's owner's.
+// field. The fields are the repo's owner's. The filters run in the list's
+// query, per issue, so a page reads no more than it shows.
 func listPlanning(ctx context.Context, sc scope, pr api.ListIssuesParams, arg *db.ListIssuesParams) error {
 	oid := uuid.MustParse(sc.repo.OrgID)
 	switch t := strings.TrimSpace(string(pr.Type)); strings.ToLower(t) {
@@ -553,6 +538,7 @@ func listPlanning(ctx context.Context, sc scope, pr api.ListIssuesParams, arg *d
 	if err != nil {
 		return internalError(err)
 	}
+	var terms []fieldFilter
 	for _, t := range pr.Field {
 		name, v, err := fieldTerm(t)
 		if err != nil {
@@ -562,11 +548,14 @@ func listPlanning(ctx context.Context, sc scope, pr api.ListIssuesParams, arg *d
 		if err != nil {
 			return err
 		}
-		ids, err := fieldMatches(ctx, []db.IssueField{f}, f.Name, v, &sc.rid)
+		ft, err := filterFor(f.Name, v, []string{f.Kind}, &f.ID)
 		if err != nil {
 			return err
 		}
-		arg.OnlyIds = intersect(arg.OnlyIds, ids)
+		terms = append(terms, ft)
+	}
+	if arg.Fields, err = filtersJSON(terms); err != nil {
+		return err
 	}
 	if arg.Sort == "field" {
 		if pr.SortField == "" {
@@ -581,46 +570,27 @@ func listPlanning(ctx context.Context, sc scope, pr api.ListIssuesParams, arg *d
 	return nil
 }
 
-// narrowPlanning turns a search's type: and field.<name>: terms into the
-// issues they keep (search.Issues.Only), across every owner whose types
-// and fields the request can see. type: terms are any of them; each
-// field term must hold.
-func narrowPlanning(ctx context.Context, sq search.Issues) (search.Issues, error) {
-	if len(sq.Types) == 0 && len(sq.Fields) == 0 {
-		return sq, nil
-	}
-	only := sq.Only
-	if len(sq.Types) > 0 {
-		ts, err := q(ctx).IssueTypesByName(ctx, lowerAll(sq.Types))
-		if err != nil {
-			return sq, err
-		}
-		ids := make([]uuid.UUID, len(ts))
-		for i, t := range ts {
-			ids[i] = t.ID
-		}
-		found := []uuid.UUID{}
-		if len(ids) > 0 {
-			if found, err = q(ctx).IssuesOfTypes(ctx, db.IssuesOfTypesParams{TypeIds: ids}); err != nil {
-				return sq, err
-			}
-		}
-		only = intersect(only, found)
-	}
+// searchPlanning is a search's type: and field.<name>: terms as
+// hagane_search_issues takes them: type names lowercased (any of them),
+// and field terms (each must hold), across every owner the request sees.
+// They run in the search's query, scoped and paged with the rest.
+func searchPlanning(ctx context.Context, sq search.Issues) ([]string, []byte, error) {
+	types := lowerAll(sq.Types)
+	var terms []fieldFilter
 	for _, f := range sq.Fields {
-		fs, err := q(ctx).IssueFieldsByName(ctx, f.Name)
+		kinds, err := q(ctx).IssueFieldKindsByName(ctx, f.Name)
 		if err != nil {
-			return sq, err
+			return nil, nil, internalError(err)
 		}
-		ids, err := fieldMatches(ctx, fs, f.Name, f.Value, nil)
+		ft, err := filterFor(f.Name, f.Value, kinds, nil)
 		if p, ok := err.(*Problem); ok && p.Status == http.StatusBadRequest {
-			return sq, &search.Error{Msg: p.Detail}
+			return nil, nil, &search.Error{Msg: p.Detail}
 		}
 		if err != nil {
-			return sq, err
+			return nil, nil, err
 		}
-		only = intersect(only, ids)
+		terms = append(terms, ft)
 	}
-	sq.Types, sq.Fields, sq.Only = nil, nil, only
-	return sq, nil
+	b, err := filtersJSON(terms)
+	return types, b, err
 }

@@ -45,7 +45,7 @@ WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'issue' AND i.deleted_at IS NUL
     WHEN 'any' THEN i.type_id IS NOT NULL
     WHEN 'id' THEN i.type_id = sqlc.narg(type_id)::uuid
     ELSE true END
-  AND (sqlc.narg(only_ids)::uuid[] IS NULL OR i.id = ANY(sqlc.narg(only_ids)::uuid[]))
+  AND (sqlc.narg(fields)::jsonb IS NULL OR hagane_issue_fields_match(i.id, sqlc.narg(fields)::jsonb))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'field' AND sqlc.arg(dir)::text = 'asc' THEN hagane_issue_field_key(i.id, sqlc.narg(sort_field)::uuid) END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'field' AND sqlc.arg(dir)::text = 'desc' THEN hagane_issue_field_key(i.id, sqlc.narg(sort_field)::uuid) END DESC NULLS LAST,
@@ -273,4 +273,4 @@ WHERE i.repo_id = sqlc.arg(repo_id) AND i.kind = 'issue' AND i.deleted_at IS NUL
     WHEN 'any' THEN i.type_id IS NOT NULL
     WHEN 'id' THEN i.type_id = sqlc.narg(type_id)::uuid
     ELSE true END
-  AND (sqlc.narg(only_ids)::uuid[] IS NULL OR i.id = ANY(sqlc.narg(only_ids)::uuid[]));
+  AND (sqlc.narg(fields)::jsonb IS NULL OR hagane_issue_fields_match(i.id, sqlc.narg(fields)::jsonb));

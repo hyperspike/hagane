@@ -177,7 +177,7 @@ WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
     WHEN 'any' THEN i.type_id IS NOT NULL
     WHEN 'id' THEN i.type_id = $12::uuid
     ELSE true END
-  AND ($13::uuid[] IS NULL OR i.id = ANY($13::uuid[]))
+  AND ($13::jsonb IS NULL OR hagane_issue_fields_match(i.id, $13::jsonb))
 `
 
 type CountIssuesParams struct {
@@ -193,7 +193,7 @@ type CountIssuesParams struct {
 	Q             string
 	TypeMode      string
 	TypeID        *uuid.UUID
-	OnlyIds       []uuid.UUID
+	Fields        []byte
 }
 
 // How many ListIssues has in all.
@@ -211,7 +211,7 @@ func (q *Queries) CountIssues(ctx context.Context, arg CountIssuesParams) (int32
 		arg.Q,
 		arg.TypeMode,
 		arg.TypeID,
-		arg.OnlyIds,
+		arg.Fields,
 	)
 	var column_1 int32
 	err := row.Scan(&column_1)
@@ -966,7 +966,7 @@ WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
     WHEN 'any' THEN i.type_id IS NOT NULL
     WHEN 'id' THEN i.type_id = $12::uuid
     ELSE true END
-  AND ($13::uuid[] IS NULL OR i.id = ANY($13::uuid[]))
+  AND ($13::jsonb IS NULL OR hagane_issue_fields_match(i.id, $13::jsonb))
 ORDER BY
   CASE WHEN $14::text = 'field' AND $15::text = 'asc' THEN hagane_issue_field_key(i.id, $16::uuid) END ASC NULLS LAST,
   CASE WHEN $14::text = 'field' AND $15::text = 'desc' THEN hagane_issue_field_key(i.id, $16::uuid) END DESC NULLS LAST,
@@ -995,7 +995,7 @@ type ListIssuesParams struct {
 	Q             string
 	TypeMode      string
 	TypeID        *uuid.UUID
-	OnlyIds       []uuid.UUID
+	Fields        []byte
 	Sort          string
 	Dir           string
 	SortField     *uuid.UUID
@@ -1018,7 +1018,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 		arg.Q,
 		arg.TypeMode,
 		arg.TypeID,
-		arg.OnlyIds,
+		arg.Fields,
 		arg.Sort,
 		arg.Dir,
 		arg.SortField,
