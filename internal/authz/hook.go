@@ -3,10 +3,7 @@ package authz
 import (
 	"context"
 	"log/slog"
-	"slices"
-	"strconv"
 	"strings"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -15,7 +12,6 @@ import (
 	hookv1 "github.com/hyperspike/gitdb/api/gen/gitdb/hook/v1"
 
 	"github.com/hyperspike/hagane/internal/rules"
-	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -165,7 +161,7 @@ func (p *Provider) checkForgeWrite(ctx context.Context, push *hookv1.Push, objs 
 		if zeroOID(u.GetNewOid()) {
 			continue
 		}
-		reason, err := c.check(ctx, u, []string{rules.RequiredSignatures})
+		reason, err := c.check(ctx, u, forgeRules(c.repo, u))
 		if err != nil {
 			return nil, err
 		}
@@ -189,154 +185,6 @@ type commitCheck struct {
 	auditAs int64
 }
 
-// check applies the commit rules in want to what an update brings onto
-// its ref: every commit from its new tip that the ref didn't have, the
-// push's own and those already in the repo alike (a branch moved to
-// another's commits is checked as a push of them would be). It says why
-// the update is refused, or "".
-func (c commitCheck) check(ctx context.Context, u *hookv1.RefUpdate, want []string) (string, error) {
-	hits := map[string][2][]rules.Hit{}
-	var need []string
-	for _, rule := range want {
-		b, e := rules.CommitHitsFor(c.sets, c.repo, u.GetRefName(), c.agent, rule)
-		if len(b) > 0 || len(e) > 0 {
-			hits[rule] = [2][]rules.Hit{b, e}
-			need = append(need, rule)
-		}
-	}
-	if len(need) == 0 {
-		return "", nil
-	}
-	whys, err := c.walk(ctx, u, need)
-	if err != nil {
-		return "", err
-	}
-	var refuse []string
-	for _, rule := range need {
-		why := whys[rule]
-		if why == "" {
-			continue
-		}
-		h := hits[rule]
-		if c.auditAs != 0 {
-			if err := c.p.auditEvaluated(ctx, c.auditAs, c.push.GetRepoId(), "update", u.GetRefName(), h[1]); err != nil {
-				return "", err
-			}
-		}
-		if len(h[0]) > 0 {
-			refuse = append(refuse, h[0][0].Message()+" ("+why+")")
-		}
-	}
-	return strings.Join(refuse, "; "), nil
-}
-
-// maxWalk caps the commits a hook reads for one update.
-const maxWalk = 5000
-
-// walk walks the commits an update brings onto its ref, newest first, and
-// says for each rule in need why the first offending commit offends, or
-// nothing when none does. It stops at the old tip and at what the ref
-// already had (an ancestor of the old tip), or for a new branch at what the
-// default branch has. A push's own commits are never ancestors, so only
-// commits already in the repo are asked about.
-func (c commitCheck) walk(ctx context.Context, u *hookv1.RefUpdate, need []string) (map[string]string, error) {
-	whys := map[string]string{}
-	all := func(why string) map[string]string {
-		for _, r := range need {
-			whys[r] = why
-		}
-		return whys
-	}
-	hp := c.p.history.Load()
-	if hp == nil {
-		return all("nothing to check its commits with"), nil
-	}
-	h := *hp
-	repo := c.push.GetRepoId()
-	stop := u.GetOldOid()
-	if zeroOID(stop) {
-		stop = ""
-		if def := "refs/heads/" + c.repo.DefaultBranch; c.repo.DefaultBranch != "" && u.GetRefName() != def {
-			tip, ok, err := h.BranchTip(ctx, repo, c.repo.DefaultBranch)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				stop = tip
-			}
-		}
-	}
-	fresh, err := c.objs.newCommits()
-	if err != nil {
-		return nil, err
-	}
-	linear, signed := slices.Contains(need, rules.RequiredLinearHistory), slices.Contains(need, rules.RequiredSignatures)
-	var forge []signing.Key
-	if signed {
-		if forge, err = c.p.forgeKeys(ctx, h); err != nil {
-			return nil, err
-		}
-	}
-	lookup := func(ids []string) ([]signing.Owned, error) {
-		rows, err := c.p.q.GitdbCommitKeysFor(ctx, db.GitdbCommitKeysForParams{GitdbRepo: repo, Ids: ids})
-		if err != nil {
-			return nil, err
-		}
-		out := make([]signing.Owned, len(rows))
-		for i, r := range rows {
-			out[i] = signing.Owned{Key: signing.Key{Kind: r.Kind, Fingerprint: r.Fingerprint, KeyIDs: ids, Public: r.PublicKey},
-				Login: r.Login, Emails: r.Emails, Confirmed: r.Confirmed}
-		}
-		return out, nil
-	}
-	sha256 := c.push.GetObjectFormat() == "sha256"
-	seen, todo := map[string]bool{}, []string{u.GetNewOid()}
-	for len(todo) > 0 && (linear && whys[rules.RequiredLinearHistory] == "" || signed && whys[rules.RequiredSignatures] == "") {
-		oid := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if seen[oid] || oid == stop {
-			continue
-		}
-		seen[oid] = true
-		if !fresh[oid] && stop != "" {
-			had, err := h.IsAncestor(ctx, repo, oid, stop)
-			if err != nil {
-				return nil, err
-			}
-			if had {
-				continue
-			}
-		}
-		if len(seen) > maxWalk {
-			return all("more than " + strconv.Itoa(maxWalk) + " commits to check: push them in smaller steps"), nil
-		}
-		raw, err := c.objs.read(oid)
-		if err != nil {
-			return nil, err
-		}
-		short := oid[:min(12, len(oid))]
-		ps := commitParents(raw)
-		if linear && len(ps) > 1 && whys[rules.RequiredLinearHistory] == "" {
-			whys[rules.RequiredLinearHistory] = short + " is a merge"
-		}
-		if signed && whys[rules.RequiredSignatures] == "" {
-			sig, payload := signing.SplitCommit(raw, sha256)
-			res, err := signing.Check(sig, payload, forge, lookup, time.Now())
-			if err != nil {
-				return nil, err
-			}
-			if !res.Verified {
-				whys[rules.RequiredSignatures] = short + " isn't verified: " + strings.ReplaceAll(res.Reason, "_", " ")
-				if res.Reason == "unconfirmed_key" {
-					whys[rules.RequiredSignatures] += " (" + res.Signer + " must confirm it under Settings, SSH and GPG keys)"
-				}
-			}
-		}
-		todo = append(todo, ps...)
-	}
-	return whys, nil
-}
-
 // objects reads the push's objects from gitdb.
 type objects interface {
 	// newCommits are the commits the push adds.
@@ -349,6 +197,8 @@ type objects interface {
 	newBlobs() ([]newBlob, error)
 	// readPrefix reads at most max bytes of an object.
 	readPrefix(oid string, max int64) ([]byte, error)
+	// sizeOf is an object's size, without its content.
+	sizeOf(oid string) (int64, error)
 }
 
 // newBlob is a blob a push adds.
@@ -428,6 +278,41 @@ func (o *streamObjects) readPrefix(oid string, max int64) ([]byte, error) {
 		}
 	}
 	return data, nil
+}
+
+func (o *streamObjects) sizeOf(oid string) (int64, error) {
+	if err := o.stream.Send(&hookv1.CheckResponse{Msg: &hookv1.CheckResponse_ReadObject{ReadObject: &hookv1.ReadObject{Oid: oid, MaxBytes: 1}}}); err != nil {
+		return 0, err
+	}
+	var size int64
+	for first := true; ; first = false {
+		m, err := o.stream.Recv()
+		if err != nil {
+			return 0, err
+		}
+		c := m.GetObject()
+		if c == nil {
+			return 0, status.Error(codes.InvalidArgument, "expected an object")
+		}
+		if first {
+			size = c.GetSize()
+		}
+		if c.GetMissing() || c.GetLast() {
+			return size, nil
+		}
+	}
+}
+
+// forgeRules are the commit rules Hagane's own write to a ref meets: those
+// it didn't apply itself before asking gitdb, required_signatures and the
+// push rules. Creating a repo's default branch (a new repo's first commit,
+// from auto_init or a template) meets only required_signatures: it is the
+// repo's creation, which the rules of who may create repos govern.
+func forgeRules(repo rules.Repo, u *hookv1.RefUpdate) []string {
+	if zeroOID(u.GetOldOid()) && repo.DefaultBranch != "" && u.GetRefName() == "refs/heads/"+repo.DefaultBranch {
+		return []string{rules.RequiredSignatures}
+	}
+	return append([]string{rules.RequiredSignatures}, rules.PushRules...)
 }
 
 // commitParents reads the parent lines of a commit object's header.

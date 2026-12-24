@@ -97,3 +97,17 @@ test("review tiers: the graph's thresholds, empty when the default's", () => {
   assert.deepEqual(blankForm(false).tierThresholds.high, { dependents: "", dependent_files: "", communities: "" });
   assert.equal(TIER_DEFAULTS.high.dependents, 25);
 });
+
+test("push rules: round trip, each with its own parameters", () => {
+  const p = {
+    ...rs,
+    rules: [
+      { type: "max_file_size", parameters: { max_file_size: 50 } },
+      { type: "file_path_restriction", parameters: { restricted_file_paths: ["secrets/**", "*.pem"] } },
+      { type: "file_extension_restriction", parameters: { restricted_file_extensions: [".exe"] } },
+      { type: "commit_message_pattern", parameters: { operator: "regex", pattern: "^[A-Z]+-\\d+ ", name: "A ticket first" } },
+      { type: "committer_email_pattern", parameters: { operator: "ends_with", pattern: "@bots.example", negate: true } },
+    ],
+  } as Ruleset;
+  assert.deepEqual(fromForm(toForm(p), true).rules, p.rules);
+});

@@ -96,7 +96,9 @@ const (
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier}
+	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier,
+	MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength,
+	CommitMessagePattern, CommitAuthorEmailPattern, CommitterEmailPattern}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
 type Ruleset struct {
@@ -112,13 +114,16 @@ type Ruleset struct {
 	Policy                   *PolicyParams
 	Workflows                *WorkflowParams
 	Tiers                    *TierParams
-	Bypassed                 bool // the caller is one of its bypass actors
+	Files                    *FileParams              // the file rules'
+	Patterns                 map[string]PatternParams // the pattern rules', by type
+	Bypassed                 bool                     // the caller is one of its bypass actors
 }
 
 // SetParams sets the parameters of its rules that have them.
 func (rs *Ruleset) SetParams(ps Params) {
 	rs.PullRequest, rs.StatusChecks, rs.MergeQueue, rs.Policy = ps.PullRequest, ps.StatusChecks, ps.MergeQueue, ps.Policy
 	rs.Workflows, rs.Tiers = ps.Workflows, ps.Tiers
+	rs.Files, rs.Patterns = ps.Files, ps.Patterns
 }
 
 // Review tiers, least to most.
@@ -590,6 +595,8 @@ type Params struct {
 	Policy       *PolicyParams
 	Workflows    *WorkflowParams
 	Tiers        *TierParams
+	Files        *FileParams
+	Patterns     map[string]PatternParams
 }
 
 // ParseRules reads a ruleset's stored rules: their types, and the
@@ -633,6 +640,20 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := TierParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.Tiers = &p
+		case MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength:
+			p := FileParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			if ps.Files == nil {
+				ps.Files = &FileParams{}
+			}
+			*ps.Files = ps.Files.With(r.Type, p)
+		case CommitMessagePattern, CommitAuthorEmailPattern, CommitterEmailPattern:
+			p := PatternParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			if ps.Patterns == nil {
+				ps.Patterns = map[string]PatternParams{}
+			}
+			ps.Patterns[r.Type] = p
 		}
 	}
 	return types, ps
@@ -680,6 +701,14 @@ func EncodeRules(types []string, ps Params) []byte {
 				p = *ps.Tiers
 			}
 			params = p
+		case MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength:
+			p := FileParams{}
+			if ps.Files != nil {
+				p = ps.Files.Only(t)
+			}
+			params = p
+		case CommitMessagePattern, CommitAuthorEmailPattern, CommitterEmailPattern:
+			params = ps.Patterns[t]
 		default:
 			out = append(out, t)
 			continue
@@ -712,11 +741,19 @@ var describe = map[string]string{
 	// What commit rules say of a commit.
 	RequiredLinearHistory: "the branch takes no merge commits",
 	RequiredSignatures:    "the branch takes only commits with verified signatures",
+	// Push rules.
+	MaxFileSize:              "the ref takes no files over its size limit",
+	FilePathRestriction:      "the ref takes no changes to its restricted paths",
+	FileExtensionRestriction: "the ref takes no files with its restricted extensions",
+	MaxFilePathLength:        "the ref takes no paths over its length limit",
+	CommitMessagePattern:     "the ref's commit messages follow its pattern",
+	CommitAuthorEmailPattern: "the ref's commit authors' emails follow its pattern",
+	CommitterEmailPattern:    "the ref's committers' emails follow its pattern",
 }
 
 // CommitRules are the rules that read what a write adds, not just the
-// ref: required_linear_history.
-var CommitRules = []string{RequiredLinearHistory, RequiredSignatures}
+// ref: required_linear_history, required_signatures and the push rules.
+var CommitRules = append([]string{RequiredLinearHistory, RequiredSignatures}, PushRules...)
 
 // CommitHits are the commit rules that apply to a write of ref, split as
 // Check splits them: those that block, and evaluate-mode ones that only

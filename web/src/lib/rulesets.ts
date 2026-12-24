@@ -38,8 +38,28 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "agents", label: "Keep agents out", help: "Agents may not create, update or delete a matching ref." },
   { type: "required_workflows", label: "Require workflows", help: "Pinned workflows, from any repository in the enterprise, run on every push and pull request here, and must pass to merge." },
   { type: "review_tier", label: "Review tiers", help: "A pull request gets a tier, low, medium or high, from the paths it changes and what the code graph says it reaches; higher tiers need more approvals to merge. It blocks no push." },
+  { type: "max_file_size", label: "Limit file size", help: "No commit may add or change a file over the limit. Large files belong in LFS." },
+  { type: "file_path_restriction", label: "Restrict paths", help: "No commit may change, add or delete a file at these paths." },
+  { type: "file_extension_restriction", label: "Restrict file extensions", help: "No commit may add or change a file with these endings." },
+  { type: "max_file_path_length", label: "Limit path length", help: "No commit may add a path longer than the limit." },
+  { type: "commit_message_pattern", label: "Commit message pattern", help: "Every commit's message must pass the pattern." },
+  { type: "commit_author_email_pattern", label: "Author email pattern", help: "Every commit's author email must pass the pattern." },
+  { type: "committer_email_pattern", label: "Committer email pattern", help: "Every commit's committer email must pass the pattern." },
   { type: "workflow_policy", label: "Actions policy", help: "Which agents' runs wait for approval. It blocks no push, and only tightens: what agents' runs may do is set in the org's Actions policy." },
 ];
+/** The push rules that read a commit's metadata: each has a pattern. */
+export const PATTERN_RULES = ["commit_message_pattern", "commit_author_email_pattern", "committer_email_pattern"] as const;
+export type PatternRule = (typeof PATTERN_RULES)[number];
+export type PatternOperator = "starts_with" | "ends_with" | "contains" | "regex";
+export interface PatternForm {
+  operator: PatternOperator;
+  pattern: string;
+  negate: boolean;
+  name: string;
+}
+const blankPatterns = (): Record<PatternRule, PatternForm> =>
+  Object.fromEntries(PATTERN_RULES.map((t) => [t, { operator: "starts_with", pattern: "", negate: false, name: "" }])) as Record<PatternRule, PatternForm>;
+
 export const ruleLabel = (t: string) => RULES.find((r) => r.type === t)?.label ?? t;
 
 export interface RulesetForm {
@@ -72,6 +92,12 @@ export interface RulesetForm {
   /** review_tier: the graph's thresholds; empty is the default's. */
   tierThresholds: Thresholds;
   required: RequiredWorkflow[];
+  /** The push rules'. */
+  maxFileSize: number;
+  restrictedPaths: string;
+  restrictedExtensions: string;
+  maxPathLength: number;
+  patterns: Record<PatternRule, PatternForm>;
   bypass: BypassActor[];
 }
 
@@ -111,6 +137,11 @@ export function blankForm(org: boolean): RulesetForm {
     tierApprovalsHigh: 2,
     tierThresholds: blankThresholds(),
     required: [{ repository: "", path: ".github/workflows/", ref: "" }],
+    maxFileSize: 100,
+    restrictedPaths: "",
+    restrictedExtensions: "",
+    maxPathLength: 255,
+    patterns: blankPatterns(),
     bypass: [],
   };
 }
@@ -151,6 +182,16 @@ export function toForm(r: Ruleset): RulesetForm {
       high: { ...f.tierThresholds.high, ...rt.tier_thresholds?.high },
     },
     required: rw.workflows?.length ? rw.workflows.map((w) => ({ ...w })) : f.required,
+    maxFileSize: param("max_file_size").max_file_size ?? f.maxFileSize,
+    restrictedPaths: join(param("file_path_restriction").restricted_file_paths),
+    restrictedExtensions: join(param("file_extension_restriction").restricted_file_extensions),
+    maxPathLength: param("max_file_path_length").max_file_path_length ?? f.maxPathLength,
+    patterns: Object.fromEntries(
+      PATTERN_RULES.map((t) => {
+        const p = param(t);
+        return [t, { operator: p.operator ?? "starts_with", pattern: p.pattern ?? "", negate: !!p.negate, name: p.name ?? "" }];
+      }),
+    ) as Record<PatternRule, PatternForm>,
     bypass: r.bypass_actors.map((b) => ({ ...b })),
   };
 }
@@ -203,6 +244,17 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
           tier_approvals: { medium: f.tierApprovalsMedium, high: f.tierApprovalsHigh },
           ...(Object.keys(thresholds).length ? { tier_thresholds: thresholds } : {}),
         },
+      };
+    }
+    if (r.type === "max_file_size") return { type: r.type, parameters: { max_file_size: f.maxFileSize } };
+    if (r.type === "max_file_path_length") return { type: r.type, parameters: { max_file_path_length: f.maxPathLength } };
+    if (r.type === "file_path_restriction") return { type: r.type, parameters: { restricted_file_paths: lines(f.restrictedPaths) } };
+    if (r.type === "file_extension_restriction") return { type: r.type, parameters: { restricted_file_extensions: lines(f.restrictedExtensions) } };
+    if ((PATTERN_RULES as readonly string[]).includes(r.type)) {
+      const p = f.patterns[r.type as PatternRule];
+      return {
+        type: r.type,
+        parameters: { operator: p.operator, pattern: p.pattern, ...(p.negate ? { negate: true } : {}), ...(p.name.trim() ? { name: p.name.trim() } : {}) },
       };
     }
     return { type: r.type };

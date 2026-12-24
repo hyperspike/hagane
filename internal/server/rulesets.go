@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/hyperspike/hagane/internal/actions"
 	"io"
 	"net/http"
@@ -91,17 +92,26 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 	set := map[string]bool{
 		rules.PullRequest: p.RequiredApprovingReviewCount != 0 || p.DismissStaleReviewsOnPush || p.RequireCodeOwnerReview ||
 			p.RequiredReviewThreadResolution,
-		rules.RequiredStatusChecks: len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy,
-		rules.MergeQueue:           p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
-		rules.WorkflowPolicy:       p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
-		rules.RequiredWorkflows:    len(p.Workflows) > 0,
-		rules.ReviewTier:           len(p.TierPaths) > 0 || p.TierApprovals != nil || p.TierThresholds != nil,
+		rules.RequiredStatusChecks:     len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy,
+		rules.MergeQueue:               p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
+		rules.WorkflowPolicy:           p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
+		rules.RequiredWorkflows:        len(p.Workflows) > 0,
+		rules.ReviewTier:               len(p.TierPaths) > 0 || p.TierApprovals != nil || p.TierThresholds != nil,
+		rules.MaxFileSize:              p.MaxFileSize != 0,
+		rules.FilePathRestriction:      len(p.RestrictedFilePaths) > 0,
+		rules.FileExtensionRestriction: len(p.RestrictedFileExtensions) > 0,
+		rules.MaxFilePathLength:        p.MaxFilePathLength != 0,
+		"pattern":                      p.Operator != nil || p.Pattern != "" || p.Negate || p.Name != "",
+	}
+	if slices.Contains(rules.PatternRules, rule) {
+		rule = "pattern"
 	}
 	for r, on := range set {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
-				"merge_queue the queue ones, workflow_policy the agent_approval ones, required_workflows workflows and review_tier "+
-				"tier_paths, tier_approvals and tier_thresholds")
+				"merge_queue the queue ones, workflow_policy the agent_approval ones, required_workflows workflows, review_tier "+
+				"tier_paths, tier_approvals and tier_thresholds, each file rule its own field (max_file_size, restricted_file_paths, "+
+				"restricted_file_extensions, max_file_path_length) and the commit pattern rules operator, pattern, negate and name")
 		}
 	}
 	return nil
@@ -246,6 +256,14 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = policyParamsAPI(*ps.Policy)
 		case t == rules.ReviewTier && ps.Tiers != nil:
 			rule.Parameters = tierParamsAPI(*ps.Tiers)
+		case slices.Contains(rules.FileRules, t) && ps.Files != nil:
+			f := ps.Files.Only(t)
+			rule.Parameters = &api.PullRequestRuleParameters{MaxFileSize: f.MaxFileSize, RestrictedFilePaths: f.Paths,
+				RestrictedFileExtensions: f.Extensions, MaxFilePathLength: f.MaxPathLength}
+		case slices.Contains(rules.PatternRules, t):
+			p := ps.Patterns[t]
+			op := api.PullRequestRuleParametersOperator(p.Operator)
+			rule.Parameters = &api.PullRequestRuleParameters{Operator: &op, Pattern: p.Pattern, Negate: p.Negate, Name: p.Name}
 		case t == rules.RequiredWorkflows && ps.Workflows != nil:
 			out := &api.PullRequestRuleParameters{Workflows: []api.RequiredWorkflow{}}
 			for _, w := range ps.Workflows.Workflows {
@@ -454,10 +472,15 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 					p.Thresholds = p.Thresholds.Merge(ps.Tiers.Thresholds)
 				}
 				ps.Tiers = &p
+			case rules.MaxFileSize, rules.FilePathRestriction, rules.FileExtensionRestriction, rules.MaxFilePathLength,
+				rules.CommitMessagePattern, rules.CommitAuthorEmailPattern, rules.CommitterEmailPattern:
+				if err := pushParams(string(r.Type), r.Parameters, types, &ps); err != nil {
+					return err
+				}
 			default:
 				if r.Parameters != nil {
-					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy, required_workflows "+
-						"and review_tier rules have parameters")
+					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy, required_workflows, "+
+						"review_tier and the push rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {
@@ -916,5 +939,83 @@ func (s *Server) checkRequired(ctx context.Context, l layer, raw []byte) error {
 			return gitError(err)
 		}
 	}
+	return nil
+}
+
+// pushParams reads a push rule's parameters into ps: each push rule once
+// a ruleset, with what it needs.
+func pushParams(rule string, p *api.PullRequestRuleParameters, types []string, ps *rules.Params) error {
+	if slices.Contains(types, rule) {
+		return invalid("rules", rule+" appears once in a ruleset")
+	}
+	need := map[string]string{
+		rules.MaxFileSize:              "max_file_size names its limit: parameters.max_file_size, in MiB",
+		rules.FilePathRestriction:      "file_path_restriction names its paths: parameters.restricted_file_paths",
+		rules.FileExtensionRestriction: "file_extension_restriction names its extensions: parameters.restricted_file_extensions",
+		rules.MaxFilePathLength:        "max_file_path_length names its limit: parameters.max_file_path_length",
+	}
+	if p == nil {
+		if msg, ok := need[rule]; ok {
+			return invalid("rules", msg)
+		}
+		return invalid("rules", rule+" names its pattern: parameters.operator and parameters.pattern")
+	}
+	if err := onlyParams(*p, rule); err != nil {
+		return err
+	}
+	if slices.Contains(rules.PatternRules, rule) {
+		pp := rules.PatternParams{Name: p.Name, Pattern: p.Pattern, Negate: p.Negate}
+		if p.Operator != nil {
+			pp.Operator = string(*p.Operator)
+		}
+		if msg := pp.Check(); msg != "" {
+			return invalid("rules", rule+": "+msg)
+		}
+		if ps.Patterns == nil {
+			ps.Patterns = map[string]rules.PatternParams{}
+		}
+		ps.Patterns[rule] = pp
+		return nil
+	}
+	f := rules.FileParams{MaxFileSize: p.MaxFileSize, MaxPathLength: p.MaxFilePathLength}
+	switch rule {
+	case rules.MaxFileSize:
+		if f.MaxFileSize < 1 || f.MaxFileSize > rules.MaxFileSizeMiB {
+			return invalid("rules", fmt.Sprintf("max_file_size is 1 to %d MiB", rules.MaxFileSizeMiB))
+		}
+	case rules.MaxFilePathLength:
+		if f.MaxPathLength < 1 || f.MaxPathLength > rules.MaxPathLength {
+			return invalid("rules", fmt.Sprintf("max_file_path_length is 1 to %d bytes", rules.MaxPathLength))
+		}
+	case rules.FilePathRestriction:
+		if len(p.RestrictedFilePaths) == 0 || len(p.RestrictedFilePaths) > rules.MaxRestricted {
+			return invalid("rules", need[rule])
+		}
+		for _, g := range p.RestrictedFilePaths {
+			if !rules.ValidPattern(g) || strings.HasPrefix(g, "~") {
+				return invalid("rules", "not a path pattern: "+g)
+			}
+			if !slices.Contains(f.Paths, g) {
+				f.Paths = append(f.Paths, g)
+			}
+		}
+	case rules.FileExtensionRestriction:
+		if len(p.RestrictedFileExtensions) == 0 || len(p.RestrictedFileExtensions) > rules.MaxRestricted {
+			return invalid("rules", need[rule])
+		}
+		for _, x := range p.RestrictedFileExtensions {
+			e, ok := rules.Extension(x)
+			if !ok {
+				return invalid("rules", "not an extension: "+x)
+			}
+			if !slices.Contains(f.Extensions, e) {
+				f.Extensions = append(f.Extensions, e)
+			}
+		}
+	}
+	if ps.Files == nil {
+		ps.Files = &rules.FileParams{}
+	}
+	*ps.Files = ps.Files.With(rule, f)
 	return nil
 }

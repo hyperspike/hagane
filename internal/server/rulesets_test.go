@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -157,4 +158,51 @@ func TestRulesetEvaluateAndAgents(t *testing.T) {
 	want(t, "keep dev", r, err, 201)
 	rn, err := bob.RenameBranchWithResponse(ctx, "acme", "widgets", "dev", nil, client.RenameBranch{NewName: "development"})
 	want(t, "rename dev", rn, err, 403)
+}
+
+// TestPushRuleParams: push rules need their parameters, take only their
+// own, appear once a ruleset, and read back as they were kept.
+func TestPushRuleParams(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	with := func(rules ...client.RulesetRule) client.CreateRuleset {
+		c := branchRuleset("push", []string{"~ALL"}, nil)
+		c.Rules = rules
+		return c
+	}
+	re, sw := client.PatternRegex, client.PatternStartsWith
+	for name, c := range map[string]client.CreateRuleset{
+		"max_file_size without its limit": with(client.RulesetRule{Type: client.RuleMaxFileSize}),
+		"max_file_size over its range": with(client.RulesetRule{Type: client.RuleMaxFileSize,
+			Parameters: &client.PullRequestRuleParameters{MaxFileSize: ptr(5000)}}),
+		"another rule's field": with(client.RulesetRule{Type: client.RuleMaxFileSize,
+			Parameters: &client.PullRequestRuleParameters{MaxFileSize: ptr(5), MaxFilePathLength: ptr(10)}}),
+		"a bad regex": with(client.RulesetRule{Type: client.RuleCommitMessagePattern,
+			Parameters: &client.PullRequestRuleParameters{Operator: &re, Pattern: ptr("(")}}),
+		"a pattern without an operator": with(client.RulesetRule{Type: client.RuleCommitMessagePattern,
+			Parameters: &client.PullRequestRuleParameters{Pattern: ptr("x")}}),
+		"a bad extension": with(client.RulesetRule{Type: client.RuleFileExtensionRestriction,
+			Parameters: &client.PullRequestRuleParameters{RestrictedFileExtensions: &[]string{"a/b"}}}),
+		"twice": with(
+			client.RulesetRule{Type: client.RuleCommitMessagePattern, Parameters: &client.PullRequestRuleParameters{Operator: &sw, Pattern: ptr("A")}},
+			client.RulesetRule{Type: client.RuleCommitMessagePattern, Parameters: &client.PullRequestRuleParameters{Operator: &sw, Pattern: ptr("B")}}),
+	} {
+		r, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", c)
+		if err != nil || r.StatusCode() < 400 || r.StatusCode() >= 500 {
+			t.Errorf("%s: %v %d %s", name, err, r.StatusCode(), r.Body)
+		}
+	}
+	r, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", with(
+		client.RulesetRule{Type: client.RuleFileExtensionRestriction,
+			Parameters: &client.PullRequestRuleParameters{RestrictedFileExtensions: &[]string{"EXE", ".exe", "tar.gz"}}},
+		client.RulesetRule{Type: client.RuleCommitAuthorEmailPattern,
+			Parameters: &client.PullRequestRuleParameters{Operator: &sw, Pattern: ptr("bot"), Negate: ptr(true), Name: ptr("no bots")}}))
+	want(t, "push rules", r, err, 201)
+	g, err := alice.GetRepoRulesetWithResponse(ctx, "acme", "widgets", r.JSON201.Id)
+	want(t, "read back", g, err, 200)
+	rs := g.JSON200.Rules
+	if len(rs) != 2 || !slices.Equal(*rs[0].Parameters.RestrictedFileExtensions, []string{".exe", ".tar.gz"}) ||
+		*rs[1].Parameters.Pattern != "bot" || !*rs[1].Parameters.Negate || *rs[1].Parameters.Name != "no bots" {
+		t.Fatalf("read back as %+v", rs)
+	}
 }

@@ -9,7 +9,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import { useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
-import { RULES, TIER_DEFAULTS, TIER_FIGURES, blankForm, fromForm, toForm, type RulesetForm } from "@/lib/rulesets";
+import { PATTERN_RULES, RULES, TIER_DEFAULTS, TIER_FIGURES, blankForm, fromForm, toForm, type PatternRule, type RulesetForm } from "@/lib/rulesets";
 import type { RulesetScope } from "@/lib/rulesetScope";
 
 const props = defineProps<{ scope: RulesetScope; scopeKey: string; id: string; canWrite: boolean }>();
@@ -24,6 +24,8 @@ const enforcements = [
   { value: "disabled", label: "Off", help: "It does nothing." },
 ] as const;
 const none = computed(() => !RULES.some((r) => form.rules[r.type]));
+const isPattern = (t: string): t is PatternRule => (PATTERN_RULES as readonly string[]).includes(t);
+const pattern = (t: string) => form.patterns[t as PatternRule];
 const busy = ref(false);
 const error = ref("");
 const saved = ref(false);
@@ -253,6 +255,55 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   Empty is the default, shown faded. Where several rulesets set one, the lowest wins, and a ruleset that leaves one empty counts as its default.
                   Dependent files count up to 20.
                 </p>
+              </div>
+              <div v-if="r.type === 'max_file_size' && form.rules.max_file_size" class="params">
+                <div class="field">
+                  <label for="re-mfs">Largest file (MiB)</label>
+                  <input id="re-mfs" v-model.number="form.maxFileSize" type="number" min="1" max="1024" class="input narrow" />
+                </div>
+              </div>
+              <div v-if="r.type === 'file_path_restriction' && form.rules.file_path_restriction" class="params">
+                <div class="field">
+                  <label for="re-rp">Paths</label>
+                  <textarea id="re-rp" v-model="form.restrictedPaths" class="input mono" rows="3" spellcheck="false" placeholder="secrets/**" />
+                  <p class="help small secondary">Globs, one a line: * within a directory, ** across.</p>
+                </div>
+              </div>
+              <div v-if="r.type === 'file_extension_restriction' && form.rules.file_extension_restriction" class="params">
+                <div class="field">
+                  <label for="re-rx">Extensions</label>
+                  <textarea id="re-rx" v-model="form.restrictedExtensions" class="input mono" rows="3" spellcheck="false" placeholder=".exe" />
+                  <p class="help small secondary">One a line, such as .exe or .tar.gz; case doesn't matter.</p>
+                </div>
+              </div>
+              <div v-if="r.type === 'max_file_path_length' && form.rules.max_file_path_length" class="params">
+                <div class="field">
+                  <label for="re-mpl">Longest path (bytes)</label>
+                  <input id="re-mpl" v-model.number="form.maxPathLength" type="number" min="1" max="4096" class="input narrow" />
+                </div>
+              </div>
+              <div v-if="isPattern(r.type) && form.rules[r.type]" class="params stack-sm">
+                <div class="two">
+                  <div class="field">
+                    <label :for="`re-po-${r.type}`">Must</label>
+                    <select :id="`re-po-${r.type}`" v-model="pattern(r.type).operator" class="input">
+                      <option value="starts_with">Start with</option>
+                      <option value="ends_with">End with</option>
+                      <option value="contains">Contain</option>
+                      <option value="regex">Match the regular expression</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label :for="`re-pp-${r.type}`">Pattern</label>
+                    <input :id="`re-pp-${r.type}`" v-model="pattern(r.type).pattern" class="input mono" maxlength="1000" spellcheck="false" />
+                  </div>
+                </div>
+                <label class="choice"><input v-model="pattern(r.type).negate" type="checkbox" /><span>Refuse what passes, instead of what doesn't</span></label>
+                <div class="field">
+                  <label :for="`re-pn-${r.type}`">Name <span class="secondary">(optional)</span></label>
+                  <input :id="`re-pn-${r.type}`" v-model="pattern(r.type).name" class="input" maxlength="100" placeholder="A ticket number first" />
+                  <p class="help small secondary">What a refused push is told, instead of the pattern.</p>
+                </div>
               </div>
               <div v-if="r.type === 'workflow_policy' && form.rules.workflow_policy" class="params stack-sm">
                 <fieldset class="plain stack-xs">

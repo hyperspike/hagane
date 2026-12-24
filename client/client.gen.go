@@ -1647,6 +1647,30 @@ func (e PullRequestRuleParametersAgentApproval) Valid() bool {
 	}
 }
 
+// Defines values for PullRequestRuleParametersOperator.
+const (
+	PatternContains   PullRequestRuleParametersOperator = "contains"
+	PatternEndsWith   PullRequestRuleParametersOperator = "ends_with"
+	PatternRegex      PullRequestRuleParametersOperator = "regex"
+	PatternStartsWith PullRequestRuleParametersOperator = "starts_with"
+)
+
+// Valid indicates whether the value is a known member of the PullRequestRuleParametersOperator enum.
+func (e PullRequestRuleParametersOperator) Valid() bool {
+	switch e {
+	case PatternContains:
+		return true
+	case PatternEndsWith:
+		return true
+	case PatternRegex:
+		return true
+	case PatternStartsWith:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PullReviewCommentSide.
 const (
 	CommentSideLeft  PullReviewCommentSide = "left"
@@ -2051,19 +2075,26 @@ func (e RulesetEnforcement) Valid() bool {
 
 // Defines values for RulesetRuleType.
 const (
-	Agents                RulesetRuleType = "agents"
-	Creation              RulesetRuleType = "creation"
-	Deletion              RulesetRuleType = "deletion"
-	NonFastForward        RulesetRuleType = "non_fast_forward"
-	PullRequest           RulesetRuleType = "pull_request"
-	RequiredLinearHistory RulesetRuleType = "required_linear_history"
-	RequiredSignatures    RulesetRuleType = "required_signatures"
-	RequiredStatusChecks  RulesetRuleType = "required_status_checks"
-	RuleMergeQueue        RulesetRuleType = "merge_queue"
-	RuleRequiredWorkflows RulesetRuleType = "required_workflows"
-	RuleReviewTier        RulesetRuleType = "review_tier"
-	RuleWorkflowPolicy    RulesetRuleType = "workflow_policy"
-	Update                RulesetRuleType = "update"
+	Agents                       RulesetRuleType = "agents"
+	Creation                     RulesetRuleType = "creation"
+	Deletion                     RulesetRuleType = "deletion"
+	NonFastForward               RulesetRuleType = "non_fast_forward"
+	PullRequest                  RulesetRuleType = "pull_request"
+	RequiredLinearHistory        RulesetRuleType = "required_linear_history"
+	RequiredSignatures           RulesetRuleType = "required_signatures"
+	RequiredStatusChecks         RulesetRuleType = "required_status_checks"
+	RuleCommitAuthorEmailPattern RulesetRuleType = "commit_author_email_pattern"
+	RuleCommitMessagePattern     RulesetRuleType = "commit_message_pattern"
+	RuleCommitterEmailPattern    RulesetRuleType = "committer_email_pattern"
+	RuleFileExtensionRestriction RulesetRuleType = "file_extension_restriction"
+	RuleFilePathRestriction      RulesetRuleType = "file_path_restriction"
+	RuleMaxFilePathLength        RulesetRuleType = "max_file_path_length"
+	RuleMaxFileSize              RulesetRuleType = "max_file_size"
+	RuleMergeQueue               RulesetRuleType = "merge_queue"
+	RuleRequiredWorkflows        RulesetRuleType = "required_workflows"
+	RuleReviewTier               RulesetRuleType = "review_tier"
+	RuleWorkflowPolicy           RulesetRuleType = "workflow_policy"
+	Update                       RulesetRuleType = "update"
 )
 
 // Valid indicates whether the value is a known member of the RulesetRuleType enum.
@@ -2084,6 +2115,20 @@ func (e RulesetRuleType) Valid() bool {
 	case RequiredSignatures:
 		return true
 	case RequiredStatusChecks:
+		return true
+	case RuleCommitAuthorEmailPattern:
+		return true
+	case RuleCommitMessagePattern:
+		return true
+	case RuleCommitterEmailPattern:
+		return true
+	case RuleFileExtensionRestriction:
+		return true
+	case RuleFilePathRestriction:
+		return true
+	case RuleMaxFilePathLength:
+		return true
+	case RuleMaxFileSize:
 		return true
 	case RuleMergeQueue:
 		return true
@@ -8843,8 +8888,26 @@ type PullRequestRuleParameters struct {
 	// MaxEntriesToBuild merge_queue's: how many entries a batch builds and tests at once; default 5.
 	MaxEntriesToBuild *int `json:"max_entries_to_build,omitempty"`
 
+	// MaxFilePathLength max_file_path_length's: the longest path a commit may add, in bytes.
+	MaxFilePathLength *int `json:"max_file_path_length,omitempty"`
+
+	// MaxFileSize max_file_size's: the largest file a commit may add or change, in MiB.
+	MaxFileSize *int `json:"max_file_size,omitempty"`
+
 	// MergeMethod merge_queue's: how entries merge (merge, squash or rebase); default merge.
 	MergeMethod *MergeMethod `json:"merge_method,omitempty"`
+
+	// Name A pattern rule's name, which a refused pusher is told instead of the pattern.
+	Name *string `json:"name,omitempty"`
+
+	// Negate A pattern rule's: what matches is refused, not what doesn't.
+	Negate *bool `json:"negate,omitempty"`
+
+	// Operator A pattern rule's: how pattern is matched. regex is RE2 (Go's regexp), unanchored.
+	Operator *PullRequestRuleParametersOperator `json:"operator,omitempty"`
+
+	// Pattern A pattern rule's pattern.
+	Pattern *string `json:"pattern,omitempty"`
 
 	// RequireCodeOwnerReview An approval from an owner (CODEOWNERS on the base) of each changed file that has one. A team that owns a file counts its members and those of the teams below it.
 	RequireCodeOwnerReview *bool `json:"require_code_owner_review,omitempty"`
@@ -8857,6 +8920,12 @@ type PullRequestRuleParameters struct {
 
 	// RequiredStatusChecks required_status_checks' statuses that must succeed on the head.
 	RequiredStatusChecks *[]RequiredStatusCheck `json:"required_status_checks,omitempty"`
+
+	// RestrictedFileExtensions file_extension_restriction's: endings, such as .exe or .tar.gz, matched without regard to case; kept lower case with their dot.
+	RestrictedFileExtensions *[]string `json:"restricted_file_extensions,omitempty"`
+
+	// RestrictedFilePaths file_path_restriction's: globs (* within a segment, ** across) of paths no commit may change.
+	RestrictedFilePaths *[]string `json:"restricted_file_paths,omitempty"`
 
 	// StrictRequiredStatusChecksPolicy required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge.
 	StrictRequiredStatusChecksPolicy *bool `json:"strict_required_status_checks_policy,omitempty"`
@@ -8876,6 +8945,9 @@ type PullRequestRuleParameters struct {
 
 // PullRequestRuleParametersAgentApproval workflow_policy's: which agent runs wait for approval (repo.actions.approve), like an untrusted fork's. never (the default); paths, those whose push or pull request changes a path matching agent_approval_paths (or whose change isn't known, such as a new branch's first push); tier, all but those of a pull request whose review tier is low (getPullReviewTier), so an agent's push with no pull request waits; always. Combined, the stricter wins: never, paths, tier, always. An agent run is approved once; a rerun of one that wasn't waits again.
 type PullRequestRuleParametersAgentApproval string
+
+// PullRequestRuleParametersOperator A pattern rule's: how pattern is matched. regex is RE2 (Go's regexp), unanchored.
+type PullRequestRuleParametersOperator string
 
 // PullRestack What restackPull did.
 type PullRestack struct {
@@ -9661,7 +9733,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -9690,7 +9762,22 @@ type RulesetRule struct {
 	// pull request into a matching branch gets a review tier
 	// (getPullReviewTier), whose floor its tier_paths set and which the
 	// code graph raises at its tier_thresholds, and needs
-	// tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
+	// tier_approvals' approvals at that tier to merge; it refuses no push.
+	//
+	// The push rules read every commit that reaches a matching ref, as
+	// required_signatures does: pushed, already in the repo, or written by
+	// Hagane (the web editor, merges), except a new repo's first commit.
+	// max_file_size: no file over max_file_size MiB. file_path_restriction:
+	// no change, deletion included, to a path matching
+	// restricted_file_paths. file_extension_restriction: no file added or
+	// changed whose name ends in one of restricted_file_extensions.
+	// max_file_path_length: no path added longer than max_file_path_length
+	// bytes. A merge commit is held to the paths it changes against every
+	// parent, so what it joins is checked in its own commits.
+	// commit_message_pattern, commit_author_email_pattern and
+	// committer_email_pattern: every commit's message, author email or
+	// committer email passes operator and pattern (fails them, with
+	// negate). Each push rule appears at most once in a ruleset. Over git, creation and update are told apart
 	// only when gitdb runs Hagane's policy hook; without it, either
 	// refuses any write to a matching ref.
 	Type RulesetRuleType `json:"type"`
@@ -9722,7 +9809,22 @@ type RulesetRule struct {
 // pull request into a matching branch gets a review tier
 // (getPullReviewTier), whose floor its tier_paths set and which the
 // code graph raises at its tier_thresholds, and needs
-// tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
+// tier_approvals' approvals at that tier to merge; it refuses no push.
+//
+// The push rules read every commit that reaches a matching ref, as
+// required_signatures does: pushed, already in the repo, or written by
+// Hagane (the web editor, merges), except a new repo's first commit.
+// max_file_size: no file over max_file_size MiB. file_path_restriction:
+// no change, deletion included, to a path matching
+// restricted_file_paths. file_extension_restriction: no file added or
+// changed whose name ends in one of restricted_file_extensions.
+// max_file_path_length: no path added longer than max_file_path_length
+// bytes. A merge commit is held to the paths it changes against every
+// parent, so what it joins is checked in its own commits.
+// commit_message_pattern, commit_author_email_pattern and
+// committer_email_pattern: every commit's message, author email or
+// committer email passes operator and pattern (fails them, with
+// negate). Each push rule appears at most once in a ruleset. Over git, creation and update are told apart
 // only when gitdb runs Hagane's policy hook; without it, either
 // refuses any write to a matching ref.
 type RulesetRuleType string

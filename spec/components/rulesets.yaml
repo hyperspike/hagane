@@ -51,9 +51,13 @@ RulesetRule:
     type:
       type: string
       enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks, merge_queue,
-             required_linear_history, required_signatures, workflow_policy, required_workflows, review_tier]
+             required_linear_history, required_signatures, workflow_policy, required_workflows, review_tier,
+             max_file_size, file_path_restriction, file_extension_restriction, max_file_path_length,
+             commit_message_pattern, commit_author_email_pattern, committer_email_pattern]
       x-enum-varnames: [Creation, Update, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, RuleMergeQueue,
-                        RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy, RuleRequiredWorkflows, RuleReviewTier]
+                        RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy, RuleRequiredWorkflows, RuleReviewTier,
+                        RuleMaxFileSize, RuleFilePathRestriction, RuleFileExtensionRestriction, RuleMaxFilePathLength,
+                        RuleCommitMessagePattern, RuleCommitAuthorEmailPattern, RuleCommitterEmailPattern]
       description: |
         creation: nobody may create a matching ref. update: nobody may move
         an existing one (merging included). deletion: nobody may delete one.
@@ -81,12 +85,27 @@ RulesetRule:
         pull request into a matching branch gets a review tier
         (getPullReviewTier), whose floor its tier_paths set and which the
         code graph raises at its tier_thresholds, and needs
-        tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
+        tier_approvals' approvals at that tier to merge; it refuses no push.
+
+        The push rules read every commit that reaches a matching ref, as
+        required_signatures does: pushed, already in the repo, or written by
+        Hagane (the web editor, merges), except a new repo's first commit.
+        max_file_size: no file over max_file_size MiB. file_path_restriction:
+        no change, deletion included, to a path matching
+        restricted_file_paths. file_extension_restriction: no file added or
+        changed whose name ends in one of restricted_file_extensions.
+        max_file_path_length: no path added longer than max_file_path_length
+        bytes. A merge commit is held to the paths it changes against every
+        parent, so what it joins is checked in its own commits.
+        commit_message_pattern, commit_author_email_pattern and
+        committer_email_pattern: every commit's message, author email or
+        committer email passes operator and pattern (fails them, with
+        negate). Each push rule appears at most once in a ruleset. Over git, creation and update are told apart
         only when gitdb runs Hagane's policy hook; without it, either
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows) or the review_tier rule''s (tier_paths, tier_approvals, tier_thresholds); no other rule has any.'
+      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows) or the review_tier rule''s (tier_paths, tier_approvals, tier_thresholds), or a push rule''s (its own field, or a pattern rule''s operator, pattern, negate and name); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -151,6 +170,29 @@ PullRequestRuleParameters:
         dependents, 10 dependent files or 4 communities. When several
         rules apply, the lowest of each wins, a rule's unset ones counting
         as the default's.
+    max_file_size: {type: integer, minimum: 1, maximum: 1024, description: 'max_file_size''s: the largest file a commit may add or change, in MiB.'}
+    restricted_file_paths:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items: {type: string, minLength: 1, maxLength: 255}
+      description: 'file_path_restriction''s: globs (* within a segment, ** across) of paths no commit may change.'
+    restricted_file_extensions:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items: {type: string, minLength: 1, maxLength: 64}
+      description: 'file_extension_restriction''s: endings, such as .exe or .tar.gz, matched without regard to case; kept lower case with their dot.'
+    max_file_path_length: {type: integer, minimum: 1, maximum: 4096, description: 'max_file_path_length''s: the longest path a commit may add, in bytes.'}
+    operator:
+      type: string
+      enum: [starts_with, ends_with, contains, regex]
+      x-enum-varnames: [PatternStartsWith, PatternEndsWith, PatternContains, PatternRegex]
+      x-go-type-skip-optional-pointer: false
+      description: 'A pattern rule''s: how pattern is matched. regex is RE2 (Go''s regexp), unanchored.'
+    pattern: {type: string, minLength: 1, maxLength: 1000, description: 'A pattern rule''s pattern.'}
+    negate: {type: boolean, description: 'A pattern rule''s: what matches is refused, not what doesn''t.'}
+    name: {type: string, maxLength: 100, description: 'A pattern rule''s name, which a refused pusher is told instead of the pattern.'}
 TierPaths:
   type: object
   required: [tier, paths]

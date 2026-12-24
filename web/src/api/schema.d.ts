@@ -8753,6 +8753,25 @@ export interface components {
             tier_approvals?: components["schemas"]["TierApprovals"];
             /** @description review_tier's: the code graph's figures at which a pull request is at least medium or high. What's unset is the default's: medium at 1 dependent, 1 dependent file or 2 communities; high at 25 dependents, 10 dependent files or 4 communities. When several rules apply, the lowest of each wins, a rule's unset ones counting as the default's. */
             tier_thresholds?: components["schemas"]["TierThresholds"];
+            /** @description max_file_size's: the largest file a commit may add or change, in MiB. */
+            max_file_size?: number;
+            /** @description file_path_restriction's: globs (* within a segment, ** across) of paths no commit may change. */
+            restricted_file_paths?: string[];
+            /** @description file_extension_restriction's: endings, such as .exe or .tar.gz, matched without regard to case; kept lower case with their dot. */
+            restricted_file_extensions?: string[];
+            /** @description max_file_path_length's: the longest path a commit may add, in bytes. */
+            max_file_path_length?: number;
+            /**
+             * @description A pattern rule's: how pattern is matched. regex is RE2 (Go's regexp), unanchored.
+             * @enum {string}
+             */
+            operator?: "starts_with" | "ends_with" | "contains" | "regex";
+            /** @description A pattern rule's pattern. */
+            pattern?: string;
+            /** @description A pattern rule's: what matches is refused, not what doesn't. */
+            negate?: boolean;
+            /** @description A pattern rule's name, which a refused pusher is told instead of the pattern. */
+            name?: string;
         };
         RequiredStatusCheck: {
             /** @description A commit status's context. */
@@ -13396,13 +13415,28 @@ export interface components {
              *     pull request into a matching branch gets a review tier
              *     (getPullReviewTier), whose floor its tier_paths set and which the
              *     code graph raises at its tier_thresholds, and needs
-             *     tier_approvals' approvals at that tier to merge; it refuses no push. Over git, creation and update are told apart
+             *     tier_approvals' approvals at that tier to merge; it refuses no push.
+             *
+             *     The push rules read every commit that reaches a matching ref, as
+             *     required_signatures does: pushed, already in the repo, or written by
+             *     Hagane (the web editor, merges), except a new repo's first commit.
+             *     max_file_size: no file over max_file_size MiB. file_path_restriction:
+             *     no change, deletion included, to a path matching
+             *     restricted_file_paths. file_extension_restriction: no file added or
+             *     changed whose name ends in one of restricted_file_extensions.
+             *     max_file_path_length: no path added longer than max_file_path_length
+             *     bytes. A merge commit is held to the paths it changes against every
+             *     parent, so what it joins is checked in its own commits.
+             *     commit_message_pattern, commit_author_email_pattern and
+             *     committer_email_pattern: every commit's message, author email or
+             *     committer email passes operator and pattern (fails them, with
+             *     negate). Each push rule appears at most once in a ruleset. Over git, creation and update are told apart
              *     only when gitdb runs Hagane's policy hook; without it, either
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
