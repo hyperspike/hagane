@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 is built (relationships, migration 00140; §11 says how it differs from this design). Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140) and PL2 (issue types and fields, 00141) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -26,7 +26,7 @@ Hagane has labels, milestones and issue templates, and nothing else for planning
 ## 2. Issue types
 
 `issue_types(org_id, name, description, color, position, archived_at)`, at most 25 per owner, as in GitHub. A new owner gets *Bug*, *Feature* and *Task*, which it can rename or archive. An issue has one type at most: `issues.type_id`. If the issue's repo moves to another owner, its type is dropped, unless the new owner has a type of the same name.
-- Defining types needs a new permission, `org.issue_types.write`, which an org's admins have, and a user has in their personal org.
+- Defining types needs a new permission, `org.issues.types.write` (the spec's lint allows no underscore in a permission's name), which an org's admins have, and a user has in their personal org.
 - Setting an issue's type needs `repo.issues.triage`, the same as a label. Whoever opens an issue can pick its type, as with a template, and an issue template's front matter can name one (`type:`, as in GitHub).
 
 ## 3. Issue fields
@@ -36,7 +36,7 @@ GitHub's issue fields: values that belong to the issue, wherever it is shown. `i
 - A new owner gets *Priority* (select), *Effort* (number), *Start date* and *Target date*, as in GitHub.
 - `type_ids` limits a field to some types. Empty means every type.
 - Values go in `issue_field_values(issue_id, field_id, text_value, number_value, date_value, option_id)`, one typed column for each kind, indexed so that lists and projects can filter and sort on them.
-- Defining needs `org.issue_fields.write`. Setting a value needs `repo.issues.triage`.
+- Defining needs `org.issues.fields.write`. Setting a value needs `repo.issues.triage`.
 - These are separate from custom properties (00026), which belong to repos and to the enterprise.
 
 ## 4. Projects
@@ -177,6 +177,18 @@ PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
 - An event stored about an issue carries none of its parent, its sub-issue and link counts, or what closes it, as those depend on who reads them.
 - Deleting an issue frees its parent and its sub-issues and drops its links. The other issues' timelines say so, naming no issue.
 - Changes to sub-issues and links lock, in order, the repos of both issues (shared, so neither moves to another owner meanwhile), then the owner, then the issues.
+
+**PL2 is built** (00136, 18 operations). What it has:
+- 25 types and 25 fields an owner at most, and 50 options a field. An org's defaults are made with it, and a user's with their personal org.
+- `org.issues.types.write` and `org.issues.fields.write` are the org owner role's, and a user holds them in their own personal org through `user.profile.write`.
+- `type` and `issue_field_values` on issues, `type:` and `field.<name>:` in lists and search (a range as `>3` or `1..5`), and `sort=field`. In search, `type:issue` and `type:pr` keep their old meaning.
+- A template's `type:`, the timeline's `typed`, `untyped` and `field_changed`, and the events `issue.typed`, `issue.untyped` and `issue.field_changed`. GitHub-format webhooks get `typed` and `untyped`, and `issue_field_values` in the issue.
+- Settings pages for orgs and users, and the issue page's, new issue's and list's parts.
+
+What it hasn't:
+- Org-level events when a type or field is defined. The audit log has them.
+- A timeline entry when a move to another owner drops a type or value.
+- Type and values in the issue a comment's webhook carries.
 
 ## 12. Later
 
