@@ -3766,3 +3766,28 @@ func (q *Queries) UpsertCodeNodes(ctx context.Context, arg UpsertCodeNodesParams
 	}
 	return result.RowsAffected(), nil
 }
+
+const visibleCodeEdgeKinds = `-- name: VisibleCodeEdgeKinds :many
+SELECT DISTINCT kind FROM code_edges WHERE graph_id = $1
+`
+
+// The kinds of the graph's edges that the caller sees.
+func (q *Queries) VisibleCodeEdgeKinds(ctx context.Context, graphID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, visibleCodeEdgeKinds, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

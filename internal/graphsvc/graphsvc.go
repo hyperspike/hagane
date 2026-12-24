@@ -33,8 +33,6 @@ type Service struct {
 	// graph rules), as if the branch's writers uploaded them. It needs
 	// findings.
 	Analysis bool
-	// changes caches merge commits' changes, for the planning file.
-	changes changes
 }
 
 // New serves graph's reads, and its findings with fs (nil: none). Source

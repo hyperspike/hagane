@@ -451,6 +451,10 @@ var checkedFunctions = map[string]string{
 	"hagane_project_auto_add":        "a trigger: adds an issue of the project owner's own repo, and notes it only to those who read both",
 	"hagane_project_items_count":     "a trigger: counts a project's items when it may be full, and says nothing of them",
 	"hagane_project_items_readable":  "checks",
+	"hagane_graph_queue":             "a worker's: repo ids only",
+	"hagane_graph_planning_queue":    "repo ids only, returns void",
+	// It excludes confidential issues, at either end of a link.
+	"hagane_graph_planning": "checks",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

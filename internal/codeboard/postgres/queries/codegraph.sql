@@ -381,6 +381,10 @@ GROUP BY kind, provenance ORDER BY 3 DESC;
 -- name: CodeFileCount :one
 SELECT count(DISTINCT file_path)::bigint FROM code_nodes WHERE graph_id = @graph_id AND file_path <> '.hagane/planning';
 
+-- The kinds of the graph's edges that the caller sees.
+-- name: VisibleCodeEdgeKinds :many
+SELECT DISTINCT kind FROM code_edges WHERE graph_id = @graph_id;
+
 -- name: PresentCodeEdgeKinds :many
 SELECT DISTINCT kind FROM code_edges WHERE graph_id = @graph_id AND kind = ANY(@kinds::text[]);
 

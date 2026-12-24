@@ -368,6 +368,7 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		if err := s.queueGraphPlanning(ctx, q(ctx), uuid.MustParse(r.ID), nil, 0, false); err != nil {
 			return nil, internalError(err)
 		}
+		s.wakeGraphPlanning()
 	}
 	out := fromRepo(updated, r.Owner, r.GitdbOrg, r.OwnerUser)
 	if out.Name != r.Name {
@@ -392,6 +393,7 @@ func (s *Server) DeleteRepository(ctx context.Context, _ api.DeleteRepositoryReq
 	if err := s.queueGraphPlanning(ctx, q(ctx), uuid.MustParse(r.ID), nil, 0, true); err != nil {
 		return nil, internalError(err)
 	}
+	s.wakeGraphPlanning()
 	if err := q(ctx).SoftDeleteRepo(ctx, db.SoftDeleteRepoParams{ID: uuid.MustParse(r.ID), Now: s.now()}); err != nil {
 		return nil, internalError(err)
 	}
@@ -419,6 +421,12 @@ func (s *Server) RestoreRepository(ctx context.Context, _ api.RestoreRepositoryR
 	if err := s.git.RenameRepo(ctx, r.key(), GitdbName(r.Name), 0); err != nil {
 		return nil, gitError(err)
 	}
+	// Its issues may be named again by the repos whose issues link to
+	// them, and its own planning is written again.
+	if err := s.queueGraphPlanning(ctx, q(ctx), uuid.MustParse(r.ID), nil, 0, true); err != nil {
+		return nil, internalError(err)
+	}
+	s.wakeGraphPlanning()
 	return api.RestoreRepository200JSONResponse(s.toAPI(fromRepo(restored, r.Owner, r.GitdbOrg, r.OwnerUser))), nil
 }
 

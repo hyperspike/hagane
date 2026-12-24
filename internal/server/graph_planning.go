@@ -107,6 +107,59 @@ type GraphPlanningBuild struct {
 	Name     string
 	Branch   string
 	Planning *GraphPlanning
+	// Changes keeps the merges' changes, read from gitdb once.
+	Changes MergeChanges
+}
+
+// MergeChange is what a merge commit changed against its first parent:
+// its paths, and per path the new side's lines it touched.
+type MergeChange struct {
+	Paths []string         `json:"-"`
+	Lines map[string][]int `json:"lines"`
+}
+
+// MergeChanges keeps a repo's merge commits' changes (graph_merge_changes).
+type MergeChanges interface {
+	Get(ctx context.Context, commits []string) (map[string]MergeChange, error)
+	Put(ctx context.Context, commit string, c MergeChange) error
+}
+
+// ErrGraphBusy is a graph held by a write that outlasted the wait: try
+// again shortly.
+var ErrGraphBusy = errors.New("graph: busy")
+
+// mergeChanges are repo's, in Hagane's database, as the worker.
+type mergeChanges struct {
+	s    *Server
+	repo uuid.UUID
+}
+
+func (m mergeChanges) Get(ctx context.Context, commits []string) (map[string]MergeChange, error) {
+	rows, err := m.s.store.Queries().GraphMergeChanges(ctx, db.GraphMergeChangesParams{RepoID: m.repo, Commits: commits})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]MergeChange, len(rows))
+	for _, r := range rows {
+		c := MergeChange{Paths: r.Paths}
+		if err := json.Unmarshal(r.Lines, &c.Lines); err != nil {
+			return nil, fmt.Errorf("merge change %s: %w", r.CommitID, err)
+		}
+		out[r.CommitID] = c
+	}
+	return out, nil
+}
+
+func (m mergeChanges) Put(ctx context.Context, commit string, c MergeChange) error {
+	lines, err := json.Marshal(c.Lines)
+	if err != nil {
+		return err
+	}
+	if c.Paths == nil {
+		c.Paths = []string{}
+	}
+	return m.s.store.Queries().GraphMergeChangePut(ctx, db.GraphMergeChangePutParams{RepoID: m.repo, CommitID: commit,
+		Paths: c.Paths, Lines: lines, Now: m.s.now()})
 }
 
 // GraphPlanningWritten is what a rewrite did. Partial says some merges'
@@ -118,9 +171,15 @@ type GraphPlanningWritten struct {
 
 // Rewrites: a partial one's rest is queued this long after, and a repo
 // whose rewrites failed this many times in a row is logged as an error.
+// A busy graph is tried again this long after, and at most this many
+// partial rewrites run in a row; planning has this many workers.
 const (
-	graphPlanningRest  = 30 * time.Second
-	graphPlanningAlarm = 6
+	graphPlanningRest     = 30 * time.Second
+	graphPlanningAlarm    = 6
+	graphPlanningBusy     = 10 * time.Second
+	graphPlanningPartials = 50
+	graphPlanningWorkers  = 3
+	graphPlanningRemoval  = time.Minute
 )
 
 // graphPlanning is what enters repo's planning file on branch, as the
@@ -163,15 +222,11 @@ func (s *Server) WriteGraphPlanning(ctx context.Context, b GraphBuilder) (bool, 
 	c := rows[0]
 	repo := GraphRepo{RepoKey: RepoKey{ID: c.RepoID.String(), GitdbID: c.GitdbID}, OrgID: c.OrgID.String(), DefaultBranch: c.Branch}
 	bctx, cancel := context.WithTimeout(ctx, graphBuildTimeout)
-	build := GraphPlanningBuild{Repo: repo, Name: c.Name, Branch: c.Branch}
+	build := GraphPlanningBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Changes: mergeChanges{s, c.RepoID}}
 	var w GraphPlanningWritten
-	build.Planning, err = s.graphPlanning(bctx, c.RepoID, c.Branch)
+	build.Planning, err = s.planningSource(bctx, c.RepoID, c.Branch)
 	if err != nil {
 		err = fmt.Errorf("read the planning: %w", err)
-		build.Planning = nil
-		if _, derr := b.WritePlanning(bctx, build); derr != nil {
-			err = fmt.Errorf("%w; and taking it out: %w", err, derr)
-		}
 	} else {
 		w, err = b.WritePlanning(bctx, build)
 	}
@@ -181,20 +236,60 @@ func (s *Server) WriteGraphPlanning(ctx context.Context, b GraphBuilder) (bool, 
 	}
 	msg := ""
 	switch {
+	case errors.Is(err, ErrGraphBusy):
+		// A build holds a graph: again shortly, without counting a failure.
+		if qerr := s.queueGraphPlanning(ctx, qs, c.RepoID, nil, graphPlanningBusy, false); qerr != nil {
+			msg = err.Error() + "; " + qerr.Error()
+		}
 	case err != nil:
+		// Fail closed: take the repo's planning out, with a context of its
+		// own (the rewrite's may be what ran out), and try again later.
+		rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), graphPlanningRemoval)
+		build.Planning = nil
+		if _, derr := b.WritePlanning(rctx, build); derr != nil {
+			err = fmt.Errorf("%w; and taking it out: %w", err, derr)
+		}
+		rcancel()
 		msg = err.Error()
 		log := slog.Warn
 		if c.Attempts >= graphPlanningAlarm {
 			log = slog.Error
 		}
 		log("graph planning: write failed", "repo", c.Owner+"/"+c.Name, "attempt", c.Attempts, "err", err)
-	case w.Partial:
-		if err := s.queueGraphPlanning(ctx, qs, c.RepoID, nil, graphPlanningRest, false); err != nil {
-			slog.Warn("graph planning: queue the rest", "repo", c.Owner+"/"+c.Name, "err", err)
+	default:
+		queued, qerr := qs.GraphPlanningPartial(ctx, db.GraphPlanningPartialParams{RepoID: c.RepoID, Now: s.now(),
+			Delay: pgtype.Interval{Microseconds: graphPlanningRest.Microseconds(), Valid: true}, Most: graphPlanningPartials,
+			Partial: w.Partial})
+		switch {
+		case qerr != nil:
+			slog.Warn("graph planning: queue the rest", "repo", c.Owner+"/"+c.Name, "err", qerr)
+		case w.Partial && !queued:
+			slog.Warn("graph planning: partial rewrites in a row hit the limit; the rest waits for the repo's next change",
+				"repo", c.Owner+"/"+c.Name, "partials", graphPlanningPartials)
 		}
 	}
 	return true, qs.GraphPlanningDone(context.WithoutCancel(ctx), db.GraphPlanningDoneParams{RepoID: c.RepoID,
 		QueuedAt: c.QueuedAt, Err: msg, Now: s.now()})
+}
+
+// planningSource is what enters a repo's planning file: graphPlanning,
+// unless a test says otherwise.
+func (s *Server) planningSource(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error) {
+	if s.planningFrom != nil {
+		return s.planningFrom(ctx, repo, branch)
+	}
+	return s.graphPlanning(ctx, repo, branch)
+}
+
+// wakeGraphPlanning wakes a planning worker a moment from now, after the
+// request that queued a rewrite has committed.
+func (s *Server) wakeGraphPlanning() {
+	time.AfterFunc(time.Second, func() {
+		select {
+		case s.planWake <- struct{}{}:
+		default:
+		}
+	})
 }
 
 // readableProjects are the projects whose part of r's planning file the

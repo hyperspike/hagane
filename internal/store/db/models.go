@@ -500,6 +500,14 @@ type GraphCursor struct {
 	Seq          int64
 }
 
+type GraphMergeChange struct {
+	RepoID   uuid.UUID
+	CommitID string
+	Paths    []string
+	Lines    []byte
+	ReadAt   time.Time
+}
+
 type GraphPlanning struct {
 	RepoID      uuid.UUID
 	QueuedAt    time.Time
@@ -507,6 +515,7 @@ type GraphPlanning struct {
 	LeasedUntil *time.Time
 	Attempts    int32
 	LastError   string
+	Partials    int32
 }
 
 type IdempotencyKey struct {

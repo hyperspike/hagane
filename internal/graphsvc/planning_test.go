@@ -98,3 +98,24 @@ func TestPlanningFile(t *testing.T) {
 		t.Errorf("edges %v", edges)
 	}
 }
+
+// TestKeepResolved: an issue whose merges weren't read keeps the code it
+// had, without doubling what it has now; others don't.
+func TestKeepResolved(t *testing.T) {
+	r := func(n int64, dst string) codegraph.Edge {
+		return codegraph.Edge{Src: codegraph.IssueKey(n), Dst: dst, Kind: codegraph.ResolvedByKind, Provenance: "inferred", Confidence: 50}
+	}
+	f := codegraph.File{Path: codegraph.PlanningPath, Edges: []codegraph.Edge{r(1, "a.go"), r(2, "b.go")}}
+	prev := map[string][]codegraph.Edge{
+		codegraph.IssueKey(1): {r(1, "a.go"), r(1, "c.go")},
+		codegraph.IssueKey(2): {r(2, "d.go")},
+	}
+	keepResolved(&f, prev, map[int64]bool{1: true})
+	var got []string
+	for _, e := range f.Edges {
+		got = append(got, e.Src+">"+e.Dst)
+	}
+	if want := []string{"issue:1>a.go", "issue:2>b.go", "issue:1>c.go"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

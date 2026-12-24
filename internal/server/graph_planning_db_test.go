@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/graphsvc"
@@ -350,6 +352,34 @@ func TestGraphPlanning(t *testing.T) {
 	}
 	if e, _ := issueOf(bob, "main", epic.Number); e.Title != "Speed epic, again" {
 		t.Errorf("after the recovery: %q", e.Title)
+	}
+
+	// A rewrite that can't read the planning takes it out: what it can't
+	// read may be what was made confidential.
+	s.SetPlanningSource(func(context.Context, uuid.UUID, string) (*server.GraphPlanning, error) {
+		return nil, errors.New("the planning is unreadable")
+	})
+	if _, err := s.DB.Super.Exec(ctx, `INSERT INTO graph_planning (repo_id, queued_at, not_before) VALUES ($1, '2000-01-01', '2000-01-01')`, W); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.WriteGraphPlanning(ctx, svc); err != nil || !ok {
+		t.Fatalf("the unreadable rewrite: %v %v", ok, err)
+	}
+	if _, code := issueOf(bob, "main", epic.Number); code != 404 {
+		t.Errorf("after an unreadable rewrite, the epic: %d", code)
+	}
+	if a, last, _ := row(); a != 1 || !strings.Contains(last, "unreadable") {
+		t.Errorf("after an unreadable rewrite: %d %q", a, last)
+	}
+	s.SetPlanningSource(nil)
+	if _, err := s.DB.Super.Exec(ctx, `UPDATE graph_planning SET not_before = queued_at WHERE repo_id = $1`, W); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.WriteGraphPlanning(ctx, svc); err != nil || !ok {
+		t.Fatalf("readable again: %v %v", ok, err)
+	}
+	if e, _ := issueOf(bob, "main", epic.Number); e.Title != "Speed epic, again" {
+		t.Errorf("readable again: %q", e.Title)
 	}
 
 	// The default branch moves: the old one's graph shows no planning at

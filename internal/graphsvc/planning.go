@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2"
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/codeboard/access"
@@ -27,16 +26,17 @@ import (
 
 // Limits on resolved_by: the merges read per issue (the newest), the
 // lines of a file's diff placed in declarations, and the code an issue
-// reaches. Limits on reading the merges' diffs: those read per call when not
-// cached, how many at once, the commits cached, and the lines kept of one.
+// reaches. Limits on reading the merges' diffs: those read from gitdb per
+// call, how many at once, the lines kept of one, and the lines one call
+// holds (about 16 MB).
 const (
-	maxIssueMerges   = 3
-	maxDiffLines     = 2000
-	maxResolvedBy    = 100
-	maxColdDiffs     = 1000
-	maxDiffReaders   = 8
-	maxCachedChanges = 10000
-	maxChangeLines   = 5000
+	maxIssueMerges = 3
+	maxDiffLines   = 2000
+	maxResolvedBy  = 100
+	maxColdDiffs   = 1000
+	maxDiffReaders = 8
+	maxChangeLines = 5000
+	maxPassLines   = 2_000_000
 )
 
 // resolvedConfidence falls as a change spreads: a change of one file is
@@ -64,30 +64,11 @@ type change struct {
 	lines map[string][]int
 }
 
-// changes caches merge commits' changes in the process, by repo and
-// commit id (an import names its pull requests' commits, so an id alone
-// could be another repo's), least recently used out first.
-type changes struct {
-	once sync.Once
-	c    *lru.Cache[string, *change]
-}
-
-func (c *changes) cache() *lru.Cache[string, *change] {
-	c.once.Do(func() { c.c, _ = lru.New[string, *change](maxCachedChanges) })
-	return c.c
-}
-
-func changeKey(repo server.RepoKey, commit string) string { return repo.ID + "\x00" + commit }
-
 // mergeChange reads what commit changed, through the commit's diff with
 // its first parent: a merge commit's is the whole pull request, as a
 // squash's is. A rebased or fast-forwarded pull request's is its last
 // commit's. At most maxChangeLines lines are kept of it.
 func (s *Service) mergeChange(ctx context.Context, repo server.RepoKey, commit string) (*change, error) {
-	key := changeKey(repo, commit)
-	if ch, ok := s.changes.cache().Get(key); ok {
-		return ch, nil
-	}
 	v, _, err := s.git.CommitView(server.AsService(ctx), repo, commit)
 	if err != nil {
 		return nil, err
@@ -103,8 +84,15 @@ func (s *Service) mergeChange(ctx context.Context, repo server.RepoKey, commit s
 		budget -= len(ls)
 		ch.lines[f.Path] = ls
 	}
-	s.changes.cache().Add(key, ch)
 	return ch, nil
+}
+
+func (c *change) lineCount() int {
+	n := len(c.paths)
+	for _, ls := range c.lines {
+		n += len(ls)
+	}
+	return n
 }
 
 // patchLines are the new side's lines a unified diff adds, and for a
@@ -148,15 +136,17 @@ type locator func(path string, line int) string
 
 // resolved is the code each issue's merges changed: its files and the
 // declarations their changed lines are in, with a confidence by how far
-// each change spread. A merge that can't be read is left out. Diffs not
-// cached are read maxDiffReaders at a time, at most maxColdDiffs a call:
-// partial says some were left for the next call, which the caller
-// schedules, so a cold rewrite of a large repo stays short.
-func (s *Service) resolved(ctx context.Context, repo server.RepoKey, pl *server.GraphPlanning) (out map[int64][]*change, partial bool) {
-	out = map[int64][]*change{}
+// each change spread. A merge's change is read from gitdb once and kept
+// (b.Changes); a merge that can't be read is left out. Changes not kept
+// yet are read maxDiffReaders at a time, at most maxColdDiffs a call, and
+// at most maxPassLines lines are held: unread lists the issues with a
+// merge left out so, whose resolved_by the caller keeps as it was, and
+// partial says the next call should read on.
+func (s *Service) resolved(ctx context.Context, b server.GraphPlanningBuild) (out map[int64][]*change, unread map[int64]bool, partial bool) {
+	out, unread = map[int64][]*change{}, map[int64]bool{}
 	issues := map[string][]int64{}
 	var commits []string
-	for _, is := range pl.Issues {
+	for _, is := range b.Planning.Issues {
 		ms := slices.Clone(is.Merges)
 		slices.SortFunc(ms, func(a, b server.PlanningMerge) int { return int(b.Pull - a.Pull) })
 		for _, m := range ms[:min(len(ms), maxIssueMerges)] {
@@ -169,13 +159,33 @@ func (s *Service) resolved(ctx context.Context, repo server.RepoKey, pl *server.
 			issues[m.Commit] = append(issues[m.Commit], is.Number)
 		}
 	}
+	held := 0
+	got := map[string]*change{}
+	add := func(c string, ch *change) bool {
+		if held+ch.lineCount() > maxPassLines {
+			return false
+		}
+		held += ch.lineCount()
+		got[c] = ch
+		return true
+	}
+	// Kept ones first, in batches.
+	for start := 0; start < len(commits) && b.Changes != nil; start += 1000 {
+		batch := commits[start:min(len(commits), start+1000)]
+		kept, err := b.Changes.Get(ctx, batch)
+		if err != nil {
+			slog.WarnContext(ctx, "graph planning: the merges' changes", "repo", b.Repo.ID, "err", err)
+			break
+		}
+		for _, c := range batch {
+			if k, ok := kept[c]; ok {
+				add(c, &change{paths: k.Paths, lines: k.Lines})
+			}
+		}
+	}
 	var cold []string
 	for _, c := range commits {
-		if ch, ok := s.changes.cache().Get(changeKey(repo, c)); ok {
-			for _, n := range issues[c] {
-				out[n] = append(out[n], ch)
-			}
-		} else {
+		if _, ok := got[c]; !ok {
 			cold = append(cold, c)
 		}
 	}
@@ -194,20 +204,33 @@ func (s *Service) resolved(ctx context.Context, repo server.RepoKey, pl *server.
 		wg.Add(1)
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			ch, err := s.mergeChange(ctx, repo, c)
+			ch, err := s.mergeChange(ctx, b.Repo.RepoKey, c)
 			if err != nil {
-				slog.WarnContext(ctx, "graph planning: a merge's change", "repo", repo.ID, "commit", c, "err", err)
+				slog.WarnContext(ctx, "graph planning: a merge's change", "repo", b.Repo.ID, "commit", c, "err", err)
 				return
+			}
+			if b.Changes != nil {
+				if err := b.Changes.Put(ctx, c, server.MergeChange{Paths: ch.paths, Lines: ch.lines}); err != nil {
+					slog.WarnContext(ctx, "graph planning: keep a merge's change", "repo", b.Repo.ID, "commit", c, "err", err)
+				}
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			for _, n := range issues[c] {
-				out[n] = append(out[n], ch)
-			}
+			add(c, ch)
 		}()
 	}
 	wg.Wait()
-	return out, partial
+	for _, c := range commits {
+		ch, ok := got[c]
+		for _, n := range issues[c] {
+			if ok {
+				out[n] = append(out[n], ch)
+			} else {
+				unread[n] = true
+			}
+		}
+	}
+	return out, unread, partial
 }
 
 // changedPaths are every path the changes name.
@@ -386,10 +409,11 @@ func (s *Service) WritePlanning(ctx context.Context, b server.GraphPlanningBuild
 	if err != nil {
 		return out, fmt.Errorf("graph: org id %q: %w", b.Repo.OrgID, err)
 	}
+	ref := codegraph.GraphRef{RepoID: repo, Ref: b.Branch}
 	var f *codegraph.File
 	if b.Planning != nil {
-		rs, partial := s.resolved(ctx, b.Repo.RepoKey, b.Planning)
-		_, loc, err := s.graph.Locate(ctx, c, codegraph.GraphRef{RepoID: repo, Ref: b.Branch}, changedPaths(rs))
+		rs, unread, partial := s.resolved(ctx, b)
+		_, loc, err := s.graph.Locate(ctx, c, ref, changedPaths(rs))
 		switch {
 		case errors.Is(err, codegraph.ErrNoGraph) || errors.Is(err, access.ErrNotFound):
 			// No graph of the default branch yet: its first build queues
@@ -399,15 +423,52 @@ func (s *Service) WritePlanning(ctx context.Context, b server.GraphPlanningBuild
 		default:
 			// A path the graph lacks makes an edge that is dropped.
 			pf := planningFile(b.Planning, rs, locator(loc), func(string) bool { return true })
+			// An issue with a merge not read this time keeps the code it
+			// had, so a partial rewrite takes nothing away.
+			if len(unread) > 0 {
+				prev, err := s.graph.PlanningResolvedBy(ctx, c, ref)
+				if err != nil {
+					return out, fmt.Errorf("graph planning: %w", err)
+				}
+				keepResolved(&pf, prev, unread)
+			}
 			f, out.Partial = &pf, partial
 		}
 	}
 	w, err := s.graph.WritePlanning(ctx, c, repo, org, b.Name, b.Branch, f)
+	if errors.Is(err, codegraph.ErrPlanningBusy) {
+		return out, fmt.Errorf("%w: %w", server.ErrGraphBusy, err)
+	}
 	if err != nil {
 		return out, fmt.Errorf("graph planning: %w", err)
 	}
 	out.Written, out.Changed = w.Written, w.Changed
 	return out, nil
+}
+
+// keepResolved adds to f the resolved_by edges prev has of the unread
+// issues and f lacks, at most maxResolvedBy an issue.
+func keepResolved(f *codegraph.File, prev map[string][]codegraph.Edge, unread map[int64]bool) {
+	have := map[string]int{}
+	for _, e := range f.Edges {
+		if e.Kind == codegraph.ResolvedByKind {
+			have[e.Src]++
+			have[e.Src+"\x00"+e.Dst] = 1
+		}
+	}
+	for n := range unread {
+		key := codegraph.IssueKey(n)
+		for _, e := range prev[key] {
+			if have[key] >= maxResolvedBy {
+				break
+			}
+			if have[key+"\x00"+e.Dst] == 0 {
+				have[key+"\x00"+e.Dst] = 1
+				have[key]++
+				f.Edges = append(f.Edges, e)
+			}
+		}
+	}
 }
 
 // IssuesTouching is issues_touching(node).

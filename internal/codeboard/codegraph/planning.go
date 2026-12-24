@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
@@ -151,70 +152,153 @@ func (s *Service) WritePlanning(ctx context.Context, p access.Caller, repo, org 
 	if err := requireWrite(p, repo); err != nil {
 		return out, err
 	}
-	gs, err := s.ListGraphs(ctx, p, repo)
-	if err != nil && !errors.Is(err, ErrNoGraph) && !errors.Is(err, access.ErrNotFound) {
+	// Every graph of the repo, with a head or not: one without loses its
+	// planning (writePlanning).
+	type graph struct {
+		ID  uuid.UUID
+		Ref string
+	}
+	var gs []graph
+	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, ref FROM code_graphs WHERE repo_id = $1 ORDER BY ref`, repo)
+		if err != nil {
+			return err
+		}
+		gs, err = pgx.CollectRows(rows, pgx.RowToStructByPos[graph])
+		return err
+	})
+	if err != nil {
 		return out, err
 	}
+	var errs []error
 	for _, g := range gs {
-		if g.Dependency != "" || g.HeadCommit == "" {
-			continue
-		}
 		write := f
 		if g.Ref != defaultRef {
 			write = nil
 		}
 		var n int64
+		var wrote bool
 		err := postgres.WithActorTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+			// A graph with no planning to take out isn't locked, so a
+			// rewrite doesn't wait on a build of another branch.
+			if write == nil {
+				var any bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM code_nodes WHERE graph_id = $1 AND file_path = $2)`,
+					g.ID, PlanningPath).Scan(&any); err != nil || !any {
+					return err
+				}
+			}
+			// A build holds the lock while it ingests: wait a while, then
+			// say so (ErrPlanningBusy), to be tried again.
+			if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '`+planningLockWait+`'`); err != nil {
+				return err
+			}
 			var err error
-			n, err = writePlanning(ctx, tx, repo, org, name, g.Ref, write)
+			n, wrote, err = writePlanning(ctx, tx, repo, org, name, g.Ref, write)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `SET LOCAL lock_timeout = 0`)
 			return err
 		})
 		if err != nil {
-			return out, fmt.Errorf("planning of %s: %w", g.Ref, err)
+			// The other graphs are still written: a removal in one isn't
+			// held up by a failure in another.
+			errs = append(errs, fmt.Errorf("planning of %s: %w", g.Ref, lockErr(err)))
+			continue
 		}
 		out.Changed += n
-		out.Written = out.Written || write != nil
+		out.Written = out.Written || wrote
 	}
-	return out, nil
+	return out, errors.Join(errs...)
+}
+
+// planningLockWait is how long a rewrite waits for a graph's lock.
+const planningLockWait = "5s"
+
+// ErrPlanningBusy is a graph whose lock a rewrite waited for in vain.
+var ErrPlanningBusy = errors.New("codegraph: the graph is busy")
+
+func lockErr(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "55P03" { // lock_not_available
+		return fmt.Errorf("%w: %s", ErrPlanningBusy, pgErr.Message)
+	}
+	return err
+}
+
+// PlanningResolvedBy is the resolved_by edges of the planning file of
+// ref's graph, by issue key: what a partial rewrite keeps of the issues
+// whose merges it didn't read.
+func (s *Service) PlanningResolvedBy(ctx context.Context, p access.Caller, ref GraphRef) (map[string][]Edge, error) {
+	if err := requireWrite(p, ref.RepoID); err != nil {
+		return nil, err
+	}
+	out := map[string][]Edge{}
+	err := postgres.WithActorReadTx(ctx, s.pool, p.Actor(), func(tx postgres.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT s.key, d.key, e.provenance, e.confidence
+			FROM code_graphs g JOIN code_edges e ON e.graph_id = g.id
+			JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+			WHERE g.repo_id = $1 AND g.ref = $2 AND e.origin_path = $3 AND e.kind = $4`,
+			ref.RepoID, ref.Ref, PlanningPath, ResolvedByKind)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			e := Edge{Kind: ResolvedByKind}
+			var conf int16
+			if err := rows.Scan(&e.Src, &e.Dst, &e.Provenance, &conf); err != nil {
+				return err
+			}
+			e.Confidence = int(conf)
+			out[e.Src] = append(out[e.Src], e)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // writePlanning makes the planning file of repo's graph of ref f (none
-// when nil), under the graph's lock, and counts the rows it changed.
-func writePlanning(ctx context.Context, tx postgres.Tx, repo, org uuid.UUID, name, ref string, f *File) (int64, error) {
+// when nil), under the graph's lock, counts the rows it changed, and says
+// whether the graph now has f.
+func writePlanning(ctx context.Context, tx postgres.Tx, repo, org uuid.UUID, name, ref string, f *File) (int64, bool, error) {
 	q := tx.Q
 	g, err := q.LockCodeGraph(ctx, db.LockCodeGraphParams{RepoID: repo, Ref: ref})
 	if err != nil {
-		return 0, access.MapDBError(err)
-	}
-	if f == nil {
-		tag, err := tx.Exec(ctx, `DELETE FROM code_nodes WHERE graph_id = $1 AND file_path = $2`, g.ID, PlanningPath)
-		return tag.RowsAffected(), err
+		return 0, false, access.MapDBError(err)
 	}
 	head := deref(g.HeadCommit)
+	// A graph with no head under the lock (one being dropped, say) has
+	// nothing to hang planning on: it loses any it has.
+	if f == nil || head == "" {
+		tag, err := tx.Exec(ctx, `DELETE FROM code_nodes WHERE graph_id = $1 AND file_path = $2`, g.ID, PlanningPath)
+		return tag.RowsAffected(), false, err
+	}
 	v, err := validate(IngestInput{RepoID: repo, OrgID: org, Repo: name, Ref: ref, Commit: head, BaseCommit: head,
 		Extractor: deref(g.Extractor), Files: []File{*f}})
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	keep := make([]string, 0, len(f.Nodes))
 	for _, n := range f.Nodes {
 		if !planningKey(n.Key) {
-			return 0, invalidf("node %q isn't a planning node", n.Key)
+			return 0, false, invalidf("node %q isn't a planning node", n.Key)
 		}
 		keep = append(keep, n.Key)
 	}
 	changed, err := q.DeleteStaleCodeNodes(ctx, db.DeleteStaleCodeNodesParams{GraphID: g.ID, Paths: []string{PlanningPath}, Keep: keep})
 	if err != nil {
-		return 0, access.MapDBError(err)
+		return 0, false, access.MapDBError(err)
 	}
 	// The upsert leaves a node whose content is the same untouched.
 	written, err := upsertNodesCounted(ctx, q, org, repo, g.ID, v, nil)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	changed += written
 	n, err := diffPlanningEdges(ctx, tx, org, repo, g.ID, *f)
-	return changed + n, err
+	return changed + n, err == nil, err
 }
 
 type planningEdge struct {

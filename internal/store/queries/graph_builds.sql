@@ -50,3 +50,15 @@ SELECT hagane_graph_readable_projects(sqlc.arg(repo_id)::uuid)::uuid[] AS projec
 -- As a worker, or a request that may change the repo.
 SELECT hagane_graph_planning_queue(sqlc.arg(repo_id)::uuid, sqlc.narg(branch)::text, sqlc.arg(now)::timestamptz, sqlc.arg(delay)::interval,
   sqlc.arg(linked)::boolean);
+
+-- name: GraphPlanningPartial :one
+SELECT hagane_graph_planning_partial(sqlc.arg(repo_id)::uuid, sqlc.arg(now)::timestamptz, sqlc.arg(delay)::interval,
+  sqlc.arg(most)::int, sqlc.arg(partial)::boolean)::boolean AS queued;
+
+-- name: GraphMergeChanges :many
+SELECT c.commit_id::text AS commit_id, c.paths::text[] AS paths, c.lines::jsonb AS lines
+FROM hagane_graph_merge_changes(sqlc.arg(repo_id)::uuid, sqlc.arg(commits)::text[]) AS c;
+
+-- name: GraphMergeChangePut :exec
+SELECT hagane_graph_merge_change_put(sqlc.arg(repo_id)::uuid, sqlc.arg(commit_id)::text, sqlc.arg(paths)::text[],
+  sqlc.arg(lines)::jsonb, sqlc.arg(now)::timestamptz);

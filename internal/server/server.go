@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
@@ -55,6 +56,10 @@ type Server struct {
 	gitURL string
 	// sshURL is gitdb's SSH door, as ssh://git@host[:port].
 	sshURL string
+	// planWake wakes a planning worker (RunGraphBuilds); planningFrom,
+	// a test's, replaces what enters a planning file.
+	planWake     chan struct{}
+	planningFrom func(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error)
 	// baseURL is Hagane's own URL, to know references written as one.
 	baseURL         string
 	blobs           blobstore.Store
@@ -160,7 +165,8 @@ type Options struct {
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
-		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import}
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import,
+		planWake: make(chan struct{}, graphPlanningWorkers)}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota
 	}

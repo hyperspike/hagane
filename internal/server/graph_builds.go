@@ -52,10 +52,13 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 	for range workers {
 		go run("graph_builds", s.BuildGraph, wake)
 	}
-	// Planning rewrites have a worker of their own, so one that takes a
-	// confidential issue out never waits behind code builds.
-	planWake := make(chan struct{}, 1)
-	go run("graph_planning", s.WriteGraphPlanning, planWake)
+	// Planning rewrites have workers of their own, each on another repo,
+	// so one that takes a confidential issue out never waits behind code
+	// builds, nor behind another repo's rewrite.
+	planWake := s.planWake
+	for range graphPlanningWorkers {
+		go run("graph_planning", s.WriteGraphPlanning, planWake)
+	}
 	for ctx.Err() == nil {
 		var n int
 		err := metrics.Run(ctx, "graph_queue", func(ctx context.Context) (err error) { n, err = s.QueueGraphBuilds(ctx); return err })
@@ -68,7 +71,7 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 			default:
 			}
 		}
-		if n > 0 {
+		for range min(n, graphPlanningWorkers) {
 			select {
 			case planWake <- struct{}{}:
 			default:

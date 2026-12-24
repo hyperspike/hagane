@@ -141,6 +141,66 @@ func (q *Queries) GraphDone(ctx context.Context, arg GraphDoneParams) error {
 	return err
 }
 
+const graphMergeChangePut = `-- name: GraphMergeChangePut :exec
+SELECT hagane_graph_merge_change_put($1::uuid, $2::text, $3::text[],
+  $4::jsonb, $5::timestamptz)
+`
+
+type GraphMergeChangePutParams struct {
+	RepoID   uuid.UUID
+	CommitID string
+	Paths    []string
+	Lines    []byte
+	Now      time.Time
+}
+
+func (q *Queries) GraphMergeChangePut(ctx context.Context, arg GraphMergeChangePutParams) error {
+	_, err := q.db.Exec(ctx, graphMergeChangePut,
+		arg.RepoID,
+		arg.CommitID,
+		arg.Paths,
+		arg.Lines,
+		arg.Now,
+	)
+	return err
+}
+
+const graphMergeChanges = `-- name: GraphMergeChanges :many
+SELECT c.commit_id::text AS commit_id, c.paths::text[] AS paths, c.lines::jsonb AS lines
+FROM hagane_graph_merge_changes($1::uuid, $2::text[]) AS c
+`
+
+type GraphMergeChangesParams struct {
+	RepoID  uuid.UUID
+	Commits []string
+}
+
+type GraphMergeChangesRow struct {
+	CommitID string
+	Paths    []string
+	Lines    []byte
+}
+
+func (q *Queries) GraphMergeChanges(ctx context.Context, arg GraphMergeChangesParams) ([]GraphMergeChangesRow, error) {
+	rows, err := q.db.Query(ctx, graphMergeChanges, arg.RepoID, arg.Commits)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GraphMergeChangesRow{}
+	for rows.Next() {
+		var i GraphMergeChangesRow
+		if err := rows.Scan(&i.CommitID, &i.Paths, &i.Lines); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const graphPlanning = `-- name: GraphPlanning :one
 SELECT hagane_graph_planning($1::uuid, $2::text)::jsonb AS planning
 `
@@ -231,6 +291,32 @@ func (q *Queries) GraphPlanningDone(ctx context.Context, arg GraphPlanningDonePa
 		arg.Now,
 	)
 	return err
+}
+
+const graphPlanningPartial = `-- name: GraphPlanningPartial :one
+SELECT hagane_graph_planning_partial($1::uuid, $2::timestamptz, $3::interval,
+  $4::int, $5::boolean)::boolean AS queued
+`
+
+type GraphPlanningPartialParams struct {
+	RepoID  uuid.UUID
+	Now     time.Time
+	Delay   pgtype.Interval
+	Most    int32
+	Partial bool
+}
+
+func (q *Queries) GraphPlanningPartial(ctx context.Context, arg GraphPlanningPartialParams) (bool, error) {
+	row := q.db.QueryRow(ctx, graphPlanningPartial,
+		arg.RepoID,
+		arg.Now,
+		arg.Delay,
+		arg.Most,
+		arg.Partial,
+	)
+	var queued bool
+	err := row.Scan(&queued)
+	return queued, err
 }
 
 const graphPlanningQueue = `-- name: GraphPlanningQueue :exec

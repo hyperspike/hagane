@@ -24,10 +24,28 @@ CREATE TABLE graph_planning (
   not_before   timestamptz NOT NULL,
   leased_until timestamptz,
   attempts     int NOT NULL DEFAULT 0,
-  last_error   text NOT NULL DEFAULT ''
+  last_error   text NOT NULL DEFAULT '',
+  -- Partial rewrites in a row: each read some merges' diffs and left the
+  -- rest for the next (hagane_graph_planning_partial).
+  partials     int NOT NULL DEFAULT 0
 );
 CREATE INDEX graph_planning_due ON graph_planning (not_before);
 ALTER TABLE graph_planning ENABLE ROW LEVEL SECURITY;
+
+-- What a merge commit changed, against its first parent: its paths, and
+-- per path the new side's lines it touched (at most 5000 in all). A merged
+-- commit never changes, so its diff is read from gitdb once, and every
+-- later rewrite places these lines in the code as it is then. Keyed by
+-- repo, since an import names its pull requests' commits.
+CREATE TABLE graph_merge_changes (
+  repo_id   uuid NOT NULL REFERENCES repos ON DELETE CASCADE,
+  commit_id text NOT NULL,
+  paths     text[] NOT NULL,
+  lines     jsonb NOT NULL,
+  read_at   timestamptz NOT NULL,
+  PRIMARY KEY (repo_id, commit_id)
+);
+ALTER TABLE graph_merge_changes ENABLE ROW LEVEL SECURITY;
 
 -- The queue, as 00075 has it, now also of the repos whose planning
 -- changed. It counts both.
@@ -156,7 +174,9 @@ DECLARE perms text[];
 BEGIN
   IF hagane_current_principal() IS NOT NULL THEN
     perms := hagane_request_repo_perms(rid);
-    IF NOT ('repo.settings.write' = ANY(perms) OR 'repo.contents.write' = ANY(perms) OR 'repo.delete' = ANY(perms)) THEN
+    -- No permissions at all (NULL) is not allowed either.
+    IF NOT coalesce('repo.settings.write' = ANY(perms) OR 'repo.contents.write' = ANY(perms) OR 'repo.delete' = ANY(perms),
+                    false) THEN
       RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege';
     END IF;
   END IF;
@@ -182,6 +202,53 @@ BEGIN
     not_before = CASE WHEN g.leased_until IS NULL OR g.leased_until < now_at THEN least(g.not_before, excluded.not_before)
                       ELSE excluded.not_before END,
     attempts = 0, last_error = '';
+END $$;
+-- +goose StatementEnd
+
+-- A rewrite that left diffs to read queues the rest after delay, unless
+-- most partial rewrites in a row have run: then it says false, and the
+-- rest waits for the repo's next change. A rewrite that isn't partial
+-- starts the count again.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_graph_planning_partial(rid uuid, now_at timestamptz, delay interval, most int, partial boolean) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE n int;
+BEGIN
+  PERFORM hagane_worker_only();
+  IF NOT partial THEN
+    UPDATE graph_planning SET partials = 0 WHERE repo_id = rid;
+    RETURN false;
+  END IF;
+  SELECT partials INTO n FROM graph_planning WHERE repo_id = rid FOR UPDATE;
+  IF coalesce(n, 0) >= most THEN
+    RETURN false;
+  END IF;
+  INSERT INTO graph_planning AS g (repo_id, queued_at, not_before, partials) VALUES (rid, now_at, now_at + delay, 1)
+  ON CONFLICT (repo_id) DO UPDATE SET queued_at = excluded.queued_at, partials = g.partials + 1,
+    not_before = CASE WHEN g.leased_until IS NULL OR g.leased_until < now_at THEN least(g.not_before, excluded.not_before)
+                      ELSE excluded.not_before END;
+  RETURN true;
+END $$;
+-- +goose StatementEnd
+
+-- The merge changes stored for rid's commits, and storing one.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_graph_merge_changes(rid uuid, commits text[]) RETURNS TABLE (commit_id text, paths text[], lines jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_worker_only();
+  RETURN QUERY SELECT c.commit_id, c.paths, c.lines FROM graph_merge_changes c
+  WHERE c.repo_id = rid AND c.commit_id = ANY(commits);
+END $$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION hagane_graph_merge_change_put(rid uuid, commit_ text, paths_ text[], lines_ jsonb, now_at timestamptz) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_worker_only();
+  INSERT INTO graph_merge_changes (repo_id, commit_id, paths, lines, read_at) VALUES (rid, commit_, paths_, lines_, now_at)
+  ON CONFLICT (repo_id, commit_id) DO NOTHING;
 END $$;
 -- +goose StatementEnd
 
@@ -318,6 +385,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
+REVOKE ALL ON FUNCTION hagane_graph_planning_partial(uuid, timestamptz, interval, int, boolean),
+  hagane_graph_merge_changes(uuid, text[]), hagane_graph_merge_change_put(uuid, text, text[], jsonb, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_graph_planning_partial(uuid, timestamptz, interval, int, boolean),
+  hagane_graph_merge_changes(uuid, text[]), hagane_graph_merge_change_put(uuid, text, text[], jsonb, timestamptz) TO hagane_app;
 REVOKE ALL ON FUNCTION hagane_graph_planning_claim(timestamptz, interval),
   hagane_graph_planning_done(uuid, timestamptz, text, timestamptz), hagane_graph_planning(uuid, text),
   hagane_graph_planning_queue(uuid, text, timestamptz, interval, boolean), hagane_graph_readable_projects(uuid) FROM PUBLIC;
@@ -326,6 +397,9 @@ GRANT EXECUTE ON FUNCTION hagane_graph_planning_claim(timestamptz, interval),
   hagane_graph_planning_queue(uuid, text, timestamptz, interval, boolean), hagane_graph_readable_projects(uuid) TO hagane_app;
 
 -- +goose Down
+DROP FUNCTION hagane_graph_merge_change_put(uuid, text, text[], jsonb, timestamptz);
+DROP FUNCTION hagane_graph_merge_changes(uuid, text[]);
+DROP FUNCTION hagane_graph_planning_partial(uuid, timestamptz, interval, int, boolean);
 DROP FUNCTION hagane_graph_readable_projects(uuid);
 DROP FUNCTION hagane_graph_planning(uuid, text);
 DROP FUNCTION hagane_graph_planning_queue(uuid, text, timestamptz, interval, boolean);
@@ -359,4 +433,5 @@ BEGIN
   RETURN n;
 END $$;
 -- +goose StatementEnd
+DROP TABLE graph_merge_changes;
 DROP TABLE graph_planning;

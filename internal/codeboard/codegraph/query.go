@@ -600,13 +600,22 @@ const traverseSQL = `
 SELECT node_id, depth, capped
 FROM cb_graph_traverse($1::uuid, $2::uuid, $3::integer, $4::text[], $5::text, $6::integer)`
 
-// planning says the caller reads the graph's planning file; without it,
-// the traversal doesn't follow the planning file's edges, so its hidden
-// nodes take no part in the limits.
+// planning says the caller reads the graph's planning file. Without it,
+// the traversal follows only the other kinds of edge: the kinds asked for
+// less the planning file's, or, when none are asked for, every kind the
+// caller sees, which row security keeps to the code's. cb_graph_traverse
+// reads past row security, so its hidden nodes would otherwise count
+// toward the limit and cap the code's.
 func subgraph(ctx context.Context, q *db.Queries, tx pgx.Tx, graph uuid.UUID, root db.CodeNode, depth int, direction string, kinds []string, limit int,
 	planning bool) (Subgraph, error) {
 	sg := Subgraph{Root: nodeView(root, true)}
-	if !planning && len(kinds) > 0 {
+	if !planning {
+		if len(kinds) == 0 {
+			var err error
+			if kinds, err = q.VisibleCodeEdgeKinds(ctx, graph); err != nil {
+				return sg, err
+			}
+		}
 		kinds = slices.DeleteFunc(slices.Clone(kinds), isPlanningEdgeKind)
 		if len(kinds) == 0 {
 			kinds = []string{"-"} // nothing to follow
@@ -795,13 +804,46 @@ func (s *Service) ShortestPath(ctx context.Context, p access.Caller, ref GraphRe
 		defer func() { path.Stale = stale }()
 		limited := false
 		defer func() { path.Limited = limited }()
-		for _, dir := range []struct {
+		// cb_graph_shortest_path reads past row security, so its shortest
+		// path may cross a node the caller doesn't see: a planning node, or
+		// a private project. Then the search runs again without the
+		// planning file's edges, which is where every hidden node is. As
+		// those edges are written today (from an issue, to code, an issue,
+		// a project or an iteration), no hidden node is ever inside a
+		// directed path, so this guards what may come.
+		var codeKinds []string
+		retried := false
+		withoutPlanning := func() (bool, error) {
+			if retried {
+				return false, nil
+			}
+			retried = true
+			ks := kinds
+			if len(ks) == 0 {
+				var err error
+				if ks, err = q.VisibleCodeEdgeKinds(ctx, g.ID); err != nil {
+					return false, err
+				}
+			}
+			ks = slices.DeleteFunc(slices.Clone(ks), isPlanningEdgeKind)
+			if len(ks) == 0 {
+				return false, nil
+			}
+			codeKinds = ks
+			return true, nil
+		}
+		dirs := []struct {
 			name     string
 			src, dst db.CodeNode
-		}{{"forward", a, b}, {"reverse", b, a}} {
+		}{{"forward", a, b}, {"reverse", b, a}}
+		for i := 0; i < len(dirs); i++ {
+			dir := dirs[i]
 			args := []any{g.ID, dir.src.ID, dir.dst.ID, depth}
 			query := shortestPathSQL
-			if len(edgeTypes) > 0 {
+			switch {
+			case codeKinds != nil:
+				query, args = shortestPathKindsSQL, append(args, codeKinds)
+			case len(edgeTypes) > 0:
 				query, args = shortestPathKindsSQL, append(args, edgeTypes)
 			}
 			ids, via, err := directedPath(ctx, tx, query, args)
@@ -825,6 +867,13 @@ func (s *Service) ShortestPath(ctx context.Context, p access.Caller, ref GraphRe
 			}
 			// A node hidden from the caller cannot be on a path it sees.
 			if slices.ContainsFunc(ids, func(id uuid.UUID) bool { _, ok := byID[id]; return !ok }) {
+				again, err := withoutPlanning()
+				if err != nil {
+					return err
+				}
+				if again {
+					i = -1 // both directions again, along the code's edges
+				}
 				continue
 			}
 			path = Path{Found: true, Direction: dir.name}

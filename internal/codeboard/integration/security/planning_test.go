@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -366,5 +367,94 @@ func TestPlanningWrites(t *testing.T) {
 	}
 	if n, e := planning("main"); n != 0 || e != 0 {
 		t.Errorf("after removal: %d nodes, %d edges", n, e)
+	}
+	// A build holding the graph makes a rewrite give up after a while and
+	// say so; a graph with nothing to take out isn't waited for.
+	if _, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", file("One", 90)); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.db.Admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM code_graphs WHERE repo_id = $1 FOR UPDATE`, repo.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", file("Uno", 90)); !errors.Is(err, codegraph.ErrPlanningBusy) {
+		t.Errorf("a held graph: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// A graph that lost its head loses its planning, and isn't an error.
+	if _, err := w.db.Admin.Exec(ctx, `UPDATE code_graphs SET head_commit = NULL WHERE repo_id = $1 AND ref = 'main'`, repo.ID); err != nil {
+		t.Fatal(err)
+	}
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", file("One", 90)); err != nil || pw.Written {
+		t.Errorf("no head: %+v %v", pw, err)
+	}
+	if n, e := planning("main"); n != 0 || e != 0 {
+		t.Errorf("no head: %d nodes, %d edges", n, e)
+	}
+}
+
+// TestPlanningTraverseUncapped: a reader of the code alone follows only
+// the code's edges, so the issues resolving a function, hidden from it,
+// don't use up the traversal's limit.
+func TestPlanningTraverseUncapped(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	cg := codegraph.NewService(w.db.App)
+	repo := w.scopes["acme/platform/payments"]
+	code := codegraph.File{Path: "lib/a.go", Language: "go", Nodes: []codegraph.Node{
+		{Key: "lib/a.go", Kind: "file", Name: "a.go"},
+		{Key: "lib/a.go::Pay", Kind: "function", Name: "Pay", StartLine: 1, EndLine: 2},
+	}}
+	const callers, issues = 8, 30
+	for i := range callers {
+		k := fmt.Sprintf("lib/a.go::Caller%d", i)
+		code.Nodes = append(code.Nodes, codegraph.Node{Key: k, Kind: "function", Name: fmt.Sprintf("Caller%d", i),
+			StartLine: 10 + 2*i, EndLine: 11 + 2*i})
+		code.Edges = append(code.Edges, codegraph.Edge{Src: k, Dst: "lib/a.go::Pay", Kind: "calls", Provenance: "extracted", Confidence: 100})
+	}
+	if _, err := cg.Ingest(ctx, w.paymentsWriter, codegraph.IngestInput{RepoID: repo.ID, OrgID: repo.OrgID, Repo: "payments",
+		Ref: "main", Commit: strings.Repeat("c", 40), Full: true, Extractor: "test/1", Files: []codegraph.File{code}}); err != nil {
+		t.Fatal(err)
+	}
+	planning := codegraph.File{Path: codegraph.PlanningPath}
+	for n := int64(1); n <= issues; n++ {
+		planning.Nodes = append(planning.Nodes, codegraph.Node{Key: codegraph.IssueKey(n), Kind: codegraph.IssueKind,
+			Name: fmt.Sprintf("Fix %d", n), Attrs: map[string]any{"number": n, "state": "closed"}})
+		planning.Edges = append(planning.Edges, codegraph.Edge{Src: codegraph.IssueKey(n), Dst: "lib/a.go::Pay",
+			Kind: codegraph.ResolvedByKind, Provenance: "inferred", Confidence: 90})
+	}
+	if pw, err := cg.WritePlanning(ctx, w.paymentsWriter, repo.ID, repo.OrgID, "payments", "main", &planning); err != nil || !pw.Written {
+		t.Fatalf("write: %+v %v", pw, err)
+	}
+	ref := codegraph.GraphRef{RepoID: repo.ID, Ref: "main"}
+	codeOnly := w.paymentsReader
+	for _, dir := range []string{"in", "any"} {
+		_, sg, err := cg.Traverse(ctx, codeOnly, ref, "lib/a.go::Pay", 1, dir, nil, callers+2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, v := range sg.Nodes {
+			if strings.HasPrefix(v.Name, "Caller") {
+				n++
+			}
+			if v.Kind == codegraph.IssueKind {
+				t.Errorf("%s: a reader of the code alone reaches %s", dir, v.Key)
+			}
+		}
+		if n != callers || sg.Capped {
+			t.Errorf("%s: %d of %d callers, capped %v", dir, n, callers, sg.Capped)
+		}
+	}
+	// A reader of the issues reaches them, and is capped.
+	reader := w.paymentsReader
+	reader.Grants.PlanningRepos = []uuid.UUID{repo.ID}
+	if _, sg, err := cg.Traverse(ctx, reader, ref, "lib/a.go::Pay", 1, "in", nil, callers+2); err != nil || !sg.Capped {
+		t.Errorf("a reader of the issues: capped %v, %v", sg.Capped, err)
 	}
 }
