@@ -382,6 +382,19 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 		}
 	}
 	given["GITHUB_TOKEN"], given["GITEA_TOKEN"], given["FORGEJO_TOKEN"] = token, token, token
+	// An agent task's run: its first job started holds the task's token
+	// (00155), to report usage, end the task and push its branch with.
+	if t.Event == "agent_task" {
+		secret, hash := newToken(AgentTaskPrefix)
+		cid, err := s.q().AgentTaskJobToken(ctx, db.AgentTaskJobTokenParams{Run: t.RunID, SecretHash: hash,
+			ExpiresAt: s.now().Add(AgentTaskTokenLife), At: s.now()})
+		if err != nil {
+			return nil, internal(ctx, "an agent task's token", err)
+		}
+		if cid != uuid.Nil {
+			given["HAGANE_AGENT_TOKEN"] = secret
+		}
+	}
 	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: given,
 		Needs: needs, Vars: vars}, nil
 }

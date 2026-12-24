@@ -41,3 +41,16 @@ SELECT hagane_is_agent_task_branch(sqlc.arg(repo)::uuid, sqlc.arg(ref)::text)::b
 
 -- name: GitdbIsAgentTaskBranch :one
 SELECT hagane_gitdb_is_agent_task_branch(sqlc.arg(repo)::bigint, sqlc.arg(ref)::text)::boolean AS task_branch;
+
+-- name: AgentTaskForRun :many
+SELECT repo_id::uuid AS repo_id, number::bigint AS number, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
+  coalesce(issue_number, 0)::bigint AS issue_number, prompt::text AS prompt, base::text AS base, branch::text AS branch,
+  requested_by::text AS requested_by
+FROM hagane_agent_task_for_run(sqlc.arg(task)::uuid);
+
+-- name: AgentTaskRunStarted :one
+SELECT hagane_agent_task_run_started(sqlc.arg(task)::uuid, sqlc.arg(run)::bigint, sqlc.arg(at)::timestamptz)::boolean AS started;
+
+-- name: AgentTaskJobToken :one
+SELECT coalesce(hagane_agent_task_job_token(sqlc.arg(run)::bigint, sqlc.arg(secret_hash)::bytea, sqlc.arg(expires_at)::timestamptz,
+  sqlc.arg(at)::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS credential;

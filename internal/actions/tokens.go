@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"time"
 )
 
 // RegistrationPrefix starts a runner registration token.
@@ -41,3 +42,9 @@ func hashEqual(token string, hash []byte) bool {
 // JobTokenPrefix starts a job's token: a Hagane API credential of the
 // enterprise's Actions bot, good while its task runs.
 const JobTokenPrefix = "hgj_"
+
+// AgentTaskPrefix starts the token an agent task's job is given, and
+// AgentTaskTokenLife is how long it lives: the longest a job may run.
+const AgentTaskPrefix = "hgagent_"
+
+const AgentTaskTokenLife = MaxTimeout * time.Minute

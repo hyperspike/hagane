@@ -108,6 +108,10 @@ type trigger struct {
 	chain     int
 	filterRef string
 	payload   map[string]any // github.event, when not a pull request's
+	// agent is an agent_task's agent; started, when set, takes the id of
+	// the one run made (the first workflow that matches, by path).
+	agent   string
+	started *int64
 }
 
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
@@ -176,6 +180,9 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		ts = []trigger{{event: "workflow_dispatch", ref: p.Ref, sha: p.Sha, workflow: p.Workflow,
 			nonce: strconv.FormatInt(ev.Seq, 10), payload: map[string]any{"inputs": p.Inputs, "ref": p.Ref, "workflow": p.Workflow}}}
 	default:
+		if ev.Type == "agent_task.queued" {
+			return s.triggerAgentTask(ctx, svc, ev)
+		}
 		if strings.HasPrefix(ev.Type, "issue.") || strings.HasPrefix(ev.Type, "issue_comment.") {
 			return s.triggerIssue(ctx, svc, ev)
 		}
@@ -403,7 +410,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		filterRef = t.filterRef
 	}
 	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Types: t.types, Workflows: t.names, Ref: filterRef, Git: gh,
-		Changed: changed}, d.Class, d.Trust, grants)
+		Changed: changed, Agent: t.agent}, d.Class, d.Trust, grants)
 	if err != nil {
 		return err
 	}
@@ -437,6 +444,10 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		if id != 0 {
 			slog.InfoContext(ctx, "actions: run", "repo", ev.RepoID, "run", n, "workflow", p.Workflow, "event", t.event,
 				"trust", d.Trust, "jobs", len(p.Jobs))
+		}
+		if t.started != nil {
+			*t.started = id
+			break
 		}
 	}
 	return nil

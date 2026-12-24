@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -142,6 +145,9 @@ func (s *Server) CreateRepoAgentTask(ctx context.Context, req api.CreateRepoAgen
 		return nil, err
 	}
 	auditTask(ctx, t, map[string]any{"issue": t.Issue, "source": "api", "max_cost": t.MaxCost})
+	// For Actions: a workflow on: agent_task runs it (00155).
+	emit(ctx, "agent_task.queued", "repo.agenttasks.read", map[string]any{"task": t.Id.String(), "number": t.Number,
+		"agent": t.Agent})
 	return api.CreateRepoAgentTask201JSONResponse(t), nil
 }
 
@@ -223,4 +229,48 @@ func (s *Server) CompleteRepoAgentTask(ctx context.Context, req api.CompleteRepo
 	}
 	auditTask(ctx, t, map[string]any{"success": b.Success})
 	return api.CompleteRepoAgentTask200JSONResponse(t), nil
+}
+
+// triggerAgentTask runs a queued task on Actions (00155): the first of the
+// default branch's workflows with on: agent_task (narrowed by agents:) for
+// its agent, as the agent, with agent trust. A task none takes stays
+// queued, for its agent to claim.
+func (s *Server) triggerAgentTask(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
+	var p struct {
+		Task uuid.UUID `json:"task"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Task == uuid.Nil {
+		return nil
+	}
+	ctx = AsService(ctx)
+	rows, err := s.store.Queries().AgentTaskForRun(ctx, p.Task)
+	if err != nil || len(rows) == 0 {
+		return err // no longer queued: claimed or cancelled
+	}
+	r := rows[0]
+	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
+	defaultTip := s.lazyTip(ctx, key, ev.DefaultBranch)
+	tip, err := defaultTip()
+	if err != nil || tip == "" {
+		return err
+	}
+	task := map[string]any{"number": r.Number, "agent": r.AgentLogin, "requested_by": r.RequestedBy, "prompt": r.Prompt,
+		"base": r.Base, "branch": r.Branch}
+	if r.IssueNumber != 0 {
+		task["issue"] = r.IssueNumber
+	}
+	var started int64
+	ev.ActorID, ev.ActorKind = r.AgentID, "agent"
+	t := trigger{event: "agent_task", ref: "refs/heads/" + ev.DefaultBranch, sha: tip, nonce: p.Task.String(),
+		agent: r.AgentLogin, started: &started, payload: map[string]any{"agent_task": task}}
+	fitPayload(t.payload)
+	if err := s.triggerRuns(ctx, svc, ev, key, t, actions.Decision{Trust: "agent", Class: "agent", From: actions.FromDefault},
+		defaultTip); err != nil {
+		return err
+	}
+	if started == 0 {
+		return nil
+	}
+	_, err = s.store.Queries().AgentTaskRunStarted(ctx, db.AgentTaskRunStartedParams{Task: p.Task, Run: started, At: s.now()})
+	return err
 }

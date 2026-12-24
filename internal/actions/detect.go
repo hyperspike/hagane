@@ -61,6 +61,8 @@ type Event struct {
 	Changed func() (paths []string, ok bool, err error)
 	// Git is the github context the workflows' expressions see.
 	Git *model.GithubContext
+	// Agent is an agent_task's agent, by login, for agents: filters.
+	Agent string
 }
 
 // Planned is a workflow that matched an event: its jobs, or why it can't
@@ -337,6 +339,11 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 	case "release":
 		types := acts["types"]
 		return len(types) == 0 || slices.ContainsFunc(types, func(t string) bool { return t == ev.Action || slices.Contains(ev.Types, t) }), nil
+	case "agent_task":
+		// agents: narrows it to some agents' tasks (00155); without it,
+		// every agent's.
+		agents := acts["agents"]
+		return len(agents) == 0 || slices.ContainsFunc(agents, func(a string) bool { return strings.EqualFold(a, ev.Agent) }), nil
 	case "issues", "issue_comment", "repository_dispatch":
 		types := acts["types"]
 		return len(types) == 0 || slices.Contains(types, ev.Action), nil
@@ -361,6 +368,9 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 // doesn't parse makes no failed run for one: the push that broke it did,
 // and there may be many of these.
 func OnDefault(event string) bool {
+	if event == "agent_task" {
+		return true
+	}
 	switch event {
 	case "issues", "issue_comment", "workflow_run", "repository_dispatch":
 		return true

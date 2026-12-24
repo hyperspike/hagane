@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 is built (00152); T2–T5 aren't.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 is built (00152), and T2's Actions dispatch (00155); git push for a task's agent, the rest of T2, is next. T3–T5 aren't built.
 
 ## What there is today
 
@@ -201,6 +201,15 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - **Confidential issues** (00104): only someone who sees an issue asks about it, and a task about a confidential issue is shown only to those who see the issue.
 - **Timeouts:** Actions housekeeping fails tasks nobody claimed in a day, and running ones whose token expired or was revoked (`timeout`).
 - **Audit:** `agenttask.created`, `.claimed`, `.usage`, `.completed` and `.cancelled`. Reports and the end carry run `task:<id>`.
+
+## T2 as built (00155)
+
+- Making a task emits `agent_task.queued`. The trigger worker runs the default branch's first workflow, by path, with `on: agent_task` whose `agents:` (if any) names the task's agent. The run is the agent's, with trust `agent`, on agent runners, under the repo's `workflow_policy` for agent runs. The task becomes `running`, runner `actions`.
+- `github.event.agent_task` carries its number, agent, requester, prompt, issue, base and branch.
+- The first of the run's jobs that a runner takes gets `HAGANE_AGENT_TOKEN`: the task's token (run `task:<id>`, narrowed to the repo, the agent's own permissions as capped by its human, for 6 hours, the longest a job runs). Only one job gets it, so a workflow for agent tasks should run the agent in one job.
+- The run's end ends the task, if the agent hasn't: `succeeded` when the run did, otherwise `failed` with `run <status>`. The token is revoked either way.
+- A task no workflow takes stays `queued`, for its agent to claim. `require_actions` isn't built: with no workflow, a task waits for a claim and times out in a day.
+- Not yet: git push with the task's token (agents still write only through the API).
 
 ## Slices
 

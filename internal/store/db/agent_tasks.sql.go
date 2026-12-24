@@ -12,6 +12,96 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentTaskForRun = `-- name: AgentTaskForRun :many
+SELECT repo_id::uuid AS repo_id, number::bigint AS number, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
+  coalesce(issue_number, 0)::bigint AS issue_number, prompt::text AS prompt, base::text AS base, branch::text AS branch,
+  requested_by::text AS requested_by
+FROM hagane_agent_task_for_run($1::uuid)
+`
+
+type AgentTaskForRunRow struct {
+	RepoID      uuid.UUID
+	Number      int64
+	AgentID     uuid.UUID
+	AgentLogin  string
+	IssueNumber int64
+	Prompt      string
+	Base        string
+	Branch      string
+	RequestedBy string
+}
+
+func (q *Queries) AgentTaskForRun(ctx context.Context, task uuid.UUID) ([]AgentTaskForRunRow, error) {
+	rows, err := q.db.Query(ctx, agentTaskForRun, task)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskForRunRow{}
+	for rows.Next() {
+		var i AgentTaskForRunRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Number,
+			&i.AgentID,
+			&i.AgentLogin,
+			&i.IssueNumber,
+			&i.Prompt,
+			&i.Base,
+			&i.Branch,
+			&i.RequestedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentTaskJobToken = `-- name: AgentTaskJobToken :one
+SELECT coalesce(hagane_agent_task_job_token($1::bigint, $2::bytea, $3::timestamptz,
+  $4::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS credential
+`
+
+type AgentTaskJobTokenParams struct {
+	Run        int64
+	SecretHash []byte
+	ExpiresAt  time.Time
+	At         time.Time
+}
+
+func (q *Queries) AgentTaskJobToken(ctx context.Context, arg AgentTaskJobTokenParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, agentTaskJobToken,
+		arg.Run,
+		arg.SecretHash,
+		arg.ExpiresAt,
+		arg.At,
+	)
+	var credential uuid.UUID
+	err := row.Scan(&credential)
+	return credential, err
+}
+
+const agentTaskRunStarted = `-- name: AgentTaskRunStarted :one
+SELECT hagane_agent_task_run_started($1::uuid, $2::bigint, $3::timestamptz)::boolean AS started
+`
+
+type AgentTaskRunStartedParams struct {
+	Task uuid.UUID
+	Run  int64
+	At   time.Time
+}
+
+func (q *Queries) AgentTaskRunStarted(ctx context.Context, arg AgentTaskRunStartedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, agentTaskRunStarted, arg.Task, arg.Run, arg.At)
+	var started bool
+	err := row.Scan(&started)
+	return started, err
+}
+
 const agentTasks = `-- name: AgentTasks :many
 SELECT t.id::uuid AS id, t.number::bigint AS number, t.agent::text AS agent, t.requested_by::text AS requested_by,
   t.source::text AS source, coalesce(t.issue_number, 0)::bigint AS issue_number, t.prompt::text AS prompt,

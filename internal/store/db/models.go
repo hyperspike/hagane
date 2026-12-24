@@ -91,6 +91,7 @@ type AgentTask struct {
 	CreatedAt    time.Time
 	StartedAt    *time.Time
 	FinishedAt   *time.Time
+	RunID        *int64
 }
 
 type AgentTaskUsage struct {
