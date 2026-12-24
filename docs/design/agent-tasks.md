@@ -198,6 +198,7 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - **Branches:** `rules.AgentBranch`, for the branches of the repo's tasks only: a branch named `agent/…` that no task has is anyone's, as before (repos already use such names). Over the API, only agent `<login>` creates or moves its task's `agent/<login>/<n>`. Over git nobody does: agents have no git tokens and write through the API, so a git push there is never theirs. Deleting one is left to the usual permissions and rulesets. Not "with the token of task n": over git there is no credential to check, and over the API the agent's own name is enough for now.
 - **The task's token:** minted at claim with the claiming token's permissions, narrowed to the repo, run `task:<id>`, and never outliving the claiming token (at most 8 hours). It's revoked when the task ends, however it ends.
 - **Usage and cost:** summed per model. The task's own cap is enforced (past it: `failed`, `budget`, token revoked). The agent sees its own cost and cap, so it can stop short of it.
+- **Confidential issues** (00104): only someone who sees an issue asks about it, and a task about a confidential issue is shown only to those who see the issue.
 - **Timeouts:** Actions housekeeping fails tasks nobody claimed in a day, and running ones whose token expired or was revoked (`timeout`).
 - **Audit:** `agenttask.created`, `.claimed`, `.usage`, `.completed` and `.cancelled`. Reports and the end carry run `task:<id>`.
 

@@ -108,8 +108,10 @@ BEGIN
     RETURN;
   END IF;
   IF issue_no > 0 THEN
+    -- One the caller can see: a confidential issue only for those it's
+    -- shown to (00104).
     SELECT i.id INTO iid FROM issues i WHERE i.repo_id = repo AND i.number = issue_no AND i.kind = 'issue'
-      AND i.deleted_at IS NULL;
+      AND i.deleted_at IS NULL AND (NOT i.confidential OR hagane_sees_issue(i.id));
     IF iid IS NULL THEN
       problem := 'issue';
       RETURN;
@@ -131,8 +133,9 @@ BEGIN
 END $$;
 
 -- A repo's tasks, for those who read them, newest first: all of them
--- (num 0), or one. cost and usage are null for those who may not see
--- what it cost.
+-- (num 0), or one. A task about a confidential issue is shown only to
+-- those who see the issue (00104). cost and usage are null for those who
+-- may not see what it cost.
 CREATE FUNCTION hagane_agent_tasks(repo uuid, num bigint, state_ text, agent_login text, issue_no bigint, before bigint, lim int)
 RETURNS TABLE (id uuid, number bigint, agent text, requested_by text, source text, issue_number bigint, prompt text,
                parent_number bigint, base text, branch text, pull_number bigint, runner text, state text, reason text,
@@ -153,6 +156,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     LEFT JOIN issues pr ON pr.id = t.pull_id
     LEFT JOIN agent_tasks pt ON pt.id = t.parent_id
   WHERE t.repo_id = repo AND 'repo.agenttasks.read' = ANY(hagane_request_repo_perms(repo))
+    AND (t.issue_id IS NULL OR NOT i.confidential OR hagane_sees_issue(t.issue_id))
     AND (num = 0 OR t.number = num) AND (state_ = '' OR t.state = state_)
     AND (agent_login = '' OR lower(a.login) = lower(agent_login)) AND (issue_no = 0 OR i.number = issue_no)
     AND (before = 0 OR t.number < before)

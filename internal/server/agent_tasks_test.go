@@ -161,3 +161,32 @@ func TestAgentTaskBranches(t *testing.T) {
 		t.Fatalf("agent-bob's own: %s", r.Body)
 	}
 }
+
+// A task about a confidential issue is only for those who see the issue:
+// dave, who reads the repo, doesn't; bob, who writes it, does.
+func TestAgentTasksConfidential(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	bob, dave, alice := h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.ui(fixture.SessionAlice)
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO repo_grants (repo_id, principal_id, role_id)
+		SELECT $1, $2, r.id FROM roles r WHERE r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = 'read'`,
+		fixture.RepoWidgets, fixture.Dave); err != nil {
+		t.Fatal(err)
+	}
+	iss, err := alice.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Embargoed", Confidential: ptr(true)})
+	want(t, "a confidential issue", iss, err, 201)
+	cr, err := bob.CreateRepoAgentTaskWithResponse(ctx, "acme", "widgets", client.CreateAgentTask{Agent: "agent-bob", Issue: &iss.JSON201.Number})
+	want(t, "bob, who sees it, asks about it", cr, err, 201)
+	pub, err := bob.CreateRepoAgentTaskWithResponse(ctx, "acme", "widgets", client.CreateAgentTask{Agent: "agent-bob", Prompt: ptr("Tidy up.")})
+	want(t, "a task about no issue", pub, err, 201)
+	if g, _ := dave.GetRepoAgentTaskWithResponse(ctx, "acme", "widgets", cr.JSON201.Number); g.StatusCode() != 404 {
+		t.Fatalf("dave sees the confidential issue's task: %d %s", g.StatusCode(), g.Body)
+	}
+	if l, _ := dave.ListRepoAgentTasksWithResponse(ctx, "acme", "widgets", &client.ListRepoAgentTasksParams{}); l.StatusCode() != 200 ||
+		len(l.JSON200.Items) != 1 || l.JSON200.Items[0].Number != pub.JSON201.Number {
+		t.Fatalf("dave's list: %d %s", l.StatusCode(), l.Body)
+	}
+	if g, _ := bob.GetRepoAgentTaskWithResponse(ctx, "acme", "widgets", cr.JSON201.Number); g.StatusCode() != 200 {
+		t.Fatalf("bob: %d", g.StatusCode())
+	}
+}
