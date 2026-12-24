@@ -26,3 +26,22 @@ SELECT p.id::uuid AS id, p.org_id::uuid AS org_id FROM hagane_graph_repos_presen
 -- name: GraphRequeue :one
 SELECT hagane_graph_requeue(sqlc.arg(repo_id)::uuid, sqlc.arg(branches)::text[], sqlc.arg(commits)::text[],
   sqlc.arg(now)::timestamptz)::int AS queued;
+
+-- Planning in the code graph (00154).
+
+-- name: GraphPlanningClaim :many
+SELECT c.repo_id::uuid AS repo_id, c.org_id::uuid AS org_id, c.gitdb_id::bigint AS gitdb_id, c.owner::text AS owner,
+  c.name::text AS name, c.branch::text AS branch, c.queued_at::timestamptz AS queued_at, c.attempts::int AS attempts
+FROM hagane_graph_planning_claim(sqlc.arg(now)::timestamptz, sqlc.arg(lease)::interval) AS c;
+
+-- name: GraphPlanningDone :exec
+SELECT hagane_graph_planning_done(sqlc.arg(repo_id)::uuid, sqlc.arg(queued_at)::timestamptz, sqlc.arg(err)::text,
+  sqlc.arg(now)::timestamptz);
+
+-- name: GraphPlanning :one
+-- Null unless branch is the repo's default.
+SELECT hagane_graph_planning(sqlc.arg(repo_id)::uuid, sqlc.arg(branch)::text)::jsonb AS planning;
+
+-- name: GraphReadableProjects :one
+-- As the request.
+SELECT hagane_graph_readable_projects(sqlc.arg(repo_id)::uuid)::uuid[] AS projects;

@@ -823,6 +823,12 @@ paths:
     $ref: paths/graph-query.yaml
   /repos/{owner}/{repo}/graph/lookup:
     $ref: paths/graph-lookup.yaml
+  /repos/{owner}/{repo}/graph/nodes/{key}/issues:
+    $ref: paths/graph-node-issues.yaml
+  /repos/{owner}/{repo}/graph/issues/{number}/code:
+    $ref: paths/graph-issue-code.yaml
+  /repos/{owner}/{repo}/graph/blocked-near:
+    $ref: paths/graph-blocked-near.yaml
   /repos/{owner}/{repo}/graph/compare:
     $ref: paths/graph-compare.yaml
   /repos/{owner}/{repo}/graph/impact:
@@ -2345,6 +2351,24 @@ components:
       $ref: components/graph.yaml#/GraphRuleResult
     GraphRules:
       $ref: components/graph.yaml#/GraphRules
+    GraphIssue:
+      $ref: components/graph.yaml#/GraphIssue
+    GraphIssueRef:
+      $ref: components/graph.yaml#/GraphIssueRef
+    GraphIssueProject:
+      $ref: components/graph.yaml#/GraphIssueProject
+    GraphIssueIteration:
+      $ref: components/graph.yaml#/GraphIssueIteration
+    GraphCodeTouch:
+      $ref: components/graph.yaml#/GraphCodeTouch
+    GraphIssueTouch:
+      $ref: components/graph.yaml#/GraphIssueTouch
+    GraphIssuesTouching:
+      $ref: components/graph.yaml#/GraphIssuesTouching
+    GraphIssueCode:
+      $ref: components/graph.yaml#/GraphIssueCode
+    GraphBlockedNear:
+      $ref: components/graph.yaml#/GraphBlockedNear
     GraphLookup:
       $ref: components/graph.yaml#/GraphLookup
     GraphFindingsUpload:

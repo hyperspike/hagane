@@ -1,0 +1,41 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/IssueNumberParam'
+get:
+  operationId: getGraphIssueCode
+  summary: Get the code an issue's work changed
+  description: |
+    code_of: the files and declarations the issue's merged pull requests
+    changed, and its sub-issues' (`via`), strongest first, in the default
+    branch's graph as it is now. The confidence falls as a change spread
+    over more files. The issue comes with its projects, status and
+    iterations, those the reader may read.
+
+    Not found for a confidential issue, a pull request, an issue the graph
+    doesn't have yet, or a reader of the code who doesn't read the repo's
+    issues.
+  tags: [graph]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: limit
+      in: query
+      description: 'The most nodes.'
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The code.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GraphIssueCode'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

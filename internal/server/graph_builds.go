@@ -40,6 +40,15 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 				if err != nil && !errors.Is(err, context.Canceled) {
 					slog.Warn("graph builds: claim", "err", err)
 				}
+				if !built && ctx.Err() == nil {
+					err = metrics.Run(ctx, "graph_planning", func(ctx context.Context) (err error) {
+						built, err = s.WriteGraphPlanning(ctx, b)
+						return err
+					})
+					if err != nil && !errors.Is(err, context.Canceled) {
+						slog.Warn("graph planning: claim", "err", err)
+					}
+				}
 				if built {
 					continue
 				}
@@ -100,7 +109,12 @@ func (s *Server) BuildGraph(ctx context.Context, b GraphBuilder) (bool, error) {
 	if c.CommitID == "" {
 		err = b.DropBranch(bctx, repo, c.Branch)
 	} else {
-		built, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID})
+		// The default branch's build writes its planning file too: a
+		// build without it would drop it.
+		var pl *GraphPlanning
+		if pl, err = s.graphPlanning(bctx, c.RepoID, c.Branch); err == nil {
+			built, err = b.Build(bctx, GraphBuild{Repo: repo, Name: c.Name, Branch: c.Branch, Commit: c.CommitID, Planning: pl})
+		}
 	}
 	cancel()
 	if len(built.Moved) > 0 {

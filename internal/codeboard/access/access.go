@@ -34,13 +34,15 @@ type Caller struct {
 // Grants are the repos and orgs a caller may reach. A wider grant implies
 // the narrower ones: an admin repo is writable and readable.
 //
-// ReadProjects are the projects whose planning nodes the caller may read
-// in a repo's graph (docs/design/planning.md §6): Hagane's answer, from
-// hagane_effective_project_perms. Without it, no project is read.
+// PlanningRepos are the repos whose planning file (issues and projects in
+// the graph, docs/design/planning.md §6) the caller may read: those whose
+// issues it reads. ReadProjects are the projects whose part of it the
+// caller may read: Hagane's answer, from hagane_effective_project_perms.
+// Without them, nothing of the planning file is read.
 type Grants struct {
 	ReadRepos, WriteRepos, AdminRepos []uuid.UUID
 	ReadOrgs, AdminOrgs               []uuid.UUID
-	ReadProjects                      []uuid.UUID
+	ReadProjects, PlanningRepos       []uuid.UUID
 }
 
 // CanRead says whether the caller may read the repo.
@@ -69,7 +71,8 @@ func (c Caller) CanAdminOrg(org uuid.UUID) bool { return slices.Contains(c.Grant
 func (c Caller) Actor() postgres.Actor {
 	g := c.Grants
 	return postgres.Actor{ID: c.ID, ReadRepos: g.ReadRepos, WriteRepos: g.WriteRepos, AdminRepos: g.AdminRepos,
-		ReadOrgs: g.ReadOrgs, AdminOrgs: g.AdminOrgs, ReadProjects: g.ReadProjects}
+		ReadOrgs: g.ReadOrgs, AdminOrgs: g.AdminOrgs, ReadProjects: g.ReadProjects,
+		PlanningRepos: g.PlanningRepos}
 }
 
 // Repo is a Hagane repo as the graph keys it: its id, its org's, and its

@@ -500,6 +500,15 @@ type GraphCursor struct {
 	Seq          int64
 }
 
+type GraphPlanning struct {
+	RepoID      uuid.UUID
+	QueuedAt    time.Time
+	NotBefore   time.Time
+	LeasedUntil *time.Time
+	Attempts    int32
+	LastError   string
+}
+
 type IdempotencyKey struct {
 	PrincipalID uuid.UUID
 	Key         string

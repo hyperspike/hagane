@@ -84,9 +84,12 @@ func TestPlanningPrivateProjects(t *testing.T) {
 	}
 	ref := codegraph.GraphRef{RepoID: repo.ID, Ref: "main"}
 	reader := w.paymentsReader
-	reader.Grants.ReadProjects = []uuid.UUID{public}
+	reader.Grants.ReadProjects, reader.Grants.PlanningRepos = []uuid.UUID{public}, []uuid.UUID{repo.ID}
 	insider := w.paymentsReader
-	insider.Grants.ReadProjects = []uuid.UUID{public, private}
+	insider.Grants.ReadProjects, insider.Grants.PlanningRepos = []uuid.UUID{public, private}, []uuid.UUID{repo.ID}
+	// A reader of the code who doesn't read the issues reads none of it.
+	codeOnly := w.paymentsReader
+	codeOnly.Grants.ReadProjects = []uuid.UUID{public, private}
 
 	secret := []string{"Secret", "Covert", "Hush", priv, iter, "acme/2", private.String()}
 	leaks := func(what, s string) {
@@ -109,8 +112,22 @@ func TestPlanningPrivateProjects(t *testing.T) {
 	if n := w.count(insider, `SELECT count(*) FROM code_nodes WHERE file_path = '.hagane/planning' AND kind IN ('project', 'iteration')`); n != 3 {
 		t.Errorf("insider reads %d project and iteration nodes, want 3", n)
 	}
-	if n := w.count(w.paymentsReader, `SELECT count(*) FROM code_nodes WHERE kind IN ('project', 'iteration')`); n != 0 {
+	noProjects := w.paymentsReader
+	noProjects.Grants.PlanningRepos = []uuid.UUID{repo.ID}
+	if n := w.count(noProjects, `SELECT count(*) FROM code_nodes WHERE kind IN ('project', 'iteration')`); n != 0 {
 		t.Errorf("a reader with no projects reads %d project nodes", n)
+	}
+	if n := w.count(codeOnly, `SELECT count(*) FROM code_nodes WHERE file_path = '.hagane/planning'`); n != 0 {
+		t.Errorf("a reader of the code alone reads %d planning nodes", n)
+	}
+	if n := w.count(codeOnly, `SELECT count(*) FROM code_edges WHERE origin_path = '.hagane/planning'`); n != 0 {
+		t.Errorf("a reader of the code alone reads %d planning edges", n)
+	}
+	if _, _, ts, err := cg.IssuesTouching(ctx, codeOnly, ref, "lib/a.go::Pay", "all", 20); err != nil || len(ts) != 0 {
+		t.Errorf("a reader of the code alone: touching %v %v", err, ts)
+	}
+	if _, _, ns, err := cg.Neighbors(ctx, codeOnly, ref, "lib/a.go::Pay", "any", nil, 50); err != nil || strings.Contains(show(ns), "issue:") {
+		t.Errorf("a reader of the code alone: neighbours %v %s", err, show(ns))
 	}
 
 	// Every read that returns nodes.

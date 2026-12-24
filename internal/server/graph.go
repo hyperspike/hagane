@@ -50,11 +50,22 @@ type GraphRepo struct {
 	// Findings: the caller holds repo.findings.read, so the node and
 	// report reads show findings too.
 	Findings bool
+	// Planning: the caller holds repo.issues.read, so it reads the
+	// branch's planning file (issues and projects, planning.md §6), and
+	// of that the part of the projects in Projects (their ids). The graph
+	// database shows nothing else of it (codeboard 00069).
+	Planning bool
+	Projects []string
 }
 
 // graphRepo is r as its graph reads name it, for the request's caller.
 func graphRepo(ctx context.Context, r *repoRow) GraphRepo {
-	g := GraphRepo{RepoKey: r.key(), OrgID: r.OrgID, Findings: slices.Contains(viewerPermissions(ctx), "repo.findings.read")}
+	perms := viewerPermissions(ctx)
+	g := GraphRepo{RepoKey: r.key(), OrgID: r.OrgID, Findings: slices.Contains(perms, "repo.findings.read"),
+		Planning: slices.Contains(perms, "repo.issues.read")}
+	if g.Planning {
+		g.Projects = readableProjects(ctx, r.ID)
+	}
 	if p := principalFrom(ctx); p != nil {
 		g.Caller, g.CallerKind = p.ID, p.Kind
 	}
@@ -284,6 +295,8 @@ type GraphBuild struct {
 	Name   string // the repo's name, as its graph is labelled
 	Branch string
 	Commit string
+	// Planning, on the default branch, is its planning file's content.
+	Planning *GraphPlanning
 }
 
 // GraphBuilt is what a build did.
@@ -306,6 +319,9 @@ type GraphBuilt struct {
 // builder writes graphs: clients don't upload them (§1.2).
 type GraphBuilder interface {
 	Build(ctx context.Context, b GraphBuild) (GraphBuilt, error)
+	// WritePlanning rewrites the branch graph's planning file alone, and
+	// says false when the branch has no graph yet.
+	WritePlanning(ctx context.Context, b GraphPlanningBuild) (bool, error)
 	// DropBranch empties a deleted branch's graph; none is no error.
 	DropBranch(ctx context.Context, repo GraphRepo, branch string) error
 }

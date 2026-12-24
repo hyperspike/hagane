@@ -47,6 +47,11 @@ type GraphReads interface {
 	// it, and writes to what start returns; an error before then is the
 	// request's.
 	Export(ctx context.Context, repo GraphRepo, p api.ExportGraphParams, start func(filename string) io.Writer) (truncated bool, err error)
+	// IssuesTouching, IssueCode and BlockedNear read the planning file
+	// (planning.md §6): issues_touching, code_of and blocked_near.
+	IssuesTouching(ctx context.Context, repo GraphRepo, key string, p api.ListGraphIssuesTouchingParams) (api.GraphIssuesTouching, error)
+	IssueCode(ctx context.Context, repo GraphRepo, number int64, p api.GetGraphIssueCodeParams) (api.GraphIssueCode, error)
+	BlockedNear(ctx context.Context, repo GraphRepo, p api.ListGraphBlockedNearParams) (api.GraphBlockedNear, error)
 }
 
 // GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
@@ -123,6 +128,18 @@ func (GraphReadsUnimplemented) UpgradeImpact(context.Context, GraphRepo, api.Get
 
 func (GraphReadsUnimplemented) Export(context.Context, GraphRepo, api.ExportGraphParams, func(string) io.Writer) (bool, error) {
 	return false, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) IssuesTouching(context.Context, GraphRepo, string, api.ListGraphIssuesTouchingParams) (api.GraphIssuesTouching, error) {
+	return api.GraphIssuesTouching{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) IssueCode(context.Context, GraphRepo, int64, api.GetGraphIssueCodeParams) (api.GraphIssueCode, error) {
+	return api.GraphIssueCode{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) BlockedNear(context.Context, GraphRepo, api.ListGraphBlockedNearParams) (api.GraphBlockedNear, error) {
+	return api.GraphBlockedNear{}, ErrNoGraph
 }
 
 func (GraphReadsUnimplemented) Layout(context.Context, GraphRepo, api.GetGraphLayoutParams) (api.GraphLayout, error) {

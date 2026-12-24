@@ -141,6 +141,98 @@ func (q *Queries) GraphDone(ctx context.Context, arg GraphDoneParams) error {
 	return err
 }
 
+const graphPlanning = `-- name: GraphPlanning :one
+SELECT hagane_graph_planning($1::uuid, $2::text)::jsonb AS planning
+`
+
+type GraphPlanningParams struct {
+	RepoID uuid.UUID
+	Branch string
+}
+
+// Null unless branch is the repo's default.
+func (q *Queries) GraphPlanning(ctx context.Context, arg GraphPlanningParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, graphPlanning, arg.RepoID, arg.Branch)
+	var planning []byte
+	err := row.Scan(&planning)
+	return planning, err
+}
+
+const graphPlanningClaim = `-- name: GraphPlanningClaim :many
+
+SELECT c.repo_id::uuid AS repo_id, c.org_id::uuid AS org_id, c.gitdb_id::bigint AS gitdb_id, c.owner::text AS owner,
+  c.name::text AS name, c.branch::text AS branch, c.queued_at::timestamptz AS queued_at, c.attempts::int AS attempts
+FROM hagane_graph_planning_claim($1::timestamptz, $2::interval) AS c
+`
+
+type GraphPlanningClaimParams struct {
+	Now   time.Time
+	Lease pgtype.Interval
+}
+
+type GraphPlanningClaimRow struct {
+	RepoID   uuid.UUID
+	OrgID    uuid.UUID
+	GitdbID  int64
+	Owner    string
+	Name     string
+	Branch   string
+	QueuedAt time.Time
+	Attempts int32
+}
+
+// Planning in the code graph (00154).
+func (q *Queries) GraphPlanningClaim(ctx context.Context, arg GraphPlanningClaimParams) ([]GraphPlanningClaimRow, error) {
+	rows, err := q.db.Query(ctx, graphPlanningClaim, arg.Now, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GraphPlanningClaimRow{}
+	for rows.Next() {
+		var i GraphPlanningClaimRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.OrgID,
+			&i.GitdbID,
+			&i.Owner,
+			&i.Name,
+			&i.Branch,
+			&i.QueuedAt,
+			&i.Attempts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const graphPlanningDone = `-- name: GraphPlanningDone :exec
+SELECT hagane_graph_planning_done($1::uuid, $2::timestamptz, $3::text,
+  $4::timestamptz)
+`
+
+type GraphPlanningDoneParams struct {
+	RepoID   uuid.UUID
+	QueuedAt time.Time
+	Err      string
+	Now      time.Time
+}
+
+func (q *Queries) GraphPlanningDone(ctx context.Context, arg GraphPlanningDoneParams) error {
+	_, err := q.db.Exec(ctx, graphPlanningDone,
+		arg.RepoID,
+		arg.QueuedAt,
+		arg.Err,
+		arg.Now,
+	)
+	return err
+}
+
 const graphQueue = `-- name: GraphQueue :one
 
 SELECT hagane_graph_queue($1::int, $2::timestamptz)::int AS queued
@@ -157,6 +249,18 @@ func (q *Queries) GraphQueue(ctx context.Context, arg GraphQueueParams) (int32, 
 	var queued int32
 	err := row.Scan(&queued)
 	return queued, err
+}
+
+const graphReadableProjects = `-- name: GraphReadableProjects :one
+SELECT hagane_graph_readable_projects($1::uuid)::uuid[] AS projects
+`
+
+// As the request.
+func (q *Queries) GraphReadableProjects(ctx context.Context, repoID uuid.UUID) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, graphReadableProjects, repoID)
+	var projects []uuid.UUID
+	err := row.Scan(&projects)
+	return projects, err
 }
 
 const graphReposPresent = `-- name: GraphReposPresent :many
