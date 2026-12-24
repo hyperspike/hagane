@@ -1,0 +1,503 @@
+// Package signals is Hagane's security signals (docs/design/security-signals.md
+// §2): what was attempted or read, kept in a database of its own. A signal is
+// not an audit record. It is written outside the request's transaction, in
+// batches, and never makes a request wait; a full queue drops signals and
+// counts them.
+//
+// The database is migrated by Migrate as its owner, and the server connects
+// as hagane_app, which may insert and read its enterprise's rows. Partitions
+// are by day; Maintain makes the next days' and drops the expired ones.
+package signals
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+
+	"github.com/hyperspike/hagane/internal/metrics"
+)
+
+// Classes recorded in slice 1.
+const (
+	GitAccess       = "git.access"       // a clone, fetch or ref advertisement (gitdb)
+	GitRefused      = "git.refused"      // refused at gitdb's door, or a pushed ref refused
+	LFSDownload     = "lfs.download"     // Git LFS objects downloaded
+	RegistryPull    = "registry.pull"    // an OCI manifest or blob pulled
+	ArchiveDownload = "archive.download" // a source archive or release asset downloaded
+)
+
+// Outcomes.
+const (
+	Allowed = "allowed"
+	Refused = "refused"
+	Error   = "error"
+)
+
+// Signal is one row. ID is set when it is read back.
+type Signal struct {
+	ID            int64          `json:"id,omitempty"`
+	At            time.Time      `json:"at"`
+	EnterpriseID  uuid.UUID      `json:"enterprise_id"`
+	OrgID         *uuid.UUID     `json:"org_id,omitempty"`
+	RepoID        *uuid.UUID     `json:"repo_id,omitempty"`
+	Class         string         `json:"class"`
+	PrincipalID   *uuid.UUID     `json:"principal_id,omitempty"`
+	PrincipalKind string         `json:"principal_kind,omitempty"`
+	OnBehalfOf    *uuid.UUID     `json:"on_behalf_of,omitempty"`
+	CredentialID  *uuid.UUID     `json:"credential_id,omitempty"`
+	Run           string         `json:"run,omitempty"`
+	SourceIP      string         `json:"source_ip,omitempty"`
+	ASN           int64          `json:"asn,omitempty"`
+	Country       string         `json:"country,omitempty"`
+	City          string         `json:"city,omitempty"`
+	UserAgent     string         `json:"user_agent,omitempty"`
+	RequestID     string         `json:"request_id,omitempty"`
+	Outcome       string         `json:"outcome,omitempty"`
+	Detail        map[string]any `json:"detail,omitempty"`
+}
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Migrate applies the signals database's migrations as the connecting role,
+// under goose's session lock, so racing migrators apply each once. Its
+// version table is its own (signals_goose_version), so pointing the signals
+// URL at Hagane's own database by mistake can't confuse the two.
+func Migrate(ctx context.Context, dsn string) (int64, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return 0, err
+	}
+	sqldb := stdlib.OpenDB(*cfg)
+	defer func() { _ = sqldb.Close() }()
+	locker, err := lock.NewPostgresSessionLocker(lock.WithLockTimeout(1, 600))
+	if err != nil {
+		return 0, err
+	}
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return 0, err
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, sub, goose.WithSessionLocker(locker),
+		goose.WithTableName("signals_goose_version"))
+	if err != nil {
+		return 0, err
+	}
+	if _, err := p.Up(ctx); err != nil {
+		return 0, fmt.Errorf("signals: migrate: %w", err)
+	}
+	return p.GetDBVersion(ctx)
+}
+
+// Store reads and writes signals as hagane_app. A nil *Store records nothing
+// and reads nothing, for a Hagane with no signals database.
+type Store struct {
+	Pool *pgxpool.Pool
+}
+
+var columns = []string{"at", "enterprise_id", "org_id", "repo_id", "class", "principal_id", "principal_kind", "on_behalf_of",
+	"credential_id", "run", "source_ip", "asn", "country", "city", "user_agent", "request_id", "outcome", "detail"}
+
+// Insert writes a batch in one statement, through signals_insert.
+func (s *Store) Insert(ctx context.Context, batch []Signal) error {
+	if s == nil || len(batch) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(batch)
+	if err != nil {
+		return err
+	}
+	_, err = s.Pool.Exec(ctx, `SELECT signals_insert($1::jsonb)`, b)
+	return err
+}
+
+// Query selects signals, newest first. EnterpriseID is required; the rest
+// narrow.
+type Query struct {
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	PrincipalID  *uuid.UUID
+	CredentialID *uuid.UUID
+	Classes      []string
+	Outcome      string
+	Since, Until time.Time
+	// Before is a cursor: rows older than (BeforeAt, BeforeID).
+	BeforeAt time.Time
+	BeforeID int64
+	Limit    int
+}
+
+// List reads q's signals in a transaction that names the enterprise, so
+// row-level security confines it there whatever the filters say.
+func (s *Store) List(ctx context.Context, q Query) ([]Signal, error) {
+	if s == nil {
+		return nil, nil
+	}
+	if q.Limit <= 0 {
+		q.Limit = 100
+	}
+	var out []Signal
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, q.EnterpriseID.String()); err != nil {
+			return err
+		}
+		var where []string
+		args := []any{q.EnterpriseID}
+		add := func(cond string, v any) {
+			args = append(args, v)
+			where = append(where, fmt.Sprintf(cond, len(args)))
+		}
+		if q.OrgID != nil {
+			add("org_id = $%d", *q.OrgID)
+		}
+		if q.RepoID != nil {
+			add("repo_id = $%d", *q.RepoID)
+		}
+		if q.PrincipalID != nil {
+			add("principal_id = $%d", *q.PrincipalID)
+		}
+		if q.CredentialID != nil {
+			add("credential_id = $%d", *q.CredentialID)
+		}
+		if len(q.Classes) > 0 {
+			add("class = ANY($%d)", q.Classes)
+		}
+		if q.Outcome != "" {
+			add("outcome = $%d", q.Outcome)
+		}
+		if !q.Since.IsZero() {
+			add("at >= $%d", q.Since)
+		}
+		if !q.Until.IsZero() {
+			add("at < $%d", q.Until)
+		}
+		if !q.BeforeAt.IsZero() {
+			args = append(args, q.BeforeAt, q.BeforeID)
+			where = append(where, fmt.Sprintf("(at, id) < ($%d, $%d)", len(args)-1, len(args)))
+		}
+		args = append(args, q.Limit)
+		sql := `SELECT id, ` + strings.Join(columns, ", ") + ` FROM signals WHERE enterprise_id = $1`
+		for _, w := range where {
+			sql += " AND " + w
+		}
+		sql += fmt.Sprintf(" ORDER BY at DESC, id DESC LIMIT $%d", len(args))
+		rows, err := tx.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, scanSignal)
+		return err
+	})
+	return out, err
+}
+
+func scanSignal(row pgx.CollectableRow) (Signal, error) {
+	var g Signal
+	var d []byte
+	err := row.Scan(&g.ID, &g.At, &g.EnterpriseID, &g.OrgID, &g.RepoID, &g.Class, &g.PrincipalID, &g.PrincipalKind,
+		&g.OnBehalfOf, &g.CredentialID, &g.Run, &g.SourceIP, &g.ASN, &g.Country, &g.City, &g.UserAgent, &g.RequestID,
+		&g.Outcome, &d)
+	if err == nil && len(d) > 0 {
+		err = json.Unmarshal(d, &g.Detail)
+	}
+	g.At = g.At.UTC()
+	return g, err
+}
+
+// Digest is an hour of one enterprise's signals, for the audit chain (§2.5).
+type Digest struct {
+	EnterpriseID uuid.UUID      `json:"-"`
+	From, To     time.Time      `json:"-"`
+	Rows         int64          `json:"rows"`
+	Classes      map[string]int `json:"classes"`
+	SHA256       string         `json:"sha256"`
+}
+
+// Digests computes the digest of [from, to) for every enterprise with
+// signals in it: the row count per class, and a SHA-256 over the rows in id
+// order (each row's canonical encoding, as rowHash gives it). Verify
+// recomputes one.
+func (s *Store) Digests(ctx context.Context, from, to time.Time) ([]Digest, error) {
+	if s == nil {
+		return nil, nil
+	}
+	var out []Digest
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.signals_worker', 'on', true)`); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT id, `+strings.Join(columns, ", ")+
+			` FROM signals WHERE at >= $1 AND at < $2 ORDER BY enterprise_id, id`, from, to)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var cur *Digest
+		var h hashState
+		flush := func() {
+			if cur != nil {
+				cur.SHA256 = h.sum()
+				out = append(out, *cur)
+			}
+		}
+		for rows.Next() {
+			g, err := scanSignal(rows)
+			if err != nil {
+				return err
+			}
+			if cur == nil || cur.EnterpriseID != g.EnterpriseID {
+				flush()
+				cur = &Digest{EnterpriseID: g.EnterpriseID, From: from, To: to, Classes: map[string]int{}}
+				h = newHashState()
+			}
+			cur.Rows++
+			cur.Classes[g.Class]++
+			h.add(g)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		flush()
+		return nil
+	})
+	return out, err
+}
+
+// Verify recomputes one enterprise's digest of [from, to).
+func (s *Store) Verify(ctx context.Context, eid uuid.UUID, from, to time.Time) (Digest, error) {
+	d := Digest{EnterpriseID: eid, From: from, To: to, Classes: map[string]int{}}
+	if s == nil {
+		return d, errors.New("signals: no signals database")
+	}
+	h := newHashState()
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT id, `+strings.Join(columns, ", ")+
+			` FROM signals WHERE enterprise_id = $1 AND at >= $2 AND at < $3 ORDER BY id`, eid, from, to)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			g, err := scanSignal(rows)
+			if err != nil {
+				return err
+			}
+			d.Rows++
+			d.Classes[g.Class]++
+			h.add(g)
+		}
+		return rows.Err()
+	})
+	d.SHA256 = h.sum()
+	return d, err
+}
+
+// hashState is the running SHA-256 of a digest. Each row adds its own
+// SHA-256 over a fixed, length-prefixed encoding of every column, so no two
+// different rows encode alike.
+type hashState struct{ h []byte }
+
+func newHashState() hashState { return hashState{h: make([]byte, 0, 32*64)} }
+
+func (s *hashState) add(g Signal) {
+	r := rowHash(g)
+	s.h = append(s.h, r[:]...)
+	if len(s.h) >= 32*64 { // fold, so memory stays bounded
+		f := sha256.Sum256(s.h)
+		s.h = append(s.h[:0], f[:]...)
+	}
+}
+
+func (s *hashState) sum() string {
+	f := sha256.Sum256(s.h)
+	return hex.EncodeToString(f[:])
+}
+
+func rowHash(g Signal) [32]byte {
+	h := sha256.New()
+	field := func(s string) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(s)))
+		h.Write(n[:])
+		h.Write([]byte(s))
+	}
+	id := func(u *uuid.UUID) string {
+		if u == nil {
+			return ""
+		}
+		return u.String()
+	}
+	d, _ := json.Marshal(g.Detail) // map keys marshal sorted
+	field(fmt.Sprint(g.ID))
+	field(g.At.UTC().Format(time.RFC3339Nano))
+	field(g.EnterpriseID.String())
+	for _, u := range []*uuid.UUID{g.OrgID, g.RepoID, g.PrincipalID, g.OnBehalfOf, g.CredentialID} {
+		field(id(u))
+	}
+	for _, s := range []string{g.Class, g.PrincipalKind, g.Run, g.SourceIP, fmt.Sprint(g.ASN), g.Country, g.City,
+		g.UserAgent, g.RequestID, g.Outcome, string(d)} {
+		field(s)
+	}
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+// Maintain makes partitions for the next three days, drops whole days past
+// the longest retention (maxDays), and deletes each enterprise's rows past
+// its own. retention gives each enterprise's days; held enterprises keep
+// everything.
+func (s *Store) Maintain(ctx context.Context, now time.Time, retention map[uuid.UUID]int, held map[uuid.UUID]bool) error {
+	if s == nil {
+		return nil
+	}
+	day := now.UTC().Truncate(24 * time.Hour)
+	if _, err := s.Pool.Exec(ctx, `SELECT signals_ensure_partitions($1::date, 4)`, day); err != nil {
+		return fmt.Errorf("signals: partitions: %w", err)
+	}
+	longest := 0
+	anyHeld := len(held) > 0
+	for _, d := range retention {
+		longest = max(longest, d)
+	}
+	if longest > 0 && !anyHeld {
+		if _, err := s.Pool.Exec(ctx, `SELECT signals_drop_before($1)`, day.AddDate(0, 0, -longest)); err != nil {
+			return fmt.Errorf("signals: drop: %w", err)
+		}
+	}
+	for eid, d := range retention {
+		if held[eid] || d >= longest && !anyHeld {
+			continue
+		}
+		if _, err := s.Pool.Exec(ctx, `SELECT signals_delete_before($1, $2)`, eid, day.AddDate(0, 0, -d)); err != nil {
+			return fmt.Errorf("signals: delete: %w", err)
+		}
+	}
+	return nil
+}
+
+// Writer queues signals and writes them in batches. Record never blocks.
+type Writer struct {
+	store *Store
+	ch    chan Signal
+	// Flush and Batch bound a batch's age and size.
+	Flush time.Duration
+	Batch int
+}
+
+// NewWriter returns a writer with a queue of size signals. A nil store
+// records nothing.
+func NewWriter(st *Store, size int) *Writer {
+	metrics.SignalsEnabled(st != nil)
+	return &Writer{store: st, ch: make(chan Signal, size), Flush: time.Second, Batch: 1000}
+}
+
+// Record queues g, dropping it (and counting it) if the queue is full.
+func (w *Writer) Record(g Signal) {
+	if w == nil || w.store == nil {
+		return
+	}
+	if g.At.IsZero() {
+		g.At = time.Now()
+	}
+	select {
+	case w.ch <- g:
+	default:
+		metrics.SignalsDropped(g.Class, 1)
+	}
+}
+
+// Run writes queued signals until ctx ends, then writes what is left.
+func (w *Writer) Run(ctx context.Context) {
+	if w == nil || w.store == nil {
+		<-ctx.Done()
+		return
+	}
+	batch := make([]Signal, 0, w.Batch)
+	t := time.NewTicker(w.Flush)
+	defer t.Stop()
+	write := func(ctx context.Context) {
+		if len(batch) == 0 {
+			return
+		}
+		counts := map[string]int{}
+		for _, g := range batch {
+			counts[g.Class]++
+		}
+		if err := w.store.Insert(ctx, batch); err != nil {
+			slog.Warn("signals: write failed; dropping the batch", "rows", len(batch), "err", err)
+			for c, n := range counts {
+				metrics.SignalsDropped(c, n)
+			}
+		} else {
+			for c, n := range counts {
+				metrics.SignalsWritten(c, n)
+			}
+		}
+		batch = batch[:0]
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			for {
+				select {
+				case g := <-w.ch:
+					batch = append(batch, g)
+					if len(batch) == w.Batch {
+						write(context.WithoutCancel(ctx))
+					}
+					continue
+				default:
+				}
+				break
+			}
+			write(context.WithoutCancel(ctx))
+			return
+		case g := <-w.ch:
+			batch = append(batch, g)
+			if len(batch) >= w.Batch {
+				write(ctx)
+			}
+		case <-t.C:
+			write(ctx)
+		}
+	}
+}
+
+// Drain writes everything queued now, for tests.
+func (w *Writer) Drain(ctx context.Context) error {
+	if w == nil || w.store == nil {
+		return nil
+	}
+	var batch []Signal
+	for {
+		select {
+		case g := <-w.ch:
+			batch = append(batch, g)
+			continue
+		default:
+		}
+		break
+	}
+	return w.store.Insert(ctx, batch)
+}
