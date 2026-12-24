@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
-	"github.com/hyperspike/hagane/internal/importer/github"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -100,7 +98,7 @@ func hunk(s string) string {
 	return s
 }
 
-func (m *issueJob) pullRow(key string, number int64, p *importer.Pull) importPull {
+func (m *issueJob) pullRow(ctx context.Context, key string, number int64, p *importer.Pull) (importPull, error) {
 	r := importPull{Key: key, HeadRef: cut(p.HeadRef, 255), BaseRef: cut(p.BaseRef, 255), HeadSHA: p.HeadSHA, BaseSHA: p.BaseSHA, Draft: p.Draft,
 		MergedAt: p.MergedAt, MergedBy: importWhoOf(p.MergedBy), Cross: p.Cross || p.HeadRef == p.BaseRef, HeadRepo: p.HeadRepo,
 		Reviewers: []*importWho{}, Reviews: []importReview{}, Lines: []importLine{}, ReviewCount: len(p.Reviews)}
@@ -120,7 +118,11 @@ func (m *issueJob) pullRow(key string, number int64, p *importer.Pull) importPul
 		}
 	}
 	for _, v := range p.Reviews {
-		x := importReview{ID: v.ID, State: "commented", Body: m.text(v.Body, number), Author: importWhoOf(v.By), Commit: v.Commit, At: v.At, UpdatedAt: v.Updated, Reactions: v.Reactions}
+		body, err := m.text(ctx, v.Body, number)
+		if err != nil {
+			return r, err
+		}
+		x := importReview{ID: v.ID, State: "commented", Body: body, Author: importWhoOf(v.By), Commit: v.Commit, At: v.At, UpdatedAt: v.Updated, Reactions: v.Reactions}
 		if s, ok := importVerdicts[v.State]; ok {
 			x.State = s
 		}
@@ -135,7 +137,10 @@ func (m *issueJob) pullRow(key string, number int64, p *importer.Pull) importPul
 			side = "left"
 		}
 		for i, c := range t.Comments {
-			body := m.text(c.Body, number)
+			body, err := m.text(ctx, c.Body, number)
+			if err != nil {
+				return r, err
+			}
 			if strings.TrimSpace(body) == "" {
 				body = "*No text.*"
 			}
@@ -158,12 +163,14 @@ func (m *issueJob) pullRow(key string, number int64, p *importer.Pull) importPul
 					body = "*On the whole file:*\n\n" + body
 				}
 			}
-			x.Body = github.Fit(body, m.url(number))
+			if x.Body, err = m.fit(ctx, body, number); err != nil {
+				return r, err
+			}
 			r.Lines = append(r.Lines, x)
 		}
 	}
 	r.LineCount = len(r.Lines)
-	return r
+	return r, nil
 }
 
 // walk goes over the issues and pull requests that are here, or the pull
@@ -191,7 +198,8 @@ func (m *issueJob) walk(ctx context.Context, pulls bool, lim int, each func(rows
 }
 
 func (m *issueJob) pulls(ctx context.Context) error {
-	err := m.walk(ctx, true, github.MaxPulls, func(rows []db.ImportNodesRow, nodes []string, cursor string) error {
+	most, _, _ := m.src.Most()
+	err := m.walk(ctx, true, most, func(rows []db.ImportNodesRow, nodes []string, cursor string) error {
 		ps, err := m.src.Pulls(ctx, nodes)
 		if err != nil {
 			return err
@@ -204,7 +212,11 @@ func (m *issueJob) pulls(ctx context.Context) error {
 				}
 				continue
 			}
-			out = append(out, m.pullRow(r.Key, r.Number, ps[i]))
+			row, err := m.pullRow(ctx, r.Key, r.Number, ps[i])
+			if err != nil {
+				return err
+			}
+			out = append(out, row)
 		}
 		b, err := json.Marshal(out)
 		if err != nil {
@@ -227,18 +239,15 @@ func (m *issueJob) pulls(ctx context.Context) error {
 		LineComments: &api.ImportCount{Source: int(p.LinesSource), Arrived: int(p.Lines)}})
 }
 
-// gone removes a pull request that GitHub deleted since it was listed.
+// gone removes a pull request that the source deleted since it was listed.
 func (m *issueJob) gone(ctx context.Context, key string, number int64) error {
-	_, err := m.src.Issue(ctx, m.owner, m.name, number)
-	switch github.Status(err) {
-	case http.StatusMovedPermanently, http.StatusNotFound, http.StatusGone:
-	default:
+	if _, err := m.src.Issue(ctx, number); !importGone(err) {
 		if err == nil {
-			err = fmt.Errorf("GitHub has pull request %d, and gave nothing for it", number)
+			err = fmt.Errorf("%s has pull request %d, and gave nothing for it", m.src.Name(), number)
 		}
 		return err
 	}
-	if _, err := m.src.Repo(ctx, m.owner, m.name); err != nil {
+	if err := m.src.There(ctx); err != nil {
 		return err // it is the whole repo that can't be read
 	}
 	return held(m.q.ImportGone(ctx, db.ImportGoneParams{ID: m.c.ID, Lease: m.c.Lease, SourceID: key, Now: m.s.now()}))
@@ -270,8 +279,9 @@ func (m *issueJob) heads(ctx context.Context) (*api.ImportRefCount, error) {
 // --- timelines ---
 
 func (m *issueJob) events(ctx context.Context) error {
-	err := m.walk(ctx, false, github.MaxTimelines, func(rows []db.ImportNodesRow, nodes []string, cursor string) error {
-		ts, err := m.src.Timelines(ctx, m.repo(), nodes)
+	_, most, _ := m.src.Most()
+	err := m.walk(ctx, false, most, func(rows []db.ImportNodesRow, nodes []string, cursor string) error {
+		ts, err := m.src.Timelines(ctx, nodes)
 		if err != nil {
 			return err
 		}

@@ -4,13 +4,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/hyperspike/hagane/internal/refs"
 )
-
-// MaxBody is the most characters a body has here.
-const MaxBody = 65536
 
 // login is what GitHub takes for one. What Hagane would read as a mention
 // may not be: a dot, say, ends a login there.
@@ -87,45 +83,4 @@ func Localize(body string, h Host, repo string, here func(string) string) string
 		}
 	}
 	return apply(body, merge(rs, ms))
-}
-
-// Named is an issue or pull request that a body names, by number. Closes
-// says a closing keyword came before it.
-type Named struct {
-	Number int64
-	Closes bool
-}
-
-// Numbers are those a localized body names in its own repo.
-func Numbers(body string) []Named {
-	var out []Named
-	for _, r := range refs.MarkdownAll(body, "").Refs {
-		if r.Owner == "" {
-			out = append(out, Named{r.Number, r.Closes})
-		}
-	}
-	return out
-}
-
-// Link makes what a localized body names that isn't here (one since
-// deleted, or moved away) a link to it on GitHub. Doing it twice
-// changes nothing more.
-func Link(body string, h Host, repo string, here func(int64) bool) string {
-	var es []edit
-	for _, r := range refs.MarkdownAll(body, "").Refs {
-		if r.Owner == "" && !here(r.Number) {
-			es = append(es, edit{r.Start, r.End, fmt.Sprintf("[%s](%s/%s/issues/%d)", body[r.Start:r.End], h.web, repo, r.Number)})
-		}
-	}
-	return apply(body, es)
-}
-
-// Fit cuts a body that is too long here, which links can make it, with a
-// link to the whole.
-func Fit(body, url string) string {
-	if utf8.RuneCountInString(body) <= MaxBody {
-		return body
-	}
-	tail := "\n\n[The rest is on GitHub](" + url + ")"
-	return string([]rune(body)[:MaxBody-utf8.RuneCountInString(tail)]) + tail
 }

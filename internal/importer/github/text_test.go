@@ -1,9 +1,12 @@
 package github
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/hyperspike/hagane/internal/importer"
 )
 
 func TestLocalize(t *testing.T) {
@@ -45,8 +48,9 @@ func TestLocalize(t *testing.T) {
 		if want == "" {
 			want = once
 		}
-		linked := Link(once, h, "old/kit", here)
-		if linked != want || Link(linked, h, "old/kit", here) != linked {
+		url := func(n int64) string { return fmt.Sprintf("https://github.com/old/kit/issues/%d", n) }
+		linked := importer.Link(once, url, here)
+		if linked != want || importer.Link(linked, url, here) != linked {
 			t.Errorf("Link(%q) = %q, want %q", once, linked, want)
 		}
 	}
@@ -54,8 +58,8 @@ func TestLocalize(t *testing.T) {
 	if got := Localize(strings.Repeat("@alice #1 ", 500), h, "old/kit", sibling); strings.Count(got, "(https://github.com/alice)") != 500 {
 		t.Error("some mentions were left")
 	}
-	long := Fit(strings.Repeat("é", MaxBody+1), "https://github.com/old/kit/issues/3")
-	if utf8.RuneCountInString(long) != MaxBody || !strings.HasSuffix(long, "/issues/3)") {
+	long := importer.Fit(strings.Repeat("é", importer.MaxBody+1), "GitHub", "https://github.com/old/kit/issues/3")
+	if utf8.RuneCountInString(long) != importer.MaxBody || !strings.HasSuffix(long, "/issues/3)") {
 		t.Errorf("fitted to %d: …%s", utf8.RuneCountInString(long), long[len(long)-60:])
 	}
 }

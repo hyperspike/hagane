@@ -13,7 +13,6 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
-	"github.com/hyperspike/hagane/internal/importer/github"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -144,11 +143,9 @@ var (
 // issueJob brings one repo's issues.
 type issueJob struct {
 	*importJob
-	src         *github.Client
-	owner, name string
-	counts      *github.Counts    // before the listing, when this worker saw it
-	siblings    map[string]string // the import's other repos: a name there, in lower case, to the one here
-	noIssues    bool              // turned off there: pull requests are listed all the same
+	src      importForge
+	counts   *importer.Counts // before the listing, when this worker saw it
+	noIssues bool             // turned off there: pull requests are listed all the same
 }
 
 func (j *importJob) metadata(ctx context.Context) error {
@@ -157,13 +154,14 @@ func (j *importJob) metadata(ctx context.Context) error {
 		return err
 	}
 	owner, name, _ := strings.Cut(r.FullName, "/")
-	m := &issueJob{importJob: j, src: c, owner: owner, name: name, noIssues: !r.HasIssues, siblings: map[string]string{}}
+	g := &githubRepo{c: c, owner: owner, name: name, siblings: map[string]string{}}
+	m := &issueJob{importJob: j, src: g, noIssues: !r.HasIssues}
 	rows, err := j.q.ImportSiblings(ctx, db.ImportSiblingsParams{ID: j.c.ID, Lease: j.c.Lease})
 	if err != nil {
 		return err
 	}
 	for _, x := range rows {
-		m.siblings[strings.ToLower(x.Source)] = x.Name
+		g.siblings[strings.ToLower(x.Source)] = x.Name
 	}
 	steps := []struct {
 		phase string
@@ -180,12 +178,6 @@ func (j *importJob) metadata(ctx context.Context) error {
 	return nil
 }
 
-func (m *issueJob) repo() string { return m.owner + "/" + m.name }
-
-func (m *issueJob) url(number int64) string {
-	return fmt.Sprintf("%s/%s/issues/%d", m.src.Host.Web(), m.repo(), number)
-}
-
 func (m *issueJob) progress(ctx context.Context) (db.ImportProgressRow, error) {
 	rows, err := m.q.ImportProgress(ctx, db.ImportProgressParams{ID: m.c.ID, Lease: m.c.Lease})
 	if err == nil && len(rows) == 0 {
@@ -197,14 +189,36 @@ func (m *issueJob) progress(ctx context.Context) (db.ImportProgressRow, error) {
 	return rows[0], nil
 }
 
-func (m *issueJob) text(body string, number int64) string {
-	return github.Fit(github.Localize(body, m.src.Host, m.repo(), func(r string) string { return m.siblings[strings.ToLower(r)] }), m.url(number))
+// text is a body from there as it is kept here, on the issue of that number.
+func (m *issueJob) text(ctx context.Context, body string, number int64) (string, error) {
+	body, err := m.src.Text(ctx, body)
+	if err != nil {
+		return "", err
+	}
+	return m.fit(ctx, body, number)
+}
+
+func (m *issueJob) fit(ctx context.Context, body string, number int64) (string, error) {
+	if len(body) <= importer.MaxBody { // bytes, so no more characters
+		return body, nil
+	}
+	url, err := m.src.URL(ctx, number)
+	return importer.Fit(body, m.src.Name(), url), err
+}
+
+// importGone says whether err means that a thing isn't there any more.
+func importGone(err error) bool {
+	switch importer.Status(err) {
+	case http.StatusMovedPermanently, http.StatusNotFound, http.StatusGone:
+		return true
+	}
+	return false
 }
 
 // --- labels and milestones: few enough to be written whole ---
 
 func (m *issueJob) labels(ctx context.Context) error {
-	n, err := m.src.Counts(ctx, m.owner, m.name)
+	n, err := m.src.Counts(ctx)
 	if err != nil {
 		return err
 	}
@@ -212,7 +226,7 @@ func (m *issueJob) labels(ctx context.Context) error {
 	if err := held(m.q.ImportLastNumber(ctx, db.ImportLastNumberParams{ID: m.c.ID, Lease: m.c.Lease, N: n.Last})); err != nil {
 		return err
 	}
-	ls, err := m.src.Labels(ctx, m.owner, m.name)
+	ls, err := m.src.Labels(ctx)
 	if err != nil {
 		return err
 	}
@@ -224,8 +238,8 @@ func (m *issueJob) labels(ctx context.Context) error {
 		}
 		labels[i] = importLabel{ID: l.ID, Name: line(l.Name, 50, "label"), Color: "#" + color, Description: line(l.Description, 200, "")}
 	}
-	ms, err := m.src.Milestones(ctx, m.owner, m.name)
-	if err != nil && github.Status(err) != http.StatusGone {
+	ms, err := m.src.Milestones(ctx)
+	if err != nil && importer.Status(err) != http.StatusGone {
 		return err
 	}
 	milestones := make([]importMilestone, len(ms))
@@ -272,7 +286,11 @@ func or(t *time.Time, other time.Time) *time.Time {
 func (m *issueJob) writeIssues(ctx context.Context, is []importer.Issue, cursor string) error {
 	rows := []importIssue{}
 	for _, i := range is {
-		r := importIssue{ID: i.ID, Node: i.Node, Number: i.Number, Pull: i.Pull, Secret: i.Confidential, Title: line(i.Title, 256, "Untitled"), Body: m.text(i.Body, i.Number),
+		body, err := m.text(ctx, i.Body, i.Number)
+		if err != nil {
+			return err
+		}
+		r := importIssue{ID: i.ID, Node: i.Node, Number: i.Number, Pull: i.Pull, Secret: i.Confidential, Title: line(i.Title, 256, "Untitled"), Body: body,
 			State: "open", StateReason: oneOf(i.Reason, importReasons), Author: importWhoOf(i.Author), Labels: append([]string{}, i.Labels...), Assignees: []*importWho{},
 			Locked: i.Locked, CreatedAt: i.Created, UpdatedAt: i.Updated, Comments: i.Comments, Reactions: i.Reactions}
 		if i.Closed {
@@ -305,7 +323,7 @@ func (m *issueJob) issues(ctx context.Context) error {
 	}
 	for next := p.Cursor; ; {
 		var is []importer.Issue
-		if is, next, err = m.src.IssuesPage(ctx, m.owner, m.name, next); err != nil {
+		if is, next, err = m.src.IssuesPage(ctx, next); err != nil {
 			return err
 		}
 		if err := m.writeIssues(ctx, is, next); err != nil {
@@ -318,7 +336,7 @@ func (m *issueJob) issues(ctx context.Context) error {
 	if err := m.unseen(ctx); err != nil {
 		return err
 	}
-	after, err := m.src.Counts(ctx, m.owner, m.name)
+	after, err := m.src.Counts(ctx)
 	if err != nil {
 		return err
 	}
@@ -338,7 +356,7 @@ func (m *issueJob) issues(ctx context.Context) error {
 		before, after, saw int
 	}{{"issues", before.Issues, after.Issues, int(p.Seen)}, {"pull requests", before.Pulls, after.Pulls, int(p.SeenPulls)}} {
 		if x.saw < min(x.before, x.after) {
-			return importFatal(fmt.Sprintf("GitHub says it has %d %s, and listed %d. Try again.", x.after, x.what, x.saw))
+			return importFatal(fmt.Sprintf("%s says it has %d %s, and listed %d. Try again.", m.src.Name(), x.after, x.what, x.saw))
 		}
 	}
 	if err := held(m.q.ImportLastNumber(ctx, db.ImportLastNumberParams{ID: m.c.ID, Lease: m.c.Lease, N: after.Last})); err != nil {
@@ -358,9 +376,8 @@ func (m *issueJob) unseen(ctx context.Context) error {
 	}
 	var gone []db.ImportUnseenRow
 	for _, r := range rows {
-		i, err := m.src.Issue(ctx, m.owner, m.name, r.Number)
-		switch github.Status(err) {
-		case http.StatusMovedPermanently, http.StatusNotFound, http.StatusGone:
+		i, err := m.src.Issue(ctx, r.Number)
+		if importGone(err) {
 			gone = append(gone, r)
 			continue
 		}
@@ -375,7 +392,7 @@ func (m *issueJob) unseen(ctx context.Context) error {
 		return nil
 	}
 	// A repo renamed or hidden just now answers the same for every issue.
-	if _, err := m.src.Repo(ctx, m.owner, m.name); err != nil {
+	if err := m.src.There(ctx); err != nil {
 		return err
 	}
 	for _, r := range gone {
@@ -397,7 +414,10 @@ func (m *issueJob) writeComments(ctx context.Context, cs []importer.Comment, num
 		if n == 0 {
 			n = c.Number
 		}
-		body := m.text(c.Body, n)
+		body, err := m.text(ctx, c.Body, n)
+		if err != nil {
+			return nil, err
+		}
 		if strings.TrimSpace(body) == "" {
 			body = "*No text.*" // a comment has some here
 		}
@@ -420,12 +440,19 @@ func (m *issueJob) comments(ctx context.Context) error {
 	}
 	for next := p.Cursor; ; {
 		var cs []importer.Comment
-		cs, next, err = m.src.CommentsPage(ctx, m.owner, m.name, next)
-		if github.Status(err) == http.StatusNotFound && p.CommentsSource == 0 {
+		var listed bool
+		cs, next, listed, err = m.src.CommentsPage(ctx, next)
+		if importer.Status(err) == http.StatusNotFound && p.CommentsSource == 0 {
 			break // neither issues nor pull requests are turned on
 		}
 		if err != nil {
 			return err
+		}
+		if !listed {
+			if err := m.commentsByIssue(ctx); err != nil {
+				return err
+			}
+			break
 		}
 		if _, err := m.writeComments(ctx, cs, 0, next); err != nil {
 			return err
@@ -448,18 +475,7 @@ func (m *issueJob) comments(ctx context.Context) error {
 				return importFatal(fmt.Sprintf("The comments on issue %d don't add up. Try again.", n))
 			}
 			done[n] = true
-			cs, err := m.src.IssueComments(ctx, m.owner, m.name, n)
-			if s := github.Status(err); s == http.StatusNotFound || s == http.StatusGone { // deleted just now
-				cs, err = nil, nil
-			}
-			if err != nil {
-				return err
-			}
-			ids, err := m.writeComments(ctx, cs, n, "")
-			if err != nil {
-				return err
-			}
-			if err := held(m.q.ImportEven(ctx, db.ImportEvenParams{ID: m.c.ID, Lease: m.c.Lease, Number: n, Ids: ids, Now: m.s.now()})); err != nil {
+			if err := m.commentsOf(ctx, n, ""); err != nil {
 				return err
 			}
 		}
@@ -470,6 +486,36 @@ func (m *issueJob) comments(ctx context.Context) error {
 	return m.phase(ctx, "pulls", 0, "", api.ImportReport{Comments: &api.ImportCount{Source: int(p.CommentsSource), Arrived: int(p.Comments)}})
 }
 
+// commentsOf brings the comments of one issue, and removes the others it
+// has here.
+func (m *issueJob) commentsOf(ctx context.Context, n int64, cursor string) error {
+	cs, err := m.src.Comments(ctx, n)
+	if s := importer.Status(err); s == http.StatusNotFound || s == http.StatusGone { // deleted just now
+		cs, err = nil, nil
+	}
+	if err != nil {
+		return err
+	}
+	ids, err := m.writeComments(ctx, cs, n, cursor)
+	if err != nil {
+		return err
+	}
+	return held(m.q.ImportEven(ctx, db.ImportEvenParams{ID: m.c.ID, Lease: m.c.Lease, Number: n, Ids: ids, Now: m.s.now()}))
+}
+
+// commentsByIssue asks for every issue's own, whatever its count: an edit
+// changes none.
+func (m *issueJob) commentsByIssue(ctx context.Context) error {
+	return m.walk(ctx, false, importUnevens, func(rows []db.ImportNodesRow, _ []string, _ string) error {
+		for _, r := range rows {
+			if err := m.commentsOf(ctx, r.Number, strconv.FormatInt(r.Number, 10)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // --- reactions, and references ---
 
 func (m *issueJob) reactions(ctx context.Context) error {
@@ -477,8 +523,9 @@ func (m *issueJob) reactions(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	_, _, most := m.src.Most()
 	for after := p.Cursor; ; {
-		rows, err := m.q.ImportReacted(ctx, db.ImportReactedParams{ID: m.c.ID, Lease: m.c.Lease, After: after, Lim: github.MaxNodes})
+		rows, err := m.q.ImportReacted(ctx, db.ImportReactedParams{ID: m.c.ID, Lease: m.c.Lease, After: after, Lim: int32(most)})
 		if err != nil {
 			return err
 		}
@@ -496,7 +543,7 @@ func (m *issueJob) reactions(ctx context.Context) error {
 		out := make([]importReacted, len(rows))
 		for i, r := range rows {
 			out[i] = importReacted{Key: r.Key, Reactions: []importReaction{}}
-			for _, x := range found[r.Node] {
+			for _, x := range found[i] {
 				out[i].Reactions = append(out[i].Reactions, importReaction{Content: x.Content, At: x.At, By: importWhoOf(x.By)})
 			}
 		}
@@ -526,9 +573,9 @@ func (m *issueJob) references(ctx context.Context) error {
 		if len(rows) == 0 {
 			break
 		}
-		named, all := make([][]github.Named, len(rows)), []int64{}
+		named, all := make([][]importer.Named, len(rows)), []int64{}
 		for i, r := range rows {
-			named[i] = github.Numbers(r.Body)
+			named[i] = importer.Numbers(r.Body)
 			for _, n := range named[i] {
 				all = append(all, n.Number)
 			}
@@ -541,10 +588,21 @@ func (m *issueJob) references(ctx context.Context) error {
 		for _, n := range found {
 			here[n] = true
 		}
+		urls := map[int64]string{}
+		for _, n := range all {
+			if !here[n] && urls[n] == "" {
+				if urls[n], err = m.src.URL(ctx, n); err != nil {
+					return err
+				}
+			}
+		}
 		out := make([]importText, len(rows))
 		for i, r := range rows {
-			out[i] = importText{Key: r.Key, Numbers: []int64{}, Closes: []int64{},
-				Body: github.Fit(github.Link(r.Body, m.src.Host, m.repo(), func(n int64) bool { return here[n] }), m.url(r.Number))}
+			body, err := m.fit(ctx, importer.Link(r.Body, func(n int64) string { return urls[n] }, func(n int64) bool { return here[n] }), r.Number)
+			if err != nil {
+				return err
+			}
+			out[i] = importText{Key: r.Key, Numbers: []int64{}, Closes: []int64{}, Body: body}
 			for _, n := range named[i] {
 				if here[n.Number] {
 					out[i].Numbers = append(out[i].Numbers, n.Number)

@@ -12,6 +12,13 @@ type Account struct {
 	Login, URL string
 }
 
+// Counts is how many a repo has. Last is the highest number, or 0 from a
+// forge whose numbers aren't kept.
+type Counts struct {
+	Issues, Pulls int
+	Last          int64
+}
+
 // Label is one a repo's issues can have.
 type Label struct {
 	ID, Name    string
