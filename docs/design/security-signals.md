@@ -408,7 +408,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
    - In gitdb: `git_access` (0044), the writer, `StreamGitAccess`, `ListGitAccess`.
    - In Hagane: the signals database and writer, the git-access consumer, the `lfs.download`, `registry.pull` and `archive.download` signals, the hourly anchor and verify, and the stream classes.
    - This closes roadmap #13 and the LFS and registry gaps.
-   - Built on branch `signals` (Hagane) and `git-access` (gitdb), 2026-12-24: everything here but the stream classes, which follow with the OCSF shapes. With it come `hagane migrate` making `hagane_signals` and the `HAGANE_SIGNALS=off` switch. Without the database, `serve` warns and records nothing, and the three operations answer 503.
+   - On main 2026-12-24 (Hagane 00139, gitdb 0044): everything here but the stream classes, which follow with the OCSF shapes. With it come `hagane migrate` making `hagane_signals` and the `HAGANE_SIGNALS=off` switch. Without the database, `serve` warns and records nothing, and the three operations answer 503.
 2. **Refusals and sightings.** `api.refused`, `git.refused`, `credential.use`, `hagane.refusal`, sightings, and ASN/geo files.
 3. **Findings, freezing, built-in rules.**
    - The rule engine (in-line and streaming), findings, notifications, frozen state, and owners' credential management.
