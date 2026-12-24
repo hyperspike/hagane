@@ -4,7 +4,7 @@ This design maps what each person, bot and agent does, flags what departs from t
 
 Research and Dan's answers: [behaviour analytics](../research/behaviour-analytics.md), whose §10 this design follows.
 
-Status: proposed 2026-12-24. The questions under [Open](#open) are still to be answered.
+Status: agreed 2026-12-24, with the answers under [Decided](#decided).
 
 ## What there is today
 
@@ -215,7 +215,7 @@ Without Valkey, in-line counters are per process. That makes thresholds looser b
 
 ### 4.3 Built-in rules
 
-Defaults for every enterprise. Thresholds are starting points, to be tuned against our own instance before the first customer (§10).
+Defaults for every enterprise. Thresholds are starting points, to be tuned against our own instance before the first customer (slice 3).
 
 | Rule | Kind, group, window | Default threshold | Response, mode |
 |---|---|---|---|
@@ -360,7 +360,7 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
 - **Rules:** built-in and custom, their mode, threshold and exclusions, and the test runner (§4.4).
 - **Settings:** retention, geo (enterprise only), stream classes, and the works-council setting (below).
 
-**IP addresses** are shown to the person themselves, to enterprise owners, and to org owners for signals in their org. That last group is the decided "org owners see their org's data", and §10 asks about it.
+**IP addresses** are shown to the person themselves, to enterprise owners, and to org owners for signals in their org. Enterprise owners can turn that last off (`org_owners_see_addresses`, default on).
 
 **Works-council mode** (`per_person_views: off`, enterprise setting):
 - People-and-agents views are hidden from owners. Owners see findings only, and a finding's evidence is shown when the owner opens it, which is audited (`security.evidence.viewed`).
@@ -415,8 +415,9 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
    - OpenID SSF: receive CAEP session-revoked and RISC credential-compromise from the IdP, and transmit our findings;
    - device-bound sessions (DBSC) for the SPA.
 
-## Open
+## Decided
 
-1. **Org owners and IP addresses.** As written, an org owner sees members' addresses for activity in the org. GitHub keeps that off by default (enterprise opt-in). Keep ours on, or make it an enterprise setting defaulting to on?
-2. **Freezing as the default for `repo-fan-out`:** 50 repos an hour freezes the credential, not the person. A large monorepo-less org with many small repos and a new laptop clone might hit it. Raise the default, or keep 50 and rely on the notify release (slice 3) to tune it?
-3. **Separate database by default,** or the same database with a `signals` schema by default and a separate one opt-in? A separate database by default means one more database for every install to create (the operator does it; compose does it). Recommended: separate, as written.
+Answered 2026-12-24:
+1. **Org owners see members' IP addresses** for activity in the org. That is an enterprise setting (`org_owners_see_addresses`), defaulting to on.
+2. **`repo-fan-out` keeps its default of 50 repos an hour,** tuned during the notify-only release (slice 3).
+3. **Signals get a separate database by default,** on the same instance or cluster as Hagane's.
