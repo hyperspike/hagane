@@ -43,10 +43,8 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
    - Hagane has push protection, OSV advisories with reachability, and SARIF upload.
    - It has no scanners of its own, no SBOM export, no licence compliance and no private vulnerability reports.
 5. **Several cheap gaps are noticed in a first hour of use:**
-   - Repo templates are half built: the API takes `template`, and the server ignores it.
-   - Repos can't be starred.
-   - Markdown renders no Mermaid or maths, and CSV files don't render.
-   - There are no language statistics.
+   - Markdown renders no Mermaid or maths.
+   - Templates (00133), stars (00134), CSV tables and language statistics were added since.
    - The Hagane server had no metrics endpoint (added since, 00132).
 
 ## What they lack
@@ -76,11 +74,11 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
 
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
-| Repo templates | ✓ | ✓ | ✓ | ✓ | ◐ The API takes `template` and the server ignores it |
-| Stars, follows | ✓ | ✓ | ✓ | ✓ | – (watching is built) |
+| Repo templates | ✓ | ✓ | ✓ | ✓ | ✓ files of the default branch, no history (00133) |
+| Stars, follows | ✓ | ✓ | ✓ | ✓ | ◐ stars (00134); no follows |
 | Mermaid and maths in Markdown | ✓ | ✓ | ✓ | ✓ | – (goldmark with GFM only) |
-| CSV and notebook rendering | ✓ | ✓ | ✓ | ✓ | – (Markdown only) |
-| Language stats, contributor and commit graphs | ✓ | ✓ | ✓ | ✓ | – |
+| CSV and notebook rendering | ✓ | ✓ | ✓ | ✓ | ◐ CSV and TSV; no notebooks |
+| Language stats, contributor and commit graphs | ✓ | ✓ | ✓ | ✓ | ◐ language stats; no graphs |
 | Pull mirrors | ✓ | ✓ | ✓ (P) | – | – (imports fetch through gitdb) |
 | Push mirrors | ✓ | ✓ | ✓ | – | – |
 | Wiki | ✓ | ✓ | ✓ (group wikis P) | ✓ | – |
@@ -124,7 +122,7 @@ Hagane also lacks pinned issues, saved replies and bulk edit. Each is in at leas
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
 | Runner autoscaling | ◐ | ◐ | ✓ | ✓ ARC | – (waits for the forge-operator driver) |
-| Live log streaming | ✓ | ✓ | ✓ | ✓ | ◐ polled with a cursor |
+| Live log streaming | ✓ | ✓ | ✓ | ✓ | ✓ NDJSON stream, woken by NOTIFY |
 | Pipeline graph | – | – | ✓ | ✓ | ◐ `needs` shown as text |
 | Lint a workflow before pushing it | – | – | ✓ | – | ◐ parse errors shown after the push |
 | Deployments API for outside tools | – | – | ✓ | ✓ | ◐ read-only, and only jobs' deployments |
