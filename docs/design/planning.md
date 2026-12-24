@@ -178,7 +178,7 @@ PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
 - Deleting an issue frees its parent and its sub-issues and drops its links. The other issues' timelines say so, naming no issue.
 - Changes to sub-issues and links lock, in order, the repos of both issues (shared, so neither moves to another owner meanwhile), then the owner, then the issues.
 
-**PL2 is built** (00136, 18 operations). What it has:
+**PL2 is built** (00141, 18 operations). What it has:
 - 25 types and 25 fields an owner at most, and 50 options a field. An org's defaults are made with it, and a user's with their personal org.
 - `org.issues.types.write` and `org.issues.fields.write` are the org owner role's, and a user holds them in their own personal org through `user.profile.write`.
 - `type` and `issue_field_values` on issues, `type:` and `field.<name>:` in lists and search (a range as `>3` or `1..5`), and `sort=field`. In search, `type:issue`, `type:pr` and `type:pull` keep their old meaning, and `type:` with one of `is:`'s words (`open`, `closed`, `merged` and the rest) is still an error, so issue types of those names can't be searched for with `type:`. Both filters run inside the search's and the list's own query, per issue, scoped and paged with the rest; the search index (Bleve) knows neither, so such a search is Postgres's.

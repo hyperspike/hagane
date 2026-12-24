@@ -441,7 +441,7 @@ const myPersonalOrgID = `-- name: MyPersonalOrgID :one
 SELECT id FROM orgs WHERE personal_principal_id = hagane_current_principal() AND deleted_at IS NULL
 `
 
-// Issue types and issue fields (00136).
+// Issue types and issue fields (00141).
 // The caller's personal org, if they have one yet.
 func (q *Queries) MyPersonalOrgID(ctx context.Context) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, myPersonalOrgID)
@@ -519,7 +519,7 @@ func (q *Queries) SetIssueFieldValue(ctx context.Context, arg SetIssueFieldValue
 const setIssueType = `-- name: SetIssueType :one
 UPDATE issues SET type_id = $1, updated_at = $2
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, type_id, parent_id, sub_issue_rank
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank, type_id
 `
 
 type SetIssueTypeParams struct {
@@ -556,9 +556,9 @@ func (q *Queries) SetIssueType(ctx context.Context, arg SetIssueTypeParams) (Iss
 		&i.ImportAuthorID,
 		&i.ImportClosedBy,
 		&i.ImportedAt,
-		&i.TypeID,
 		&i.ParentID,
 		&i.SubIssueRank,
+		&i.TypeID,
 	)
 	return i, err
 }

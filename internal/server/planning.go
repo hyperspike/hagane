@@ -1,6 +1,6 @@
 package server
 
-// Issue types and issue fields (00136; docs/design/planning.md §2, §3).
+// Issue types and issue fields (00141; docs/design/planning.md §2, §3).
 // They belong to an owner: an org, under /orgs/{org}, or a user's personal
 // org, under /user. RLS lets org.issues.types.write and
 // org.issues.fields.write define them; reading them is anyone's of the

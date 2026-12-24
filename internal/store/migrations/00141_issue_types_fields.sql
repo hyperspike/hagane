@@ -459,7 +459,7 @@ $$;
 GRANT EXECUTE ON FUNCTION hagane_issue_fields_match(uuid, jsonb) TO hagane_app;
 
 -- Search gains type: (any of the names) and field.<name>: (each term), in
--- the query, scoped and paged with the rest. 00135's, with types_ and fields_.
+-- the query, scoped and paged with the rest. 00140's, with types_ and fields_.
 DROP FUNCTION hagane_search_issues(text, text, text, boolean, boolean, text[], text[], uuid, uuid, text[], text, boolean, integer, integer, uuid[], boolean, uuid, boolean, boolean, boolean);
 -- +goose StatementBegin
 CREATE FUNCTION hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean,

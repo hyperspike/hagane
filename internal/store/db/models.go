@@ -622,9 +622,9 @@ type Issue struct {
 	ImportAuthorID *uuid.UUID
 	ImportClosedBy *uuid.UUID
 	ImportedAt     *time.Time
-	TypeID         *uuid.UUID
 	ParentID       *uuid.UUID
 	SubIssueRank   *float64
+	TypeID         *uuid.UUID
 }
 
 type IssueAssignee struct {

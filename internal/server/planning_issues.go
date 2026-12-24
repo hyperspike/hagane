@@ -1,6 +1,6 @@
 package server
 
-// An issue's type and issue field values (00136): what an issue shows of
+// An issue's type and issue field values (00141): what an issue shows of
 // them, setting them, and filtering lists and searches on them. Setting
 // either takes repo.issues.triage, except that whoever opens an issue may
 // give it a type; RLS on issue_field_values asks for triage too.

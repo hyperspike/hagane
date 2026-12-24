@@ -40,7 +40,7 @@ func (q *Queries) AddIssueLink(ctx context.Context, arg AddIssueLinkParams) (int
 
 const issueByID = `-- name: IssueByID :one
 
-SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, type_id, parent_id, sub_issue_rank FROM issues WHERE id = $1 AND deleted_at IS NULL
+SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank, type_id FROM issues WHERE id = $1 AND deleted_at IS NULL
 `
 
 // Sub-issues and links between issues (00140). Every read is under RLS: an
@@ -73,9 +73,9 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (Issue, error) {
 		&i.ImportAuthorID,
 		&i.ImportClosedBy,
 		&i.ImportedAt,
-		&i.TypeID,
 		&i.ParentID,
 		&i.SubIssueRank,
+		&i.TypeID,
 	)
 	return i, err
 }
@@ -317,7 +317,7 @@ func (q *Queries) RemoveIssueLink(ctx context.Context, arg RemoveIssueLinkParams
 const setIssueParent = `-- name: SetIssueParent :one
 UPDATE issues SET parent_id = $1::uuid, updated_at = $2
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, type_id, parent_id, sub_issue_rank
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank, type_id
 `
 
 type SetIssueParentParams struct {
@@ -355,9 +355,9 @@ func (q *Queries) SetIssueParent(ctx context.Context, arg SetIssueParentParams) 
 		&i.ImportAuthorID,
 		&i.ImportClosedBy,
 		&i.ImportedAt,
-		&i.TypeID,
 		&i.ParentID,
 		&i.SubIssueRank,
+		&i.TypeID,
 	)
 	return i, err
 }
