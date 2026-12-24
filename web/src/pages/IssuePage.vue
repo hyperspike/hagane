@@ -10,9 +10,11 @@ import RelTime from "@/components/RelTime.vue";
 import ClosingLinks from "@/components/issues/ClosingLinks.vue";
 import Conversation from "@/components/issues/Conversation.vue";
 import IssueHeader from "@/components/issues/IssueHeader.vue";
+import Relationships from "@/components/issues/Relationships.vue";
 import SimilarIssues from "@/components/issues/SimilarIssues.vue";
+import SubIssues from "@/components/issues/SubIssues.vue";
 import StateBadge from "@/components/issues/StateBadge.vue";
-import { issuesLink, param, pullLink } from "@/lib/links";
+import { issueLink, issuesLink, param, pullLink } from "@/lib/links";
 import { useRepo } from "@/lib/repo";
 import { useThread } from "@/lib/thread";
 
@@ -39,8 +41,17 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
           </span>
         </template>
       </IssueHeader>
+      <p v-if="t.offer" class="offer small" role="status">
+        Every sub-issue of
+        <RouterLink :to="issueLink({ owner: t.offer.owner, repo: t.offer.repo }, t.offer.number)">{{ t.offer.owner }}/{{ t.offer.repo }}#{{ t.offer.number }}</RouterLink>
+        is closed. It stays open until someone closes it.
+      </p>
       <Conversation :t="t" :repo="repoRef" @deleted="router.push(issuesLink(repoRef))">
-        <template v-if="!i.pull_request" #sidebar-top><ClosingLinks :repo="repoRef" :items="i.closing_pulls" pulls /></template>
+        <template v-if="!i.pull_request" #after-body><SubIssues :t="t" :repo="repoRef" /></template>
+        <template v-if="!i.pull_request" #sidebar-top>
+          <ClosingLinks :repo="repoRef" :items="i.closing_pulls" pulls />
+          <Relationships :t="t" :repo="repoRef" />
+        </template>
         <template v-if="!i.pull_request" #sidebar-bottom><SimilarIssues :repo="repoRef" :number="i.number" /></template>
       </Conversation>
     </template>
@@ -48,6 +59,14 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
 </template>
 
 <style scoped>
+.offer {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border-default);
+  border-radius: var(--radius-default);
+  background: var(--color-state-open-bg);
+}
+
 .rule {
   padding-bottom: var(--space-4);
   border-bottom: var(--border-width) solid var(--color-border-default);

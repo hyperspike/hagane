@@ -3,7 +3,7 @@
 // followed by a quiet reload. IssuePage and PullPage both use it.
 import { computed, reactive, ref, type Ref } from "vue";
 import { api } from "@/api/client";
-import type { Issue, IssueComment, Label, Milestone, ReactionContent, TimelineItem } from "@/api/types";
+import type { Issue, IssueComment, IssueRef, Label, Milestone, ReactionContent, TimelineItem } from "@/api/types";
 import type { RepoRef } from "./links";
 import { ApiError, call, useLoad, type Loaded } from "./load";
 import { callSettled, done, failure } from "./mutate";
@@ -22,6 +22,8 @@ export interface Thread {
   error: string;
   canReact: boolean;
   canComment: boolean;
+  /** A parent all of whose sub-issues closing this one closed: offered for closing, never closed for them. */
+  offer: IssueRef | null;
   /** Extra reloads after each write (a pull request reloads itself too). */
   also: (() => Promise<void>)[];
   refresh: () => Promise<void>;
@@ -57,6 +59,7 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
   const busy = ref(false);
   const error = ref("");
   const also: (() => Promise<void>)[] = [];
+  const offer = ref<IssueRef | null>(null);
 
   async function refresh() {
     const [fresh, tl] = await Promise.all([getIssue(), getTimeline(), ...also.map((f) => f())]);
@@ -109,6 +112,7 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
     error,
     canReact,
     canComment,
+    offer,
     also,
     refresh,
     act,
@@ -117,7 +121,8 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
     setState: (state: "open" | "closed", reason: CloseReason, comment: string) =>
       act(async () => {
         if (comment.trim()) await post(comment);
-        await patch(state === "closed" ? { state, state_reason: reason } : { state });
+        const r = await patch(state === "closed" ? { state, state_reason: reason } : { state });
+        offer.value = r.parent_ready_to_close ?? null;
       }),
     editComment: (c: IssueComment, body: string) =>
       act(() => callSettled(api.PATCH("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}", { params: { path: cpath(c) }, body: { body } }))),

@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. Nothing is built yet. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 is built (relationships, migration 00135; §11 says how it differs from this design). Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -151,11 +151,11 @@ Nothing is open.
 
 ## 11. Build order
 
-Migration numbers are claimed when a slice starts. The next free one is 00135.
+Migration numbers are claimed when a slice starts. PL1 has 00135.
 
 | Slice | What | Exit | Needs |
 |---|---|---|---|
-| **PL1** | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo of the owner shows on its parent with progress. A cycle, and a link to another owner, are refused. The word test finds nothing with a confidential parent | – |
+| **PL1** (built) | Relationships: sub-issues, `blocks` and `relates_to`, triggers, policies, API, `/compat`, events, webhooks, search, offer to close, and the issue page's part | A child in another repo of the owner shows on its parent with progress. A cycle, and a link to another owner, are refused. The word test finds nothing with a confidential parent | – |
 | **PL2** | Issue types and issue fields for orgs and users: defaults, permissions, templates, filters, settings pages | A type is set from a template, and a number field filters and sorts through its index | – |
 | **PL3** | Projects: items and drafts, fields and iterations, views, workflows, permissions, API, events, webhooks | An agent takes an item from Ready through MCP, and *closed sets Done* fires | PL2 |
 | **PL4** | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
@@ -164,6 +164,16 @@ Migration numbers are claimed when a slice starts. The next free one is 00135.
 | **PL7** | Importers: records, GitHub, then GitLab, and the report's counts | A GitHub project arrives with its views and iterations, and a GitLab epic as a parent issue | PL3, importers M5 |
 
 PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
+
+**PL1 as built** (2026-12-24). Where it differs from the sections above:
+- Twelve operations, in GitHub's paths, in nine files (`spec/paths/repo-issue-sub-issues.yaml` and its neighbours) rather than one.
+- The audit events are `issue.parent.updated` and `issue.links.updated`: specgen takes no underscores in them. The outbox's are `issue.parent_changed` (on the child), `issue.sub_issues_changed` (on the parent), `issue.links_changed` (blocks), `issue.related_changed` and `issue.sub_issues_completed`. The last notifies participants, assignees among them.
+- An issue may have at most 50 links of each kind, as in GitHub.
+- An event, and so a webhook, names the other issue only when it is in the same repo, or in a public repo and not confidential. Otherwise that side gets no event. Links between two private repos send no webhooks.
+- Bleve isn't changed. A search with `parent-issue:`, `has:sub-issues`, `is:blocked` or `is:blocking` goes to Postgres, because what it finds depends on who asks.
+- `/compat`: Gitea's dependencies and blocks. Gitea has no sub-issues or related issues.
+- Closing through a commit or a pull request gives no offer and no notification. The banner on the parent still shows.
+- Replacing a parent the person can't see is refused, which tells them a parent exists.
 
 ## 12. Later
 

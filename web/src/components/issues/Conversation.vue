@@ -3,7 +3,8 @@
 // timeline, the composer, and the sidebar. A pull request adds through
 // slots: #event for the kinds an issue has not (a review, a merge),
 // #before-composer for the merge box, #sidebar-top for reviewers. An issue
-// adds #sidebar-bottom, for issues like it.
+// adds #after-body for its sub-issues and #sidebar-bottom, for issues like
+// it.
 import { computed, reactive, ref } from "vue";
 import type { IssueComment, TimelineItem } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
@@ -19,8 +20,9 @@ import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
 import { from, nameOf, same } from "@/lib/byline";
 import { shortSha } from "@/lib/format";
-import { commitLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
-import { referrer, referrerLink, shortRef } from "@/lib/refs";
+import { commitLink, issueLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
+import { referrer, referrerLink, shortRef, splitName } from "@/lib/refs";
+import { RELATION_KINDS, relationText } from "@/lib/relations";
 import { session } from "@/lib/session";
 import { str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
 import CommentBox from "./CommentBox.vue";
@@ -30,6 +32,7 @@ const props = withDefaults(defineProps<{ t: Thread; repo: RepoRef; noun?: string
 const emit = defineEmits<{ deleted: [] }>();
 defineSlots<{
   event?: (p: { item: TimelineItem }) => unknown;
+  "after-body"?: () => unknown;
   "before-composer"?: () => unknown;
   "sidebar-top"?: () => unknown;
   "sidebar-bottom"?: () => unknown;
@@ -38,7 +41,7 @@ defineSlots<{
 const i = computed(() => props.t.issue.data!);
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
-const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced"]);
+const ISSUE_KINDS = new Set(["comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", ...RELATION_KINDS]);
 
 const draft = ref("");
 const closeAs = ref<CloseReason>("completed");
@@ -89,7 +92,19 @@ const ICONS: Record<string, IconName> = {
   made_confidential: "eye-closed",
   made_public: "eye",
   referenced: "link",
+  parent_added: "issue-tracked-by",
+  parent_removed: "issue-tracked-by",
+  sub_issue_added: "issue-tracks",
+  sub_issue_removed: "issue-tracks",
+  blocked_by_added: "blocked",
+  blocked_by_removed: "blocked",
+  blocking_added: "blocked",
+  blocking_removed: "blocked",
+  related_added: "link",
+  related_removed: "link",
 };
+/** The other issue a relation entry names. */
+const other = (t: TimelineItem) => (t.data?.issue ?? {}) as { repository?: string; number?: number; title?: string };
 const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
 const c = (t: TimelineItem) => t.comment as IssueComment;
 /** Who was assigned: someone here, or on the forge an issue came from. */
@@ -115,6 +130,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
         @save="(b) => t.update({ body: b })"
         @react="t.reactIssue"
       />
+      <slot name="after-body" />
       <ErrorState v-if="t.timeline.error" :error="t.timeline.error" />
       <Loading v-else-if="t.timeline.loading" />
       <template v-for="item in t.timeline.items" :key="item.id">
@@ -165,6 +181,13 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           <template v-else-if="item.kind === 'locked'">locked this {{ locks[str(item, "reason")] ?? "" }}</template>
           <template v-else-if="item.kind === 'made_confidential'">made this confidential</template>
           <template v-else-if="item.kind === 'made_public'">made this public</template>
+          <template v-else-if="RELATION_KINDS.includes(item.kind)">
+            {{ relationText(item.kind) }}
+            <RouterLink v-if="other(item).repository" :to="issueLink(splitName(other(item).repository!), other(item).number!)">
+              {{ other(item).title }} {{ shortRef(repo, splitName(other(item).repository!), other(item).number!) }}
+            </RouterLink>
+            <template v-if="str(item, 'reason') === 'transferred'"> when a repository moved to another owner</template>
+          </template>
           <template v-else>unlocked this</template>
           <RelTime :at="item.at" />
         </div>
