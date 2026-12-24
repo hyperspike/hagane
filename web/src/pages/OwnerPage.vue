@@ -16,7 +16,7 @@ import PackageList from "@/components/PackageList.vue";
 import RepoList from "@/components/RepoList.vue";
 import Loading from "@/components/Loading.vue";
 import { plural } from "@/lib/format";
-import { orgSettingsLink, param } from "@/lib/links";
+import { orgSettingsLink, param, projectsLink } from "@/lib/links";
 import { ORG_SETTINGS_PERMS } from "@/lib/org";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
@@ -99,6 +99,7 @@ const teams = usePaged(
           <RouterLink v-if="packages.items.length || tab === 'packages'" :to="{ query: { tab: 'packages' } }" class="tab" :class="{ active: tab === 'packages' }" :aria-current="tab === 'packages' ? 'page' : undefined">
             <Icon name="package" />Packages
           </RouterLink>
+          <RouterLink :to="projectsLink(org)" class="tab"><Icon name="project" />Projects</RouterLink>
           <RouterLink :to="{ query: { tab: 'activity' } }" class="tab" :class="{ active: tab === 'activity' }" :aria-current="tab === 'activity' ? 'page' : undefined">
             <Icon name="pulse" />Activity
           </RouterLink>

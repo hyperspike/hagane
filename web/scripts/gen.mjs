@@ -86,6 +86,8 @@ const ICONS = [
   "star", "star-fill",
   // Sub-issues and what blocks what.
   "issue-tracks", "issue-tracked-by", "blocked", "arrow-up", "arrow-down",
+  // Projects: their list, layouts, cards and drafts.
+  "project", "table", "project-roadmap", "grabber", "note", "calendar",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

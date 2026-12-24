@@ -94,6 +94,16 @@ export const router = createRouter({
       ],
     },
     { path: "/:owner", name: "owner", component: () => import("@/pages/OwnerPage.vue") },
+    // An owner's projects, under "-" as GitLab puts its own pages. A repo named "-" has no
+    // projects page of its own, so its other pages are unchanged.
+    { path: "/:owner/-/projects", name: "projects", component: () => import("@/pages/ProjectsPage.vue") },
+    { path: "/:owner/-/projects/:number(\\d+)", name: "project", component: () => import("@/pages/ProjectPage.vue") },
+    { path: "/:owner/-/projects/:number(\\d+)/views/:view(\\d+)", name: "project-view", component: () => import("@/pages/ProjectPage.vue") },
+    {
+      path: "/:owner/-/projects/:number(\\d+)/settings/:section(fields|workflows|access)?",
+      name: "project-settings",
+      component: () => import("@/pages/ProjectSettingsPage.vue"),
+    },
     {
       path: "/:owner/:repo",
       component: () => import("@/pages/RepoLayout.vue"),

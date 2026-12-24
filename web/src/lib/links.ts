@@ -176,3 +176,13 @@ export const searchLink = (q: string, type: SearchType = "issues", meaning = fal
   name: "search",
   query: { ...(q ? { q } : {}), ...(type !== "issues" ? { type } : {}), ...(type === "code" && meaning ? { mode: "meaning" } : {}) },
 });
+
+// Projects: an owner's list, a project's views, and its settings.
+export const projectsLink = (owner: string, closed = false): RouteLocationRaw => ({ name: "projects", params: { owner }, query: closed ? { state: "closed" } : {} });
+export const projectLink = (owner: string, number: number, view?: number): RouteLocationRaw =>
+  view ? { name: "project-view", params: { owner, number: String(number), view: String(view) } } : { name: "project", params: { owner, number: String(number) } };
+export type ProjectSection = "" | "fields" | "workflows" | "access";
+export const projectSettingsLink = (owner: string, number: number, section: ProjectSection = ""): RouteLocationRaw => ({
+  name: "project-settings",
+  params: { owner, number: String(number), section },
+});

@@ -7,6 +7,7 @@ import { computed } from "vue";
 import { api } from "@/api/client";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
+import { projectsLink } from "@/lib/links";
 import { withAvatar } from "@/lib/avatars";
 import { session } from "@/lib/session";
 import ActivityFeed, { type FeedQuery } from "./ActivityFeed.vue";
@@ -63,6 +64,7 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
     <section v-if="isUser" class="stack" aria-labelledby="pr-repos">
       <div class="repos-head">
         <h2 id="pr-repos" class="h">Repositories</h2>
+        <RouterLink :to="projectsLink(user.data!.login)" class="small projects-link"><Icon name="project" />Projects</RouterLink>
         <span v-if="mine" class="repos-actions">
           <RouterLink :to="{ name: 'user-deleted' }" class="small">Deleted repositories</RouterLink>
           <RouterLink :to="{ name: 'new-repo', query: { org: user.data!.login } }" class="btn btn-primary btn-small"> <Icon name="plus" />New repository </RouterLink>
@@ -121,6 +123,13 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
 
 .activity-head {
   padding-top: var(--space-4);
+}
+
+.projects-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
 }
 
 .repos-head {
