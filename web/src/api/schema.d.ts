@@ -15805,10 +15805,10 @@ export interface components {
         /** @enum {string} */
         ImportRepoState: "planning" | "planned" | "importing" | "imported" | "failed" | "finished" | "cancelled";
         /**
-         * @description Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
+         * @description Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its sub-issues, links, issue types, fields and projects, bringing its Git LFS files, and scanning the history for secrets.
          * @enum {string}
          */
-        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "pulls" | "events" | "reactions" | "refs" | "lfs" | "scan";
+        ImportPhase: "repo" | "git" | "labels" | "issues" | "comments" | "pulls" | "events" | "reactions" | "refs" | "planning" | "lfs" | "scan";
         ImportNote: {
             /**
              * @description An error keeps the import from starting.
@@ -15823,6 +15823,16 @@ export interface components {
             source: number;
             /** @description How many are here. A reaction by an account since deleted isn't, nor one to a review or a line comment. */
             arrived: number;
+            /** @description How many wait for another repo of the import, and come when it does: a sub-issue or link to an issue there. */
+            waiting?: number;
+        };
+        /** @description Some of one kind that have no home here, and why. Nothing is left out without being counted here. */
+        ImportLeftOut: {
+            /** @enum {string} */
+            kind: "sub_issue" | "issue_link" | "issue_type" | "issue_field" | "field_value" | "project" | "project_item" | "project_field" | "project_view" | "project_workflow" | "epic" | "board" | "iteration" | "weight" | "status" | "custom_field";
+            /** @description How many. 0 when the source wouldn't say. */
+            count: number;
+            why: string;
         };
         ImportFiles: {
             /** @description How many Git LFS files the history names, old versions too. */
@@ -15878,6 +15888,21 @@ export interface components {
             reactions?: components["schemas"]["ImportCount"];
             /** @description Nothing when the history names no Git LFS files. */
             lfs?: components["schemas"]["ImportFiles"];
+            /** @description Its issues' sub-issues, in any repo. */
+            sub_issues?: components["schemas"]["ImportCount"];
+            /** @description What blocks its issues, and what they relate to. */
+            issue_links?: components["schemas"]["ImportCount"];
+            /** @description The types its issues have, matched by name to the owner's, or made. */
+            issue_types?: components["schemas"]["ImportCount"];
+            /** @description The issue fields its issues have values of, matched by name to the owner's, or made. */
+            issue_fields?: components["schemas"]["ImportCount"];
+            field_values?: components["schemas"]["ImportCount"];
+            /** @description The projects that hold its issues or pull requests, or are linked to it. Each is made once for the import, private and with no base role. */
+            projects?: components["schemas"]["ImportCount"];
+            /** @description Its own issues and pull requests in those projects; and, for the repo that made a project, its drafts and the items of repos outside the import. */
+            project_items?: components["schemas"]["ImportCount"];
+            /** @description What has no home here, by kind and reason. */
+            left_out?: components["schemas"]["ImportLeftOut"][];
         };
         ImportRepo: {
             /** Format: uuid */

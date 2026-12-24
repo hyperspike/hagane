@@ -251,3 +251,38 @@ SELECT f.host::text AS host, f.source::text AS source, f.finished_at::timestampt
 
 -- name: ImportedNumbers :many
 SELECT n.iid::bigint AS iid, n.number::bigint AS number FROM hagane_imported_numbers(sqlc.arg(repo_id)::uuid, sqlc.arg(merge)::boolean, sqlc.arg(iids)::bigint[]) n;
+
+-- Planning: sub-issues and links, types and fields, projects (00153).
+
+-- name: ImportStage :one
+SELECT hagane_import_stage(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb)::boolean AS held;
+
+-- name: ImportKinds :one
+SELECT hagane_import_kinds(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(fields)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportValues :one
+SELECT hagane_import_values(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(after)::bigint, sqlc.arg(lim)::int, sqlc.arg(now)::timestamptz)::bigint AS last;
+
+-- name: ImportRelated :many
+SELECT r.number::bigint AS number, r.children::boolean AS children, r.blockers::boolean AS blockers
+FROM hagane_import_related(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(after)::bigint, sqlc.arg(lim)::int) r;
+
+-- name: ImportRelations :one
+SELECT hagane_import_relations(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(rows)::jsonb, sqlc.arg(cursor)::text, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportResolve :one
+SELECT hagane_import_resolve(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(now)::timestamptz)::int AS resolved;
+
+-- name: ImportProject :one
+SELECT hagane_import_project(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(project)::jsonb, sqlc.arg(now)::timestamptz)::jsonb AS made;
+
+-- name: ImportProjectItems :one
+SELECT hagane_import_project_items(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(made)::boolean,
+  sqlc.arg(rows)::jsonb, sqlc.arg(now)::timestamptz)::jsonb AS counts;
+
+-- name: ImportProjectDone :one
+SELECT hagane_import_project_done(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(since)::timestamptz,
+  sqlc.arg(key)::text, sqlc.arg(counts)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- name: ImportTallied :one
+SELECT hagane_import_tallied(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::jsonb AS tally;

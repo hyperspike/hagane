@@ -57,6 +57,9 @@ type Issue struct {
 	Reactions        int
 	Created, Updated time.Time
 	ClosedAt         *time.Time
+	// Plan is its type, values and relation counts, where the forge lists
+	// them with it; nil where it doesn't.
+	Plan *IssuePlan
 }
 
 // Comment is one in a conversation.
@@ -142,4 +145,162 @@ type Reaction struct {
 	Content string
 	By      Account
 	At      time.Time
+}
+
+// --- planning (docs/design/planning.md §9) ---
+//
+// An issue's place among others, the owner's types and fields, and its
+// projects. Numbers are as the forge has them; a GitLab number is an
+// issue's own, and becomes the one here through the import's map.
+
+// IssueRef names an issue there. Repo is "owner/name", or the full path of
+// a GitLab project; "" is the repo being imported.
+type IssueRef struct {
+	Repo   string
+	Number int64
+	Pull   bool // a pull request, or a merge request
+}
+
+// Relations are one issue's sub-issues, parent and links, as its forge
+// says them. A nil list is one the forge didn't say, which leaves those
+// here alone; an empty one has none.
+type Relations struct {
+	Number int64
+	// Children are its sub-issues, in its own order.
+	Children []IssueRef
+	// Parent is the one it is under, from a forge that says it from the
+	// child's side (GitLab). Nil is none, or not said.
+	Parent *IssueRef
+	// BlockedBy and Blocking are the issues it waits for, and that wait
+	// for it. Related are those it relates to.
+	BlockedBy, Blocking, Related []IssueRef
+}
+
+// IssuePlan is what an issue has of planning: its type, and its values of
+// the owner's fields. It comes with the issue where the forge lists them
+// together. Counts say how many relations it has, so that only those with
+// some are asked for theirs.
+type IssuePlan struct {
+	Type   *IssueType
+	Values []IssueValue
+	// SubIssues and BlockedBy are how many it has there.
+	SubIssues, BlockedBy int
+}
+
+// IssueType is an owner's kind of issue. Color is one of Hagane's eight
+// names (gray, blue, green, yellow, orange, red, pink, purple), or "".
+type IssueType struct {
+	ID, Name, Description, Color string
+}
+
+// Option is one of a select field's.
+type Option struct {
+	ID, Name, Color, Description string
+}
+
+// IssueField is an owner's field of issues. Kind is text, number, date or
+// single_select.
+type IssueField struct {
+	ID, Name, Description, Kind string
+	Options                     []Option
+}
+
+// IssueValue is an issue's value of a field, by the field's name and kind:
+// one of Text, Number, Date (YYYY-MM-DD) and Option (a name) is set. A
+// field whose name the forge didn't give has none here.
+type IssueValue struct {
+	Field, Name, Kind string
+	Text              string
+	Number            *float64
+	Date              string
+	Option            *Option
+}
+
+// Project is a project there, with its fields, views and workflows. Its
+// items come apart (ProjectItem).
+type Project struct {
+	ID          string // how its client asks for it again
+	Number      int64
+	Title       string
+	Description string
+	Public      bool
+	Closed      bool
+	Created     time.Time
+	Updated     time.Time
+	Fields      []ProjectField
+	Views       []ProjectView
+	Workflows   []Workflow
+	// LeftOut counts, by what they are, those of its fields, views and
+	// workflows that have no home here.
+	LeftOut map[string]int
+}
+
+// ProjectField is one of a project's own fields. Kind is text, number,
+// date, single_select or iteration.
+type ProjectField struct {
+	ID, Name, Kind string
+	Options        []Option
+	Iteration      *Iteration
+}
+
+// Iteration is how an iteration field's time is cut: Duration days each,
+// from Start (YYYY-MM-DD). A gap between two of Spans is a break.
+type Iteration struct {
+	Duration int
+	Start    string
+	Spans    []Span
+}
+
+// Span is one iteration.
+type Span struct {
+	ID, Title, Start string
+	Duration         int
+}
+
+// ProjectView is one of a project's views. Fields, GroupBy, Column and
+// SortBy each name a field: "field:" and its ProjectField.ID, or one of the
+// issue's own as Hagane calls them (title, assignees, labels, milestone,
+// repository, type, linked_pull_requests, parent_issue,
+// sub_issues_progress, reviewers). Layout is table, board or roadmap.
+type ProjectView struct {
+	Number                  int
+	Name, Layout, Filter    string
+	GroupBy, Column, SortBy string
+	SortDesc                bool
+	Fields                  []string
+}
+
+// Workflow is one of Hagane's built-in ones (item_added, item_closed,
+// pull_merged, item_reopened, status_closes), as the source has it. Field
+// and Option are a ProjectField's ID and one of its options'; Options are
+// those Status sets closed closes with.
+type Workflow struct {
+	Kind          string
+	Enabled       bool
+	Field, Option string
+	Options       []string
+}
+
+// ProjectItem is one of a project's items: an issue, a pull request, or a
+// draft. Issue is nil for a draft, and for one the source wouldn't show.
+type ProjectItem struct {
+	ID               string
+	Issue            *IssueRef
+	Draft            bool
+	Title, Body      string // a draft's
+	Hidden           bool   // its content can't be read there
+	Archived         bool
+	Values           []ItemValue
+	Created, Updated time.Time
+}
+
+// ItemValue is an item's value of one of its project's fields, by the
+// field's ID: one of Text, Number, Date, Option and Span is set, those two
+// by their IDs.
+type ItemValue struct {
+	Field        string
+	Text         string
+	Number       *float64
+	Date         string
+	Option, Span string
 }

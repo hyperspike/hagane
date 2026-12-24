@@ -1113,6 +1113,66 @@ func (e ImportAuth) Valid() bool {
 	}
 }
 
+// Defines values for ImportLeftOutKind.
+const (
+	ImportLeftBoard           ImportLeftOutKind = "board"
+	ImportLeftCustomField     ImportLeftOutKind = "custom_field"
+	ImportLeftEpic            ImportLeftOutKind = "epic"
+	ImportLeftFieldValue      ImportLeftOutKind = "field_value"
+	ImportLeftIssueField      ImportLeftOutKind = "issue_field"
+	ImportLeftIssueLink       ImportLeftOutKind = "issue_link"
+	ImportLeftIssueType       ImportLeftOutKind = "issue_type"
+	ImportLeftIteration       ImportLeftOutKind = "iteration"
+	ImportLeftProject         ImportLeftOutKind = "project"
+	ImportLeftProjectField    ImportLeftOutKind = "project_field"
+	ImportLeftProjectItem     ImportLeftOutKind = "project_item"
+	ImportLeftProjectView     ImportLeftOutKind = "project_view"
+	ImportLeftProjectWorkflow ImportLeftOutKind = "project_workflow"
+	ImportLeftStatus          ImportLeftOutKind = "status"
+	ImportLeftSubIssue        ImportLeftOutKind = "sub_issue"
+	ImportLeftWeight          ImportLeftOutKind = "weight"
+)
+
+// Valid indicates whether the value is a known member of the ImportLeftOutKind enum.
+func (e ImportLeftOutKind) Valid() bool {
+	switch e {
+	case ImportLeftBoard:
+		return true
+	case ImportLeftCustomField:
+		return true
+	case ImportLeftEpic:
+		return true
+	case ImportLeftFieldValue:
+		return true
+	case ImportLeftIssueField:
+		return true
+	case ImportLeftIssueLink:
+		return true
+	case ImportLeftIssueType:
+		return true
+	case ImportLeftIteration:
+		return true
+	case ImportLeftProject:
+		return true
+	case ImportLeftProjectField:
+		return true
+	case ImportLeftProjectItem:
+		return true
+	case ImportLeftProjectView:
+		return true
+	case ImportLeftProjectWorkflow:
+		return true
+	case ImportLeftStatus:
+		return true
+	case ImportLeftSubIssue:
+		return true
+	case ImportLeftWeight:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportNoteLevel.
 const (
 	ImportNoteError   ImportNoteLevel = "error"
@@ -1142,6 +1202,7 @@ const (
 	ImportPhaseIssues    ImportPhase = "issues"
 	ImportPhaseLabels    ImportPhase = "labels"
 	ImportPhaseLfs       ImportPhase = "lfs"
+	ImportPhasePlanning  ImportPhase = "planning"
 	ImportPhasePulls     ImportPhase = "pulls"
 	ImportPhaseReactions ImportPhase = "reactions"
 	ImportPhaseRefs      ImportPhase = "refs"
@@ -1163,6 +1224,8 @@ func (e ImportPhase) Valid() bool {
 	case ImportPhaseLabels:
 		return true
 	case ImportPhaseLfs:
+		return true
+	case ImportPhasePlanning:
 		return true
 	case ImportPhasePulls:
 		return true
@@ -8243,6 +8306,9 @@ type ImportCount struct {
 
 	// Source How many the source says it has.
 	Source int `json:"source"`
+
+	// Waiting How many wait for another repo of the import, and come when it does: a sub-issue or link to an issue there.
+	Waiting *int `json:"waiting,omitempty"`
 }
 
 // ImportFile defines model for ImportFile.
@@ -8332,6 +8398,17 @@ type ImportInstallation struct {
 	Url                string   `json:"url"`
 }
 
+// ImportLeftOut Some of one kind that have no home here, and why. Nothing is left out without being counted here.
+type ImportLeftOut struct {
+	// Count How many. 0 when the source wouldn't say.
+	Count int               `json:"count"`
+	Kind  ImportLeftOutKind `json:"kind"`
+	Why   string            `json:"why"`
+}
+
+// ImportLeftOutKind defines model for ImportLeftOut.Kind.
+type ImportLeftOutKind string
+
 // ImportMapping defines model for ImportMapping.
 type ImportMapping struct {
 	// ConfidentialIssues As in ImportIdentity.
@@ -8375,7 +8452,7 @@ type ImportPage struct {
 	NextCursor *string  `json:"next_cursor,omitempty"`
 }
 
-// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
+// ImportPhase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its sub-issues, links, issue types, fields and projects, bringing its Git LFS files, and scanning the history for secrets.
 type ImportPhase string
 
 // ImportRefCount defines model for ImportRefCount.
@@ -8396,7 +8473,7 @@ type ImportRepo struct {
 	// Name Its name here.
 	Name string `json:"name"`
 
-	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its Git LFS files, and scanning the history for secrets.
+	// Phase Making the repo, fetching its history, bringing its labels and milestones, issues and pull requests, comments, reviews, timelines and reactions, following the references between them, bringing its sub-issues, links, issue types, fields and projects, bringing its Git LFS files, and scanning the history for secrets.
 	Phase ImportPhase `json:"phase"`
 
 	// Plan What the plan found.
@@ -8427,15 +8504,34 @@ type ImportRepoState string
 
 // ImportReport defines model for ImportReport.
 type ImportReport struct {
-	Branches *ImportRefCount `json:"branches,omitempty"`
-	Comments *ImportCount    `json:"comments,omitempty"`
-	Issues   *ImportCount    `json:"issues,omitempty"`
-	Labels   *ImportCount    `json:"labels,omitempty"`
+	Branches    *ImportRefCount `json:"branches,omitempty"`
+	Comments    *ImportCount    `json:"comments,omitempty"`
+	FieldValues *ImportCount    `json:"field_values,omitempty"`
+
+	// IssueFields The issue fields its issues have values of, matched by name to the owner's, or made.
+	IssueFields *ImportCount `json:"issue_fields,omitempty"`
+
+	// IssueLinks What blocks its issues, and what they relate to.
+	IssueLinks *ImportCount `json:"issue_links,omitempty"`
+
+	// IssueTypes The types its issues have, matched by name to the owner's, or made.
+	IssueTypes *ImportCount `json:"issue_types,omitempty"`
+	Issues     *ImportCount `json:"issues,omitempty"`
+	Labels     *ImportCount `json:"labels,omitempty"`
+
+	// LeftOut What has no home here, by kind and reason.
+	LeftOut *[]ImportLeftOut `json:"left_out,omitempty"`
 
 	// Lfs Nothing when the history names no Git LFS files.
 	Lfs          *ImportFiles `json:"lfs,omitempty"`
 	LineComments *ImportCount `json:"line_comments,omitempty"`
 	Milestones   *ImportCount `json:"milestones,omitempty"`
+
+	// ProjectItems Its own issues and pull requests in those projects; and, for the repo that made a project, its drafts and the items of repos outside the import.
+	ProjectItems *ImportCount `json:"project_items,omitempty"`
+
+	// Projects The projects that hold its issues or pull requests, or are linked to it. Each is made once for the import, private and with no base role.
+	Projects *ImportCount `json:"projects,omitempty"`
 
 	// PullHeads The open pull requests, and those whose commits are here. missing has numbers. One opened during the import comes with the next sync.
 	PullHeads   *ImportRefCount  `json:"pull_heads,omitempty"`
@@ -8445,8 +8541,11 @@ type ImportReport struct {
 	SecretRules *[]ImportFinding `json:"secret_rules,omitempty"`
 
 	// Secrets Secrets found in the history. They are recorded, and don't stop the import.
-	Secrets *int64          `json:"secrets,omitempty"`
-	Tags    *ImportRefCount `json:"tags,omitempty"`
+	Secrets *int64 `json:"secrets,omitempty"`
+
+	// SubIssues Its issues' sub-issues, in any repo.
+	SubIssues *ImportCount    `json:"sub_issues,omitempty"`
+	Tags      *ImportRefCount `json:"tags,omitempty"`
 }
 
 // ImportSource defines model for ImportSource.

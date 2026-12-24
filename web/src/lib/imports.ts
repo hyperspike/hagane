@@ -19,7 +19,7 @@ export const stateText = (i: Pick<Import, "state">): string => states[i.state];
 /** Whether the server is at work on it, so the page should look again. */
 export const working = (i: Pick<Import, "state">): boolean => i.state === "planning" || i.state === "importing";
 
-const phases: Record<ImportRepo["phase"], string> = { repo: "Making the repository", git: "Fetching its history", labels: "Bringing its labels and milestones", issues: "Bringing its issues and pull requests", comments: "Bringing the comments", pulls: "Bringing its pull requests and their reviews", events: "Bringing the timelines", reactions: "Bringing the reactions", refs: "Following references between them", lfs: "Bringing its Git LFS files", scan: "Scanning its history for secrets" };
+const phases: Record<ImportRepo["phase"], string> = { repo: "Making the repository", git: "Fetching its history", labels: "Bringing its labels and milestones", issues: "Bringing its issues and pull requests", comments: "Bringing the comments", pulls: "Bringing its pull requests and their reviews", events: "Bringing the timelines", reactions: "Bringing the reactions", refs: "Following references between them", planning: "Bringing sub-issues, types, fields and projects", lfs: "Bringing its Git LFS files", scan: "Scanning its history for secrets" };
 
 /** Whether its plan found something that keeps it from starting. */
 export const cantStart = (r: Pick<ImportRepo, "state" | "plan">): boolean => r.state === "planned" && r.plan.some((n) => n.level === "error");
@@ -47,7 +47,7 @@ export function repoText(r: Pick<ImportRepo, "state" | "phase" | "problem" | "pl
 /** What came over besides git: "3 issues, 14 comments". */
 export function broughtText(r: ImportRepo["report"]): string {
   const of = (n: number | undefined, one: string) => (n ? [`${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`] : []);
-  return [...of(r.issues?.arrived, "issue"), ...of(r.pulls?.arrived, "pull request"), ...of(r.reviews?.arrived, "review"), ...of(r.line_comments?.arrived, "line comment"), ...of(r.comments?.arrived, "comment"), ...of(r.reactions?.arrived, "reaction"), ...of(r.labels?.arrived, "label"), ...of(r.milestones?.arrived, "milestone"), ...of(r.lfs?.arrived, "Git LFS file")].join(", ");
+  return [...of(r.issues?.arrived, "issue"), ...of(r.pulls?.arrived, "pull request"), ...of(r.reviews?.arrived, "review"), ...of(r.line_comments?.arrived, "line comment"), ...of(r.comments?.arrived, "comment"), ...of(r.reactions?.arrived, "reaction"), ...of(r.labels?.arrived, "label"), ...of(r.milestones?.arrived, "milestone"), ...of(r.sub_issues?.arrived, "sub-issue"), ...of(r.issue_links?.arrived, "issue link"), ...of(r.projects?.arrived, "project"), ...of(r.project_items?.arrived, "project item"), ...of(r.lfs?.arrived, "Git LFS file")].join(", ");
 }
 
 /** What keeps an import from starting, a sentence each. */

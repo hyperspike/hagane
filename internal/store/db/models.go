@@ -639,6 +639,36 @@ type ImportNumber struct {
 	Number       int64
 }
 
+type ImportPending struct {
+	ImportID uuid.UUID
+	Kind     string
+	IssueID  uuid.UUID
+	FromRepo uuid.UUID
+	Source   string
+	Number   int64
+	Rank     int32
+}
+
+type ImportPlan struct {
+	ImportRepoID uuid.UUID
+	Number       int64
+	Plan         []byte
+}
+
+type ImportProject struct {
+	ImportID  uuid.UUID
+	SourceID  string
+	ProjectID uuid.UUID
+	MadeBy    *uuid.UUID
+}
+
+type ImportProjectItem struct {
+	ProjectID uuid.UUID
+	SourceID  string
+	ItemID    uuid.UUID
+	SeenAt    time.Time
+}
+
 type ImportRepo struct {
 	ID            uuid.UUID
 	ImportID      uuid.UUID
@@ -669,6 +699,7 @@ type ImportRepo struct {
 	LastNumber    int64
 	FinishedAt    *time.Time
 	Numbered      bool
+	Tally         []byte
 }
 
 type ImportReviewer struct {

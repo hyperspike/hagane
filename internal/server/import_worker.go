@@ -251,6 +251,12 @@ func (j *importJob) phase(ctx context.Context, to string, gen int64, branch stri
 // source signs in to the source, for one repo and no more than perms where
 // the connection can be narrowed, and reads the repo.
 func (j *importJob) source(ctx context.Context, perms map[string]string) (*github.Client, github.Repo, string, error) {
+	return j.sourceFor(ctx, perms, false)
+}
+
+// sourceFor is source, and with wide, for every repo the App may read
+// rather than this one: an issue of another repo can then be named.
+func (j *importJob) sourceFor(ctx context.Context, perms map[string]string, wide bool) (*github.Client, github.Repo, string, error) {
 	owner, name, _ := strings.Cut(j.c.Source, "/")
 	c, err := j.s.openSource(ctx, j.c.ConnectionID, j.c.Host, j.c.Auth, j.c.AppID, j.c.Secret)
 	if err != nil {
@@ -285,7 +291,11 @@ func (j *importJob) source(ctx context.Context, perms map[string]string) (*githu
 	if err != nil {
 		return nil, github.Repo{}, "", err
 	}
-	tok, until, err := c.InstallationToken(ctx, in, []int64{r.ID}, perms)
+	repos := []int64{r.ID}
+	if wide {
+		repos = nil
+	}
+	tok, until, err := c.InstallationToken(ctx, in, repos, perms)
 	if err != nil {
 		return nil, github.Repo{}, "", err
 	}
@@ -295,7 +305,7 @@ func (j *importJob) source(ctx context.Context, perms map[string]string) (*githu
 		if j.s.now().Add(5 * time.Minute).Before(until) {
 			return tok, nil
 		}
-		t, u, err := c.InstallationToken(ctx, in, []int64{r.ID}, perms)
+		t, u, err := c.InstallationToken(ctx, in, repos, perms)
 		if err == nil {
 			tok, until = t, u
 		}
@@ -371,7 +381,8 @@ func (j *importJob) plan(ctx context.Context) error {
 		issues = "no issues, which are turned off there"
 	}
 	note(api.ImportNoteInfo, "brings", "Branches, tags, labels and milestones come over, with "+many(n.Pulls, "pull request")+" and "+issues+".")
-	note(api.ImportNoteInfo, "leaves", "Releases and projects don't, in this version.")
+	note(api.ImportNoteInfo, "planning", "Sub-issues, what blocks what, issue types and fields come over too, and the projects its issues are in.")
+	note(api.ImportNoteInfo, "leaves", "Releases don't, in this version.")
 	if n.Pulls > 0 {
 		note(api.ImportNoteInfo, "reviews", "Approvals from there are shown, and count toward no merge here.")
 	}

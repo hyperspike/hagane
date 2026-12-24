@@ -81,6 +81,17 @@ type issue struct {
 	UpdatedAt   time.Time     `json:"updated_at"`
 	ClosedAt    *time.Time    `json:"closed_at"`
 	Pull        *struct{}     `json:"pull_request"`
+	// What planning has of it.
+	RepoURL   string       `json:"repository_url"`
+	Type      *issueType   `json:"type"`
+	Values    []fieldValue `json:"issue_field_values"`
+	SubIssues *struct {
+		Total int `json:"total"`
+	} `json:"sub_issues_summary"`
+	Dependencies *struct {
+		BlockedBy      int `json:"blocked_by"`
+		TotalBlockedBy int `json:"total_blocked_by"`
+	} `json:"issue_dependencies_summary"`
 }
 
 func id(n int64) string { return strconv.FormatInt(n, 10) }
@@ -100,6 +111,9 @@ func (i issue) neutral() importer.Issue {
 	}
 	for _, a := range i.Assignees {
 		out.Assignees = append(out.Assignees, a.neutral())
+	}
+	if i.Pull == nil { // a pull request has no type, values or sub-issues
+		out.Plan = i.plan()
 	}
 	return out
 }
@@ -219,6 +233,8 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 		switch e.Type {
 		case "NOT_FOUND":
 			continue
+		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
+			return &Error{Forge: "GitHub", Status: http.StatusForbidden, Message: strings.ToValidUTF8(e.Message[:min(len(e.Message), 500)], "")}
 		case "RATE_LIMITED", "RATE_LIMIT":
 			until := c.now().Add(time.Minute)
 			if at, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil {

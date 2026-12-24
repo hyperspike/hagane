@@ -244,6 +244,9 @@ func (g *gitlabRepo) IssuesPage(ctx context.Context, next string) ([]importer.Is
 	if err != nil {
 		return nil, "", err
 	}
+	if err := g.plans(ctx, is); err != nil {
+		return nil, "", err
+	}
 	if err := g.here(ctx, is); err != nil {
 		return nil, "", err
 	}

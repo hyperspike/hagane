@@ -80,7 +80,11 @@ type Server struct {
 	storage   *httptest.Server
 	// Git serves the repos themselves, when set.
 	Git http.Handler
-	now func() time.Time
+	// Fields are orgs' issue fields, by the org's login in lower case.
+	// Projects are owners' projects.
+	Fields   map[string][]*Field
+	Projects []*Project
+	now      func() time.Time
 }
 
 type token struct {
@@ -197,7 +201,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	install := map[string]any{"id": 9, "account": map[string]any{"id": 1, "login": "old-acme", "type": "Organization"}, "repository_selection": "all",
 		"html_url": "javascript:alert(1)"}
 	perms := map[string]string{}
-	for _, p := range []string{"contents", "issues", "metadata", "pull_requests"} {
+	for _, p := range []string{"contents", "issues", "metadata", "organization_projects", "pull_requests"} {
 		if !slices.Contains(s.Missing, p) {
 			perms[p] = "read"
 		}
@@ -241,6 +245,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			no(http.StatusNotFound, "Not Found")
 		}
+	case len(parts) == 3 && parts[0] == "orgs" && parts[2] == "issue-fields" && (bearer == PersonalToken || s.tokens[bearer].perms != nil):
+		s.fields(w, r, parts[1])
 	case path == "/user" && bearer == PersonalToken:
 		w.Header().Set("GitHub-Authentication-Token-Expiration", s.now().Add(30*24*time.Hour).UTC().Format("2006-01-02 15:04:05 MST"))
 		reply(w, http.StatusOK, map[string]any{"login": "olga"})

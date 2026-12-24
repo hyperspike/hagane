@@ -65,6 +65,12 @@ type Issue struct {
 	Deleted bool
 	// Skipped leaves it out of listings, as when one slips past a page.
 	Skipped bool
+	// Planning: its type and values, its sub-issues in their order, and
+	// the issues it is blocked by.
+	Type      *IssueType
+	Values    []Value
+	SubIssues []Ref
+	BlockedBy []Ref
 }
 
 // node is its id in GraphQL.
@@ -118,6 +124,7 @@ func (s *Server) issue(x *Repo, i *Issue) map[string]any {
 			out["milestone"] = s.milestone(m)
 		}
 	}
+	s.planIssue(x, i, out)
 	return out
 }
 
@@ -169,8 +176,15 @@ func (s *Server) issues(w http.ResponseWriter, r *http.Request, x *Repo, path st
 			if fmt.Sprint(i.Number) != n || i.Deleted {
 				continue
 			}
-			if rest == "" {
+			switch rest {
+			case "":
 				reply(w, http.StatusOK, s.issue(x, i))
+				return true
+			case "sub_issues":
+				s.related(w, r, x, i.SubIssues)
+				return true
+			case "dependencies/blocked_by":
+				s.related(w, r, x, i.BlockedBy)
 				return true
 			}
 			for _, c := range i.Comments {
@@ -204,6 +218,14 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request, bearer string) 
 	s.Queries++
 	if s.Heavy > 0 && len(in.Vars.IDs) > s.Heavy {
 		reply(w, http.StatusBadGateway, map[string]any{"message": "This may be the result of a timeout"})
+		return
+	}
+	if d, errs, ok := s.projects(bearer, in.Query, in.Vars.IDs, in.Vars.ID, in.Vars.After, in.Vars.Owner, in.Vars.Name); ok {
+		out := map[string]any{"data": d}
+		if errs != nil {
+			out["errors"] = errs
+		}
+		reply(w, http.StatusOK, out)
 		return
 	}
 	if d, ok := s.about(bearer, in.Query, in.Vars.IDs, in.Vars.ID, in.Vars.After); ok {

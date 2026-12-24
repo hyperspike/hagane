@@ -39,6 +39,17 @@ type importForge interface {
 	Text(ctx context.Context, body string) (string, error)
 	// URL is the page of an issue there, by its number here.
 	URL(ctx context.Context, number int64) (string, error)
+
+	// Planning (import_planning.go). IssueFields are the owner's, as the
+	// source lists them; none when it won't say. Relations are an issue's,
+	// by its number here; children and blockers say which to read.
+	IssueFields(ctx context.Context) ([]importer.IssueField, error)
+	Relations(ctx context.Context, number int64, children, blockers bool) (importer.Relations, error)
+	// ProjectsOf names the projects that hold any of these issues or pull
+	// requests, by their nodes; with none, those linked to the repo.
+	ProjectsOf(ctx context.Context, nodes []string) ([]string, error)
+	Project(ctx context.Context, id string) (importer.Project, error)
+	ProjectItems(ctx context.Context, id, next string) ([]importer.ProjectItem, string, error)
 }
 
 // importReactions are those on one thing. count is how many it has there,
@@ -52,7 +63,8 @@ type importReactions struct {
 type githubRepo struct {
 	c           *github.Client
 	owner, name string
-	siblings    map[string]string // the import's other repos: a name there, in lower case, to the one here
+	siblings    map[string]string     // the import's other repos: a name there, in lower case, to the one here
+	fields      []importer.IssueField // the owner's issue fields, once read
 }
 
 func (g *githubRepo) repo() string { return g.owner + "/" + g.name }
@@ -77,11 +89,36 @@ func (g *githubRepo) Milestones(ctx context.Context) ([]importer.Milestone, erro
 }
 
 func (g *githubRepo) IssuesPage(ctx context.Context, next string) ([]importer.Issue, string, error) {
-	return g.c.IssuesPage(ctx, g.owner, g.name, next)
+	is, after, err := g.c.IssuesPage(ctx, g.owner, g.name, next)
+	if err == nil {
+		err = g.named(ctx, is)
+	}
+	return is, after, err
 }
 
 func (g *githubRepo) Issue(ctx context.Context, number int64) (importer.Issue, error) {
-	return g.c.Issue(ctx, g.owner, g.name, number)
+	i, err := g.c.Issue(ctx, g.owner, g.name, number)
+	if err == nil {
+		err = g.named(ctx, []importer.Issue{i})
+	}
+	return i, err
+}
+
+// named gives issues' values their fields' names, where GitHub didn't.
+func (g *githubRepo) named(ctx context.Context, is []importer.Issue) error {
+	for _, i := range is {
+		if i.Plan == nil {
+			continue
+		}
+		for _, v := range i.Plan.Values {
+			if v.Name == "" {
+				fs, err := g.IssueFields(ctx)
+				github.Named(is, fs)
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (g *githubRepo) CommentsPage(ctx context.Context, next string) ([]importer.Comment, string, bool, error) {

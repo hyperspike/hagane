@@ -168,7 +168,8 @@ func (j *importJob) metadata(ctx context.Context) error {
 	steps := []struct {
 		phase string
 		do    func(context.Context) error
-	}{{"labels", m.labels}, {"issues", m.issues}, {"comments", m.comments}, {"pulls", m.pulls}, {"events", m.events}, {"reactions", m.reactions}, {"refs", m.references}}
+	}{{"labels", m.labels}, {"issues", m.issues}, {"comments", m.comments}, {"pulls", m.pulls}, {"events", m.events}, {"reactions", m.reactions}, {"refs", m.references},
+		{"planning", m.planning}}
 	for _, s := range steps {
 		if j.c.Phase != s.phase {
 			continue
@@ -286,6 +287,9 @@ func or(t *time.Time, other time.Time) *time.Time {
 // --- issues ---
 
 func (m *issueJob) writeIssues(ctx context.Context, is []importer.Issue, cursor string) error {
+	if err := m.stage(ctx, is); err != nil {
+		return err
+	}
 	rows := []importIssue{}
 	for _, i := range is {
 		body, err := m.text(ctx, i.Body, i.Number)
@@ -628,5 +632,5 @@ func (m *issueJob) references(ctx context.Context) error {
 			return err
 		}
 	}
-	return m.phase(ctx, "lfs", 0, "", api.ImportReport{})
+	return m.phase(ctx, "planning", 0, "", api.ImportReport{})
 }
