@@ -1,5 +1,7 @@
 # Behaviour analytics for security: mapping, flagging, auditing, rejection (2026-12-24)
 
+*Research, 2026-12-24. Dan answered §9 the same day; §10 records the answers. The design comes next, together with clone auditing (roadmap #13).*
+
 **Method:** an inventory of what `main` (70fd7858) records and enforces today, plus web research on GitHub, GitLab, Bitbucket Data Center, Forgejo, the IdPs (Entra, Okta, Google Workspace), incident write-ups, standards and EU privacy rules. Anything not confirmed against a primary source is marked **[unverified]**.
 
 **The four verbs**, as this document uses them:
@@ -139,3 +141,15 @@ Three layers, each built on what exists:
 7. **Detection rules:** built-in Go rules only, or a Sigma subset customers can add? Recommended: built-in first, with the rule shape chosen so Sigma correlations map onto it.
 8. **Agents:** refuse trust-boundary crossings in-line by default, or flag only?
 9. **Order against roadmap #13 (clone auditing) and #5 (token policy):** the signal path is the same work as clone auditing. Recommended: design them together, so that #13 becomes this design's first slice.
+
+## 10. Decided (2026-12-24)
+
+1. **Signals:** partitioned Postgres plus counters in Valkey plus the Iceberg export, as recommended. The signal tables may move to a database of their own on the same Postgres instance (as Codeboard's graph has); the design decides.
+2. **Posture is configurable per rule, and freeze is the default.**
+3. **`frozen` is a new reversible principal state,** and owners can list and revoke other members' sessions and tokens.
+4. **ASN by default; full geolocation is opt-in.**
+5. **People see their own data,** on a page of its own in settings, made to look good: where they've signed in from, which credentials were used where, findings about them. **Org owners see the data of their org's users and agents.**
+6. **Findings are seen by membership:** you see your own; an org owner sees findings about the org's members and agents; an enterprise owner sees all of them. The design confirms this.
+7. **Rules are built-in and custom.** Custom rules can be managed through MCP as well as the API.
+8. **Agent trust-boundary crossings are refused in-line by default.**
+9. **Designed together with clone auditing (roadmap #13),** which is the first slice.
