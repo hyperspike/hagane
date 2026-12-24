@@ -9,7 +9,7 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
 - Forgejo 17.0.4;
 - GitLab 19.7 (2026-12-17), self-managed, every tier;
 - GitHub.com as of December 2026, and GitHub Enterprise Server 3.23 (2026-12-15);
-- Hagane `main` at 95a1a3ed (migrations up to 00127).
+- Hagane `main` at 95a1a3ed (migrations up to 00127), with what has closed since marked up to cae64a99 (00137).
 
 **Method:**
 - **Hagane:** the spec, migrations, server and SPA were read for each feature. The code was not run.
@@ -42,9 +42,9 @@ What is left to build, and in what order, is in the [roadmap](../roadmap.md).
 4. **Security scanning is a paid tier everywhere.** GitLab puts it in Ultimate and GitHub in Advanced Security.
    - Hagane has push protection, OSV advisories with reachability, and SARIF upload.
    - It has no scanners of its own, no SBOM export, no licence compliance and no private vulnerability reports.
-5. **Several cheap gaps are noticed in a first hour of use:**
-   - Templates (00133), stars (00134), CSV tables, language statistics, maths and Mermaid were added since.
-   - The Hagane server had no metrics endpoint (added since, 00132).
+5. **The cheap gaps noticed in a first hour of use are closed.**
+   - Templates (00133), stars (00134), CSV tables, language statistics, maths, Mermaid, live logs and a metrics endpoint (00132) were added since.
+   - Follows, notebooks and contributor graphs are still missing.
 
 ## What they lack
 

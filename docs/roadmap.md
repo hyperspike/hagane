@@ -5,7 +5,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 - what enterprises ask for ([gap analysis](research/enterprise.md));
 - what our own designs left for later.
 
-**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127). "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
+**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127); the states were brought up to date at cae64a99 (00137). "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
 
 **Size** compares the items with work already done:
 - **S** is one slice, like LFS over SSH;
@@ -46,9 +46,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Repo templates (finish), stars, follows | S | Now (#4) |
-| Mermaid, maths, CSV and notebook rendering | S | Now (#4) |
-| Language stats, contributor and commit graphs | S | Now, stats only (#4); graphs later |
+| Follows | S | Later; templates (00133) and stars (00134) are done |
+| Notebook rendering | S | Later; Mermaid, maths and CSV are done |
+| Contributor and commit graphs | S | Later; language stats are done |
 | Issue dependencies and sub-issues | M | Next (#6) |
 | Issue types and custom fields | M | Next (#6) |
 | Project boards | M | Next (#6); agents could use them as work queues |
@@ -73,7 +73,6 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | Check runs with annotations, test and coverage reports | M | Next (#8) |
 | Named approval rules, each with its own approvers | M | Later; counts, CODEOWNERS and review tiers cover most of it |
-| Live log streaming | S | Now (#4) |
 | Pipeline graph; linting a workflow before the push | S each | Later |
 | A deployments API for outside tools | S | Later; deployments are read-only, and only jobs make them |
 | More triggers: create, delete, label, fork, checks | S | Later |
@@ -152,6 +151,10 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | LFS files on Garage, Ceph and the cloud stores, and direct S3 transfers (00127) on AWS | MinIO and a directory only |
 | The GitHub App flow and an import from a real GitHub org | A fake server only |
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
+| Repo templates and language stats against gitdb | The fake gitdb only |
+| Following a job's log while a real runner writes it | A test runner over the API |
+| Mermaid inside the SPA | Headless Chrome, on a test page that does what the SPA does |
+| The first-hour screens: templates, stars, CSV, languages, live logs | Not looked at in a browser |
 | gitdb's hardware soak, game day and benchmarks | Open, by the architecture's §2 |
 
 ## Closed since 2026-12-23
