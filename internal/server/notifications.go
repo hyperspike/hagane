@@ -40,12 +40,14 @@ var notifyRules = map[string]notifyRule{
 	"issue_comment.created":       {everyone: true},
 	"pull_review.submitted":       {everyone: true},
 	"pull_review_comment.created": {everyone: true},
-	"issue.edited":                {},
-	"pull.edited":                 {},
-	"issue_comment.edited":        {},
-	"pull_review_comment.edited":  {},
-	"issue.assigned":              {},
-	"pull.review_requested":       {},
+	// A parent whose last open sub-issue closed (planning.md §1).
+	"issue.sub_issues_completed": {everyone: true},
+	"issue.edited":               {},
+	"pull.edited":                {},
+	"issue_comment.edited":       {},
+	"pull_review_comment.edited": {},
+	"issue.assigned":             {},
+	"pull.review_requested":      {},
 }
 
 func notifyTypes() []string {

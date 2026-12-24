@@ -253,7 +253,7 @@ const createIssue = `-- name: CreateIssue :one
 INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, confidential, created_at, updated_at)
 VALUES ($1, $2, $3::text, $4, $5, $6,
   $7, $8, $9, $10, $10)
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank
 `
 
 type CreateIssueParams struct {
@@ -308,6 +308,8 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 		&i.ImportAuthorID,
 		&i.ImportClosedBy,
 		&i.ImportedAt,
+		&i.ParentID,
+		&i.SubIssueRank,
 	)
 	return i, err
 }
@@ -480,7 +482,7 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (IssueCo
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
+SELECT id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
 `
 
 type GetIssueParams struct {
@@ -517,6 +519,8 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 		&i.ImportAuthorID,
 		&i.ImportClosedBy,
 		&i.ImportedAt,
+		&i.ParentID,
+		&i.SubIssueRank,
 	)
 	return i, err
 }
@@ -922,7 +926,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]I
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential, i.import_author_id, i.import_closed_by, i.imported_at FROM issues i
+SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential, i.import_author_id, i.import_closed_by, i.imported_at, i.parent_id, i.sub_issue_rank FROM issues i
 WHERE i.repo_id = $1 AND i.kind = 'issue' AND i.deleted_at IS NULL
   AND ($2::text = 'all' OR i.state = $2::text)
   AND (cardinality($3::text[]) = 0 OR (
@@ -1019,6 +1023,8 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 			&i.ImportAuthorID,
 			&i.ImportClosedBy,
 			&i.ImportedAt,
+			&i.ParentID,
+			&i.SubIssueRank,
 		); err != nil {
 			return nil, err
 		}
@@ -1497,7 +1503,7 @@ UPDATE issues SET title = $1, body = $2, state = $3,
   milestone_id = $7, locked_at = $8, lock_reason = $9,
   confidential = $10, updated_at = $11
 WHERE id = $12 AND deleted_at IS NULL
-RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at
+RETURNING id, repo_id, number, kind, title, body, state, state_reason, author_id, on_behalf_of, milestone_id, locked_at, lock_reason, comments, created_at, updated_at, closed_at, closed_by, deleted_at, deleted_by, confidential, import_author_id, import_closed_by, imported_at, parent_id, sub_issue_rank
 `
 
 type UpdateIssueParams struct {
@@ -1557,6 +1563,8 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 		&i.ImportAuthorID,
 		&i.ImportClosedBy,
 		&i.ImportedAt,
+		&i.ParentID,
+		&i.SubIssueRank,
 	)
 	return i, err
 }

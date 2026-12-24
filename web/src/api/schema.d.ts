@@ -2599,6 +2599,251 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/issues/{number}/sub_issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an issue's sub-issues
+         * @description In the parent's order. They may be in any repo of the owner; only those
+         *     you can read are listed. A parent has at most 100.
+         */
+        get: operations["listSubIssues"];
+        put?: never;
+        /**
+         * Add a sub-issue
+         * @description Makes another issue of the same owner a sub-issue of this one, last in
+         *     its order. You need repo.issues.triage on the sub-issue's repo; this
+         *     one's you need only read. A pull request is never a parent or a child.
+         *     Refused (409) when it has a parent already (unless replace_parent), when
+         *     it would be below itself, more than 8 deep, or the parent's 101st.
+         */
+        post: operations["addSubIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/sub_issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a sub-issue
+         * @description The sub-issue stays, without a parent. You need repo.issues.triage on
+         *     its repo; this one's you need only read.
+         */
+        delete: operations["removeSubIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/sub_issues/priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move a sub-issue in its parent's order
+         * @description The order is the parent's own, so this needs repo.issues.triage on the
+         *     parent's repo. Give after_id or before_id: a sub-issue of the same
+         *     parent that you can read.
+         */
+        patch: operations["reprioritizeSubIssue"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/parent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an issue's parent
+         * @description 404 when it has none, or none you can read.
+         */
+        get: operations["getIssueParent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the issues that block an issue
+         * @description Only those you can read. An issue is blocked while any of them is open; that stops nothing.
+         */
+        get: operations["listIssueBlockedBy"];
+        put?: never;
+        /**
+         * Mark an issue as blocked by another
+         * @description The other is an issue of the same owner you can read. Refused (409) when
+         *     it would make issues block each other in a circle, or give an issue more
+         *     than 50 of either.
+         */
+        post: operations["addIssueBlockedBy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description The other issue's id. */
+                issue_id: components["parameters"]["LinkedIssueIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Say an issue is no longer blocked by another */
+        delete: operations["removeIssueBlockedBy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/dependencies/blocking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the issues an issue blocks
+         * @description Only those you can read. Change them from the blocked issue (addIssueBlockedBy).
+         */
+        get: operations["listIssueBlocking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the issues related to an issue
+         * @description Only those you can read. A relation is shown on both issues.
+         */
+        get: operations["listRelatedIssues"];
+        put?: never;
+        /**
+         * Relate an issue to another
+         * @description The other is an issue of the same owner you can read. At most 50 to an issue (409).
+         */
+        post: operations["addRelatedIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/related/{issue_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description The other issue's id. */
+                issue_id: components["parameters"]["LinkedIssueIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Say an issue is no longer related to another */
+        delete: operations["removeRelatedIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/reactions/{content}": {
         parameters: {
             query?: never;
@@ -5670,7 +5915,10 @@ export interface paths {
          *     `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
          *     `is:draft` (`state:` and `type:` take the same values),
          *     `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
-         *     `label:name` (each given must be on it; quote names with spaces) and
+         *     `label:name` (each given must be on it; quote names with spaces),
+         *     `parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,
+         *     `is:blocked` (an open issue blocks it), `is:blocking` (open, and it
+         *     blocks an open issue), each counting only issues you can read, and
          *     `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
          *     `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
          *     `or`. With words it sorts by best match, without by newest. When this
@@ -9750,6 +9998,15 @@ export interface components {
             closed_by?: components["schemas"]["PrincipalRef"];
             /** @description Open pull requests that close it when they merge, that you can read. Only from getIssue. */
             closing_pulls?: components["schemas"]["IssueLink"][];
+            /** @description Its parent issue, when it has one you can read. */
+            parent?: components["schemas"]["RelatedIssue"];
+            sub_issues_summary: components["schemas"]["SubIssuesSummary"];
+            issue_dependencies_summary: components["schemas"]["IssueDependenciesSummary"];
+            /**
+             * @description Only in the answer to closing it: its parent, which is open and whose
+             *     sub-issues are now all closed. Nothing closes it; this offers to.
+             */
+            parent_ready_to_close?: components["schemas"]["IssueRef"];
             /** @description What the caller may do to this issue, so a client can show only that. */
             viewer_can: {
                 /** @description Change the title and body. */
@@ -10021,6 +10278,106 @@ export interface components {
             title: string;
             state: components["schemas"]["IssueState"];
         };
+        /**
+         * @description An issue linked to another: a parent, a sub-issue, one that blocks or is
+         *     blocked, or a related one. It is always of the same owner, in this repo or
+         *     another, and only one you can read is ever listed.
+         */
+        RelatedIssue: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Its repo's full name.
+             * @example acme/widgets
+             */
+            repository: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+            state: components["schemas"]["IssueState"];
+            state_reason?: components["schemas"]["StateReason"];
+            confidential: boolean;
+            /** Format: date-time */
+            closed_at?: string | null;
+        };
+        RelatedIssueList: {
+            items: components["schemas"]["RelatedIssue"][];
+        };
+        /** @description The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted. */
+        SubIssuesSummary: {
+            total: number;
+            completed: number;
+            /** @description completed of total, in whole percent (0 when there are none). */
+            percent_completed: number;
+        };
+        /** @description How many issues you can read block this one or are blocked by it. It is blocked while any that block it are open. */
+        IssueDependenciesSummary: {
+            /** @description Open issues that block it. */
+            blocked_by: number;
+            total_blocked_by: number;
+            /** @description Open issues it blocks. */
+            blocking: number;
+            total_blocking: number;
+        };
+        /** @description An issue to close, as owner, repo and number. */
+        IssueRef: {
+            owner: string;
+            repo: string;
+            /** Format: int64 */
+            number: number;
+        };
+        /**
+         * @description The issue to make a sub-issue: by id (sub_issue_id, as in GitHub), or by
+         *     number, in repository (owner/name, this repo when left out). It must be an
+         *     issue of the same owner. You need repo.issues.triage on its repo.
+         */
+        AddSubIssue: {
+            /** Format: uuid */
+            sub_issue_id?: string;
+            /** @example acme/widgets */
+            repository?: string;
+            /** Format: int64 */
+            number?: number;
+            /** @description Move it here from the parent it has. Without this, one that has a parent is refused (409). */
+            replace_parent?: boolean;
+        };
+        /** @description The sub-issue to take off, by id or by number, as in AddSubIssue. You need repo.issues.triage on its repo. */
+        RemoveSubIssue: {
+            /** Format: uuid */
+            sub_issue_id?: string;
+            repository?: string;
+            /** Format: int64 */
+            number?: number;
+        };
+        /**
+         * @description Moves a sub-issue, by id or by number as in AddSubIssue, to just after
+         *     after_id or just before before_id: give one of them, a sub-issue of the
+         *     same parent.
+         */
+        ReprioritizeSubIssue: {
+            /** Format: uuid */
+            sub_issue_id?: string;
+            repository?: string;
+            /** Format: int64 */
+            number?: number;
+            /** Format: uuid */
+            after_id?: string;
+            /** Format: uuid */
+            before_id?: string;
+        };
+        /**
+         * @description The other issue: by id (issue_id, as in GitHub), or by number, in
+         *     repository (owner/name, this repo when left out). It must be an issue of
+         *     the same owner that you can read.
+         */
+        LinkIssue: {
+            /** Format: uuid */
+            issue_id?: string;
+            /** @example acme/widgets */
+            repository?: string;
+            /** Format: int64 */
+            number?: number;
+        };
         IssuePage: {
             items: components["schemas"]["Issue"][];
             next_cursor?: string | null;
@@ -10102,7 +10459,12 @@ export interface components {
          *     closed and reopened (state_reason), renamed (from, to), labeled and
          *     unlabeled (label: name, color), assigned and unassigned (assignee:
          *     login), milestoned and demilestoned (milestone: title), locked
-         *     (reason) and unlocked, made_confidential and made_public. On a pull request, line_commented is a new
+         *     (reason) and unlocked, made_confidential and made_public. parent_added,
+         *     parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added,
+         *     blocked_by_removed, blocking_added, blocking_removed, related_added and
+         *     related_removed have the other issue in data issue (id, repository,
+         *     number, title, state) as it is now, and are listed only while you can read it;
+         *     data reason is transferred when a repo moved to another owner. On a pull request, line_commented is a new
          *     line-comment thread started outside a review: data comment_id, path,
          *     line (start_line for a range), side and commit_sha; read the thread
          *     with listPullReviewComments. restacked is a pull request moved off
@@ -10124,7 +10486,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -10154,7 +10516,10 @@ export interface components {
              *     issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
              *     issue.unassigned, issue.milestoned, issue.demilestoned,
              *     issue.locked, issue.unlocked, issue.made_confidential,
-             *     issue.made_public, issue_comment.created,
+             *     issue.made_public, issue.parent_changed, issue.sub_issues_changed,
+             *     issue.links_changed (blocks), issue.related_changed,
+             *     issue.sub_issues_completed (its last open sub-issue closed),
+             *     issue_comment.created,
              *     issue_comment.edited, issue_comment.deleted, and likewise for
              *     pull requests, reviews, pushes and the rest. Changes to a repo are
              *     repo.created, repo.forked, repo.imported, repo.renamed,
@@ -13835,6 +14200,8 @@ export interface components {
         IdempotencyKeyParam: string;
         IssueNumberParam: number;
         IssueCommentIDParam: string;
+        /** @description The other issue's id. */
+        LinkedIssueIDParam: string;
         LabelIDParam: string;
         MilestoneIDParam: string;
         ReactionContentParam: components["schemas"]["ReactionContent"];
@@ -18960,6 +19327,366 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSubIssues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sub-issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedIssueList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addSubIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSubIssue"];
+            };
+        };
+        responses: {
+            /** @description The parent, as changed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeSubIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveSubIssue"];
+            };
+        };
+        responses: {
+            /** @description The parent, as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    reprioritizeSubIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReprioritizeSubIssue"];
+            };
+        };
+        responses: {
+            /** @description The parent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getIssueParent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The parent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedIssue"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listIssueBlockedBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issues that block it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedIssueList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addIssueBlockedBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIssue"];
+            };
+        };
+        responses: {
+            /** @description The issue, as changed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeIssueBlockedBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description The other issue's id. */
+                issue_id: components["parameters"]["LinkedIssueIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue, as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listIssueBlocking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issues it blocks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedIssueList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRelatedIssues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The related issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedIssueList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addRelatedIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIssue"];
+            };
+        };
+        responses: {
+            /** @description The issue, as changed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeRelatedIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description The other issue's id. */
+                issue_id: components["parameters"]["LinkedIssueIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue, as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

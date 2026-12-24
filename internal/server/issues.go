@@ -327,6 +327,9 @@ func (s *Server) issuesAPI(ctx context.Context, sc scope, issues []db.Issue) ([]
 		a.ViewerCan.Delete = sc.p != nil && sc.has("repo.issues.delete")
 		out = append(out, a)
 	}
+	if err := relations(ctx, issues, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -883,6 +886,11 @@ func (s *Server) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestObje
 	out, err := s.issueAPI(ctx, sc, i)
 	if err != nil {
 		return nil, err
+	}
+	if slices.Contains(typs, "issue.closed") {
+		if out.ParentReadyToClose, err = s.readyToClose(ctx, sc, i); err != nil {
+			return nil, err
+		}
 	}
 	issueAudited(ctx, i, map[string]any{"changed": typs})
 	for _, t := range typs {

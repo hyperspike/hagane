@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -257,6 +258,10 @@ func (s *Server) ListIssueTimeline(ctx context.Context, req api.ListIssueTimelin
 	if err != nil {
 		return nil, internalError(err)
 	}
+	others, err := timelineIssues(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
 		it := api.TimelineItem{Id: r.ID, Kind: api.TimelineItemKind(r.Kind), At: r.At}
 		if r.Kind == "comment" {
@@ -266,6 +271,17 @@ func (s *Server) ListIssueTimeline(ctx context.Context, req api.ListIssueTimelin
 			it.Actor = bylineOf(by, r.ActorID, r.ImportActorID)
 			if err := json.Unmarshal(r.Data, &it.Data); err != nil {
 				return nil, internalError(err)
+			}
+			if slices.Contains(relationKinds, r.Kind) {
+				// The other issue as it is now, and only while the caller reads it.
+				raw, _ := it.Data["issue_id"].(string)
+				id, _ := uuid.Parse(raw)
+				o, ok := others[id]
+				if !ok {
+					continue
+				}
+				delete(it.Data, "issue_id")
+				it.Data["issue"] = o
 			}
 		}
 		page.Items = append(page.Items, it)
@@ -354,4 +370,22 @@ func (s *Server) RemoveIssueCommentReaction(ctx context.Context, req api.RemoveI
 		return nil, err
 	}
 	return api.RemoveIssueCommentReaction200JSONResponse(out), nil
+}
+
+// timelineIssues are the issues the relation entries of rows name, that
+// the caller reads.
+func timelineIssues(ctx context.Context, rows []db.IssueTimelineRow) (map[uuid.UUID]api.RelatedIssue, error) {
+	ids := idSet{}
+	for _, r := range rows {
+		if !slices.Contains(relationKinds, r.Kind) {
+			continue
+		}
+		var d struct {
+			IssueID uuid.UUID `json:"issue_id"`
+		}
+		if json.Unmarshal(r.Data, &d) == nil && d.IssueID != uuid.Nil {
+			ids.add(&d.IssueID)
+		}
+	}
+	return relatedByID(ctx, ids.list())
 }

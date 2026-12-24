@@ -105,7 +105,12 @@ func New(native http.Handler, find Lookup, base string) http.Handler {
 		"GET /repos/{owner}/{repo}/issues/{number}/comments":          (*call).comments,
 		"POST /repos/{owner}/{repo}/issues/{number}/comments":         (*call).createComment,
 		"PATCH /repos/{owner}/{repo}/issues/comments/{id}":            (*call).editComment,
-		"DELETE /repos/{owner}/{repo}/issues/comments/{id}":           (*call).deleteComment,
+		// A comment's, or a dependency's, which Go's patterns can't tell apart.
+		"DELETE /repos/{owner}/{repo}/issues/{number}/{what}":     (*call).deleteUnder,
+		"GET /repos/{owner}/{repo}/issues/{number}/dependencies":  (*call).dependencies,
+		"POST /repos/{owner}/{repo}/issues/{number}/dependencies": (*call).addDependency,
+		"GET /repos/{owner}/{repo}/issues/{number}/blocks":        (*call).blocks,
+		"POST /repos/{owner}/{repo}/issues/{number}/blocks":       (*call).addBlock,
 
 		"GET /repos/{owner}/{repo}/tags":                   (*call).tags,
 		"GET /repos/{owner}/{repo}/tags/{tag}":             (*call).tag,

@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listIssueBlocking
+  summary: List the issues an issue blocks
+  description: Only those you can read. Change them from the blocked issue (addIssueBlockedBy).
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The issues it blocks.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RelatedIssueList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

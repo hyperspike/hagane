@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -67,9 +68,11 @@ func split(q string, keys []string) (text string, terms []term, err error) {
 		key, value, ok := strings.Cut(w, ":")
 		neg := strings.HasPrefix(key, "-")
 		bare := strings.ToLower(strings.TrimPrefix(key, "-"))
-		// Text, not a qualifier: no key (C:x, "quoted:x"), or a value that
-		// is part of the word (std::vector, http://x).
-		if !ok || !isKey(bare) || strings.HasPrefix(value, ":") || strings.HasPrefix(value, "/") {
+		// Text, not a qualifier: no key (C:x, "quoted:x"), a hyphenated
+		// word that is no key here (e-mail:), or a value that is part of
+		// the word (std::vector, http://x).
+		if !ok || !isKey(bare) || (strings.Contains(bare, "-") && !slices.Contains(keys, bare)) ||
+			strings.HasPrefix(value, ":") || strings.HasPrefix(value, "/") {
 			words = append(words, w)
 			continue
 		}
@@ -89,13 +92,14 @@ func split(q string, keys []string) (text string, terms []term, err error) {
 }
 
 // isKey: a qualifier's key is a word of letters, at least two, so a
-// drive letter (C:) stays text.
+// drive letter (C:) stays text. A hyphen may join two words
+// (parent-issue).
 func isKey(k string) bool {
-	if len(k) < 2 || len(k) > 12 {
+	if len(k) < 2 || len(k) > 12 || k[0] == '-' || k[len(k)-1] == '-' {
 		return false
 	}
 	for _, r := range k {
-		if r < 'a' || r > 'z' {
+		if (r < 'a' || r > 'z') && r != '-' {
 			return false
 		}
 	}
@@ -157,6 +161,15 @@ type Issues struct {
 	Authors, Assignees []string
 	// Labels must all be on an issue (by name, case-insensitively).
 	Labels []string
+	// Parent, when set, keeps to the sub-issues of that issue
+	// (parent-issue:owner/name#N); the backend resolves it, and one the
+	// request can't read has none.
+	Parent *IssueName
+	// SubIssues keeps to issues with sub-issues (has:sub-issues); Blocked
+	// to those an open issue blocks (is:blocked), and Blocking to open
+	// ones that block an open issue (is:blocking). Each counts only the
+	// issues the request reads.
+	SubIssues, Blocked, Blocking bool
 	// Sort is "best-match" (the default with text), "created" (without),
 	// "updated" or "comments"; Desc orders largest first.
 	Sort string
@@ -167,11 +180,35 @@ type Issues struct {
 	Only []uuid.UUID
 }
 
-var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort"}
+// IssueName is owner/name#number.
+type IssueName struct {
+	Repo   RepoName
+	Number int64
+}
+
+// Relational reports whether q filters on sub-issues or links, which
+// only Postgres answers: whether a link counts depends on who asks.
+func (q Issues) Relational() bool { return q.Parent != nil || q.SubIssues || q.Blocked || q.Blocking }
+
+var issueKeys = []string{"is", "state", "type", "repo", "org", "author", "assignee", "label", "sort", "parent-issue", "has"}
+
+func issueName(v string) (IssueName, error) {
+	repo, num, ok := strings.Cut(v, "#")
+	n, err := strconv.ParseInt(num, 10, 64)
+	if !ok || err != nil || n < 1 {
+		return IssueName{}, errorf("parent-issue:%s: an issue is owner/name#number", v)
+	}
+	r, err := repoName(repo)
+	if err != nil {
+		return IssueName{}, errorf("parent-issue:%s: an issue is owner/name#number", v)
+	}
+	return IssueName{Repo: r, Number: n}, nil
+}
 
 // ParseIssues reads an issue search. is: takes issue, pr, open, closed,
-// merged, unmerged, draft, confidential; sort: takes created, updated or comments, with
-// -asc or -desc.
+// merged, unmerged, draft, confidential, blocked, blocking; has: takes
+// sub-issues; parent-issue: an issue (owner/name#N); sort: takes created,
+// updated or comments, with -asc or -desc.
 func ParseIssues(q string) (Issues, error) {
 	text, terms, err := split(q, issueKeys)
 	if err != nil {
@@ -219,8 +256,31 @@ func ParseIssues(q string) (Issues, error) {
 			case v == "confidential" && t.key == "is":
 				out.Confidential = ptr(true)
 				err = kind("issue")
+			case v == "blocked" && t.key == "is":
+				out.Blocked = true
+				err = kind("issue")
+			case v == "blocking" && t.key == "is":
+				out.Blocking = true
+				err = kind("issue")
 			default:
-				err = errorf("%s:%s: is: takes issue, pr, open, closed, merged, unmerged, draft or confidential", t.key, t.value)
+				err = errorf("%s:%s: is: takes issue, pr, open, closed, merged, unmerged, draft, confidential, blocked or blocking", t.key, t.value)
+			}
+		case "has":
+			if v != "sub-issues" {
+				err = errorf("has:%s: has: takes sub-issues", t.value)
+				break
+			}
+			out.SubIssues = true
+			err = kind("issue")
+		case "parent-issue":
+			if out.Parent != nil {
+				err = errorf("an issue has one parent: give parent-issue: once")
+				break
+			}
+			var n IssueName
+			if n, err = issueName(t.value); err == nil {
+				out.Parent = &n
+				err = kind("issue")
 			}
 		case "repo":
 			var r RepoName

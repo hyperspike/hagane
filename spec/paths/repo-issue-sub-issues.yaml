@@ -1,0 +1,51 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listSubIssues
+  summary: List an issue's sub-issues
+  description: |
+    In the parent's order. They may be in any repo of the owner; only those
+    you can read are listed. A parent has at most 100.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The sub-issues.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RelatedIssueList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addSubIssue
+  summary: Add a sub-issue
+  description: |
+    Makes another issue of the same owner a sub-issue of this one, last in
+    its order. You need repo.issues.triage on the sub-issue's repo; this
+    one's you need only read. A pull request is never a parent or a child.
+    Refused (409) when it has a parent already (unless replace_parent), when
+    it would be below itself, more than 8 deep, or the parent's 101st.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.parent.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddSubIssue'}
+  responses:
+    '201':
+      description: The parent, as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

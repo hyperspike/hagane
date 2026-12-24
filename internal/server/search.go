@@ -212,7 +212,8 @@ func login(ctx context.Context, l string) (*uuid.UUID, error) {
 func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
 	arg := db.SearchIssuesParams{Text: sq.Text, Kind: sq.Kind, State: sq.State, Merged: sq.Merged, Draft: sq.Draft,
 		Repos: []string{}, Orgs: lowerAll(sq.Orgs), Labels: lowerAll(sq.Labels), Sort: sq.Sort, Descending: sq.Desc,
-		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential}
+		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential,
+		HasSubIssues: sq.SubIssues, Blocked: sq.Blocked, Blocking: sq.Blocking}
 	if sq.Only != nil && len(sq.Only) == 0 {
 		return search.Hits{}, nil
 	}
@@ -227,6 +228,11 @@ func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (se
 	}
 	if len(sq.Assignees) > 0 {
 		if arg.AssigneeID, err = login(ctx, sq.Assignees[0]); err != nil {
+			return search.Hits{}, err
+		}
+	}
+	if sq.Parent != nil {
+		if arg.ParentID, err = parentOf(ctx, *sq.Parent); err != nil {
 			return search.Hits{}, err
 		}
 	}
@@ -254,4 +260,24 @@ func (pgSearch) Orgs(ctx context.Context, sq search.Orgs, p search.Page) (search
 		return search.Hits{}, err
 	}
 	return hitsOf(rows, func(r db.SearchOrgsRow) (uuid.UUID, float64, int32) { return r.ID, r.Score, r.Total }), nil
+}
+
+// parentOf resolves parent-issue: as the request reads it; one it can't
+// read is uuid.Nil, which is nobody's parent.
+func parentOf(ctx context.Context, n search.IssueName) (*uuid.UUID, error) {
+	r, err := q(ctx).RepoByName(ctx, db.RepoByNameParams{Owner: n.Repo.Owner, Name: n.Repo.Name})
+	if store.NotFound(err) {
+		return &uuid.Nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	i, err := q(ctx).GetIssue(ctx, db.GetIssueParams{RepoID: r.ID, Number: n.Number})
+	if store.NotFound(err) {
+		return &uuid.Nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &i.ID, nil
 }

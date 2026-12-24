@@ -1,0 +1,44 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listRelatedIssues
+  summary: List the issues related to an issue
+  description: Only those you can read. A relation is shown on both issues.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The related issues.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RelatedIssueList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addRelatedIssue
+  summary: Relate an issue to another
+  description: The other is an issue of the same owner you can read. At most 50 to an issue (409).
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.links.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/LinkIssue'}
+  responses:
+    '201':
+      description: The issue, as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,86 @@
+RelatedIssue:
+  type: object
+  description: |
+    An issue linked to another: a parent, a sub-issue, one that blocks or is
+    blocked, or a related one. It is always of the same owner, in this repo or
+    another, and only one you can read is ever listed.
+  required: [id, repository, number, title, state, confidential]
+  properties:
+    id: {type: string, format: uuid}
+    repository: {type: string, description: Its repo's full name., example: acme/widgets}
+    number: {type: integer, format: int64}
+    title: {type: string}
+    state: {$ref: 'issues.yaml#/IssueState'}
+    state_reason: {$ref: 'issues.yaml#/StateReason'}
+    confidential: {type: boolean}
+    closed_at: {type: string, format: date-time, nullable: true}
+RelatedIssueList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/RelatedIssue'}}
+SubIssuesSummary:
+  type: object
+  description: The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
+  required: [total, completed, percent_completed]
+  properties:
+    total: {type: integer}
+    completed: {type: integer}
+    percent_completed: {type: integer, description: 'completed of total, in whole percent (0 when there are none).'}
+IssueDependenciesSummary:
+  type: object
+  description: How many issues you can read block this one or are blocked by it. It is blocked while any that block it are open.
+  required: [blocked_by, total_blocked_by, blocking, total_blocking]
+  properties:
+    blocked_by: {type: integer, description: Open issues that block it.}
+    total_blocked_by: {type: integer}
+    blocking: {type: integer, description: Open issues it blocks.}
+    total_blocking: {type: integer}
+IssueRef:
+  type: object
+  description: An issue to close, as owner, repo and number.
+  required: [owner, repo, number]
+  properties:
+    owner: {type: string}
+    repo: {type: string}
+    number: {type: integer, format: int64}
+AddSubIssue:
+  type: object
+  description: |
+    The issue to make a sub-issue: by id (sub_issue_id, as in GitHub), or by
+    number, in repository (owner/name, this repo when left out). It must be an
+    issue of the same owner. You need repo.issues.triage on its repo.
+  properties:
+    sub_issue_id: {type: string, format: uuid}
+    repository: {type: string, minLength: 3, maxLength: 200, example: acme/widgets}
+    number: {type: integer, format: int64, minimum: 1}
+    replace_parent: {type: boolean, description: 'Move it here from the parent it has. Without this, one that has a parent is refused (409).'}
+RemoveSubIssue:
+  type: object
+  description: The sub-issue to take off, by id or by number, as in AddSubIssue. You need repo.issues.triage on its repo.
+  properties:
+    sub_issue_id: {type: string, format: uuid}
+    repository: {type: string, minLength: 3, maxLength: 200}
+    number: {type: integer, format: int64, minimum: 1}
+ReprioritizeSubIssue:
+  type: object
+  description: |
+    Moves a sub-issue, by id or by number as in AddSubIssue, to just after
+    after_id or just before before_id: give one of them, a sub-issue of the
+    same parent.
+  properties:
+    sub_issue_id: {type: string, format: uuid}
+    repository: {type: string, minLength: 3, maxLength: 200}
+    number: {type: integer, format: int64, minimum: 1}
+    after_id: {type: string, format: uuid}
+    before_id: {type: string, format: uuid}
+LinkIssue:
+  type: object
+  description: |
+    The other issue: by id (issue_id, as in GitHub), or by number, in
+    repository (owner/name, this repo when left out). It must be an issue of
+    the same owner that you can read.
+  properties:
+    issue_id: {type: string, format: uuid}
+    repository: {type: string, minLength: 3, maxLength: 200, example: acme/widgets}
+    number: {type: integer, format: int64, minimum: 1}

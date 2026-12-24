@@ -73,6 +73,82 @@
     }
   },
   {
+    "name": "add_issue_blocked_by",
+    "title": "Mark an issue as blocked by another",
+    "description": "Mark an issue as blocked by another. The other is an issue of the same owner you can read. Refused (409) when\nit would make issues block each other in a circle, or give an issue more\nthan 50 of either.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "The other issue: by id (issue_id, as in GitHub), or by number, in\nrepository (owner/name, this repo when left out). It must be an issue of\nthe same owner that you can read.\n",
+          "properties": {
+            "issue_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "number": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "repository": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueBlockedBy",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by"
+    }
+  },
+  {
     "name": "add_issue_comment_reaction",
     "title": "React to a comment",
     "description": "React to a comment.",
@@ -306,6 +382,162 @@
       "id": "addIssueReaction",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/issues/{number}/reactions"
+    }
+  },
+  {
+    "name": "add_related_issue",
+    "title": "Relate an issue to another",
+    "description": "Relate an issue to another. The other is an issue of the same owner you can read. At most 50 to an issue (409).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "The other issue: by id (issue_id, as in GitHub), or by number, in\nrepository (owner/name, this repo when left out). It must be an issue of\nthe same owner that you can read.\n",
+          "properties": {
+            "issue_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "number": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "repository": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addRelatedIssue",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/related"
+    }
+  },
+  {
+    "name": "add_sub_issue",
+    "title": "Add a sub-issue",
+    "description": "Add a sub-issue. Makes another issue of the same owner a sub-issue of this one, last in\nits order. You need repo.issues.triage on the sub-issue's repo; this\none's you need only read. A pull request is never a parent or a child.\nRefused (409) when it has a parent already (unless replace_parent), when\nit would be below itself, more than 8 deep, or the parent's 101st.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "The issue to make a sub-issue: by id (sub_issue_id, as in GitHub), or by\nnumber, in repository (owner/name, this repo when left out). It must be an\nissue of the same owner. You need repo.issues.triage on its repo.\n",
+          "properties": {
+            "number": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "replace_parent": {
+              "description": "Move it here from the parent it has. Without this, one that has a parent is refused (409).",
+              "type": "boolean"
+            },
+            "repository": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            },
+            "sub_issue_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addSubIssue",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/sub_issues"
     }
   },
   {
@@ -5576,6 +5808,61 @@
     }
   },
   {
+    "name": "get_issue_parent",
+    "title": "Get an issue's parent",
+    "description": "Get an issue's parent. 404 when it has none, or none you can read.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getIssueParent",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/parent"
+    }
+  },
+  {
     "name": "get_job_logs",
     "title": "Get a job's log",
     "description": "Get a job's log. The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.",
@@ -9473,6 +9760,116 @@
     }
   },
   {
+    "name": "list_issue_blocked_by",
+    "title": "List the issues that block an issue",
+    "description": "List the issues that block an issue. Only those you can read. An issue is blocked while any of them is open; that stops nothing.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueBlockedBy",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by"
+    }
+  },
+  {
+    "name": "list_issue_blocking",
+    "title": "List the issues an issue blocks",
+    "description": "List the issues an issue blocks. Only those you can read. Change them from the blocked issue (addIssueBlockedBy).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueBlocking",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/dependencies/blocking"
+    }
+  },
+  {
     "name": "list_issue_comments",
     "title": "List an issue's comments",
     "description": "List an issue's comments. Oldest first.",
@@ -11305,6 +11702,61 @@
     }
   },
   {
+    "name": "list_related_issues",
+    "title": "List the issues related to an issue",
+    "description": "List the issues related to an issue. Only those you can read. A relation is shown on both issues.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRelatedIssues",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/related"
+    }
+  },
+  {
     "name": "list_releases",
     "title": "List releases",
     "description": "List releases. The newest first. With repo.releases.write, drafts come before them.",
@@ -12245,6 +12697,61 @@
       "id": "listStarredRepos",
       "method": "GET",
       "path": "/user/starred"
+    }
+  },
+  {
+    "name": "list_sub_issues",
+    "title": "List an issue's sub-issues",
+    "description": "List an issue's sub-issues. In the parent's order. They may be in any repo of the owner; only those\nyou can read are listed. A parent has at most 100.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listSubIssues",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/sub_issues"
     }
   },
   {
@@ -13481,6 +13988,71 @@
     }
   },
   {
+    "name": "remove_issue_blocked_by",
+    "title": "Say an issue is no longer blocked by another",
+    "description": "Say an issue is no longer blocked by another.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "issue_id": {
+          "description": "The other issue's id.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "issue_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "issue_id": {
+          "in": "path",
+          "name": "issue_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeIssueBlockedBy",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id}"
+    }
+  },
+  {
     "name": "remove_issue_comment_reaction",
     "title": "Take back your reaction to a comment",
     "description": "Take back your reaction to a comment.",
@@ -13830,6 +14402,147 @@
     }
   },
   {
+    "name": "remove_related_issue",
+    "title": "Say an issue is no longer related to another",
+    "description": "Say an issue is no longer related to another.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "issue_id": {
+          "description": "The other issue's id.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "issue_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "issue_id": {
+          "in": "path",
+          "name": "issue_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeRelatedIssue",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/related/{issue_id}"
+    }
+  },
+  {
+    "name": "remove_sub_issue",
+    "title": "Remove a sub-issue",
+    "description": "Remove a sub-issue. The sub-issue stays, without a parent. You need repo.issues.triage on\nits repo; this one's you need only read.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "The sub-issue to take off, by id or by number, as in AddSubIssue. You need repo.issues.triage on its repo.",
+          "properties": {
+            "number": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "repository": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            },
+            "sub_issue_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeSubIssue",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/sub_issue"
+    }
+  },
+  {
     "name": "rename_branch",
     "title": "Rename a branch",
     "description": "Rename a branch. Updates open pull request bases and rulesets that name the branch. Needs a human's approval before it runs.",
@@ -13968,6 +14681,90 @@
       "id": "replaceTopics",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/topics"
+    }
+  },
+  {
+    "name": "reprioritize_sub_issue",
+    "title": "Move a sub-issue in its parent's order",
+    "description": "Move a sub-issue in its parent's order. The order is the parent's own, so this needs repo.issues.triage on the\nparent's repo. Give after_id or before_id: a sub-issue of the same\nparent that you can read.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Moves a sub-issue, by id or by number as in AddSubIssue, to just after\nafter_id or just before before_id: give one of them, a sub-issue of the\nsame parent.\n",
+          "properties": {
+            "after_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "before_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "number": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "repository": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            },
+            "sub_issue_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "reprioritizeSubIssue",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/issues/{number}/sub_issues/priority"
     }
   },
   {
@@ -14779,7 +15576,7 @@
   {
     "name": "search_issues",
     "title": "Search issues and pull requests",
-    "description": "Search issues and pull requests. Issues and pull requests across every repo you can read, matching words\nin their title, body or comments, and qualifiers:\n`is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,\n`is:draft` (`state:` and `type:` take the same values),\n`repo:owner/name`, `org:login`, `author:login`, `assignee:login`,\n`label:name` (each given must be on it; quote names with spaces) and\n`sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or\n`-desc`. Words may be \"quoted phrases\", `-excluded`, or joined with\n`or`. With words it sorts by best match, without by newest. When this\nHagane has an embedding model, best match also finds issues close in\nmeaning to the words: the best 100 word matches and those are ranked\ntogether, and `total_count` counts them too.\nOnly the first 1000 matches can be paged to: narrow the query instead.",
+    "description": "Search issues and pull requests. Issues and pull requests across every repo you can read, matching words\nin their title, body or comments, and qualifiers:\n`is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,\n`is:draft` (`state:` and `type:` take the same values),\n`repo:owner/name`, `org:login`, `author:login`, `assignee:login`,\n`label:name` (each given must be on it; quote names with spaces),\n`parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,\n`is:blocked` (an open issue blocks it), `is:blocking` (open, and it\nblocks an open issue), each counting only issues you can read, and\n`sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or\n`-desc`. Words may be \"quoted phrases\", `-excluded`, or joined with\n`or`. With words it sorts by best match, without by newest. When this\nHagane has an embedding model, best match also finds issues close in\nmeaning to the words: the best 100 word matches and those are ranked\ntogether, and `total_count` counts them too.\nOnly the first 1000 matches can be paged to: narrow the query instead.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

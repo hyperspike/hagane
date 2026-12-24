@@ -2425,6 +2425,10 @@ const (
 	TimelineAutoMergeDisabled     TimelineItemKind = "auto_merge_disabled"
 	TimelineAutoMergeEnabled      TimelineItemKind = "auto_merge_enabled"
 	TimelineBaseChanged           TimelineItemKind = "base_changed"
+	TimelineBlockedByAdded        TimelineItemKind = "blocked_by_added"
+	TimelineBlockedByRemoved      TimelineItemKind = "blocked_by_removed"
+	TimelineBlockingAdded         TimelineItemKind = "blocking_added"
+	TimelineBlockingRemoved       TimelineItemKind = "blocking_removed"
 	TimelineClosed                TimelineItemKind = "closed"
 	TimelineComment               TimelineItemKind = "comment"
 	TimelineConvertedToDraft      TimelineItemKind = "converted_to_draft"
@@ -2437,8 +2441,12 @@ const (
 	TimelineMadePublic            TimelineItemKind = "made_public"
 	TimelineMerged                TimelineItemKind = "merged"
 	TimelineMilestoned            TimelineItemKind = "milestoned"
+	TimelineParentAdded           TimelineItemKind = "parent_added"
+	TimelineParentRemoved         TimelineItemKind = "parent_removed"
 	TimelineReadyForReview        TimelineItemKind = "ready_for_review"
 	TimelineReferenced            TimelineItemKind = "referenced"
+	TimelineRelatedAdded          TimelineItemKind = "related_added"
+	TimelineRelatedRemoved        TimelineItemKind = "related_removed"
 	TimelineRemovedFromMergeQueue TimelineItemKind = "removed_from_merge_queue"
 	TimelineRenamed               TimelineItemKind = "renamed"
 	TimelineReopened              TimelineItemKind = "reopened"
@@ -2447,6 +2455,8 @@ const (
 	TimelineReviewRequestRemoved  TimelineItemKind = "review_request_removed"
 	TimelineReviewRequested       TimelineItemKind = "review_requested"
 	TimelineReviewed              TimelineItemKind = "reviewed"
+	TimelineSubIssueAdded         TimelineItemKind = "sub_issue_added"
+	TimelineSubIssueRemoved       TimelineItemKind = "sub_issue_removed"
 	TimelineUnassigned            TimelineItemKind = "unassigned"
 	TimelineUnlabeled             TimelineItemKind = "unlabeled"
 	TimelineUnlocked              TimelineItemKind = "unlocked"
@@ -2464,6 +2474,14 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineAutoMergeEnabled:
 		return true
 	case TimelineBaseChanged:
+		return true
+	case TimelineBlockedByAdded:
+		return true
+	case TimelineBlockedByRemoved:
+		return true
+	case TimelineBlockingAdded:
+		return true
+	case TimelineBlockingRemoved:
 		return true
 	case TimelineClosed:
 		return true
@@ -2489,9 +2507,17 @@ func (e TimelineItemKind) Valid() bool {
 		return true
 	case TimelineMilestoned:
 		return true
+	case TimelineParentAdded:
+		return true
+	case TimelineParentRemoved:
+		return true
 	case TimelineReadyForReview:
 		return true
 	case TimelineReferenced:
+		return true
+	case TimelineRelatedAdded:
+		return true
+	case TimelineRelatedRemoved:
 		return true
 	case TimelineRemovedFromMergeQueue:
 		return true
@@ -2508,6 +2534,10 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineReviewRequested:
 		return true
 	case TimelineReviewed:
+		return true
+	case TimelineSubIssueAdded:
+		return true
+	case TimelineSubIssueRemoved:
 		return true
 	case TimelineUnassigned:
 		return true
@@ -4142,6 +4172,20 @@ type AddSigningKey struct {
 	Title     *string         `json:"title,omitempty"`
 }
 
+// AddSubIssue The issue to make a sub-issue: by id (sub_issue_id, as in GitHub), or by
+// number, in repository (owner/name, this repo when left out). It must be an
+// issue of the same owner. You need repo.issues.triage on its repo.
+type AddSubIssue struct {
+	Number *int64 `json:"number,omitempty"`
+
+	// ReplaceParent Move it here from the parent it has. Without this, one that has a parent is refused (409).
+	ReplaceParent *bool `json:"replace_parent,omitempty"`
+
+	// Repository Example: acme/widgets
+	Repository *string             `json:"repository,omitempty"`
+	SubIssueId *openapi_types.UUID `json:"sub_issue_id,omitempty"`
+}
+
 // Agent defines model for Agent.
 type Agent struct {
 	CreatedAt   time.Time `json:"created_at"`
@@ -5527,7 +5571,10 @@ type Event struct {
 	// issue.deleted, issue.labeled, issue.unlabeled, issue.assigned,
 	// issue.unassigned, issue.milestoned, issue.demilestoned,
 	// issue.locked, issue.unlocked, issue.made_confidential,
-	// issue.made_public, issue_comment.created,
+	// issue.made_public, issue.parent_changed, issue.sub_issues_changed,
+	// issue.links_changed (blocks), issue.related_changed,
+	// issue.sub_issues_completed (its last open sub-issue closed),
+	// issue_comment.created,
 	// issue_comment.edited, issue_comment.deleted, and likewise for
 	// pull requests, reviews, pushes and the rest. Changes to a repo are
 	// repo.created, repo.forked, repo.imported, repo.renamed,
@@ -7416,13 +7463,23 @@ type Issue struct {
 
 	// ImportedAssignees Who was assigned on the forge it was imported from.
 	ImportedAssignees *[]ImportedAccount `json:"imported_assignees,omitempty"`
-	Labels            []Label            `json:"labels"`
-	LockReason        *LockReason        `json:"lock_reason,omitempty"`
-	Locked            bool               `json:"locked"`
-	Milestone         *Milestone         `json:"milestone,omitempty"`
+
+	// IssueDependenciesSummary How many issues you can read block this one or are blocked by it. It is blocked while any that block it are open.
+	IssueDependenciesSummary IssueDependenciesSummary `json:"issue_dependencies_summary"`
+	Labels                   []Label                  `json:"labels"`
+	LockReason               *LockReason              `json:"lock_reason,omitempty"`
+	Locked                   bool                     `json:"locked"`
+	Milestone                *Milestone               `json:"milestone,omitempty"`
 
 	// Number Per repo, shared with pull requests; never reused.
 	Number int64 `json:"number"`
+
+	// Parent Its parent issue, when it has one you can read.
+	Parent *RelatedIssue `json:"parent,omitempty"`
+
+	// ParentReadyToClose Only in the answer to closing it: its parent, which is open and whose
+	// sub-issues are now all closed. Nothing closes it; this offers to.
+	ParentReadyToClose *IssueRef `json:"parent_ready_to_close,omitempty"`
 
 	// PullRequest It is a pull request's conversation: see getPull at the same number.
 	PullRequest *bool `json:"pull_request,omitempty"`
@@ -7433,8 +7490,11 @@ type Issue struct {
 
 	// StateReason Why the issue is in its state; reopened after a reopen.
 	StateReason *StateReason `json:"state_reason,omitempty"`
-	Title       string       `json:"title"`
-	UpdatedAt   time.Time    `json:"updated_at"`
+
+	// SubIssuesSummary The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
+	SubIssuesSummary SubIssuesSummary `json:"sub_issues_summary"`
+	Title            string           `json:"title"`
+	UpdatedAt        time.Time        `json:"updated_at"`
 
 	// ViewerCan What the caller may do to this issue, so a client can show only that.
 	ViewerCan struct {
@@ -7493,6 +7553,17 @@ type IssueCommentPage struct {
 	NextCursor *string        `json:"next_cursor"`
 }
 
+// IssueDependenciesSummary How many issues you can read block this one or are blocked by it. It is blocked while any that block it are open.
+type IssueDependenciesSummary struct {
+	// BlockedBy Open issues that block it.
+	BlockedBy int `json:"blocked_by"`
+
+	// Blocking Open issues it blocks.
+	Blocking       int `json:"blocking"`
+	TotalBlockedBy int `json:"total_blocked_by"`
+	TotalBlocking  int `json:"total_blocking"`
+}
+
 // IssueLabelNames defines model for IssueLabelNames.
 type IssueLabelNames struct {
 	Labels []string `json:"labels"`
@@ -7517,6 +7588,13 @@ type IssuePage struct {
 
 	// TotalCount How many match in all: only with count.
 	TotalCount *int `json:"total_count,omitempty"`
+}
+
+// IssueRef An issue to close, as owner, repo and number.
+type IssueRef struct {
+	Number int64  `json:"number"`
+	Owner  string `json:"owner"`
+	Repo   string `json:"repo"`
 }
 
 // IssueSearchHit An issue or pull request that matched. getIssue (or getPull) at the same number has the rest.
@@ -7740,6 +7818,17 @@ type LfsObject struct {
 // LinkIdpGroup defines model for LinkIdpGroup.
 type LinkIdpGroup struct {
 	GroupId openapi_types.UUID `json:"group_id"`
+}
+
+// LinkIssue The other issue: by id (issue_id, as in GitHub), or by number, in
+// repository (owner/name, this repo when left out). It must be an issue of
+// the same owner that you can read.
+type LinkIssue struct {
+	IssueId *openapi_types.UUID `json:"issue_id,omitempty"`
+	Number  *int64              `json:"number,omitempty"`
+
+	// Repository Example: acme/widgets
+	Repository *string `json:"repository,omitempty"`
 }
 
 // LockIssue defines model for LockIssue.
@@ -8854,6 +8943,31 @@ type RefRules struct {
 	Rules []AppliedRule `json:"rules"`
 }
 
+// RelatedIssue An issue linked to another: a parent, a sub-issue, one that blocks or is
+// blocked, or a related one. It is always of the same owner, in this repo or
+// another, and only one you can read is ever listed.
+type RelatedIssue struct {
+	ClosedAt     *time.Time         `json:"closed_at"`
+	Confidential bool               `json:"confidential"`
+	Id           openapi_types.UUID `json:"id"`
+	Number       int64              `json:"number"`
+
+	// Repository Its repo's full name.
+	//
+	// Example: acme/widgets
+	Repository string     `json:"repository"`
+	State      IssueState `json:"state"`
+
+	// StateReason Why the issue is in its state; reopened after a reopen.
+	StateReason *StateReason `json:"state_reason,omitempty"`
+	Title       string       `json:"title"`
+}
+
+// RelatedIssueList defines model for RelatedIssueList.
+type RelatedIssueList struct {
+	Items []RelatedIssue `json:"items"`
+}
+
 // Release defines model for Release.
 type Release struct {
 	Assets []ReleaseAsset `json:"assets"`
@@ -8923,6 +9037,13 @@ type ReleaseNotes struct {
 type ReleasePage struct {
 	Items      []Release `json:"items"`
 	NextCursor *string   `json:"next_cursor"`
+}
+
+// RemoveSubIssue The sub-issue to take off, by id or by number, as in AddSubIssue. You need repo.issues.triage on its repo.
+type RemoveSubIssue struct {
+	Number     *int64              `json:"number,omitempty"`
+	Repository *string             `json:"repository,omitempty"`
+	SubIssueId *openapi_types.UUID `json:"sub_issue_id,omitempty"`
 }
 
 // RenameBranch defines model for RenameBranch.
@@ -9056,6 +9177,17 @@ type RepositorySearchPage struct {
 
 	// TotalCount How many match in all.
 	TotalCount int `json:"total_count"`
+}
+
+// ReprioritizeSubIssue Moves a sub-issue, by id or by number as in AddSubIssue, to just after
+// after_id or just before before_id: give one of them, a sub-issue of the
+// same parent.
+type ReprioritizeSubIssue struct {
+	AfterId    *openapi_types.UUID `json:"after_id,omitempty"`
+	BeforeId   *openapi_types.UUID `json:"before_id,omitempty"`
+	Number     *int64              `json:"number,omitempty"`
+	Repository *string             `json:"repository,omitempty"`
+	SubIssueId *openapi_types.UUID `json:"sub_issue_id,omitempty"`
 }
 
 // RequiredStatusCheck defines model for RequiredStatusCheck.
@@ -9796,6 +9928,15 @@ type StepSummaryPage struct {
 	Items []StepSummary `json:"items"`
 }
 
+// SubIssuesSummary The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
+type SubIssuesSummary struct {
+	Completed int `json:"completed"`
+
+	// PercentCompleted completed of total, in whole percent (0 when there are none).
+	PercentCompleted int `json:"percent_completed"`
+	Total            int `json:"total"`
+}
+
 // SubmitPullReview defines model for SubmitPullReview.
 type SubmitPullReview struct {
 	// Body Replaces the pending review's body if given; required to request changes or comment without line comments.
@@ -10003,7 +10144,12 @@ type TierThresholdsFrom struct {
 // closed and reopened (state_reason), renamed (from, to), labeled and
 // unlabeled (label: name, color), assigned and unassigned (assignee:
 // login), milestoned and demilestoned (milestone: title), locked
-// (reason) and unlocked, made_confidential and made_public. On a pull request, line_commented is a new
+// (reason) and unlocked, made_confidential and made_public. parent_added,
+// parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added,
+// blocked_by_removed, blocking_added, blocking_removed, related_added and
+// related_removed have the other issue in data issue (id, repository,
+// number, title, state) as it is now, and are listed only while you can read it;
+// data reason is transferred when a repo moved to another owner. On a pull request, line_commented is a new
 // line-comment thread started outside a review: data comment_id, path,
 // line (start_line for a range), side and commit_sha; read the thread
 // with listPullReviewComments. restacked is a pull request moved off
@@ -10871,6 +11017,9 @@ type LfsOidParam = string
 
 // LimitParam defines model for LimitParam.
 type LimitParam = int
+
+// LinkedIssueIDParam defines model for LinkedIssueIDParam.
+type LinkedIssueIDParam = openapi_types.UUID
 
 // LoginParam defines model for LoginParam.
 type LoginParam = string
@@ -13110,6 +13259,9 @@ type UpdateIssueCommentJSONRequestBody = IssueCommentBody
 // AddIssueCommentReactionJSONRequestBody defines body for AddIssueCommentReaction for application/json ContentType.
 type AddIssueCommentReactionJSONRequestBody = CreateReaction
 
+// AddIssueBlockedByJSONRequestBody defines body for AddIssueBlockedBy for application/json ContentType.
+type AddIssueBlockedByJSONRequestBody = LinkIssue
+
 // AddIssueLabelsJSONRequestBody defines body for AddIssueLabels for application/json ContentType.
 type AddIssueLabelsJSONRequestBody = IssueLabelNames
 
@@ -13121,6 +13273,18 @@ type LockIssueJSONRequestBody = LockIssue
 
 // AddIssueReactionJSONRequestBody defines body for AddIssueReaction for application/json ContentType.
 type AddIssueReactionJSONRequestBody = CreateReaction
+
+// AddRelatedIssueJSONRequestBody defines body for AddRelatedIssue for application/json ContentType.
+type AddRelatedIssueJSONRequestBody = LinkIssue
+
+// RemoveSubIssueJSONRequestBody defines body for RemoveSubIssue for application/json ContentType.
+type RemoveSubIssueJSONRequestBody = RemoveSubIssue
+
+// AddSubIssueJSONRequestBody defines body for AddSubIssue for application/json ContentType.
+type AddSubIssueJSONRequestBody = AddSubIssue
+
+// ReprioritizeSubIssueJSONRequestBody defines body for ReprioritizeSubIssue for application/json ContentType.
+type ReprioritizeSubIssueJSONRequestBody = ReprioritizeSubIssue
 
 // SetIssueSubscriptionJSONRequestBody defines body for SetIssueSubscription for application/json ContentType.
 type SetIssueSubscriptionJSONRequestBody = IssueSubscription
@@ -16823,6 +16987,47 @@ type ClientInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content} (the `RemoveIssueCommentReaction` operationId).
 	RemoveIssueCommentReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListIssueBlockedBy List the issues that block an issue
+	//
+	// Only those you can read. An issue is blocked while any of them is open; that stops nothing.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `ListIssueBlockedBy` operationId).
+	ListIssueBlockedBy(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueBlockedByWithBody Mark an issue as blocked by another
+	//
+	// The other is an issue of the same owner you can read. Refused (409) when
+	// it would make issues block each other in a circle, or give an issue more
+	// than 50 of either.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+	AddIssueBlockedByWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueBlockedBy Mark an issue as blocked by another
+	//
+	// The other is an issue of the same owner you can read. Refused (409) when
+	// it would make issues block each other in a circle, or give an issue more
+	// than 50 of either.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+	AddIssueBlockedBy(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueBlockedByJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveIssueBlockedBy Say an issue is no longer blocked by another
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id} (the `RemoveIssueBlockedBy` operationId).
+	RemoveIssueBlockedBy(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListIssueBlocking List the issues an issue blocks
+	//
+	// Only those you can read. Change them from the blocked issue (addIssueBlockedBy).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
+	ListIssueBlocking(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueLabelsWithBody Add labels to an issue
 	//
 	// By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
@@ -16887,6 +17092,13 @@ type ClientInterface interface {
 	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/lock (the `LockIssue` operationId).
 	LockIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body LockIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetIssueParent Get an issue's parent
+	//
+	// 404 when it has none, or none you can read.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
+	GetIssueParent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueReactionWithBody React to an issue
 	//
 	// Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
@@ -16910,6 +17122,36 @@ type ClientInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/reactions/{content} (the `RemoveIssueReaction` operationId).
 	RemoveIssueReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRelatedIssues List the issues related to an issue
+	//
+	// Only those you can read. A relation is shown on both issues.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/related (the `ListRelatedIssues` operationId).
+	ListRelatedIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddRelatedIssueWithBody Relate an issue to another
+	//
+	// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+	AddRelatedIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddRelatedIssue Relate an issue to another
+	//
+	// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+	AddRelatedIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddRelatedIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveRelatedIssue Say an issue is no longer related to another
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/related/{issue_id} (the `RemoveRelatedIssue` operationId).
+	RemoveRelatedIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListSimilarIssues Issues like this one
 	//
 	// Issues and pull requests closest in meaning to this one (its title and
@@ -16920,6 +17162,82 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
 	ListSimilarIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveSubIssueWithBody Remove a sub-issue
+	//
+	// The sub-issue stays, without a parent. You need repo.issues.triage on
+	// its repo; this one's you need only read.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+	RemoveSubIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveSubIssue Remove a sub-issue
+	//
+	// The sub-issue stays, without a parent. You need repo.issues.triage on
+	// its repo; this one's you need only read.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+	RemoveSubIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RemoveSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSubIssues List an issue's sub-issues
+	//
+	// In the parent's order. They may be in any repo of the owner; only those
+	// you can read are listed. A parent has at most 100.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/sub_issues (the `ListSubIssues` operationId).
+	ListSubIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSubIssueWithBody Add a sub-issue
+	//
+	// Makes another issue of the same owner a sub-issue of this one, last in
+	// its order. You need repo.issues.triage on the sub-issue's repo; this
+	// one's you need only read. A pull request is never a parent or a child.
+	// Refused (409) when it has a parent already (unless replace_parent), when
+	// it would be below itself, more than 8 deep, or the parent's 101st.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+	AddSubIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSubIssue Add a sub-issue
+	//
+	// Makes another issue of the same owner a sub-issue of this one, last in
+	// its order. You need repo.issues.triage on the sub-issue's repo; this
+	// one's you need only read. A pull request is never a parent or a child.
+	// Refused (409) when it has a parent already (unless replace_parent), when
+	// it would be below itself, more than 8 deep, or the parent's 101st.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+	AddSubIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReprioritizeSubIssueWithBody Move a sub-issue in its parent's order
+	//
+	// The order is the parent's own, so this needs repo.issues.triage on the
+	// parent's repo. Give after_id or before_id: a sub-issue of the same
+	// parent that you can read.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+	ReprioritizeSubIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReprioritizeSubIssue Move a sub-issue in its parent's order
+	//
+	// The order is the parent's own, so this needs repo.issues.triage on the
+	// parent's repo. Give after_id or before_id: a sub-issue of the same
+	// parent that you can read.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+	ReprioritizeSubIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ReprioritizeSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetIssueSubscription See whether you follow an issue or pull request
 	//
@@ -18131,7 +18449,10 @@ type ClientInterface interface {
 	// `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
 	// `is:draft` (`state:` and `type:` take the same values),
 	// `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
-	// `label:name` (each given must be on it; quote names with spaces) and
+	// `label:name` (each given must be on it; quote names with spaces),
+	// `parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,
+	// `is:blocked` (an open issue blocks it), `is:blocking` (open, and it
+	// blocks an open issue), each counting only issues you can read, and
 	// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 	// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
 	// `or`. With words it sorts by best match, without by newest. When this
@@ -25743,6 +26064,97 @@ func (c *Client) RemoveIssueCommentReaction(ctx context.Context, owner OwnerPara
 	return c.Client.Do(req)
 }
 
+// ListIssueBlockedBy List the issues that block an issue
+//
+// Only those you can read. An issue is blocked while any of them is open; that stops nothing.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `ListIssueBlockedBy` operationId).
+func (c *Client) ListIssueBlockedBy(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueBlockedByRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueBlockedByWithBody Mark an issue as blocked by another
+//
+// The other is an issue of the same owner you can read. Refused (409) when
+// it would make issues block each other in a circle, or give an issue more
+// than 50 of either.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+func (c *Client) AddIssueBlockedByWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueBlockedByRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueBlockedBy Mark an issue as blocked by another
+//
+// The other is an issue of the same owner you can read. Refused (409) when
+// it would make issues block each other in a circle, or give an issue more
+// than 50 of either.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+func (c *Client) AddIssueBlockedBy(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueBlockedByJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueBlockedByRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveIssueBlockedBy Say an issue is no longer blocked by another
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id} (the `RemoveIssueBlockedBy` operationId).
+func (c *Client) RemoveIssueBlockedBy(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveIssueBlockedByRequest(c.Server, owner, repo, number, issueId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListIssueBlocking List the issues an issue blocks
+//
+// Only those you can read. Change them from the blocked issue (addIssueBlockedBy).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
+func (c *Client) ListIssueBlocking(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueBlockingRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueLabelsWithBody Add labels to an issue
 //
 // By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
@@ -25887,6 +26299,23 @@ func (c *Client) LockIssue(ctx context.Context, owner OwnerParam, repo RepoParam
 	return c.Client.Do(req)
 }
 
+// GetIssueParent Get an issue's parent
+//
+// 404 when it has none, or none you can read.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
+func (c *Client) GetIssueParent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueParentRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueReactionWithBody React to an issue
 //
 // Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
@@ -25940,6 +26369,76 @@ func (c *Client) RemoveIssueReaction(ctx context.Context, owner OwnerParam, repo
 	return c.Client.Do(req)
 }
 
+// ListRelatedIssues List the issues related to an issue
+//
+// Only those you can read. A relation is shown on both issues.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/related (the `ListRelatedIssues` operationId).
+func (c *Client) ListRelatedIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRelatedIssuesRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddRelatedIssueWithBody Relate an issue to another
+//
+// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+func (c *Client) AddRelatedIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddRelatedIssueRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddRelatedIssue Relate an issue to another
+//
+// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+func (c *Client) AddRelatedIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddRelatedIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddRelatedIssueRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveRelatedIssue Say an issue is no longer related to another
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/related/{issue_id} (the `RemoveRelatedIssue` operationId).
+func (c *Client) RemoveRelatedIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveRelatedIssueRequest(c.Server, owner, repo, number, issueId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListSimilarIssues Issues like this one
 //
 // Issues and pull requests closest in meaning to this one (its title and
@@ -25951,6 +26450,152 @@ func (c *Client) RemoveIssueReaction(ctx context.Context, owner OwnerParam, repo
 // Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
 func (c *Client) ListSimilarIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListSimilarIssuesRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveSubIssueWithBody Remove a sub-issue
+//
+// The sub-issue stays, without a parent. You need repo.issues.triage on
+// its repo; this one's you need only read.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+func (c *Client) RemoveSubIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveSubIssueRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveSubIssue Remove a sub-issue
+//
+// The sub-issue stays, without a parent. You need repo.issues.triage on
+// its repo; this one's you need only read.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+func (c *Client) RemoveSubIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RemoveSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveSubIssueRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSubIssues List an issue's sub-issues
+//
+// In the parent's order. They may be in any repo of the owner; only those
+// you can read are listed. A parent has at most 100.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/sub_issues (the `ListSubIssues` operationId).
+func (c *Client) ListSubIssues(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSubIssuesRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSubIssueWithBody Add a sub-issue
+//
+// Makes another issue of the same owner a sub-issue of this one, last in
+// its order. You need repo.issues.triage on the sub-issue's repo; this
+// one's you need only read. A pull request is never a parent or a child.
+// Refused (409) when it has a parent already (unless replace_parent), when
+// it would be below itself, more than 8 deep, or the parent's 101st.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+func (c *Client) AddSubIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSubIssueRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSubIssue Add a sub-issue
+//
+// Makes another issue of the same owner a sub-issue of this one, last in
+// its order. You need repo.issues.triage on the sub-issue's repo; this
+// one's you need only read. A pull request is never a parent or a child.
+// Refused (409) when it has a parent already (unless replace_parent), when
+// it would be below itself, more than 8 deep, or the parent's 101st.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+func (c *Client) AddSubIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSubIssueRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReprioritizeSubIssueWithBody Move a sub-issue in its parent's order
+//
+// The order is the parent's own, so this needs repo.issues.triage on the
+// parent's repo. Give after_id or before_id: a sub-issue of the same
+// parent that you can read.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+func (c *Client) ReprioritizeSubIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReprioritizeSubIssueRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReprioritizeSubIssue Move a sub-issue in its parent's order
+//
+// The order is the parent's own, so this needs repo.issues.triage on the
+// parent's repo. Give after_id or before_id: a sub-issue of the same
+// parent that you can read.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+func (c *Client) ReprioritizeSubIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ReprioritizeSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReprioritizeSubIssueRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -28521,7 +29166,10 @@ func (c *Client) SearchCodeSemantic(ctx context.Context, params *SearchCodeSeman
 // `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
 // `is:draft` (`state:` and `type:` take the same values),
 // `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
-// `label:name` (each given must be on it; quote names with spaces) and
+// `label:name` (each given must be on it; quote names with spaces),
+// `parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,
+// `is:blocked` (an open issue blocks it), `is:blocking` (open, and it
+// blocks an open issue), each counting only issues you can read, and
 // `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 // `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
 // `or`. With words it sorts by best match, without by newest. When this
@@ -48139,6 +48787,218 @@ func NewRemoveIssueCommentReactionRequest(server string, owner OwnerParam, repo 
 	return req, nil
 }
 
+// NewListIssueBlockedByRequest constructs an http.Request for the ListIssueBlockedBy method
+func NewListIssueBlockedByRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/dependencies/blocked_by"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddIssueBlockedByRequest calls the generic AddIssueBlockedBy builder with application/json body
+func NewAddIssueBlockedByRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueBlockedByJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddIssueBlockedByRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewAddIssueBlockedByRequestWithBody constructs an http.Request for the AddIssueBlockedBy method, with any body, and a specified content type
+func NewAddIssueBlockedByRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/dependencies/blocked_by"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveIssueBlockedByRequest constructs an http.Request for the RemoveIssueBlockedBy method
+func NewRemoveIssueBlockedByRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "issue_id", issueId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/dependencies/blocked_by/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListIssueBlockingRequest constructs an http.Request for the ListIssueBlocking method
+func NewListIssueBlockingRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/dependencies/blocking"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddIssueLabelsRequest calls the generic AddIssueLabels builder with application/json body
 func NewAddIssueLabelsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueLabelsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -48425,6 +49285,54 @@ func NewLockIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewGetIssueParentRequest constructs an http.Request for the GetIssueParent method
+func NewGetIssueParentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/parent"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddIssueReactionRequest calls the generic AddIssueReaction builder with application/json body
 func NewAddIssueReactionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueReactionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -48541,6 +49449,170 @@ func NewRemoveIssueReactionRequest(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewListRelatedIssuesRequest constructs an http.Request for the ListRelatedIssues method
+func NewListRelatedIssuesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/related"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddRelatedIssueRequest calls the generic AddRelatedIssue builder with application/json body
+func NewAddRelatedIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddRelatedIssueJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddRelatedIssueRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewAddRelatedIssueRequestWithBody constructs an http.Request for the AddRelatedIssue method, with any body, and a specified content type
+func NewAddRelatedIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/related"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveRelatedIssueRequest constructs an http.Request for the RemoveRelatedIssue method
+func NewRemoveRelatedIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "issue_id", issueId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/related/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListSimilarIssuesRequest constructs an http.Request for the ListSimilarIssues method
 func NewListSimilarIssuesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams) (*http.Request, error) {
 	var err error
@@ -48612,6 +49684,237 @@ func NewListSimilarIssuesRequest(server string, owner OwnerParam, repo RepoParam
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewRemoveSubIssueRequest calls the generic RemoveSubIssue builder with application/json body
+func NewRemoveSubIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RemoveSubIssueJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRemoveSubIssueRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewRemoveSubIssueRequestWithBody constructs an http.Request for the RemoveSubIssue method, with any body, and a specified content type
+func NewRemoveSubIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/sub_issue"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListSubIssuesRequest constructs an http.Request for the ListSubIssues method
+func NewListSubIssuesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/sub_issues"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddSubIssueRequest calls the generic AddSubIssue builder with application/json body
+func NewAddSubIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddSubIssueJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddSubIssueRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewAddSubIssueRequestWithBody constructs an http.Request for the AddSubIssue method, with any body, and a specified content type
+func NewAddSubIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/sub_issues"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReprioritizeSubIssueRequest calls the generic ReprioritizeSubIssue builder with application/json body
+func NewReprioritizeSubIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ReprioritizeSubIssueJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReprioritizeSubIssueRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewReprioritizeSubIssueRequestWithBody constructs an http.Request for the ReprioritizeSubIssue method, with any body, and a specified content type
+func NewReprioritizeSubIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/sub_issues/priority"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -60822,6 +62125,53 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content} (the `RemoveIssueCommentReaction` operationId).
 	RemoveIssueCommentReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*RemoveIssueCommentReactionResponse, error)
 
+	// ListIssueBlockedByWithResponse List the issues that block an issue
+	//
+	// Only those you can read. An issue is blocked while any of them is open; that stops nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `ListIssueBlockedBy` operationId).
+	ListIssueBlockedByWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueBlockedByResponse, error)
+
+	// AddIssueBlockedByWithBodyWithResponse Mark an issue as blocked by another
+	//
+	// The other is an issue of the same owner you can read. Refused (409) when
+	// it would make issues block each other in a circle, or give an issue more
+	// than 50 of either.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+	AddIssueBlockedByWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueBlockedByResponse, error)
+
+	// AddIssueBlockedByWithResponse Mark an issue as blocked by another
+	//
+	// The other is an issue of the same owner you can read. Refused (409) when
+	// it would make issues block each other in a circle, or give an issue more
+	// than 50 of either.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+	AddIssueBlockedByWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueBlockedByJSONRequestBody, reqEditors ...RequestEditorFn) (*AddIssueBlockedByResponse, error)
+
+	// RemoveIssueBlockedByWithResponse Say an issue is no longer blocked by another
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id} (the `RemoveIssueBlockedBy` operationId).
+	RemoveIssueBlockedByWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*RemoveIssueBlockedByResponse, error)
+
+	// ListIssueBlockingWithResponse List the issues an issue blocks
+	//
+	// Only those you can read. Change them from the blocked issue (addIssueBlockedBy).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
+	ListIssueBlockingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueBlockingResponse, error)
+
 	// AddIssueLabelsWithBodyWithResponse Add labels to an issue
 	//
 	// By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
@@ -60890,6 +62240,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/lock (the `LockIssue` operationId).
 	LockIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body LockIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIssueResponse, error)
 
+	// GetIssueParentWithResponse Get an issue's parent
+	//
+	// 404 when it has none, or none you can read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
+	GetIssueParentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueParentResponse, error)
+
 	// AddIssueReactionWithBodyWithResponse React to an issue
 	//
 	// Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
@@ -60915,6 +62274,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/reactions/{content} (the `RemoveIssueReaction` operationId).
 	RemoveIssueReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*RemoveIssueReactionResponse, error)
 
+	// ListRelatedIssuesWithResponse List the issues related to an issue
+	//
+	// Only those you can read. A relation is shown on both issues.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/related (the `ListRelatedIssues` operationId).
+	ListRelatedIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListRelatedIssuesResponse, error)
+
+	// AddRelatedIssueWithBodyWithResponse Relate an issue to another
+	//
+	// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+	AddRelatedIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddRelatedIssueResponse, error)
+
+	// AddRelatedIssueWithResponse Relate an issue to another
+	//
+	// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+	AddRelatedIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddRelatedIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*AddRelatedIssueResponse, error)
+
+	// RemoveRelatedIssueWithResponse Say an issue is no longer related to another
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/related/{issue_id} (the `RemoveRelatedIssue` operationId).
+	RemoveRelatedIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*RemoveRelatedIssueResponse, error)
+
 	// ListSimilarIssuesWithResponse Issues like this one
 	//
 	// Issues and pull requests closest in meaning to this one (its title and
@@ -60927,6 +62320,84 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/similar (the `ListSimilarIssues` operationId).
 	ListSimilarIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListSimilarIssuesParams, reqEditors ...RequestEditorFn) (*ListSimilarIssuesResponse, error)
+
+	// RemoveSubIssueWithBodyWithResponse Remove a sub-issue
+	//
+	// The sub-issue stays, without a parent. You need repo.issues.triage on
+	// its repo; this one's you need only read.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+	RemoveSubIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoveSubIssueResponse, error)
+
+	// RemoveSubIssueWithResponse Remove a sub-issue
+	//
+	// The sub-issue stays, without a parent. You need repo.issues.triage on
+	// its repo; this one's you need only read.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+	RemoveSubIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RemoveSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoveSubIssueResponse, error)
+
+	// ListSubIssuesWithResponse List an issue's sub-issues
+	//
+	// In the parent's order. They may be in any repo of the owner; only those
+	// you can read are listed. A parent has at most 100.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/sub_issues (the `ListSubIssues` operationId).
+	ListSubIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListSubIssuesResponse, error)
+
+	// AddSubIssueWithBodyWithResponse Add a sub-issue
+	//
+	// Makes another issue of the same owner a sub-issue of this one, last in
+	// its order. You need repo.issues.triage on the sub-issue's repo; this
+	// one's you need only read. A pull request is never a parent or a child.
+	// Refused (409) when it has a parent already (unless replace_parent), when
+	// it would be below itself, more than 8 deep, or the parent's 101st.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+	AddSubIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSubIssueResponse, error)
+
+	// AddSubIssueWithResponse Add a sub-issue
+	//
+	// Makes another issue of the same owner a sub-issue of this one, last in
+	// its order. You need repo.issues.triage on the sub-issue's repo; this
+	// one's you need only read. A pull request is never a parent or a child.
+	// Refused (409) when it has a parent already (unless replace_parent), when
+	// it would be below itself, more than 8 deep, or the parent's 101st.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+	AddSubIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSubIssueResponse, error)
+
+	// ReprioritizeSubIssueWithBodyWithResponse Move a sub-issue in its parent's order
+	//
+	// The order is the parent's own, so this needs repo.issues.triage on the
+	// parent's repo. Give after_id or before_id: a sub-issue of the same
+	// parent that you can read.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+	ReprioritizeSubIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReprioritizeSubIssueResponse, error)
+
+	// ReprioritizeSubIssueWithResponse Move a sub-issue in its parent's order
+	//
+	// The order is the parent's own, so this needs repo.issues.triage on the
+	// parent's repo. Give after_id or before_id: a sub-issue of the same
+	// parent that you can read.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+	ReprioritizeSubIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ReprioritizeSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*ReprioritizeSubIssueResponse, error)
 
 	// GetIssueSubscriptionWithResponse See whether you follow an issue or pull request
 	//
@@ -62274,7 +63745,10 @@ type ClientWithResponsesInterface interface {
 	// `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
 	// `is:draft` (`state:` and `type:` take the same values),
 	// `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
-	// `label:name` (each given must be on it; quote names with spaces) and
+	// `label:name` (each given must be on it; quote names with spaces),
+	// `parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,
+	// `is:blocked` (an open issue blocks it), `is:blocking` (open, and it
+	// blocks an open issue), each counting only issues you can read, and
 	// `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 	// `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
 	// `or`. With words it sorts by best match, without by newest. When this
@@ -80781,6 +82255,247 @@ func (r RemoveIssueCommentReactionResponse) ContentType() string {
 	return ""
 }
 
+type ListIssueBlockedByResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RelatedIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueBlockedByResponse) GetJSON200() *RelatedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueBlockedByResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueBlockedByResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueBlockedByResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueBlockedByResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueBlockedByResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueBlockedByResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddIssueBlockedByResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Issue
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddIssueBlockedByResponse) GetJSON201() *Issue {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddIssueBlockedByResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddIssueBlockedByResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddIssueBlockedByResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddIssueBlockedByResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddIssueBlockedByResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddIssueBlockedByResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddIssueBlockedByResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddIssueBlockedByResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveIssueBlockedByResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Issue
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveIssueBlockedByResponse) GetJSON200() *Issue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveIssueBlockedByResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveIssueBlockedByResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveIssueBlockedByResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveIssueBlockedByResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveIssueBlockedByResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveIssueBlockedByResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveIssueBlockedByResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListIssueBlockingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RelatedIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueBlockingResponse) GetJSON200() *RelatedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueBlockingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueBlockingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueBlockingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueBlockingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueBlockingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueBlockingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueLabelsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -81112,6 +82827,61 @@ func (r LockIssueResponse) ContentType() string {
 	return ""
 }
 
+type GetIssueParentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RelatedIssue
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueParentResponse) GetJSON200() *RelatedIssue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueParentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueParentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueParentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueParentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueParentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueParentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueReactionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -81236,6 +83006,192 @@ func (r RemoveIssueReactionResponse) ContentType() string {
 	return ""
 }
 
+type ListRelatedIssuesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RelatedIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRelatedIssuesResponse) GetJSON200() *RelatedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRelatedIssuesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRelatedIssuesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRelatedIssuesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRelatedIssuesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRelatedIssuesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRelatedIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddRelatedIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Issue
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddRelatedIssueResponse) GetJSON201() *Issue {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddRelatedIssueResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddRelatedIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddRelatedIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddRelatedIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddRelatedIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddRelatedIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddRelatedIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddRelatedIssueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveRelatedIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Issue
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveRelatedIssueResponse) GetJSON200() *Issue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveRelatedIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveRelatedIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveRelatedIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveRelatedIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveRelatedIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveRelatedIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveRelatedIssueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListSimilarIssuesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -81292,6 +83248,268 @@ func (r ListSimilarIssuesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListSimilarIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveSubIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Issue
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveSubIssueResponse) GetJSON200() *Issue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RemoveSubIssueResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveSubIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveSubIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveSubIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveSubIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveSubIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveSubIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveSubIssueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSubIssuesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RelatedIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSubIssuesResponse) GetJSON200() *RelatedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSubIssuesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSubIssuesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSubIssuesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSubIssuesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSubIssuesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSubIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSubIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Issue
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddSubIssueResponse) GetJSON201() *Issue {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddSubIssueResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddSubIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddSubIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddSubIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSubIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSubIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSubIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSubIssueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReprioritizeSubIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Issue
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReprioritizeSubIssueResponse) GetJSON200() *Issue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReprioritizeSubIssueResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReprioritizeSubIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReprioritizeSubIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReprioritizeSubIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReprioritizeSubIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReprioritizeSubIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReprioritizeSubIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReprioritizeSubIssueResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -95874,6 +98092,83 @@ func (c *ClientWithResponses) RemoveIssueCommentReactionWithResponse(ctx context
 	return ParseRemoveIssueCommentReactionResponse(rsp)
 }
 
+// ListIssueBlockedByWithResponse List the issues that block an issue
+//
+// Only those you can read. An issue is blocked while any of them is open; that stops nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `ListIssueBlockedBy` operationId).
+func (c *ClientWithResponses) ListIssueBlockedByWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueBlockedByResponse, error) {
+	rsp, err := c.ListIssueBlockedBy(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueBlockedByResponse(rsp)
+}
+
+// AddIssueBlockedByWithBodyWithResponse Mark an issue as blocked by another
+//
+// The other is an issue of the same owner you can read. Refused (409) when
+// it would make issues block each other in a circle, or give an issue more
+// than 50 of either.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+func (c *ClientWithResponses) AddIssueBlockedByWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueBlockedByResponse, error) {
+	rsp, err := c.AddIssueBlockedByWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueBlockedByResponse(rsp)
+}
+
+// AddIssueBlockedByWithResponse Mark an issue as blocked by another
+//
+// The other is an issue of the same owner you can read. Refused (409) when
+// it would make issues block each other in a circle, or give an issue more
+// than 50 of either.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by (the `AddIssueBlockedBy` operationId).
+func (c *ClientWithResponses) AddIssueBlockedByWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueBlockedByJSONRequestBody, reqEditors ...RequestEditorFn) (*AddIssueBlockedByResponse, error) {
+	rsp, err := c.AddIssueBlockedBy(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueBlockedByResponse(rsp)
+}
+
+// RemoveIssueBlockedByWithResponse Say an issue is no longer blocked by another
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id} (the `RemoveIssueBlockedBy` operationId).
+func (c *ClientWithResponses) RemoveIssueBlockedByWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*RemoveIssueBlockedByResponse, error) {
+	rsp, err := c.RemoveIssueBlockedBy(ctx, owner, repo, number, issueId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveIssueBlockedByResponse(rsp)
+}
+
+// ListIssueBlockingWithResponse List the issues an issue blocks
+//
+// Only those you can read. Change them from the blocked issue (addIssueBlockedBy).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
+func (c *ClientWithResponses) ListIssueBlockingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueBlockingResponse, error) {
+	rsp, err := c.ListIssueBlocking(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueBlockingResponse(rsp)
+}
+
 // AddIssueLabelsWithBodyWithResponse Add labels to an issue
 //
 // By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
@@ -95990,6 +98285,21 @@ func (c *ClientWithResponses) LockIssueWithResponse(ctx context.Context, owner O
 	return ParseLockIssueResponse(rsp)
 }
 
+// GetIssueParentWithResponse Get an issue's parent
+//
+// 404 when it has none, or none you can read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
+func (c *ClientWithResponses) GetIssueParentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueParentResponse, error) {
+	rsp, err := c.GetIssueParent(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueParentResponse(rsp)
+}
+
 // AddIssueReactionWithBodyWithResponse React to an issue
 //
 // Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
@@ -96033,6 +98343,64 @@ func (c *ClientWithResponses) RemoveIssueReactionWithResponse(ctx context.Contex
 	return ParseRemoveIssueReactionResponse(rsp)
 }
 
+// ListRelatedIssuesWithResponse List the issues related to an issue
+//
+// Only those you can read. A relation is shown on both issues.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/related (the `ListRelatedIssues` operationId).
+func (c *ClientWithResponses) ListRelatedIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListRelatedIssuesResponse, error) {
+	rsp, err := c.ListRelatedIssues(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRelatedIssuesResponse(rsp)
+}
+
+// AddRelatedIssueWithBodyWithResponse Relate an issue to another
+//
+// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+func (c *ClientWithResponses) AddRelatedIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddRelatedIssueResponse, error) {
+	rsp, err := c.AddRelatedIssueWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddRelatedIssueResponse(rsp)
+}
+
+// AddRelatedIssueWithResponse Relate an issue to another
+//
+// The other is an issue of the same owner you can read. At most 50 to an issue (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/related (the `AddRelatedIssue` operationId).
+func (c *ClientWithResponses) AddRelatedIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddRelatedIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*AddRelatedIssueResponse, error) {
+	rsp, err := c.AddRelatedIssue(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddRelatedIssueResponse(rsp)
+}
+
+// RemoveRelatedIssueWithResponse Say an issue is no longer related to another
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/related/{issue_id} (the `RemoveRelatedIssue` operationId).
+func (c *ClientWithResponses) RemoveRelatedIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, issueId LinkedIssueIDParam, reqEditors ...RequestEditorFn) (*RemoveRelatedIssueResponse, error) {
+	rsp, err := c.RemoveRelatedIssue(ctx, owner, repo, number, issueId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveRelatedIssueResponse(rsp)
+}
+
 // ListSimilarIssuesWithResponse Issues like this one
 //
 // Issues and pull requests closest in meaning to this one (its title and
@@ -96050,6 +98418,126 @@ func (c *ClientWithResponses) ListSimilarIssuesWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseListSimilarIssuesResponse(rsp)
+}
+
+// RemoveSubIssueWithBodyWithResponse Remove a sub-issue
+//
+// The sub-issue stays, without a parent. You need repo.issues.triage on
+// its repo; this one's you need only read.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+func (c *ClientWithResponses) RemoveSubIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoveSubIssueResponse, error) {
+	rsp, err := c.RemoveSubIssueWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveSubIssueResponse(rsp)
+}
+
+// RemoveSubIssueWithResponse Remove a sub-issue
+//
+// The sub-issue stays, without a parent. You need repo.issues.triage on
+// its repo; this one's you need only read.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/sub_issue (the `RemoveSubIssue` operationId).
+func (c *ClientWithResponses) RemoveSubIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body RemoveSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoveSubIssueResponse, error) {
+	rsp, err := c.RemoveSubIssue(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveSubIssueResponse(rsp)
+}
+
+// ListSubIssuesWithResponse List an issue's sub-issues
+//
+// In the parent's order. They may be in any repo of the owner; only those
+// you can read are listed. A parent has at most 100.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/sub_issues (the `ListSubIssues` operationId).
+func (c *ClientWithResponses) ListSubIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListSubIssuesResponse, error) {
+	rsp, err := c.ListSubIssues(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSubIssuesResponse(rsp)
+}
+
+// AddSubIssueWithBodyWithResponse Add a sub-issue
+//
+// Makes another issue of the same owner a sub-issue of this one, last in
+// its order. You need repo.issues.triage on the sub-issue's repo; this
+// one's you need only read. A pull request is never a parent or a child.
+// Refused (409) when it has a parent already (unless replace_parent), when
+// it would be below itself, more than 8 deep, or the parent's 101st.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+func (c *ClientWithResponses) AddSubIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSubIssueResponse, error) {
+	rsp, err := c.AddSubIssueWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSubIssueResponse(rsp)
+}
+
+// AddSubIssueWithResponse Add a sub-issue
+//
+// Makes another issue of the same owner a sub-issue of this one, last in
+// its order. You need repo.issues.triage on the sub-issue's repo; this
+// one's you need only read. A pull request is never a parent or a child.
+// Refused (409) when it has a parent already (unless replace_parent), when
+// it would be below itself, more than 8 deep, or the parent's 101st.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/sub_issues (the `AddSubIssue` operationId).
+func (c *ClientWithResponses) AddSubIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSubIssueResponse, error) {
+	rsp, err := c.AddSubIssue(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSubIssueResponse(rsp)
+}
+
+// ReprioritizeSubIssueWithBodyWithResponse Move a sub-issue in its parent's order
+//
+// The order is the parent's own, so this needs repo.issues.triage on the
+// parent's repo. Give after_id or before_id: a sub-issue of the same
+// parent that you can read.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+func (c *ClientWithResponses) ReprioritizeSubIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReprioritizeSubIssueResponse, error) {
+	rsp, err := c.ReprioritizeSubIssueWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReprioritizeSubIssueResponse(rsp)
+}
+
+// ReprioritizeSubIssueWithResponse Move a sub-issue in its parent's order
+//
+// The order is the parent's own, so this needs repo.issues.triage on the
+// parent's repo. Give after_id or before_id: a sub-issue of the same
+// parent that you can read.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/sub_issues/priority (the `ReprioritizeSubIssue` operationId).
+func (c *ClientWithResponses) ReprioritizeSubIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ReprioritizeSubIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*ReprioritizeSubIssueResponse, error) {
+	rsp, err := c.ReprioritizeSubIssue(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReprioritizeSubIssueResponse(rsp)
 }
 
 // GetIssueSubscriptionWithResponse See whether you follow an issue or pull request
@@ -98208,7 +100696,10 @@ func (c *ClientWithResponses) SearchCodeSemanticWithResponse(ctx context.Context
 // `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
 // `is:draft` (`state:` and `type:` take the same values),
 // `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
-// `label:name` (each given must be on it; quote names with spaces) and
+// `label:name` (each given must be on it; quote names with spaces),
+// `parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,
+// `is:blocked` (an open issue blocks it), `is:blocking` (open, and it
+// blocks an open issue), each counting only issues you can read, and
 // `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
 // `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
 // `or`. With words it sorts by best match, without by newest. When this
@@ -113402,6 +115893,187 @@ func ParseRemoveIssueCommentReactionResponse(rsp *http.Response) (*RemoveIssueCo
 	return response, nil
 }
 
+// ParseListIssueBlockedByResponse parses an HTTP response from a ListIssueBlockedByWithResponse call
+func ParseListIssueBlockedByResponse(rsp *http.Response) (*ListIssueBlockedByResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueBlockedByResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RelatedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddIssueBlockedByResponse parses an HTTP response from a AddIssueBlockedByWithResponse call
+func ParseAddIssueBlockedByResponse(rsp *http.Response) (*AddIssueBlockedByResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddIssueBlockedByResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveIssueBlockedByResponse parses an HTTP response from a RemoveIssueBlockedByWithResponse call
+func ParseRemoveIssueBlockedByResponse(rsp *http.Response) (*RemoveIssueBlockedByResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveIssueBlockedByResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListIssueBlockingResponse parses an HTTP response from a ListIssueBlockingWithResponse call
+func ParseListIssueBlockingResponse(rsp *http.Response) (*ListIssueBlockingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueBlockingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RelatedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueLabelsResponse parses an HTTP response from a AddIssueLabelsWithResponse call
 func ParseAddIssueLabelsResponse(rsp *http.Response) (*AddIssueLabelsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -113658,6 +116330,46 @@ func ParseLockIssueResponse(rsp *http.Response) (*LockIssueResponse, error) {
 	return response, nil
 }
 
+// ParseGetIssueParentResponse parses an HTTP response from a GetIssueParentWithResponse call
+func ParseGetIssueParentResponse(rsp *http.Response) (*GetIssueParentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueParentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RelatedIssue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueReactionResponse parses an HTTP response from a AddIssueReactionWithResponse call
 func ParseAddIssueReactionResponse(rsp *http.Response) (*AddIssueReactionResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -113752,6 +116464,147 @@ func ParseRemoveIssueReactionResponse(rsp *http.Response) (*RemoveIssueReactionR
 	return response, nil
 }
 
+// ParseListRelatedIssuesResponse parses an HTTP response from a ListRelatedIssuesWithResponse call
+func ParseListRelatedIssuesResponse(rsp *http.Response) (*ListRelatedIssuesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRelatedIssuesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RelatedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddRelatedIssueResponse parses an HTTP response from a AddRelatedIssueWithResponse call
+func ParseAddRelatedIssueResponse(rsp *http.Response) (*AddRelatedIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddRelatedIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveRelatedIssueResponse parses an HTTP response from a RemoveRelatedIssueWithResponse call
+func ParseRemoveRelatedIssueResponse(rsp *http.Response) (*RemoveRelatedIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveRelatedIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListSimilarIssuesResponse parses an HTTP response from a ListSimilarIssuesWithResponse call
 func ParseListSimilarIssuesResponse(rsp *http.Response) (*ListSimilarIssuesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -113786,6 +116639,208 @@ func ParseListSimilarIssuesResponse(rsp *http.Response) (*ListSimilarIssuesRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveSubIssueResponse parses an HTTP response from a RemoveSubIssueWithResponse call
+func ParseRemoveSubIssueResponse(rsp *http.Response) (*RemoveSubIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveSubIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSubIssuesResponse parses an HTTP response from a ListSubIssuesWithResponse call
+func ParseListSubIssuesResponse(rsp *http.Response) (*ListSubIssuesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSubIssuesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RelatedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSubIssueResponse parses an HTTP response from a AddSubIssueWithResponse call
+func ParseAddSubIssueResponse(rsp *http.Response) (*AddSubIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSubIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReprioritizeSubIssueResponse parses an HTTP response from a ReprioritizeSubIssueWithResponse call
+func ParseReprioritizeSubIssueResponse(rsp *http.Response) (*ReprioritizeSubIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReprioritizeSubIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

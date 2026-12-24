@@ -53,6 +53,7 @@ var translated = map[string]bool{
 	"issue.opened": true, "issue.edited": true, "issue.closed": true, "issue.reopened": true, "issue.deleted": true,
 	"issue.labeled": true, "issue.unlabeled": true, "issue.assigned": true, "issue.unassigned": true,
 	"issue.milestoned": true, "issue.demilestoned": true, "issue.locked": false, "issue.unlocked": false,
+	"issue.parent_changed": false, "issue.sub_issues_changed": false, "issue.links_changed": false,
 	"issue_comment.created": true, "issue_comment.edited": true, "issue_comment.deleted": true,
 	"pull_review.submitted": true, "pull_review.dismissed": false,
 	"pull_review_comment.created": false, "pull_review_comment.edited": false, "pull_review_comment.deleted": false,
@@ -140,6 +141,10 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 		return nil, err
 	}
 	family, action, _ := strings.Cut(d.Type, ".")
+	switch d.Type {
+	case "issue.parent_changed", "issue.sub_issues_changed", "issue.links_changed":
+		return t.relation()
+	}
 	switch family {
 	case "push":
 		return t.push()
@@ -751,6 +756,57 @@ func (t *translation) issueEvent(action string) ([]message, error) {
 		extra["number"] = t.issue.Number
 	}
 	return []message{t.event("issues", typ("issue_"), extra)}, nil
+}
+
+// linkedIssue is a link event's other issue: a parent, a sub-issue, or
+// one that blocks or is blocked (00135).
+type linkedIssue struct {
+	Kind       string
+	Issue      api.Issue
+	Repository repoInfo
+}
+
+// otherIssueObj is an issue of the event's link, in its own repo.
+func (t *translation) otherIssueObj(i api.Issue, r *repoInfo) obj {
+	issue, repo, pull := t.issue, t.ctx.Repo, t.ctx.IsPull
+	defer func() { t.issue, t.ctx.Repo, t.ctx.IsPull = issue, repo, pull }()
+	t.issue, t.ctx.Repo, t.ctx.IsPull = i, r, false
+	return t.issueObj()
+}
+
+// relation is a link event as GitHub has it: sub_issues for a parent and
+// its sub-issues, issue_dependencies for what blocks what.
+func (t *translation) relation() ([]message, error) {
+	var l linkedIssue
+	var action string
+	if err := t.field("linked", &l); err != nil {
+		return nil, err
+	}
+	if err := t.field("action", &action); err != nil {
+		return nil, err
+	}
+	here, hereRepo := t.issueObj(), t.repo(t.ctx.Repo)
+	there, thereRepo := t.otherIssueObj(l.Issue, &l.Repository), t.repo(&l.Repository)
+	hereID, thereID := numID(t.issue.Id.String()), numID(l.Issue.Id.String())
+	sub := func(act string, parent, parentRepo, child, childRepo obj, parentID, childID int64) []message {
+		return []message{t.event("sub_issues", "", obj{"action": act, "parent_issue_id": parentID, "parent_issue": parent,
+			"parent_issue_repo": parentRepo, "sub_issue_id": childID, "sub_issue": child, "sub_issue_repo": childRepo})}
+	}
+	dep := func(act string, blocked, blockedRepo, blocking, blockingRepo obj) []message {
+		return []message{t.event("issue_dependencies", "", obj{"action": act, "blocked_issue": blocked, "blocked_issue_repo": blockedRepo,
+			"blocking_issue": blocking, "blocking_issue_repo": blockingRepo})}
+	}
+	switch l.Kind {
+	case "parent": // this is the sub-issue
+		return sub("parent_issue_"+action, there, thereRepo, here, hereRepo, thereID, hereID), nil
+	case "sub_issue":
+		return sub("sub_issue_"+action, here, hereRepo, there, thereRepo, hereID, thereID), nil
+	case "blocked_by":
+		return dep("blocked_by_"+action, here, hereRepo, there, thereRepo), nil
+	case "blocking":
+		return dep("blocking_"+action, there, thereRepo, here, hereRepo), nil
+	}
+	return nil, fmt.Errorf("GitHub has no %s link: %w", l.Kind, errNoRetry)
 }
 
 func (t *translation) commentObj(c api.IssueComment, page string) obj {

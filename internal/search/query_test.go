@@ -24,6 +24,9 @@ func TestParseIssues(t *testing.T) {
 		// Colons that aren't qualifiers stay text.
 		{"std::vector http://x.io C:path", Issues{Text: "std::vector http://x.io C:path", Sort: "best-match", Desc: true}},
 		{"sort:comments", Issues{Sort: "comments", Desc: true}},
+		{"parent-issue:acme/site#12 is:blocked", Issues{Kind: "issue", Parent: &IssueName{RepoName{"acme", "site"}, 12}, Blocked: true,
+			Sort: "created", Desc: true}},
+		{"has:sub-issues is:blocking e-mail:x", Issues{Text: "e-mail:x", Kind: "issue", SubIssues: true, Blocking: true, Sort: "best-match", Desc: true}},
 	} {
 		got, err := ParseIssues(c.q)
 		if err != nil {
@@ -38,21 +41,24 @@ func TestParseIssues(t *testing.T) {
 
 func TestParseIssuesErrors(t *testing.T) {
 	for q, msg := range map[string]string{
-		"labels:bug":            "labels: is not a qualifier here",
-		"is:issue is:pr":        "not both",
-		"is:open is:closed":     "match nothing",
-		"is:merged is:unmerged": "match nothing",
-		"is:issue is:merged":    "not both",
-		"is:wontfix":            "is: takes",
-		"state:pr":              "is: takes",
-		"repo:widgets":          "owner/name",
-		"repo:a/b/c":            "owner/name",
-		"-label:bug":            "isn't supported yet",
-		"label:":                "needs a value",
-		`label:"good first`:     "not closed",
-		"author:a author:b":     "give author: once",
-		"sort:stars":            "sort: takes",
-		"sort:created-up":       "sort: takes",
+		"labels:bug":             "labels: is not a qualifier here",
+		"is:issue is:pr":         "not both",
+		"is:open is:closed":      "match nothing",
+		"is:merged is:unmerged":  "match nothing",
+		"is:issue is:merged":     "not both",
+		"is:wontfix":             "is: takes",
+		"state:pr":               "is: takes",
+		"repo:widgets":           "owner/name",
+		"repo:a/b/c":             "owner/name",
+		"-label:bug":             "isn't supported yet",
+		"label:":                 "needs a value",
+		`label:"good first`:      "not closed",
+		"author:a author:b":      "give author: once",
+		"sort:stars":             "sort: takes",
+		"sort:created-up":        "sort: takes",
+		"parent-issue:acme/site": "owner/name#number",
+		"has:parents":            "has: takes",
+		"is:pr is:blocked":       "not both",
 	} {
 		_, err := ParseIssues(q)
 		var e *Error

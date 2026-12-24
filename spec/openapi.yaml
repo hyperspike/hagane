@@ -335,6 +335,24 @@ paths:
     $ref: paths/repo-issue-similar.yaml
   /repos/{owner}/{repo}/issues/{number}/reactions:
     $ref: paths/repo-issue-reactions.yaml
+  /repos/{owner}/{repo}/issues/{number}/sub_issues:
+    $ref: paths/repo-issue-sub-issues.yaml
+  /repos/{owner}/{repo}/issues/{number}/sub_issue:
+    $ref: paths/repo-issue-sub-issue.yaml
+  /repos/{owner}/{repo}/issues/{number}/sub_issues/priority:
+    $ref: paths/repo-issue-sub-issues-priority.yaml
+  /repos/{owner}/{repo}/issues/{number}/parent:
+    $ref: paths/repo-issue-parent.yaml
+  /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by:
+    $ref: paths/repo-issue-blocked-by.yaml
+  /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id}:
+    $ref: paths/repo-issue-blocked-by-issue.yaml
+  /repos/{owner}/{repo}/issues/{number}/dependencies/blocking:
+    $ref: paths/repo-issue-blocking.yaml
+  /repos/{owner}/{repo}/issues/{number}/related:
+    $ref: paths/repo-issue-related.yaml
+  /repos/{owner}/{repo}/issues/{number}/related/{issue_id}:
+    $ref: paths/repo-issue-related-issue.yaml
   /repos/{owner}/{repo}/issues/{number}/reactions/{content}:
     $ref: paths/repo-issue-reaction.yaml
   /repos/{owner}/{repo}/labels:
@@ -1063,6 +1081,12 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    LinkedIssueIDParam:
+      name: issue_id
+      in: path
+      required: true
+      description: The other issue's id.
+      schema: {type: string, format: uuid}
     LabelIDParam:
       name: label_id
       in: path
@@ -1656,6 +1680,24 @@ components:
       $ref: components/notifications.yaml#/MentionableList
     IssueLink:
       $ref: components/issues.yaml#/IssueLink
+    RelatedIssue:
+      $ref: components/issue-relations.yaml#/RelatedIssue
+    RelatedIssueList:
+      $ref: components/issue-relations.yaml#/RelatedIssueList
+    SubIssuesSummary:
+      $ref: components/issue-relations.yaml#/SubIssuesSummary
+    IssueDependenciesSummary:
+      $ref: components/issue-relations.yaml#/IssueDependenciesSummary
+    IssueRef:
+      $ref: components/issue-relations.yaml#/IssueRef
+    AddSubIssue:
+      $ref: components/issue-relations.yaml#/AddSubIssue
+    RemoveSubIssue:
+      $ref: components/issue-relations.yaml#/RemoveSubIssue
+    ReprioritizeSubIssue:
+      $ref: components/issue-relations.yaml#/ReprioritizeSubIssue
+    LinkIssue:
+      $ref: components/issue-relations.yaml#/LinkIssue
     IssuePage:
       $ref: components/issues.yaml#/IssuePage
     CreateIssue:

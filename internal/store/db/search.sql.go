@@ -391,7 +391,8 @@ const searchIssues = `-- name: SearchIssues :many
 SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FROM hagane_search_issues($1::text, $2::text, $3::text,
   $4::boolean, $5::boolean, $6::text[], $7::text[],
   $8::uuid, $9::uuid, $10::text[], $11::text,
-  $12::boolean, $13::integer, $14::integer, $15::uuid[], $16::boolean) s
+  $12::boolean, $13::integer, $14::integer, $15::uuid[], $16::boolean,
+  $17::uuid, $18::boolean, $19::boolean, $20::boolean) s
 `
 
 type SearchIssuesParams struct {
@@ -411,6 +412,10 @@ type SearchIssuesParams struct {
 	Lim          int32
 	OnlyIds      []uuid.UUID
 	Confidential *bool
+	ParentID     *uuid.UUID
+	HasSubIssues bool
+	Blocked      bool
+	Blocking     bool
 }
 
 type SearchIssuesRow struct {
@@ -447,6 +452,10 @@ func (q *Queries) SearchIssues(ctx context.Context, arg SearchIssuesParams) ([]S
 		arg.Lim,
 		arg.OnlyIds,
 		arg.Confidential,
+		arg.ParentID,
+		arg.HasSubIssues,
+		arg.Blocked,
+		arg.Blocking,
 	)
 	if err != nil {
 		return nil, err

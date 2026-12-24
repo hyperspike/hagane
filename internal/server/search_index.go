@@ -22,7 +22,9 @@ type indexSearch struct {
 }
 
 func (x indexSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (search.Hits, error) {
-	if sq.Only != nil {
+	// Whether a link counts depends on who asks, which the index doesn't
+	// know: Postgres answers those.
+	if sq.Only != nil || sq.Relational() {
 		return x.pgSearch.Issues(ctx, sq, p)
 	}
 	iq := search.IndexedIssues{Issues: sq}

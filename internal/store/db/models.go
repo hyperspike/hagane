@@ -622,6 +622,8 @@ type Issue struct {
 	ImportAuthorID *uuid.UUID
 	ImportClosedBy *uuid.UUID
 	ImportedAt     *time.Time
+	ParentID       *uuid.UUID
+	SubIssueRank   *float64
 }
 
 type IssueAssignee struct {
@@ -661,6 +663,14 @@ type IssueEvent struct {
 type IssueLabel struct {
 	IssueID uuid.UUID
 	LabelID uuid.UUID
+}
+
+type IssueLink struct {
+	SourceID  uuid.UUID
+	TargetID  uuid.UUID
+	Kind      string
+	CreatedAt time.Time
+	CreatedBy *uuid.UUID
 }
 
 type IssueNumber struct {

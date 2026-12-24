@@ -218,6 +218,15 @@ func TestGiteaCompat(t *testing.T) {
 	alice.call(204, "DELETE", R+"/issues/comments/"+id, nil)
 	alice.call(404, "DELETE", R+"/issues/comments/"+id, nil)
 
+	// Dependencies are what blocks what.
+	other := num(dig(alice.call(201, "POST", R+"/issues", map[string]any{"title": "Schema"}), "number"))
+	meta := map[string]any{"owner": "acme", "repo": "gadgets", "index": json.Number(other)}
+	alice.call(201, "POST", R+"/issues/"+n+"/dependencies", meta)
+	eq(t, "dependencies", num(dig(alice.call(200, "GET", R+"/issues/"+n+"/dependencies", nil), 0, "number")), other)
+	eq(t, "blocks", num(dig(alice.call(200, "GET", R+"/issues/"+other+"/blocks", nil), 0, "number")), n)
+	alice.call(201, "DELETE", R+"/issues/"+other+"/blocks", map[string]any{"owner": "acme", "repo": "gadgets", "index": json.Number(n)})
+	eq(t, "no dependencies", fmt.Sprint(alice.call(200, "GET", R+"/issues/"+n+"/dependencies", nil)), "[]")
+
 	// Pull requests.
 	pr := alice.call(201, "POST", R+"/pulls", map[string]any{"title": "WIP: Update x", "body": "b", "head": "renovate/x", "base": "deep/base",
 		"labels": []any{label}, "assignees": []string{"alice"}})
@@ -249,7 +258,7 @@ func TestGiteaCompat(t *testing.T) {
 	}
 	eq(t, "page 2", len(alice.call(200, "GET", R+"/pulls?state=all&limit=1&page=2", nil).([]any)), 1)
 	eq(t, "past the end", len(alice.call(200, "GET", R+"/pulls?state=all&limit=1&page=3", nil).([]any)), 0)
-	eq(t, "issue lists", len(alice.call(200, "GET", R+"/issues?state=all&type=issues", nil).([]any)), 1)
+	eq(t, "issue lists", len(alice.call(200, "GET", R+"/issues?state=all&type=issues", nil).([]any)), 2) // with the dependency
 	alice.call(422, "POST", R+"/pulls/"+p+"/merge", map[string]any{"Do": "rebase-merge"})
 	alice.call(200, "POST", R+"/pulls/"+p+"/merge", map[string]any{"Do": "squash", "delete_branch_after_merge": true})
 	m := alice.call(200, "GET", R+"/pulls/"+p, nil)

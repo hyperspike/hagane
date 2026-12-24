@@ -7,7 +7,10 @@ get:
     `is:issue`, `is:pr`, `is:open`, `is:closed`, `is:merged`, `is:unmerged`,
     `is:draft` (`state:` and `type:` take the same values),
     `repo:owner/name`, `org:login`, `author:login`, `assignee:login`,
-    `label:name` (each given must be on it; quote names with spaces) and
+    `label:name` (each given must be on it; quote names with spaces),
+    `parent-issue:owner/name#N` (its sub-issues), `has:sub-issues`,
+    `is:blocked` (an open issue blocks it), `is:blocking` (open, and it
+    blocks an open issue), each counting only issues you can read, and
     `sort:created`, `sort:updated` or `sort:comments`, each with `-asc` or
     `-desc`. Words may be "quoted phrases", `-excluded`, or joined with
     `or`. With words it sorts by best match, without by newest. When this
