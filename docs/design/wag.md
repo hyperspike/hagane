@@ -13,7 +13,7 @@ Built 2026-12-25: slices 1 and 2 (00187, 00188), tested against a fake issuer on
 - **The jti** is kept in the `wag_jtis` table, in the same transaction that mints the token. Valkey isn't used for it.
 - **The default scope** (no `scope` in the request) is the grant's own `scope` claim, then the binding's `scopes`. With neither, the token isn't narrowed beyond the agent's own permissions.
 - **`/mcp` now needs a bearer token Hagane accepts.** Without one it answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`. The metadata is at `/.well-known/oauth-protected-resource/mcp`, and also at the bare path. Tool failures were already tool errors.
-- **Renewals overlap.** A wag token isn't revoked when the next one is minted, so for up to 15 minutes two live tokens share the run `wag:<agent_id>`. The `credentials_run` index leaves out kind `wag` to allow this.
+- **Renewals overlap.** A wag token isn't revoked when the next one is minted, so for up to 15 minutes two live tokens share the run `wag:<agent_id>`. The `credentials_run` index leaves out kind `wag` to allow this. The trust boundary keys taint on the run, so both tokens share it (TestWagTrustBoundary).
 - **Grants are audited** as `agent.wag.granted` until slice 3's `auth.grant` signals exist. Refused grants are logged at debug level only.
 - **Task claims** with a wag token work, but the task token is capped at the wag token's expiry, at most 15 minutes. The agent then needs a new grant, and a new task token from it, which the claim API doesn't offer yet.
 - **No SPA** for issuers or bindings yet.

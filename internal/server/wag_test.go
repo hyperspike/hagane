@@ -391,3 +391,46 @@ func TestWagIssuerDeleted(t *testing.T) {
 		t.Fatalf("still bound: %+v", ag.JSON200.Wag)
 	}
 }
+
+// TestWagTrustBoundary: an outside agent's renewals overlap, and its taint
+// is its run's (wag:<agent_id>): what it read through the older token
+// refuses a write through the newer while both are live.
+func TestWagTrustBoundary(t *testing.T) {
+	h := newHarness(t)
+	sql := func(q string, args ...any) {
+		t.Helper()
+		if _, err := h.srv.DB.Super.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k1 := newSigner(t, "k1")
+	h.trustIssuer(t, k1)
+	h.bobCoder(t)
+	sql(`INSERT INTO orgs (id, enterprise_id, login, name, gitdb_org)
+		VALUES ('88888888-8888-4888-8888-888888888888', $1, 'outside', 'Outside', 'outside')`, fixture.EnterpriseAcme)
+	sql(`INSERT INTO repos (id, enterprise_id, org_id, name, visibility, default_branch, object_format, created_at, updated_at)
+		VALUES ('99999999-9999-4999-8999-999999999999', $1, '88888888-8888-4888-8888-888888888888', 'lib', 'public', 'main', 'sha1', now(), now())`,
+		fixture.EnterpriseAcme)
+	sql(`INSERT INTO repo_grants (repo_id, principal_id, role_id)
+		SELECT $1, p.id, r.id FROM principals p JOIN roles r ON r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = 'write'
+		WHERE p.login IN ('bob', 'bob-coder')`, fixture.RepoSite)
+	b, err := h.as(fixture.TokenBob).SetAgentWagWithResponse(ctx, "acme", "bob-coder", client.SetWagBinding{Issuer: wagIssuer, AgentId: "agent_1"})
+	want(t, "bind", b, err, 200)
+	older := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-1"), "oauth-wag+jwt"), ""))
+	newer := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-2"), "oauth-wag+jwt"), ""))
+	if older.status != 200 || newer.status != 200 {
+		t.Fatalf("tokens %+v %+v", older, newer)
+	}
+	o, n := h.as(older.Token), h.as(newer.Token)
+	if r, err := n.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "untainted"}); err != nil || r.StatusCode() != 201 {
+		t.Fatalf("an untainted write: %v %d", err, r.StatusCode())
+	}
+	l, err := o.ListIssuesWithResponse(ctx, "outside", "lib", nil)
+	want(t, "the outside org's issues, through the older token", l, err, 200)
+	g, err := o.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "the private widgets, through the older token", g, err, 200)
+	r, err := n.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "tainted"})
+	if err != nil || r.StatusCode() != 403 || code(t, r.Body) != "trust_boundary" {
+		t.Fatalf("a write through the newer token: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+}
