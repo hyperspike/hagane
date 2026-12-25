@@ -204,7 +204,7 @@ These are the largest cost per request, and the riskiest to cache.
 
 | Step | What | Needs |
 |---|---|---|
-| C1 | Advisory locks for git access signals and anchors | No migration |
+| C1 | Advisory locks for git access signals and anchors | Done with signals slice 3 (`internal/server/leader.go`: a session advisory lock on a connection of its own, for `signals.git_access` and `signals.anchor`) |
 | C2 | The cache handed to `Server` and `gitdb.Git`; `cache.Get`, the do-nothing cache, metrics; `HAGANE_VALKEY_CACHE_URL` | Built |
 | C3 | Compare views, highlighting | Built |
 | C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | Built |
