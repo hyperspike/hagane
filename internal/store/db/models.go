@@ -310,6 +310,31 @@ type CheckRunAnnotation struct {
 	LogLine     *int64
 }
 
+type CheckRunCoverage struct {
+	ReportID uuid.UUID
+	RepoID   uuid.UUID
+	Path     string
+	Covered  []int32
+	Missed   []int32
+}
+
+type CheckRunReport struct {
+	ID           uuid.UUID
+	CheckRunID   uuid.UUID
+	RepoID       uuid.UUID
+	Format       string
+	TestsTotal   int32
+	TestsFailed  int32
+	TestsErrored int32
+	TestsSkipped int32
+	TestsSeconds float64
+	LinesCovered int32
+	LinesTotal   int32
+	Truncated    bool
+	CreatorID    *uuid.UUID
+	CreatedAt    time.Time
+}
+
 type CommitSigningKey struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

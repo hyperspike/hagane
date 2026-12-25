@@ -10,7 +10,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
-import { levelClass, levelIcon, levelWords, runState, runWords, safeTarget, stateClass, stateIcon } from "@/lib/checks";
+import { levelClass, levelIcon, levelWords, percent, reportFormat, runState, runWords, safeTarget, stateClass, stateIcon, testWords } from "@/lib/checks";
 import { shortSha } from "@/lib/format";
 import { blobLink, commitLink, param, runLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
@@ -40,6 +40,11 @@ const annotations = useLoad(
     }
     return out;
   },
+);
+// Its test and coverage reports.
+const reports = useLoad(
+  () => [repoRef.value, id.value],
+  () => call(api.GET("/repos/{owner}/{repo}/check-runs/{check_run_id}/reports", { params: { path: path.value } })),
 );
 /** The annotations by file, the run's own (no file) first. */
 const byFile = computed(() => {
@@ -96,6 +101,23 @@ const counts = computed(() => {
         </div>
       </section>
 
+      <section v-if="reports.data?.items.length" class="box" aria-labelledby="cr-rep">
+        <h2 id="cr-rep" class="box-header h">Reports</h2>
+        <ul class="list">
+          <li v-for="rep in reports.data.items" :key="rep.id" class="box-row report">
+            <span class="tag tag-outline">{{ reportFormat[rep.format] ?? rep.format }}</span>
+            <span v-if="rep.tests">{{ testWords(rep.tests) }}<span class="secondary"> in {{ rep.tests.seconds.toFixed(1) }} s</span></span>
+            <span v-else>
+              {{ percent(rep.coverage?.covered ?? 0, rep.coverage?.lines ?? 0) }} of lines covered
+              <span class="secondary">({{ rep.coverage?.covered ?? 0 }} of {{ rep.coverage?.lines ?? 0 }})</span>
+            </span>
+            <span v-if="rep.truncated" class="secondary small">· more than was kept</span>
+            <span class="spacer" />
+            <RelTime :at="rep.created_at" class="secondary small" />
+          </li>
+        </ul>
+      </section>
+
       <section class="box" aria-labelledby="cr-ann">
         <h2 id="cr-ann" class="box-header h">Annotations</h2>
         <ErrorState v-if="annotations.error" :error="annotations.error" />
@@ -131,6 +153,13 @@ const counts = computed(() => {
 </template>
 
 <style scoped>
+.report {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
 .head {
   display: flex;
   align-items: center;

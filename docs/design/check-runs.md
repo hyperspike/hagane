@@ -15,7 +15,14 @@ Commit statuses (00045) say pass or fail in a context, and nothing more. CI, lin
 
 1. **Check runs** (00150): the tables, the API (create, update, read, list a commit's, list a run's annotations), statuses mirrored, Actions jobs as check runs with workflow-command annotations, and the SPA's check run page linked from the checks list.
 2. **Annotations in the diff** (no migration): the head's annotations, from the latest run of each name, under the last line of their range that a pull request's or a commit's diff shows; those on lines it doesn't show are listed apart, as outdated review threads are. One operation, listCommitCheckAnnotations, at most 3000.
-3. **Test and coverage reports**: JUnit XML uploaded to a check run, read into counts, failures as annotations and a summary; coverage (Cobertura, LCOV, Go's profile) read into a figure, with the changed lines' coverage on a pull request.
+3. **Test and coverage reports** (00166): reports uploaded to a check run and read there, and the changed lines' coverage on a pull request. See below.
+
+## Test and coverage reports
+
+7. **Uploaded to a run, by its creator.** `POST …/check-runs/{check_run_id}/reports?format=` takes the file's bytes, at most 10 MiB, in one of `junit`, `cobertura`, `lcov` and `go` (a `go test -coverprofile` profile), and at most 20 a run. Only the run's creator may, as with an update; an Actions job does it with its job token (`checks: write`) on a run it created, as GitHub's report actions do. The file isn't kept: what it says is.
+8. **Tests are counted from the cases**, not the suites' own totals, which tools get wrong: total, failed, errored, skipped and the time. Each failure or error is a `failure` annotation (the case's name as its title; its message, and what it printed as raw details), on the case's `file` and `line` when the report has them, else on the run as a whole; at most 200 a report, within the run's 1000. A report doesn't conclude the run, nor touch its summary: its creator does that.
+9. **Coverage is by line.** Each file's covered and missed lines are kept (a line is covered when anything on it ran), at most 20,000 files a report, so the totals and the changed lines can be counted. Paths in reports are matched to the repo's by suffix, as they're often absolute or Go import paths: `github.com/acme/widgets/a/b.go` and `/home/ci/src/a/b.go` are `a/b.go`.
+10. **On a pull request**, the coverage is that of the latest run of each name with coverage at the head; where several cover a line, it's covered if any covered it. `GET …/pulls/{number}/coverage` gives the head's figure and the changed lines' (the added and changed lines that the reports have), with each file's uncovered changed lines, which the files view marks.
 
 ## Not doing
 

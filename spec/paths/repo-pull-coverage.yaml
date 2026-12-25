@@ -1,0 +1,25 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getPullCoverage
+  summary: Get a pull request's coverage
+  description: |
+    The coverage at its head, from the latest check run of each name with
+    coverage there (a line is covered if any covered it), and that of the
+    lines it adds or changes: what the reports say of those, file by file,
+    with the ones that didn't run. Report paths are matched to the repo's
+    by suffix, as they are often absolute or Go import paths.
+  tags: [pulls]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: Its coverage.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullCoverage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -840,6 +840,10 @@ paths:
     $ref: paths/repo-commit-check-runs.yaml
   /repos/{owner}/{repo}/commits/{sha}/check-annotations:
     $ref: paths/repo-commit-check-annotations.yaml
+  /repos/{owner}/{repo}/check-runs/{check_run_id}/reports:
+    $ref: paths/repo-check-run-reports.yaml
+  /repos/{owner}/{repo}/pulls/{number}/coverage:
+    $ref: paths/repo-pull-coverage.yaml
   /repos/{owner}/{repo}/check-runs:
     $ref: paths/repo-check-runs.yaml
   /repos/{owner}/{repo}/check-runs/{check_run_id}:
@@ -1651,6 +1655,20 @@ components:
       $ref: components/checks.yaml#/CommitCheckAnnotation
     CommitCheckAnnotations:
       $ref: components/checks.yaml#/CommitCheckAnnotations
+    CheckReportFormat:
+      $ref: components/checks.yaml#/CheckReportFormat
+    CheckReport:
+      $ref: components/checks.yaml#/CheckReport
+    TestCounts:
+      $ref: components/checks.yaml#/TestCounts
+    LineCoverage:
+      $ref: components/checks.yaml#/LineCoverage
+    CheckReportList:
+      $ref: components/checks.yaml#/CheckReportList
+    FileCoverage:
+      $ref: components/checks.yaml#/FileCoverage
+    PullCoverage:
+      $ref: components/checks.yaml#/PullCoverage
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     ReviewTier:

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runState, runWords, safeTarget, summary } from "./checks.ts";
+import { percent, runState, runWords, safeTarget, summary, testWords } from "./checks.ts";
 import type { CheckRun, CombinedStatus } from "@/api/types";
 
 const st = (...states: string[]) => ({ sha: "a", state: "pending", statuses: states.map((state) => ({ state })) }) as CombinedStatus;
@@ -23,4 +23,12 @@ test("a check run's words and state", () => {
   assert.equal(runState(r("completed", "neutral")), "success");
   assert.equal(runState(r("completed", "cancelled")), "error");
   assert.equal(runState(r("completed", "action_required")), "failure");
+});
+
+test("percent and testWords", () => {
+  assert.equal(percent(0, 0), "–");
+  assert.equal(percent(999, 1000), "99.9%");
+  assert.equal(percent(1, 3), "33.3%");
+  assert.equal(testWords({ total: 3, failed: 1, errored: 0, skipped: 1 }), "3 tests: 1 failed, 1 skipped");
+  assert.equal(testWords({ total: 1, failed: 0, errored: 0, skipped: 0 }), "1 test, all passed");
 });

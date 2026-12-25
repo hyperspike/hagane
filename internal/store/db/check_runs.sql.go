@@ -50,6 +50,24 @@ func (q *Queries) AddCheckAnnotation(ctx context.Context, arg AddCheckAnnotation
 	return err
 }
 
+const addCheckCoverage = `-- name: AddCheckCoverage :exec
+INSERT INTO check_run_coverage (report_id, repo_id, path, covered, missed)
+SELECT $1, $2, x.path, x.covered, x.missed
+FROM jsonb_to_recordset($3::jsonb) AS x(path text, covered int[], missed int[])
+`
+
+type AddCheckCoverageParams struct {
+	ReportID uuid.UUID
+	RepoID   uuid.UUID
+	Files    []byte
+}
+
+// Files, as JSON [{"path", "covered", "missed"}]: COPY can't, under RLS.
+func (q *Queries) AddCheckCoverage(ctx context.Context, arg AddCheckCoverageParams) error {
+	_, err := q.db.Exec(ctx, addCheckCoverage, arg.ReportID, arg.RepoID, arg.Files)
+	return err
+}
+
 const checkRunJob = `-- name: CheckRunJob :one
 SELECT r.number AS run_number, j.id AS job_id FROM workflow_jobs j JOIN workflow_runs r ON r.id = j.run_id WHERE j.id = $1
 `
@@ -136,6 +154,51 @@ func (q *Queries) CommitCheckAnnotations(ctx context.Context, arg CommitCheckAnn
 	return items, nil
 }
 
+const commitCoverage = `-- name: CommitCoverage :many
+WITH latest AS (
+  SELECT DISTINCT ON (c.name) c.id FROM check_runs c
+  WHERE c.repo_id = $1 AND c.head_sha = $2
+    AND EXISTS (SELECT 1 FROM check_run_reports r WHERE r.check_run_id = c.id AND r.format <> 'junit')
+  ORDER BY c.name, c.seq DESC
+)
+SELECT v.path, v.covered, v.missed
+FROM check_run_coverage v JOIN check_run_reports r ON r.id = v.report_id JOIN latest l ON l.id = r.check_run_id
+ORDER BY v.path
+`
+
+type CommitCoverageParams struct {
+	RepoID  uuid.UUID
+	HeadSha string
+}
+
+type CommitCoverageRow struct {
+	Path    string
+	Covered []int32
+	Missed  []int32
+}
+
+// Every covered file of the coverage reports of the latest run of each
+// name, at a commit, of the runs that have any.
+func (q *Queries) CommitCoverage(ctx context.Context, arg CommitCoverageParams) ([]CommitCoverageRow, error) {
+	rows, err := q.db.Query(ctx, commitCoverage, arg.RepoID, arg.HeadSha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CommitCoverageRow{}
+	for rows.Next() {
+		var i CommitCoverageRow
+		if err := rows.Scan(&i.Path, &i.Covered, &i.Missed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCheckAnnotations = `-- name: CountCheckAnnotations :many
 SELECT check_run_id, level, count(*)::int AS n FROM check_run_annotations
 WHERE check_run_id = ANY($1::uuid[]) GROUP BY check_run_id, level
@@ -166,6 +229,74 @@ func (q *Queries) CountCheckAnnotations(ctx context.Context, ids []uuid.UUID) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const countCheckReports = `-- name: CountCheckReports :one
+SELECT count(*) FROM check_run_reports WHERE check_run_id = $1
+`
+
+func (q *Queries) CountCheckReports(ctx context.Context, checkRunID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCheckReports, checkRunID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createCheckReport = `-- name: CreateCheckReport :one
+INSERT INTO check_run_reports (check_run_id, repo_id, format, tests_total, tests_failed, tests_errored, tests_skipped,
+  tests_seconds, lines_covered, lines_total, truncated, creator_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, hagane_current_principal(), $12)
+RETURNING id, check_run_id, repo_id, format, tests_total, tests_failed, tests_errored, tests_skipped, tests_seconds, lines_covered, lines_total, truncated, creator_id, created_at
+`
+
+type CreateCheckReportParams struct {
+	CheckRunID   uuid.UUID
+	RepoID       uuid.UUID
+	Format       string
+	TestsTotal   int32
+	TestsFailed  int32
+	TestsErrored int32
+	TestsSkipped int32
+	TestsSeconds float64
+	LinesCovered int32
+	LinesTotal   int32
+	Truncated    bool
+	CreatedAt    time.Time
+}
+
+func (q *Queries) CreateCheckReport(ctx context.Context, arg CreateCheckReportParams) (CheckRunReport, error) {
+	row := q.db.QueryRow(ctx, createCheckReport,
+		arg.CheckRunID,
+		arg.RepoID,
+		arg.Format,
+		arg.TestsTotal,
+		arg.TestsFailed,
+		arg.TestsErrored,
+		arg.TestsSkipped,
+		arg.TestsSeconds,
+		arg.LinesCovered,
+		arg.LinesTotal,
+		arg.Truncated,
+		arg.CreatedAt,
+	)
+	var i CheckRunReport
+	err := row.Scan(
+		&i.ID,
+		&i.CheckRunID,
+		&i.RepoID,
+		&i.Format,
+		&i.TestsTotal,
+		&i.TestsFailed,
+		&i.TestsErrored,
+		&i.TestsSkipped,
+		&i.TestsSeconds,
+		&i.LinesCovered,
+		&i.LinesTotal,
+		&i.Truncated,
+		&i.CreatorID,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const createCheckRun = `-- name: CreateCheckRun :one
@@ -414,6 +545,45 @@ func (q *Queries) ListCheckAnnotations(ctx context.Context, arg ListCheckAnnotat
 			&i.RawDetails,
 			&i.TaskID,
 			&i.LogLine,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCheckReports = `-- name: ListCheckReports :many
+SELECT id, check_run_id, repo_id, format, tests_total, tests_failed, tests_errored, tests_skipped, tests_seconds, lines_covered, lines_total, truncated, creator_id, created_at FROM check_run_reports WHERE check_run_id = $1 ORDER BY created_at, id
+`
+
+func (q *Queries) ListCheckReports(ctx context.Context, checkRunID uuid.UUID) ([]CheckRunReport, error) {
+	rows, err := q.db.Query(ctx, listCheckReports, checkRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CheckRunReport{}
+	for rows.Next() {
+		var i CheckRunReport
+		if err := rows.Scan(
+			&i.ID,
+			&i.CheckRunID,
+			&i.RepoID,
+			&i.Format,
+			&i.TestsTotal,
+			&i.TestsFailed,
+			&i.TestsErrored,
+			&i.TestsSkipped,
+			&i.TestsSeconds,
+			&i.LinesCovered,
+			&i.LinesTotal,
+			&i.Truncated,
+			&i.CreatorID,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

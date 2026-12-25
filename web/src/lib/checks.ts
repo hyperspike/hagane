@@ -48,3 +48,24 @@ export function runState(r: CheckRun): StatusState {
 export const levelIcon = { failure: "x-circle-fill", warning: "alert", notice: "info" } as const;
 export const levelClass = { failure: "text-danger", warning: "text-attention", notice: "secondary" } as const;
 export const levelWords = { failure: "Failure", warning: "Warning", notice: "Notice" } as const;
+
+/** A share as a whole percent, floored so 99.9% isn't 100%; none of none is "–". */
+export function percent(covered: number, lines: number): string {
+  if (!lines) return "–";
+  return `${Math.floor((covered / lines) * 1000) / 10}%`;
+}
+
+/** What a test report counted, in words: "12 tests: 1 failed, 2 skipped". */
+export function testWords(t: { total: number; failed: number; errored: number; skipped: number }): string {
+  const rest = [
+    [t.failed, "failed"],
+    [t.errored, "errored"],
+    [t.skipped, "skipped"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, w]) => `${n} ${w}`);
+  const all = `${t.total} test${t.total === 1 ? "" : "s"}`;
+  return rest.length ? `${all}: ${rest.join(", ")}` : t.total ? `${all}, all passed` : all;
+}
+
+export const reportFormat: Record<string, string> = { junit: "JUnit", cobertura: "Cobertura", lcov: "LCOV", go: "Go coverage" };

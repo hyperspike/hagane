@@ -414,6 +414,30 @@ func (e CheckConclusion) Valid() bool {
 	}
 }
 
+// Defines values for CheckReportFormat.
+const (
+	ReportCobertura CheckReportFormat = "cobertura"
+	ReportGo        CheckReportFormat = "go"
+	ReportJUnit     CheckReportFormat = "junit"
+	ReportLCOV      CheckReportFormat = "lcov"
+)
+
+// Valid indicates whether the value is a known member of the CheckReportFormat enum.
+func (e CheckReportFormat) Valid() bool {
+	switch e {
+	case ReportCobertura:
+		return true
+	case ReportGo:
+		return true
+	case ReportJUnit:
+		return true
+	case ReportLCOV:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckRunStatus.
 const (
 	CheckCompleted  CheckRunStatus = "completed"
@@ -5877,6 +5901,28 @@ type CheckOutput struct {
 	Title *string `json:"title,omitempty"`
 }
 
+// CheckReport What a report uploaded to a check run said. A JUnit report has tests; the others coverage.
+type CheckReport struct {
+	Coverage  *LineCoverage `json:"coverage,omitempty"`
+	CreatedAt time.Time     `json:"created_at"`
+
+	// Format JUnit XML for tests; Cobertura XML, an LCOV tracefile or a go test -coverprofile profile for coverage.
+	Format CheckReportFormat  `json:"format"`
+	Id     openapi_types.UUID `json:"id"`
+	Tests  *TestCounts        `json:"tests,omitempty"`
+
+	// Truncated It had more failures (200) or covered files (20,000) than were kept: those are counted, not kept.
+	Truncated bool `json:"truncated"`
+}
+
+// CheckReportFormat JUnit XML for tests; Cobertura XML, an LCOV tracefile or a go test -coverprofile profile for coverage.
+type CheckReportFormat string
+
+// CheckReportList defines model for CheckReportList.
+type CheckReportList struct {
+	Items []CheckReport `json:"items"`
+}
+
 // CheckRun defines model for CheckRun.
 type CheckRun struct {
 	Annotations CheckAnnotationCounts `json:"annotations"`
@@ -7084,6 +7130,17 @@ type FileContent struct {
 
 // FileContentEncoding `base64` for binary or non-UTF-8 content.
 type FileContentEncoding string
+
+// FileCoverage defines model for FileCoverage.
+type FileCoverage struct {
+	Changed LineCoverage `json:"changed"`
+
+	// Path The repo's path.
+	Path string `json:"path"`
+
+	// UncoveredLines Its added and changed lines that the reports say didn't run.
+	UncoveredLines []int `json:"uncovered_lines"`
+}
 
 // FileDiff defines model for FileDiff.
 type FileDiff struct {
@@ -9574,6 +9631,14 @@ type LfsObject struct {
 	Size int64  `json:"size"`
 }
 
+// LineCoverage defines model for LineCoverage.
+type LineCoverage struct {
+	Covered int `json:"covered"`
+
+	// Lines The lines that could be covered.
+	Lines int `json:"lines"`
+}
+
 // LinkIdpGroup defines model for LinkIdpGroup.
 type LinkIdpGroup struct {
 	GroupId openapi_types.UUID `json:"group_id"`
@@ -10740,6 +10805,21 @@ type PullConflicts struct {
 
 // PullConflictsReason Why not, when not: a head in a fork, or a file over 1 MiB. Other conflicts (a deletion, a rename, a binary file) have no content to edit but resolve by giving the path a content or deleting it.
 type PullConflictsReason string
+
+// PullCoverage defines model for PullCoverage.
+type PullCoverage struct {
+	Changed *LineCoverage `json:"changed,omitempty"`
+
+	// Files The changed files that the reports cover, by path.
+	Files []FileCoverage `json:"files"`
+	Head  *LineCoverage  `json:"head,omitempty"`
+
+	// Reported Some check run at the head has coverage; else the rest is empty.
+	Reported bool `json:"reported"`
+
+	// Sha The head it is of.
+	Sha string `json:"sha"`
+}
 
 // PullPage defines model for PullPage.
 type PullPage struct {
@@ -12589,6 +12669,15 @@ type TemplateOption struct {
 
 	// Required A checkbox that must be ticked.
 	Required bool `json:"required"`
+}
+
+// TestCounts defines model for TestCounts.
+type TestCounts struct {
+	Errored int     `json:"errored"`
+	Failed  int     `json:"failed"`
+	Seconds float64 `json:"seconds"`
+	Skipped int     `json:"skipped"`
+	Total   int     `json:"total"`
 }
 
 // TierApprovals defines model for TierApprovals.
@@ -14581,6 +14670,11 @@ type ListCheckRunAnnotationsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// UploadCheckRunReportParams defines parameters for UploadCheckRunReport.
+type UploadCheckRunReportParams struct {
+	Format CheckReportFormat `form:"format" json:"format"`
 }
 
 // ListCollaboratorsParams defines parameters for ListCollaborators.
@@ -20293,6 +20387,28 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations (the `ListCheckRunAnnotations` operationId).
 	ListCheckRunAnnotations(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCheckRunReports List a check run's test and coverage reports
+	//
+	// In the order they were uploaded.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `ListCheckRunReports` operationId).
+	ListCheckRunReports(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UploadCheckRunReportWithBody Upload a test or coverage report to a check run
+	//
+	// Reads the file and keeps what it says; not the file. A JUnit report's
+	// failures and errors become failure annotations of the run, on the
+	// case's file and line when it names them, at most 200 a report and
+	// within the run's 1000. Coverage is kept by line, for the commit's and
+	// its pull requests' figures. Only the run's creator may, at most 20
+	// reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+	// file isn't in the format.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
+	UploadCheckRunReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCollaborators List a repository's collaborators
 	//
 	// Everyone with a role on the repository of their own (not through a team or their org role).
@@ -22070,6 +22186,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 	ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullCoverage Get a pull request's coverage
+	//
+	// The coverage at its head, from the latest check run of each name with
+	// coverage there (a line is covered if any covered it), and that of the
+	// lines it adds or changes: what the reports say of those, file by file,
+	// with the ones that didn't run. Report paths are matched to the repo's
+	// by suffix, as they are often absolute or Go import paths.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/coverage (the `GetPullCoverage` operationId).
+	GetPullCoverage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPullImpact Get a pull request's impact on the code graph
 	//
@@ -31102,6 +31229,48 @@ func (c *Client) ListCheckRunAnnotations(ctx context.Context, owner OwnerParam, 
 	return c.Client.Do(req)
 }
 
+// ListCheckRunReports List a check run's test and coverage reports
+//
+// In the order they were uploaded.
+//
+// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `ListCheckRunReports` operationId).
+func (c *Client) ListCheckRunReports(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCheckRunReportsRequest(c.Server, owner, repo, checkRunId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UploadCheckRunReportWithBody Upload a test or coverage report to a check run
+//
+// Reads the file and keeps what it says; not the file. A JUnit report's
+// failures and errors become failure annotations of the run, on the
+// case's file and line when it names them, at most 200 a report and
+// within the run's 1000. Coverage is kept by line, for the commit's and
+// its pull requests' figures. Only the run's creator may, at most 20
+// reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+// file isn't in the format.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
+func (c *Client) UploadCheckRunReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadCheckRunReportRequestWithBody(c.Server, owner, repo, checkRunId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCollaborators List a repository's collaborators
 //
 // Everyone with a role on the repository of their own (not through a team or their org role).
@@ -34770,6 +34939,27 @@ func (c *Client) ResolvePullConflictsWithBody(ctx context.Context, owner OwnerPa
 // Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 func (c *Client) ResolvePullConflicts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolvePullConflictsRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullCoverage Get a pull request's coverage
+//
+// The coverage at its head, from the latest check run of each name with
+// coverage there (a line is covered if any covered it), and that of the
+// lines it adds or changes: what the reports say of those, file by file,
+// with the ones that didn't run. Report paths are matched to the repo's
+// by suffix, as they are often absolute or Go import paths.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/coverage (the `GetPullCoverage` operationId).
+func (c *Client) GetPullCoverage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullCoverageRequest(c.Server, owner, repo, number)
 	if err != nil {
 		return nil, err
 	}
@@ -54285,6 +54475,127 @@ func NewListCheckRunAnnotationsRequest(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewListCheckRunReportsRequest constructs an http.Request for the ListCheckRunReports method
+func NewListCheckRunReportsRequest(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2 + "/reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUploadCheckRunReportRequestWithBody constructs an http.Request for the UploadCheckRunReport method, with any body, and a specified content type
+func NewUploadCheckRunReportRequestWithBody(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2 + "/reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListCollaboratorsRequest constructs an http.Request for the ListCollaborators method
 func NewListCollaboratorsRequest(server string, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams) (*http.Request, error) {
 	var err error
@@ -65613,6 +65924,54 @@ func NewResolvePullConflictsRequestWithBody(server string, owner OwnerParam, rep
 	return req, nil
 }
 
+// NewGetPullCoverageRequest constructs an http.Request for the GetPullCoverage method
+func NewGetPullCoverageRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/coverage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPullImpactRequest constructs an http.Request for the GetPullImpact method
 func NewGetPullImpactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams) (*http.Request, error) {
 	var err error
@@ -75638,6 +75997,30 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations (the `ListCheckRunAnnotations` operationId).
 	ListCheckRunAnnotationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *ListCheckRunAnnotationsParams, reqEditors ...RequestEditorFn) (*ListCheckRunAnnotationsResponse, error)
 
+	// ListCheckRunReportsWithResponse List a check run's test and coverage reports
+	//
+	// In the order they were uploaded.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `ListCheckRunReports` operationId).
+	ListCheckRunReportsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*ListCheckRunReportsResponse, error)
+
+	// UploadCheckRunReportWithBodyWithResponse Upload a test or coverage report to a check run
+	//
+	// Reads the file and keeps what it says; not the file. A JUnit report's
+	// failures and errors become failure annotations of the run, on the
+	// case's file and line when it names them, at most 200 a report and
+	// within the run's 1000. Coverage is kept by line, for the commit's and
+	// its pull requests' figures. Only the run's creator may, at most 20
+	// reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+	// file isn't in the format.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
+	UploadCheckRunReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadCheckRunReportResponse, error)
+
 	// ListCollaboratorsWithResponse List a repository's collaborators
 	//
 	// Everyone with a role on the repository of their own (not through a team or their org role).
@@ -77627,6 +78010,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/conflicts (the `ResolvePullConflicts` operationId).
 	ResolvePullConflictsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body ResolvePullConflictsJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePullConflictsResponse, error)
+
+	// GetPullCoverageWithResponse Get a pull request's coverage
+	//
+	// The coverage at its head, from the latest check run of each name with
+	// coverage there (a line is covered if any covered it), and that of the
+	// lines it adds or changes: what the reports say of those, file by file,
+	// with the ones that didn't run. Report paths are matched to the repo's
+	// by suffix, as they are often absolute or Go import paths.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/coverage (the `GetPullCoverage` operationId).
+	GetPullCoverageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullCoverageResponse, error)
 
 	// GetPullImpactWithResponse Get a pull request's impact on the code graph
 	//
@@ -97119,6 +97515,130 @@ func (r ListCheckRunAnnotationsResponse) ContentType() string {
 	return ""
 }
 
+type ListCheckRunReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CheckReportList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCheckRunReportsResponse) GetJSON200() *CheckReportList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListCheckRunReportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListCheckRunReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCheckRunReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCheckRunReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCheckRunReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCheckRunReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UploadCheckRunReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CheckReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r UploadCheckRunReportResponse) GetJSON201() *CheckReport {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UploadCheckRunReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UploadCheckRunReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UploadCheckRunReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UploadCheckRunReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UploadCheckRunReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UploadCheckRunReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UploadCheckRunReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UploadCheckRunReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCollaboratorsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -106665,6 +107185,61 @@ func (r ResolvePullConflictsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResolvePullConflictsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullCoverageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullCoverage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullCoverageResponse) GetJSON200() *PullCoverage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullCoverageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullCoverageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullCoverageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullCoverageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullCoverageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullCoverageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -119793,6 +120368,42 @@ func (c *ClientWithResponses) ListCheckRunAnnotationsWithResponse(ctx context.Co
 	return ParseListCheckRunAnnotationsResponse(rsp)
 }
 
+// ListCheckRunReportsWithResponse List a check run's test and coverage reports
+//
+// In the order they were uploaded.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `ListCheckRunReports` operationId).
+func (c *ClientWithResponses) ListCheckRunReportsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*ListCheckRunReportsResponse, error) {
+	rsp, err := c.ListCheckRunReports(ctx, owner, repo, checkRunId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCheckRunReportsResponse(rsp)
+}
+
+// UploadCheckRunReportWithBodyWithResponse Upload a test or coverage report to a check run
+//
+// Reads the file and keeps what it says; not the file. A JUnit report's
+// failures and errors become failure annotations of the run, on the
+// case's file and line when it names them, at most 200 a report and
+// within the run's 1000. Coverage is kept by line, for the commit's and
+// its pull requests' figures. Only the run's creator may, at most 20
+// reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+// file isn't in the format.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
+func (c *ClientWithResponses) UploadCheckRunReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadCheckRunReportResponse, error) {
+	rsp, err := c.UploadCheckRunReportWithBody(ctx, owner, repo, checkRunId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadCheckRunReportResponse(rsp)
+}
+
 // ListCollaboratorsWithResponse List a repository's collaborators
 //
 // Everyone with a role on the repository of their own (not through a team or their org role).
@@ -122921,6 +123532,25 @@ func (c *ClientWithResponses) ResolvePullConflictsWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseResolvePullConflictsResponse(rsp)
+}
+
+// GetPullCoverageWithResponse Get a pull request's coverage
+//
+// The coverage at its head, from the latest check run of each name with
+// coverage there (a line is covered if any covered it), and that of the
+// lines it adds or changes: what the reports say of those, file by file,
+// with the ones that didn't run. Report paths are matched to the repo's
+// by suffix, as they are often absolute or Go import paths.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/coverage (the `GetPullCoverage` operationId).
+func (c *ClientWithResponses) GetPullCoverageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullCoverageResponse, error) {
+	rsp, err := c.GetPullCoverage(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullCoverageResponse(rsp)
 }
 
 // GetPullImpactWithResponse Get a pull request's impact on the code graph
@@ -139065,6 +139695,100 @@ func ParseListCheckRunAnnotationsResponse(rsp *http.Response) (*ListCheckRunAnno
 	return response, nil
 }
 
+// ParseListCheckRunReportsResponse parses an HTTP response from a ListCheckRunReportsWithResponse call
+func ParseListCheckRunReportsResponse(rsp *http.Response) (*ListCheckRunReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCheckRunReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CheckReportList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUploadCheckRunReportResponse parses an HTTP response from a UploadCheckRunReportWithResponse call
+func ParseUploadCheckRunReportResponse(rsp *http.Response) (*UploadCheckRunReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadCheckRunReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CheckReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListCollaboratorsResponse parses an HTTP response from a ListCollaboratorsWithResponse call
 func ParseListCollaboratorsResponse(rsp *http.Response) (*ListCollaboratorsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -147065,6 +147789,46 @@ func ParseResolvePullConflictsResponse(rsp *http.Response) (*ResolvePullConflict
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullCoverageResponse parses an HTTP response from a GetPullCoverageWithResponse call
+func ParseGetPullCoverageResponse(rsp *http.Response) (*GetPullCoverageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullCoverageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullCoverage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

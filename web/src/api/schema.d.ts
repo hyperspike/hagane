@@ -9052,6 +9052,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/check-runs/{check_run_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a check run's test and coverage reports
+         * @description In the order they were uploaded.
+         */
+        get: operations["listCheckRunReports"];
+        put?: never;
+        /**
+         * Upload a test or coverage report to a check run
+         * @description Reads the file and keeps what it says; not the file. A JUnit report's
+         *     failures and errors become failure annotations of the run, on the
+         *     case's file and line when it names them, at most 200 a report and
+         *     within the run's 1000. Coverage is kept by line, for the commit's and
+         *     its pull requests' figures. Only the run's creator may, at most 20
+         *     reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+         *     file isn't in the format.
+         */
+        post: operations["uploadCheckRunReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a pull request's coverage
+         * @description The coverage at its head, from the latest check run of each name with
+         *     coverage there (a line is covered if any covered it), and that of the
+         *     lines it adds or changes: what the reports say of those, file by file,
+         *     with the ones that didn't run. Report paths are matched to the repo's
+         *     by suffix, as they are often absolute or Go import paths.
+         */
+        get: operations["getPullCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/check-runs": {
         parameters: {
             query?: never;
@@ -10744,6 +10808,56 @@ export interface components {
             items: components["schemas"]["CommitCheckAnnotation"][];
             /** @description There were more than 3000: the rest are on their check runs. */
             truncated: boolean;
+        };
+        /**
+         * @description JUnit XML for tests; Cobertura XML, an LCOV tracefile or a go test -coverprofile profile for coverage.
+         * @enum {string}
+         */
+        CheckReportFormat: "junit" | "cobertura" | "lcov" | "go";
+        /** @description What a report uploaded to a check run said. A JUnit report has tests; the others coverage. */
+        CheckReport: {
+            /** Format: uuid */
+            id: string;
+            format: components["schemas"]["CheckReportFormat"];
+            tests?: components["schemas"]["TestCounts"];
+            coverage?: components["schemas"]["LineCoverage"];
+            /** @description It had more failures (200) or covered files (20,000) than were kept: those are counted, not kept. */
+            truncated: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        TestCounts: {
+            total: number;
+            failed: number;
+            errored: number;
+            skipped: number;
+            /** Format: double */
+            seconds: number;
+        };
+        LineCoverage: {
+            covered: number;
+            /** @description The lines that could be covered. */
+            lines: number;
+        };
+        CheckReportList: {
+            items: components["schemas"]["CheckReport"][];
+        };
+        FileCoverage: {
+            /** @description The repo's path. */
+            path: string;
+            changed: components["schemas"]["LineCoverage"];
+            /** @description Its added and changed lines that the reports say didn't run. */
+            uncovered_lines: number[];
+        };
+        PullCoverage: {
+            /** @description The head it is of. */
+            sha: string;
+            /** @description Some check run at the head has coverage; else the rest is empty. */
+            reported: boolean;
+            head?: components["schemas"]["LineCoverage"];
+            changed?: components["schemas"]["LineCoverage"];
+            /** @description The changed files that the reports cover, by path. */
+            files: components["schemas"]["FileCoverage"][];
         };
         MergeBlocker: {
             /**
@@ -32799,6 +32913,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommitCheckAnnotations"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listCheckRunReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReportList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    uploadCheckRunReport: {
+        parameters: {
+            query: {
+                format: components["schemas"]["CheckReportFormat"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        /** @description The report's bytes, at most 10 MiB. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Read. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its coverage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullCoverage"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

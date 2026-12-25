@@ -1,0 +1,57 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CheckRunIDParam'}
+get:
+  operationId: listCheckRunReports
+  summary: List a check run's test and coverage reports
+  description: In the order they were uploaded.
+  tags: [code]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The reports.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CheckReportList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: uploadCheckRunReport
+  summary: Upload a test or coverage report to a check run
+  description: |
+    Reads the file and keeps what it says; not the file. A JUnit report's
+    failures and errors become failure annotations of the run, on the
+    case's file and line when it names them, at most 200 a report and
+    within the run's 1000. Coverage is kept by line, for the commit's and
+    its pull requests' figures. Only the run's creator may, at most 20
+    reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+    file isn't in the format.
+  tags: [code]
+  x-permission: repo.statuses.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: check.reported}
+  parameters:
+    - name: format
+      in: query
+      required: true
+      schema: {$ref: '../openapi.yaml#/components/schemas/CheckReportFormat'}
+  requestBody:
+    required: true
+    description: The report's bytes, at most 10 MiB.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary}
+  responses:
+    '201':
+      description: Read.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CheckReport'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

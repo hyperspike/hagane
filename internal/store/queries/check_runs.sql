@@ -67,3 +67,34 @@ FROM check_run_annotations a JOIN latest l ON l.id = a.check_run_id
 WHERE a.path <> '' AND a.start_line > 0
 ORDER BY a.path, a.start_line, a.id
 LIMIT sqlc.arg(lim);
+
+-- name: CountCheckReports :one
+SELECT count(*) FROM check_run_reports WHERE check_run_id = $1;
+
+-- name: CreateCheckReport :one
+INSERT INTO check_run_reports (check_run_id, repo_id, format, tests_total, tests_failed, tests_errored, tests_skipped,
+  tests_seconds, lines_covered, lines_total, truncated, creator_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, hagane_current_principal(), $12)
+RETURNING *;
+
+-- name: AddCheckCoverage :exec
+-- Files, as JSON [{"path", "covered", "missed"}]: COPY can't, under RLS.
+INSERT INTO check_run_coverage (report_id, repo_id, path, covered, missed)
+SELECT sqlc.arg(report_id), sqlc.arg(repo_id), x.path, x.covered, x.missed
+FROM jsonb_to_recordset(sqlc.arg(files)::jsonb) AS x(path text, covered int[], missed int[]);
+
+-- name: ListCheckReports :many
+SELECT * FROM check_run_reports WHERE check_run_id = $1 ORDER BY created_at, id;
+
+-- name: CommitCoverage :many
+-- Every covered file of the coverage reports of the latest run of each
+-- name, at a commit, of the runs that have any.
+WITH latest AS (
+  SELECT DISTINCT ON (c.name) c.id FROM check_runs c
+  WHERE c.repo_id = sqlc.arg(repo_id) AND c.head_sha = sqlc.arg(head_sha)
+    AND EXISTS (SELECT 1 FROM check_run_reports r WHERE r.check_run_id = c.id AND r.format <> 'junit')
+  ORDER BY c.name, c.seq DESC
+)
+SELECT v.path, v.covered, v.missed
+FROM check_run_coverage v JOIN check_run_reports r ON r.id = v.report_id JOIN latest l ON l.id = r.check_run_id
+ORDER BY v.path;

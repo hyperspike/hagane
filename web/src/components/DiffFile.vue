@@ -3,7 +3,7 @@
 // patch with old and new line numbers. A pull request's files pass
 // `commentable` (a + on each line, emitting comment) and `annotated` (the
 // "side:line" keys that get a row below for the #line slot: threads, and
-// an open comment form).
+// an open comment form), and `uncovered` (head lines that tests didn't run).
 import { computed, ref } from "vue";
 import type { FileDiff, FileStat } from "@/api/types";
 import { parsePatch } from "@/lib/diff";
@@ -13,7 +13,7 @@ import DiffStat from "./DiffStat.vue";
 import CodeRuns from "./CodeRuns.vue";
 import Icon from "./Icon.vue";
 
-const props = defineProps<{ repo: RepoRef; file: FileDiff | FileStat; headId: string; id?: string; commentable?: boolean; annotated?: Set<string> }>();
+const props = defineProps<{ repo: RepoRef; file: FileDiff | FileStat; headId: string; id?: string; commentable?: boolean; annotated?: Set<string>; uncovered?: Set<number> | undefined }>();
 const emit = defineEmits<{ comment: [side: "left" | "right", line: number, text: string] }>();
 defineSlots<{ line?: (p: { side: "left" | "right"; line: number }) => unknown }>();
 /** Where a comment on a row goes: a removed line on the left (base), the others on the right (head). */
@@ -85,7 +85,10 @@ const statusLabel: Record<FileStat["status"], string> = {
                   </button>
                   {{ r.oldLine }}
                 </td>
-                <td class="code-num">{{ r.newLine }}</td>
+                <td v-if="r.kind === 'add' && r.newLine && uncovered?.has(r.newLine)" class="code-num uncovered" title="No test ran this line">
+                  {{ r.newLine }}<span class="sr-only"> (not covered by tests)</span>
+                </td>
+                <td v-else class="code-num">{{ r.newLine }}</td>
                 <td class="code-line"><span class="mark" aria-hidden="true">{{ r.kind === "add" ? "+" : r.kind === "del" ? "-" : " " }}</span><span class="sr-only">{{ r.kind === "add" ? "Added: " : r.kind === "del" ? "Removed: " : "" }}</span><CodeRuns :text="r.text" :runs="runs?.[i]" /></td>
               </tr>
               <tr v-if="anchor(r) && annotated?.has(keyOf(anchor(r)!))" class="annotation">
@@ -101,6 +104,10 @@ const statusLabel: Record<FileStat["status"], string> = {
 </template>
 
 <style scoped>
+.code-num.uncovered {
+  box-shadow: inset -3px 0 0 var(--color-attention-text);
+}
+
 .file-head {
   position: sticky;
   top: 0;

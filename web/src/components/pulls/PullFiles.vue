@@ -21,6 +21,8 @@ import { ApiError, call } from "@/lib/load";
 import ReviewThread from "./ReviewThread.vue";
 import LineAnnotations from "@/components/checks/LineAnnotations.vue";
 import { place, type LineAnnotation } from "@/lib/annotations";
+import { percent } from "@/lib/checks";
+import type { components } from "@/api/schema";
 
 type Side = "left" | "right";
 export interface Draft {
@@ -96,6 +98,24 @@ watch(
   { immediate: true },
 );
 const placed = computed(() => place(checkNotes.items, files.items, !files.next && !files.loading));
+
+// The coverage its check runs reported at the head, and its changed lines'.
+const coverage = ref<components["schemas"]["PullCoverage"]>();
+watch(
+  () => ids.value.head,
+  async (sha) => {
+    coverage.value = undefined;
+    if (!sha) return;
+    try {
+      const c = await call(api.GET("/repos/{owner}/{repo}/pulls/{number}/coverage", { params: { path: { ...props.repo, number: props.pull.issue.number } } }));
+      if (ids.value.head === sha && c.reported) coverage.value = c;
+    } catch {
+      // Coverage is extra, as annotations are.
+    }
+  },
+  { immediate: true },
+);
+const uncovered = computed(() => new Map((coverage.value?.files ?? []).map((f) => [f.path, new Set(f.uncovered_lines)])));
 
 // Threads that still apply, by file and "side:line"; the outdated apart,
 // as their lines may be gone.
@@ -204,6 +224,17 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
         />
       </div>
     </details>
+    <p v-if="coverage" class="box box-body small coverage">
+      <Icon name="checklist" />
+      <span v-if="coverage.changed?.lines">
+        <strong>{{ percent(coverage.changed.covered, coverage.changed.lines) }}</strong> of the changed lines that tests could run did
+        ({{ coverage.changed.covered }} of {{ coverage.changed.lines }}).
+      </span>
+      <span v-else>The coverage reports have none of the changed lines.</span>
+      <span class="secondary">
+        {{ percent(coverage.head?.covered ?? 0, coverage.head?.lines ?? 0) }} of lines are covered at the head. A bar by a line number marks one no test ran.
+      </span>
+    </p>
     <details v-if="placed.elsewhere.length || checkNotes.truncated" class="box outdated">
       <summary class="box-header">
         <Icon name="alert" /> {{ plural(placed.elsewhere.length, "check annotation") }} on lines the diff doesn't show
@@ -223,6 +254,7 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
       :head-id="ids.head"
       :commentable="canComment"
       :annotated="annotated(f.path)"
+      :uncovered="uncovered.get(f.path)"
       @comment="(side, line, text) => open(f.path, side, line, text)"
     >
       <template #line="{ side, line }">
@@ -261,6 +293,13 @@ const needsBody = computed(() => reviewing.event !== "approve" && !pendingCount.
 </template>
 
 <style scoped>
+.coverage {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
 .outdated summary {
   cursor: pointer;
 }

@@ -170,3 +170,63 @@ CommitCheckAnnotations:
       items: {$ref: '#/CommitCheckAnnotation'}
       description: By path, then line; only those on a file's lines.
     truncated: {type: boolean, description: 'There were more than 3000: the rest are on their check runs.'}
+CheckReportFormat:
+  type: string
+  enum: [junit, cobertura, lcov, go]
+  x-enum-varnames: [ReportJUnit, ReportCobertura, ReportLCOV, ReportGo]
+  description: 'JUnit XML for tests; Cobertura XML, an LCOV tracefile or a go test -coverprofile profile for coverage.'
+CheckReport:
+  type: object
+  description: What a report uploaded to a check run said. A JUnit report has tests; the others coverage.
+  required: [id, format, truncated, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    format: {$ref: '#/CheckReportFormat'}
+    tests: {$ref: '#/TestCounts'}
+    coverage: {$ref: '#/LineCoverage'}
+    truncated: {type: boolean, description: 'It had more failures (200) or covered files (20,000) than were kept: those are counted, not kept.'}
+    created_at: {type: string, format: date-time}
+TestCounts:
+  type: object
+  required: [total, failed, errored, skipped, seconds]
+  properties:
+    total: {type: integer}
+    failed: {type: integer}
+    errored: {type: integer}
+    skipped: {type: integer}
+    seconds: {type: number, format: double}
+LineCoverage:
+  type: object
+  required: [covered, lines]
+  properties:
+    covered: {type: integer}
+    lines: {type: integer, description: The lines that could be covered.}
+CheckReportList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/CheckReport'}
+FileCoverage:
+  type: object
+  required: [path, changed, uncovered_lines]
+  properties:
+    path: {type: string, description: The repo's path.}
+    changed: {$ref: '#/LineCoverage'}
+    uncovered_lines:
+      type: array
+      items: {type: integer}
+      description: Its added and changed lines that the reports say didn't run.
+PullCoverage:
+  type: object
+  required: [sha, reported, files]
+  properties:
+    sha: {type: string, description: The head it is of.}
+    reported: {type: boolean, description: 'Some check run at the head has coverage; else the rest is empty.'}
+    head: {$ref: '#/LineCoverage'}
+    changed: {$ref: '#/LineCoverage'}
+    files:
+      type: array
+      items: {$ref: '#/FileCoverage'}
+      description: The changed files that the reports cover, by path.

@@ -15782,6 +15782,108 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/check-runs/{check_run_id}/reports:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/CheckRunIDParam'
+    get:
+      operationId: listCheckRunReports
+      summary: List a check run's test and coverage reports
+      description: In the order they were uploaded.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckReportList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: uploadCheckRunReport
+      summary: Upload a test or coverage report to a check run
+      description: |
+        Reads the file and keeps what it says; not the file. A JUnit report's
+        failures and errors become failure annotations of the run, on the
+        case's file and line when it names them, at most 200 a report and
+        within the run's 1000. Coverage is kept by line, for the commit's and
+        its pull requests' figures. Only the run's creator may, at most 20
+        reports a run: 403 not_yours, 409 too_many. 400 bad_report when the
+        file isn't in the format.
+      tags:
+        - code
+      x-permission: repo.statuses.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: check.reported
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/CheckReportFormat'
+      requestBody:
+        required: true
+        description: The report's bytes, at most 10 MiB.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/coverage:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getPullCoverage
+      summary: Get a pull request's coverage
+      description: |
+        The coverage at its head, from the latest check run of each name with
+        coverage there (a line is covered if any covered it), and that of the
+        lines it adds or changes: what the reports say of those, file by file,
+        with the ones that didn't run. Report paths are matched to the repo's
+        by suffix, as they are often absolute or Go import paths.
+      tags:
+        - pulls
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Its coverage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullCoverage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/check-runs:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -20215,6 +20317,122 @@ components:
         truncated:
           type: boolean
           description: 'There were more than 3000: the rest are on their check runs.'
+    CheckReportFormat:
+      type: string
+      enum:
+        - junit
+        - cobertura
+        - lcov
+        - go
+      x-enum-varnames:
+        - ReportJUnit
+        - ReportCobertura
+        - ReportLCOV
+        - ReportGo
+      description: JUnit XML for tests; Cobertura XML, an LCOV tracefile or a go test -coverprofile profile for coverage.
+    CheckReport:
+      type: object
+      description: What a report uploaded to a check run said. A JUnit report has tests; the others coverage.
+      required:
+        - id
+        - format
+        - truncated
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        format:
+          $ref: '#/components/schemas/CheckReportFormat'
+        tests:
+          $ref: '#/components/schemas/TestCounts'
+        coverage:
+          $ref: '#/components/schemas/LineCoverage'
+        truncated:
+          type: boolean
+          description: 'It had more failures (200) or covered files (20,000) than were kept: those are counted, not kept.'
+        created_at:
+          type: string
+          format: date-time
+    TestCounts:
+      type: object
+      required:
+        - total
+        - failed
+        - errored
+        - skipped
+        - seconds
+      properties:
+        total:
+          type: integer
+        failed:
+          type: integer
+        errored:
+          type: integer
+        skipped:
+          type: integer
+        seconds:
+          type: number
+          format: double
+    LineCoverage:
+      type: object
+      required:
+        - covered
+        - lines
+      properties:
+        covered:
+          type: integer
+        lines:
+          type: integer
+          description: The lines that could be covered.
+    CheckReportList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckReport'
+    FileCoverage:
+      type: object
+      required:
+        - path
+        - changed
+        - uncovered_lines
+      properties:
+        path:
+          type: string
+          description: The repo's path.
+        changed:
+          $ref: '#/components/schemas/LineCoverage'
+        uncovered_lines:
+          type: array
+          items:
+            type: integer
+          description: Its added and changed lines that the reports say didn't run.
+    PullCoverage:
+      type: object
+      required:
+        - sha
+        - reported
+        - files
+      properties:
+        sha:
+          type: string
+          description: The head it is of.
+        reported:
+          type: boolean
+          description: Some check run at the head has coverage; else the rest is empty.
+        head:
+          $ref: '#/components/schemas/LineCoverage'
+        changed:
+          $ref: '#/components/schemas/LineCoverage'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileCoverage'
+          description: The changed files that the reports cover, by path.
     MergeBlocker:
       type: object
       required:

@@ -7847,6 +7847,61 @@
     }
   },
   {
+    "name": "get_pull_coverage",
+    "title": "Get a pull request's coverage",
+    "description": "Get a pull request's coverage. The coverage at its head, from the latest check run of each name with\ncoverage there (a line is covered if any covered it), and that of the\nlines it adds or changes: what the reports say of those, file by file,\nwith the ones that didn't run. Report paths are matched to the repo's\nby suffix, as they are often absolute or Go import paths.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullCoverage",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/coverage"
+    }
+  },
+  {
     "name": "get_pull_impact",
     "title": "Get a pull request's impact on the code graph",
     "description": "Get a pull request's impact on the code graph. The pull request's Impact panel: what it changes in the base branch's\ncode graph, what depends on that, which tests to run and which\ncommunities it touches. Needs `repo.pulls.read` as well as the\npermission below, since it shows the code's structure. 404\n`graph_not_built` when the base branch has no graph.",
@@ -9701,6 +9756,60 @@
       "id": "listCheckRunAnnotations",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}/annotations"
+    }
+  },
+  {
+    "name": "list_check_run_reports",
+    "title": "List a check run's test and coverage reports",
+    "description": "List a check run's test and coverage reports. In the order they were uploaded.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_run_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listCheckRunReports",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}/reports"
     }
   },
   {
@@ -20217,6 +20326,75 @@
       "id": "updateRepository",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}"
+    }
+  },
+  {
+    "name": "upload_check_run_report",
+    "title": "Upload a test or coverage report to a check run",
+    "description": "Upload a test or coverage report to a check run. Reads the file and keeps what it says; not the file. A JUnit report's\nfailures and errors become failure annotations of the run, on the\ncase's file and line when it names them, at most 200 a report and\nwithin the run's 1000. Coverage is kept by line, for the commit's and\nits pull requests' figures. Only the run's creator may, at most 20\nreports a run: 403 not_yours, 409 too_many. 400 bad_report when the\nfile isn't in the format.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "format": {
+          "description": "JUnit XML for tests; Cobertura XML, an LCOV tracefile or a go test -coverprofile profile for coverage.",
+          "enum": [
+            "junit",
+            "cobertura",
+            "lcov",
+            "go"
+          ],
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_run_id",
+        "format",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "format": {
+          "in": "query",
+          "name": "format"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "uploadCheckRunReport",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}/reports"
     }
   }
 ]
