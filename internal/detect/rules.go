@@ -13,8 +13,8 @@ import (
 //
 // Not here yet, as their signals aren't recorded: workflow-first-write,
 // workflow-spray, release-tag-moved and leaked-token-push (push contents),
-// enumeration (api.read), agent-trust-boundary and agent-fan-out (slice
-// 5), and impossible-travel (city geo, later).
+// enumeration (api.read), and agent-trust-boundary and agent-fan-out
+// (slice 5).
 var Builtins = []Rule{
 	{
 		ID: "repo-fan-out", Name: "Repo fan-out",
@@ -84,6 +84,13 @@ var Builtins = []Rule{
 			{Group: GroupCredential, Window: 10 * time.Minute, Threshold: 100},
 			{Group: GroupAddress, Window: 10 * time.Minute, Threshold: 300, Anonymous: true, Response: Throttle},
 		},
+	},
+	{
+		ID: "impossible-travel", Name: "Impossible travel",
+		Description: "A person's credentials are used from two cities further apart than anyone could travel in the time between: one of them isn't theirs. Needs the enterprise's geo at city.",
+		Kind:        Travel, Severity: High, Response: NotifyOnly, DefaultMode: Notify,
+		Match:  Match{Classes: []string{signals.CredentialUse}, PrincipalKinds: []string{"user"}},
+		Limits: []Limit{{Group: GroupPrincipal, Window: 24 * time.Hour, Threshold: 1000}},
 	},
 	{
 		ID: "token-probe", Name: "Token probing",

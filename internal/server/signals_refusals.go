@@ -78,7 +78,7 @@ func (s *Server) enrich(ctx context.Context, g *signals.Signal) {
 	}
 	info := s.geo.Lookup(g.SourceIP, s.sigSettings.get(ctx, s, g.EnterpriseID).geo)
 	g.ASN, g.Country, g.City = info.ASN, info.Country, info.City
-	if info.ASNName != "" || len(info.Tags) > 0 {
+	if info.ASNName != "" || len(info.Tags) > 0 || info.HasLoc {
 		if g.Detail == nil {
 			g.Detail = map[string]any{}
 		}
@@ -87,6 +87,9 @@ func (s *Server) enrich(ctx context.Context, g *signals.Signal) {
 		}
 		if len(info.Tags) > 0 {
 			g.Detail["network_tags"] = info.Tags
+		}
+		if info.HasLoc {
+			g.Detail["lat"], g.Detail["lon"] = info.Lat, info.Lon
 		}
 	}
 }

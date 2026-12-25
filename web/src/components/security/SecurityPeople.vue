@@ -12,7 +12,8 @@ import RelTime from "@/components/RelTime.vue";
 import { ApiError, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
-import { activity, describeSignal, places, signalIcon } from "@/lib/security";
+import { activity, cities, describeSignal, places, signalIcon } from "@/lib/security";
+import WorldMap from "@/components/security/WorldMap.vue";
 import { memberCredentials, memberSightings, memberSignals, revokeCredential, scopeKey, setFrozen, type SecurityScope } from "@/lib/securityCalls";
 
 const props = defineProps<{ scope: SecurityScope; canWrite: boolean; person: string }>();
@@ -41,6 +42,7 @@ const sightings = useLoad(
 const councilMode = computed(() => signals.error instanceof ApiError && signals.error.status === 403);
 const lines = computed(() => activity(signals.items));
 const placeList = computed(() => places(sightings.data?.items ?? []));
+const cityList = computed(() => cities(sightings.data?.items ?? []));
 
 function look() {
   emit("update:person", typed.value.trim());
@@ -136,6 +138,7 @@ const kinds: Record<string, string> = { session: "Session", token: "Token", ssh_
           <h4 class="sub">Where from</h4>
           <ErrorState v-if="sightings.error" :error="sightings.error" />
           <p v-else-if="!placeList.length" class="box-empty">No sightings.</p>
+          <div v-if="cityList.length" class="pad"><WorldMap :cities="cityList" /></div>
           <ul v-else class="list">
             <li v-for="p in placeList" :key="p.key" class="box-row">
               <Icon name="globe" class="muted" />

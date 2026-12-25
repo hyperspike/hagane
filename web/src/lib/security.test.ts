@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activity, alone, countOf, describeSignal, places, sparkPath } from "./security.ts";
+import { activity, alone, cities, countOf, describeSignal, mapPoint, places, sparkPath } from "./security.ts";
 
 const sighting = (credential: string, network: string, asn: number, last: string, extra: Record<string, unknown> = {}) => ({
   credential_id: credential,
@@ -15,6 +15,7 @@ const sighting = (credential: string, network: string, asn: number, last: string
   seen: 2,
   last_ip: "",
   country: "",
+  city: "",
   ...extra,
 });
 
@@ -104,4 +105,22 @@ test("counts", () => {
   ];
   assert.equal(countOf(cs, "git.access"), 5);
   assert.equal(countOf(cs, ["api.refused", "git.refused"], "refused"), 3);
+});
+
+test("cities group located sightings, newest first", () => {
+  const ams = { city: "Amsterdam", country: "NL", location: { lat: 52.4, lon: 4.9 } };
+  const cs = cities([
+    sighting("t1", "192.0.2.0/24", 1, "2026-12-20T00:00:00Z", ams),
+    sighting("t2", "198.51.100.0/24", 2, "2026-12-24T00:00:00Z", ams),
+    sighting("t1", "203.0.113.0/24", 3, "2026-12-22T00:00:00Z", { city: "Singapore", country: "SG", location: { lat: 1.3, lon: 103.8 } }),
+    sighting("t1", "10.0.0.0/24", 4, "2026-12-25T00:00:00Z"),
+  ]);
+  assert.deepEqual(
+    cs.map((c) => [c.name, c.seen, c.credentials.length, c.lastSeen]),
+    [
+      ["Amsterdam", 4, 2, "2026-12-24T00:00:00Z"],
+      ["Singapore", 2, 1, "2026-12-22T00:00:00Z"],
+    ],
+  );
+  assert.deepEqual(mapPoint({ lat: 52.4, lon: 4.9 }), { x: 184.9, y: 37.6 });
 });

@@ -321,3 +321,39 @@ func TestReplay(t *testing.T) {
 		t.Errorf("after the sweep: %d groups", e.Size())
 	}
 }
+
+func TestImpossibleTravel(t *testing.T) {
+	e := New(rules("impossible-travel"))
+	at := func(d time.Duration, city string, lat, lon float64) signals.Signal {
+		return sig(signals.CredentialUse, t0.Add(d), func(g *signals.Signal) {
+			g.City = city
+			g.Detail["lat"], g.Detail["lon"] = lat, lon
+		})
+	}
+	unlocated := sig(signals.CredentialUse, t0, nil)
+	// Amsterdam, then Rotterdam ten minutes on: near, however fast.
+	// Then Frankfurt (360 km) by car, over four hours.
+	hs := observe(t, e, none, unlocated, at(0, "Amsterdam", 52.4, 4.9), at(10*time.Minute, "Rotterdam", 51.9, 4.5),
+		at(4*time.Hour, "Frankfurt", 50.1, 8.7))
+	if len(hs) != 0 {
+		t.Fatalf("plausible: %+v", hs)
+	}
+	// Then Singapore an hour after Frankfurt: some 10,000 km.
+	hs = observe(t, e, none, at(5*time.Hour, "Singapore", 1.3, 103.8))
+	if len(hs) != 1 || hs[0].Rule.ID != "impossible-travel" || hs[0].Summary["from"] != "Frankfurt" || hs[0].Summary["to"] != "Singapore" {
+		t.Fatalf("Singapore: %+v", hs)
+	}
+	if km := hs[0].Summary["km"].(int); km < 9000 || km > 11000 || len(hs[0].Signals) != 2 {
+		t.Fatalf("Singapore: %+v", hs[0])
+	}
+	// A day and more later, the last place is forgotten.
+	if hs := observe(t, e, none, at(30*time.Hour, "Amsterdam", 52.4, 4.9)); len(hs) != 0 {
+		t.Fatalf("after the window: %+v", hs)
+	}
+	// An agent's travels are its runners', not a person's.
+	agent := at(31*time.Hour, "Sydney", -33.9, 151.2)
+	agent.PrincipalKind = "agent"
+	if hs := observe(t, e, none, agent); len(hs) != 0 {
+		t.Fatalf("agent: %+v", hs)
+	}
+}

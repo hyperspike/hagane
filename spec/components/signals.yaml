@@ -93,7 +93,7 @@ UpdateSignalSettings:
     per_person_views: {type: boolean, x-go-type-skip-optional-pointer: false}
 Sighting:
   type: object
-  required: [credential_id, actor, network, asn, asn_name, network_tags, ua_family, first_seen, last_seen, seen, last_ip, country]
+  required: [credential_id, actor, network, asn, asn_name, network_tags, ua_family, first_seen, last_seen, seen, last_ip, country, city]
   properties:
     credential_id: {type: string, format: uuid}
     actor: {type: string, description: 'The principal''s login now.'}
@@ -107,6 +107,14 @@ Sighting:
     seen: {type: integer, format: int64, description: 'Hours it was seen in, not every use.'}
     last_ip: {type: string, description: 'The last full address; empty once the signal retention has passed.'}
     country: {type: string, description: 'When the enterprise keeps countries.'}
+    city: {type: string, description: 'When the enterprise keeps cities; cleared with last_ip.'}
+    location:
+      type: object
+      description: The city's location, to 0.1 degree, when the geo database has it.
+      required: [lat, lon]
+      properties:
+        lat: {type: number, format: float}
+        lon: {type: number, format: float}
 SightingList:
   type: object
   required: [items]

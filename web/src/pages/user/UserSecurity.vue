@@ -16,7 +16,8 @@ import { plural } from "@/lib/format";
 import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
-import { activity, alone, countOf, describeSignal, placeKey, places, signalIcon, sparkPath } from "@/lib/security";
+import { activity, alone, cities, countOf, describeSignal, placeKey, places, signalIcon, sparkPath } from "@/lib/security";
+import WorldMap from "@/components/security/WorldMap.vue";
 import { session } from "@/lib/session";
 import { describeUserAgent } from "@/lib/useragent";
 
@@ -52,6 +53,7 @@ const numbers = computed(() => [
 
 const placeList = computed(() => places(sightings.data?.items ?? []));
 const lonely = computed(() => alone(sightings.data?.items ?? []));
+const cityList = computed(() => cities(sightings.data?.items ?? []));
 const lonelyPlaces = computed(() => new Set([...lonely.value.values()].flat()));
 
 // --- credentials ---
@@ -239,7 +241,8 @@ const appealed = computed(() => me.data?.freezes.some((f) => f.appealed) ?? fals
       <ErrorState v-if="sightings.error" :error="sightings.error" />
       <Loading v-else-if="!sightings.data" />
       <p v-else-if="!placeList.length" class="box box-empty">Nowhere yet: places show once a credential of yours is used.</p>
-      <ul v-else class="places">
+      <WorldMap v-if="cityList.length" :cities="cityList" />
+      <ul v-if="placeList.length" class="places">
         <li v-for="p in placeList" :key="p.key" class="box place" :class="{ alone: lonelyPlaces.has(p.key) }">
           <p class="place-name">
             <Icon :name="p.tags.length ? 'shield' : 'globe'" class="muted" />

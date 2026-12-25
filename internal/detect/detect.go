@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -27,6 +28,9 @@ const (
 	Distinct  Kind = "distinct"   // distinct values of Field among them
 	FirstSeen Kind = "first_seen" // a value of Field the group never had
 	Sequence  Kind = "sequence"   // Match (or a finding), then Then, in the window
+	// Travel: two located signals of a group further apart than a
+	// threshold in km/h could go, within the window.
+	Travel Kind = "travel"
 )
 
 // Mode is what a rule does when it fires.
@@ -206,6 +210,15 @@ type Engine struct {
 	// fired: FirstSeen values already raised, so a value isn't raised
 	// twice before its sighting is written.
 	fired map[string]time.Time
+	// places are Travel rules' last located signal of each group.
+	places map[stateKey]place
+}
+
+type place struct {
+	at       time.Time
+	lat, lon float64
+	city     string
+	sig      int64
 }
 
 type stateKey struct {
@@ -240,7 +253,8 @@ const maxEvidence = 100
 
 // New is an engine for rules.
 func New(rules []Rule) *Engine {
-	return &Engine{rules: rules, states: map[stateKey]*state{}, steps: map[stateKey]step{}, fired: map[string]time.Time{}}
+	return &Engine{rules: rules, states: map[stateKey]*state{}, steps: map[stateKey]step{}, fired: map[string]time.Time{},
+		places: map[stateKey]place{}}
 }
 
 // Rules are the engine's.
@@ -278,6 +292,8 @@ func (e *Engine) Observe(ctx context.Context, env Env, g signals.Signal, replay 
 			hs, err = e.firstSeen(ctx, env, r, set, g, replay)
 		case Sequence:
 			hs = e.sequence(r, set, g)
+		case Travel:
+			hs = e.travel(r, set, g)
 		}
 		if err != nil {
 			return nil, err
@@ -329,6 +345,11 @@ func (e *Engine) Sweep(now time.Time) {
 			delete(e.steps, k)
 		}
 	}
+	for k, p := range e.places {
+		if now.Sub(p.at) > longest[k.rule]+time.Minute {
+			delete(e.places, k)
+		}
+	}
 	for k, at := range e.fired {
 		if now.Sub(at) > 25*time.Hour {
 			delete(e.fired, k)
@@ -337,7 +358,7 @@ func (e *Engine) Sweep(now time.Time) {
 }
 
 // Size is how many groups the engine is counting, for its metrics.
-func (e *Engine) Size() int { return len(e.states) + len(e.steps) }
+func (e *Engine) Size() int { return len(e.states) + len(e.steps) + len(e.places) }
 
 // matches says whether m reads g.
 func (m *Match) matches(g signals.Signal) bool {
@@ -579,6 +600,67 @@ func (e *Engine) sequence(r *Rule, set Settings, g signals.Signal) []Hit {
 		hits = append(hits, h)
 	}
 	return hits
+}
+
+// minTravelKm: closer places are the same metro area, or the geo
+// database's error, however fast.
+const minTravelKm = 500
+
+// travel compares a located signal (detail lat and lon) with its group's
+// last one: further than the limit's threshold, in km/h, could go is a hit.
+func (e *Engine) travel(r *Rule, set Settings, g signals.Signal) []Hit {
+	if !r.Match.matches(g) {
+		return nil
+	}
+	lat, ok1 := detailNumber(g, "lat")
+	lon, ok2 := detailNumber(g, "lon")
+	if !ok1 || !ok2 {
+		return nil
+	}
+	var hits []Hit
+	for i, l := range r.Limits {
+		gk := groupKey(l, g)
+		if gk == "" {
+			continue
+		}
+		k := stateKey{rule: r.ID, limit: i, group: g.EnterpriseID.String() + "/" + gk}
+		last, seen := e.places[k]
+		here := place{at: g.At, lat: lat, lon: lon, city: g.City, sig: g.ID}
+		if !seen || !g.At.After(last.at) {
+			if !seen || g.At.After(last.at) {
+				e.places[k] = here
+			}
+			continue
+		}
+		e.places[k] = here
+		if g.At.Sub(last.at) > l.Window {
+			continue
+		}
+		km := distanceKm(last.lat, last.lon, lat, lon)
+		hours := max(g.At.Sub(last.at).Hours(), 1.0/60)
+		speed := r.ThresholdOf(i, set)
+		if km < minTravelKm || km/hours <= float64(speed) {
+			continue
+		}
+		ids := idsOf(g)
+		if last.sig != 0 {
+			ids = append([]int64{last.sig}, ids...)
+		}
+		h := e.hit(g, gk, l, i, int(km/hours), speed, ids)
+		h.Summary = map[string]any{"from": last.city, "to": g.City, "km": int(km), "after": g.At.Sub(last.at).Round(time.Minute).String(),
+			"km_per_hour": int(km / hours)}
+		hits = append(hits, h)
+	}
+	return hits
+}
+
+// distanceKm is the great-circle distance between two points.
+func distanceKm(lat1, lon1, lat2, lon2 float64) float64 {
+	const r = 6371.0
+	rad := math.Pi / 180
+	dlat, dlon := (lat2-lat1)*rad, (lon2-lon1)*rad
+	a := math.Sin(dlat/2)*math.Sin(dlat/2) + math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Sin(dlon/2)*math.Sin(dlon/2)
+	return 2 * r * math.Asin(math.Sqrt(min(1, a)))
 }
 
 func idsOf(g signals.Signal) []int64 {

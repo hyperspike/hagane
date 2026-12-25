@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/netip"
 	"os"
 	"strconv"
@@ -32,6 +33,10 @@ type Info struct {
 	Tags    []string
 	Country string // ISO 3166-1 alpha-2
 	City    string // English name
+	// Lat and Lon are the city's, at city level only, to 0.1 degree
+	// (about 11 km): enough for a map and for impossible travel.
+	Lat, Lon float64
+	HasLoc   bool
 }
 
 // Config names the files. Every one is optional.
@@ -285,6 +290,10 @@ type record struct {
 	City struct {
 		Names map[string]string `maxminddb:"names"`
 	} `maxminddb:"city"`
+	Location struct {
+		Lat *float64 `maxminddb:"latitude"`
+		Lon *float64 `maxminddb:"longitude"`
+	} `maxminddb:"location"`
 	IPinfoASN     string `maxminddb:"asn"`
 	IPinfoASName  string `maxminddb:"as_name"`
 	IPinfoCountry string `maxminddb:"country_code"`
@@ -360,11 +369,16 @@ func (g *Resolver) Lookup(ip string, level Level) Info {
 			info.Country = rec.country()
 			if level == GeoCity {
 				info.City = rec.City.Names["en"]
+				if rec.Location.Lat != nil && rec.Location.Lon != nil {
+					info.Lat, info.Lon, info.HasLoc = tenth(*rec.Location.Lat), tenth(*rec.Location.Lon), true
+				}
 			}
 		}
 	}
 	return info
 }
+
+func tenth(v float64) float64 { return math.Round(v*10) / 10 }
 
 // Network is the address's network for sightings (§3.1): /24 for IPv4,
 // /48 for IPv6. "" for an address that doesn't parse.

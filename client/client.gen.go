@@ -2874,6 +2874,7 @@ const (
 	FirstSeen SecurityRuleKind = "first_seen"
 	Sequence  SecurityRuleKind = "sequence"
 	Threshold SecurityRuleKind = "threshold"
+	Travel    SecurityRuleKind = "travel"
 )
 
 // Valid indicates whether the value is a known member of the SecurityRuleKind enum.
@@ -2886,6 +2887,8 @@ func (e SecurityRuleKind) Valid() bool {
 	case Sequence:
 		return true
 	case Threshold:
+		return true
+	case Travel:
 		return true
 	default:
 		return false
@@ -12665,6 +12668,9 @@ type Sighting struct {
 	// AsnName The network's organisation (Deutsche Telekom, Amazon), from the ASN database now; empty without one.
 	AsnName string `json:"asn_name"`
 
+	// City When the enterprise keeps cities; cleared with last_ip.
+	City string `json:"city"`
+
 	// Country When the enterprise keeps countries.
 	Country      string             `json:"country"`
 	CredentialId openapi_types.UUID `json:"credential_id"`
@@ -12673,6 +12679,12 @@ type Sighting struct {
 	// LastIp The last full address; empty once the signal retention has passed.
 	LastIp   string    `json:"last_ip"`
 	LastSeen time.Time `json:"last_seen"`
+
+	// Location The city's location, to 0.1 degree, when the geo database has it.
+	Location *struct {
+		Lat float32 `json:"lat"`
+		Lon float32 `json:"lon"`
+	} `json:"location,omitempty"`
 
 	// Network The address's /24 (IPv4) or /48 (IPv6).
 	Network string `json:"network"`

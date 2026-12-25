@@ -17302,6 +17302,15 @@ export interface components {
             last_ip: string;
             /** @description When the enterprise keeps countries. */
             country: string;
+            /** @description When the enterprise keeps cities; cleared with last_ip. */
+            city: string;
+            /** @description The city's location, to 0.1 degree, when the geo database has it. */
+            location?: {
+                /** Format: float */
+                lat: number;
+                /** Format: float */
+                lon: number;
+            };
         };
         SightingList: {
             items: components["schemas"]["Sighting"][];
@@ -17406,7 +17415,7 @@ export interface components {
             name: string;
             description: string;
             /** @enum {string} */
-            kind: "threshold" | "distinct" | "first_seen" | "sequence";
+            kind: "threshold" | "distinct" | "first_seen" | "sequence" | "travel";
             /** @enum {string} */
             severity: "low" | "medium" | "high" | "critical";
             /** @enum {string} */

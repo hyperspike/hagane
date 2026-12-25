@@ -205,3 +205,36 @@ export function signalIcon(g: Signal): IconName {
   if (g.class.startsWith("repo.")) return "repo";
   return "download";
 }
+
+export interface City {
+  key: string;
+  name: string;
+  country: string;
+  lat: number;
+  lon: number;
+  /** Hours seen in, all its sightings together. */
+  seen: number;
+  credentials: string[];
+  lastSeen: string;
+}
+
+/** sightings with a location, by city, newest first: the map's points. */
+export function cities(sightings: readonly Sighting[]): City[] {
+  const by = new Map<string, City>();
+  for (const s of sightings) {
+    if (!s.location) continue;
+    const key = `${s.city}|${s.location.lat}|${s.location.lon}`;
+    let c = by.get(key);
+    if (!c) {
+      c = { key, name: s.city || `${s.location.lat}, ${s.location.lon}`, country: s.country, lat: s.location.lat, lon: s.location.lon, seen: 0, credentials: [], lastSeen: s.last_seen };
+      by.set(key, c);
+    }
+    c.seen += s.seen;
+    if (!c.credentials.includes(s.credential_id)) c.credentials.push(s.credential_id);
+    if (s.last_seen > c.lastSeen) c.lastSeen = s.last_seen;
+  }
+  return [...by.values()].sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
+}
+
+/** A city's point on the map: x is longitude + 180, y is 90 - latitude. */
+export const mapPoint = (c: { lat: number; lon: number }) => ({ x: c.lon + 180, y: 90 - c.lat });

@@ -69,7 +69,7 @@ SecurityRule:
     id: {type: string}
     name: {type: string}
     description: {type: string}
-    kind: {type: string, enum: [threshold, distinct, first_seen, sequence]}
+    kind: {type: string, enum: [threshold, distinct, first_seen, sequence, travel]}
     severity: {type: string, enum: [low, medium, high, critical]}
     response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal]}
     mode: {$ref: '#/SecurityRuleMode'}

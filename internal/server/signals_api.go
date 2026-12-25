@@ -447,7 +447,10 @@ func (s *Server) sightingList(ctx context.Context, sq signals.SightingQuery) (ap
 	}
 	for _, g := range rows {
 		it := api.Sighting{CredentialId: g.CredentialID, Network: g.Network, Asn: g.ASN, UaFamily: g.UAFamily, FirstSeen: g.FirstSeen,
-			LastSeen: g.LastSeen, Seen: g.Seen, LastIp: g.LastIP, Country: g.Country, NetworkTags: []string{}}
+			LastSeen: g.LastSeen, Seen: g.Seen, LastIp: g.LastIP, Country: g.Country, City: g.City, NetworkTags: []string{}}
+		if g.Lat != nil && g.Lon != nil {
+			it.Location.Lat, it.Location.Lon = *g.Lat, *g.Lon
+		}
 		// The network's name and tags, as the forge's files have them now:
 		// its last address, or else its first.
 		ip := g.LastIP

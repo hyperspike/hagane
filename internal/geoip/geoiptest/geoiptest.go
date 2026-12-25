@@ -19,6 +19,8 @@ type Network struct {
 	ASNName string
 	Country string
 	City    string
+	// Lat and Lon are the city's location, written when either isn't 0.
+	Lat, Lon float64
 }
 
 // Write writes nets to a database of kind (asn, city or ipinfo) in t's
@@ -44,6 +46,9 @@ func Write(t testing.TB, kind string, nets ...Network) string {
 		case "city":
 			m["country"] = mmdbtype.Map{"iso_code": mmdbtype.String(n.Country)}
 			m["city"] = mmdbtype.Map{"names": mmdbtype.Map{"en": mmdbtype.String(n.City)}}
+			if n.Lat != 0 || n.Lon != 0 {
+				m["location"] = mmdbtype.Map{"latitude": mmdbtype.Float64(n.Lat), "longitude": mmdbtype.Float64(n.Lon)}
+			}
 		case "ipinfo":
 			m["asn"] = mmdbtype.String("AS" + itoa(n.ASN))
 			m["as_name"] = mmdbtype.String(n.ASNName)

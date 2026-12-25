@@ -34044,6 +34044,7 @@ components:
         - seen
         - last_ip
         - country
+        - city
       properties:
         credential_id:
           type: string
@@ -34085,6 +34086,22 @@ components:
         country:
           type: string
           description: When the enterprise keeps countries.
+        city:
+          type: string
+          description: When the enterprise keeps cities; cleared with last_ip.
+        location:
+          type: object
+          description: The city's location, to 0.1 degree, when the geo database has it.
+          required:
+            - lat
+            - lon
+          properties:
+            lat:
+              type: number
+              format: float
+            lon:
+              type: number
+              format: float
     SightingList:
       type: object
       required:
@@ -34317,6 +34334,7 @@ components:
             - distinct
             - first_seen
             - sequence
+            - travel
         severity:
           type: string
           enum:

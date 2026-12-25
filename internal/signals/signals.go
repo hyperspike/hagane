@@ -589,6 +589,10 @@ type Sighting struct {
 	Seen    int64
 	LastIP  string // "" once the signal retention has passed
 	Country string
+	// City and its location, with the enterprise's geo at city; gone
+	// with LastIP.
+	City     string
+	Lat, Lon *float32
 }
 
 // SightingQuery picks an enterprise's sightings: a principal's, or one
@@ -614,7 +618,7 @@ func (s *Store) Sightings(ctx context.Context, q SightingQuery) ([]Sighting, err
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT credential_id, principal_id, network, asn, ua_family, first_seen, last_seen, seen,
-			coalesce(last_ip, ''), country
+			coalesce(last_ip, ''), country, city, lat, lon
 			FROM sightings WHERE enterprise_id = $1 AND ($2::uuid IS NULL OR principal_id = $2) AND ($3::uuid IS NULL OR credential_id = $3)
 			ORDER BY last_seen DESC LIMIT $4`, q.EnterpriseID, q.PrincipalID, q.CredentialID, q.Limit)
 		if err != nil {
@@ -623,7 +627,7 @@ func (s *Store) Sightings(ctx context.Context, q SightingQuery) ([]Sighting, err
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Sighting, error) {
 			var g Sighting
 			err := r.Scan(&g.CredentialID, &g.PrincipalID, &g.Network, &g.ASN, &g.UAFamily, &g.FirstSeen, &g.LastSeen, &g.Seen,
-				&g.LastIP, &g.Country)
+				&g.LastIP, &g.Country, &g.City, &g.Lat, &g.Lon)
 			return g, err
 		})
 		return err
