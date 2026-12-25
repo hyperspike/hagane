@@ -100,6 +100,13 @@ OrgChatSettings:
   required: [enabled]
   properties:
     enabled: {type: boolean, description: "On by default. Off hides the org's threads and stops new messages; nothing is deleted."}
+    outside_collaborators_direct:
+      type: boolean
+      x-go-type-skip-optional-pointer: false
+      description: |
+        Whether collaborators on the org's repos who aren't in the org may
+        take part in direct conversations. Off by default. Left out of an
+        update, it stays as it is.
 ChatSettings:
   type: object
   required: [enter_sends, inline_images, chat_off]
@@ -107,6 +114,18 @@ ChatSettings:
     enter_sends: {type: boolean, description: 'Enter sends a message, or else Ctrl+Enter does.'}
     inline_images: {type: boolean, description: 'Show images in messages, or only links to them.'}
     chat_off: {type: boolean, description: 'Hide chat from your screens. Threads stay readable through the API.'}
+    direct_from:
+      type: string
+      enum: [orgs, enterprise, nobody]
+      x-enum-varnames: [ChatSettingsDirectFromOrgs, ChatSettingsDirectFromEnterprise, ChatSettingsDirectFromNobody]
+      x-go-type-skip-optional-pointer: false
+      description: |
+        Who may bring you into a direct conversation at once: people who
+        share an org with you (orgs, the default), anyone of your
+        enterprise, or nobody. Anyone else of your enterprise sends an
+        invitation, which you accept or decline; people you blocked can't.
+        Agents and bots never message you directly. Left out of an update,
+        it stays as it is.
 ChatEvent:
   type: object
   description: |
@@ -123,9 +142,11 @@ ChatEvent:
 Conversation:
   type: object
   description: |
-    A conversation: a thread on an issue or pull request, or a channel of an
-    org or a team. An org's owners see the private channels they manage but
-    can't read: read is false for them.
+    A conversation: a thread on an issue or pull request, a channel of an
+    org or a team, or a direct conversation between people of an
+    enterprise. An org's owners see the private channels they manage but
+    can't read: read is false for them. Only its members see a direct
+    conversation, the enterprise's owners included.
   required: [id, kind, name, topic, private, archived, last_pos, read_pos, unread, created_at, viewer_can]
   properties:
     id: {type: string, format: uuid, description: "A thread's is its issue's."}
@@ -145,6 +166,14 @@ Conversation:
     read_pos: {type: integer, format: int64, description: 'How far you have read.'}
     unread: {type: integer, format: int64}
     members: {type: integer, description: "A channel's members: who joined an open one, or the people of a private one."}
+    people:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+      description: "A direct conversation's members, you included, by when they joined."
+    invitations:
+      type: array
+      items: {$ref: '#/ConversationInvitation'}
+      description: "A direct conversation's pending invitations, for its members to see and their inviters to withdraw."
     role: {type: string, enum: [member, admin], x-enum-varnames: [ConversationRoleMember, ConversationRoleAdmin], description: "Yours, when you're a member."}
     viewer_can:
       type: object
@@ -227,3 +256,72 @@ CreateChatInvitation:
   properties:
     login: {type: string, minLength: 1, maxLength: 100}
     role: {type: string, enum: [member, admin], default: member, x-enum-varnames: [CreateChatInvitationRoleMember, CreateChatInvitationRoleAdmin]}
+ConversationInvitation:
+  type: object
+  description: A pending invitation to a direct conversation, as its members see it.
+  required: [id, invitee, created_at, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    invitee: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    inviter: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time, description: '14 days after it was sent.'}
+StartDirectConversation:
+  type: object
+  required: [people]
+  properties:
+    people:
+      type: array
+      minItems: 1
+      maxItems: 8
+      items: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+      description: The logins of the others, one to eight people of your enterprise.
+AddDirectPerson:
+  type: object
+  required: [login]
+  properties:
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+DirectAddition:
+  type: object
+  description: Whether they joined at once, as their settings let you, or were invited.
+  required: [joined]
+  properties:
+    joined: {type: boolean}
+    invitation_id: {type: string, format: uuid, description: 'The invitation they answer, when they did not join at once.'}
+DirectInvitation:
+  type: object
+  description: An invitation to a direct conversation, as its invitee sees it.
+  required: [id, conversation_id, people, created_at, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    conversation_id: {type: string, format: uuid}
+    inviter: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    people:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+      description: Who is in the conversation now.
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time}
+DirectInvitationList:
+  type: object
+  description: Newest first.
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/DirectInvitation'}}
+AnswerDirectInvitation:
+  type: object
+  required: [accept]
+  properties:
+    accept: {type: boolean, description: 'Join, or decline. Declining tells the inviter only that it was not accepted.'}
+ChatBlock:
+  type: object
+  required: [user, created_at]
+  properties:
+    user: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+ChatBlockList:
+  type: object
+  description: Most recently blocked first.
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/ChatBlock'}}

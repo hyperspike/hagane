@@ -21,11 +21,17 @@ export function validChannel(name: string): boolean {
   return /^[a-z0-9][a-z0-9_-]{0,79}$/.test(name);
 }
 
-/** What a conversation is called in a list: #name, with its org and team. */
-export function conversationTitle(c: Pick<Conversation, "kind" | "name" | "org" | "team" | "repository" | "issue_number">): string {
+/**
+ * What a conversation is called in a list: a channel #name, with its org
+ * and team; a direct conversation (CH3) by the others in it, me being you
+ * (you alone, once they all left).
+ */
+export function conversationTitle(c: Pick<Conversation, "kind" | "name" | "org" | "team" | "repository" | "issue_number" | "people">, me?: string): string {
   if (c.kind === "thread") return `${c.repository ?? ""}#${c.issue_number ?? ""}`;
   if (c.kind === "channel") return `${c.org ?? ""}${c.team ? `/${c.team}` : ""} #${c.name}`;
-  return c.name || "Direct conversation";
+  const people = (c.people ?? []).map((p) => p.login);
+  const others = people.filter((l) => l !== me);
+  return others.join(", ") || people.join(", ") || c.name || "Direct conversation";
 }
 
 /** All unread messages of a list. */

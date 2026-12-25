@@ -164,6 +164,11 @@ func (s *Server) conversationAPI(ctx context.Context, c conv) (api.Conversation,
 	}
 	out.ViewerCan.Read, out.ViewerCan.Write, out.ViewerCan.Moderate, out.ViewerCan.Manage = r.Reads, c.write(), c.moderate(), r.Manages
 	out.ViewerCan.Join = r.Kind == "channel" && r.Reads && !r.Private && d.Role == "" && out.Archived == false
+	if r.Kind == "direct" && r.Reads {
+		if err := s.directPeople(ctx, &out); err != nil {
+			return api.Conversation{}, err
+		}
+	}
 	return out, nil
 }
 
@@ -236,6 +241,9 @@ func (s *Server) ListUserConversations(ctx context.Context, req api.ListUserConv
 		out.Items = append(out.Items, c)
 	}
 	if err := s.conversationsCan(ctx, out.Items); err != nil {
+		return nil, err
+	}
+	if err := directPeopleOf(ctx, out.Items); err != nil {
 		return nil, err
 	}
 	return out, nil

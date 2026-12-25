@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { components } from "../api/schema";
-import { mergeMessage, sendsOn } from "./chatlist.ts";
+import { mergeMessage, parseLogins, sendsOn } from "./chatlist.ts";
 
 type ChatMessage = components["schemas"]["ChatMessage"];
 const msg = (id: string, pos: number, body = ""): ChatMessage =>
@@ -24,4 +24,9 @@ test("sendsOn follows your setting; Ctrl+Enter always sends, Shift+Enter never",
   assert.equal(sendsOn(key({ shiftKey: true }), true), false);
   assert.equal(sendsOn(key({ isComposing: true }), true), false);
   assert.equal(sendsOn(key({ key: "a" }), true), false);
+});
+
+test("parseLogins splits on commas and spaces, drops @ and repeats", () => {
+  assert.deepEqual(parseLogins(" @dave, erin  dave,,"), ["dave", "erin"]);
+  assert.deepEqual(parseLogins(""), []);
 });

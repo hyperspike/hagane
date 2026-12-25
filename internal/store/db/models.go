@@ -275,6 +275,12 @@ type CacheChunk struct {
 	BlobKey string
 }
 
+type ChatBlock struct {
+	BlockerID uuid.UUID
+	BlockedID uuid.UUID
+	CreatedAt time.Time
+}
+
 type ChatInvitation struct {
 	ID             uuid.UUID
 	ConversationID uuid.UUID
@@ -329,6 +335,7 @@ type ChatUserSetting struct {
 	InlineImages bool
 	ChatOff      bool
 	UpdatedAt    time.Time
+	DirectFrom   string
 }
 
 type CheckRun struct {
@@ -443,6 +450,13 @@ type Conversation struct {
 	DeletedAt    *time.Time
 	DeletedBy    *uuid.UUID
 	CreatedBy    *uuid.UUID
+}
+
+type ConversationDeparture struct {
+	ConversationID uuid.UUID
+	PrincipalID    uuid.UUID
+	JoinedAt       time.Time
+	LeftAt         time.Time
 }
 
 type ConversationMember struct {
@@ -1270,6 +1284,7 @@ type Org struct {
 	TokenPolicyWorkloads bool
 	TokenRequireApproval bool
 	ChatEnabled          bool
+	ChatOutsideDirect    bool
 }
 
 type OrgFreeze struct {

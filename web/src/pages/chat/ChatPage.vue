@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Chat (CH2): your conversations with what you haven't read, your
-// invitations, the channels of an org you can join, and making a channel.
+// Chat (CH2, CH3): your conversations with what you haven't read, your
+// invitations, starting a direct conversation, the channels of an org you
+// can join, and making a channel.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -11,7 +12,7 @@ import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
-import { chatSettings, loadChatSettings } from "@/lib/chat";
+import { chatSettings, loadChatSettings, parseLogins } from "@/lib/chat";
 import { channelSlug, conversationTitle, totalUnread, validChannel } from "@/lib/chatchannels";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -35,6 +36,30 @@ const invitations = useLoad(
   () => `${session.user?.login}#${round.value}`,
   async () => (await call(api.GET("/user/chat/invitations"))).items,
 );
+
+// Who is in each direct conversation you're invited to (CH3), which you
+// can't read until you accept.
+const directPeople = useLoad(
+  () => `${session.user?.login}#${round.value}#direct`,
+  async () => new Map((await call(api.GET("/user/chat/invitations/direct"))).items.map((i) => [i.id, i])),
+);
+const others = (id: string) =>
+  (directPeople.data?.get(id)?.people ?? [])
+    .map((p) => p.login)
+    .filter((l) => l !== session.user?.login)
+    .join(", ");
+
+// Starting a direct conversation (CH3): the same people again open the one
+// you have.
+const people = ref("");
+const startDirect = () =>
+  act(async () => {
+    const logins = parseLogins(people.value);
+    if (!logins.length) return;
+    const c = await call(api.POST("/user/conversations", { body: { people: logins } }));
+    people.value = "";
+    await router.push({ name: "chat-conversation", params: { id: c.id } });
+  });
 
 const orgs = ref<Organization[]>([]);
 const org = ref("");
@@ -111,8 +136,12 @@ const create = () =>
         <h2 id="h-invitations" class="h2">Invitations</h2>
         <ul class="box rows">
           <li v-for="i in invitations.data" :key="i.id" class="row">
-            <Icon name="lock" />
-            <div class="main">
+            <Icon :name="i.kind === 'direct' ? 'person' : 'lock'" />
+            <div v-if="i.kind === 'direct'" class="main">
+              <strong>Direct conversation{{ others(i.id) ? ` with ${others(i.id)}` : "" }}</strong>
+              <span class="small secondary">{{ i.inviter?.login ?? "Someone" }} invited you · <RelTime :at="i.created_at" /></span>
+            </div>
+            <div v-else class="main">
               <strong>{{ i.org }}{{ i.team ? `/${i.team}` : "" }} #{{ i.name }}</strong>
               <span class="small secondary">{{ i.inviter?.login ?? "Someone" }} invited you as {{ i.role }} · <RelTime :at="i.created_at" /></span>
             </div>
@@ -122,16 +151,25 @@ const create = () =>
         </ul>
       </section>
 
+      <form v-if="session.user?.kind === 'user'" class="box new stack-sm" @submit.prevent="startDirect">
+        <label for="chat-people" class="h2">New direct conversation</label>
+        <div class="top">
+          <input id="chat-people" v-model="people" class="input" placeholder="logins, such as dave, erin" :disabled="busy" />
+          <button type="submit" class="btn btn-primary" :disabled="busy || !people.trim()">Start</button>
+        </div>
+        <span class="small secondary">Up to eight others of your enterprise. The same people again open the conversation you have.</span>
+      </form>
+
       <section aria-labelledby="h-yours" class="stack-sm">
         <h2 id="h-yours" class="h2">Your conversations</h2>
         <ErrorState v-if="list.error" :error="list.error" />
         <Loading v-else-if="list.loading" />
-        <p v-else-if="!list.items.length" class="box box-empty">You aren't in any channel yet. Join one below, or make one.</p>
+        <p v-else-if="!list.items.length" class="box box-empty">You aren't in any conversation yet. Start one, join a channel below, or make one.</p>
         <ul v-else class="box rows">
           <li v-for="c in list.items" :key="c.id" class="row" :class="{ unread: c.unread }">
-            <Icon :name="c.private ? 'lock' : 'comment-discussion'" />
+            <Icon :name="c.kind === 'direct' ? 'person' : c.private ? 'lock' : 'comment-discussion'" />
             <div class="main">
-              <RouterLink :to="{ name: 'chat-conversation', params: { id: c.id } }" class="title">{{ conversationTitle(c) }}</RouterLink>
+              <RouterLink :to="{ name: 'chat-conversation', params: { id: c.id } }" class="title">{{ conversationTitle(c, session.user?.login) }}</RouterLink>
               <span class="small secondary">
                 <template v-if="c.archived">Archived · </template>
                 <template v-if="c.last_message_at">Last message <RelTime :at="c.last_message_at" /></template>

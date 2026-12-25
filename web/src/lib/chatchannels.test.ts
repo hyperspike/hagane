@@ -21,3 +21,10 @@ test("totalUnread adds up the list", () => {
   assert.equal(totalUnread([{ unread: 2 }, { unread: 0 }, { unread: 3 }]), 5);
   assert.equal(totalUnread([]), 0);
 });
+
+test("conversationTitle names a direct conversation by the others in it", () => {
+  const who = (login: string) => ({ login, kind: "user" as const });
+  assert.equal(conversationTitle({ kind: "direct", name: "", people: [who("bob"), who("dave"), who("erin")] }, "bob"), "dave, erin");
+  assert.equal(conversationTitle({ kind: "direct", name: "", people: [who("bob")] }, "bob"), "bob");
+  assert.equal(conversationTitle({ kind: "direct", name: "" }, "bob"), "Direct conversation");
+});

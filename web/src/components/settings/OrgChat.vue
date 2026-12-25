@@ -10,11 +10,13 @@ import { failure } from "@/lib/mutate";
 const props = defineProps<{ org: string }>();
 const params = () => ({ params: { path: { org: props.org } } });
 const on = ref(true);
+const outside = ref(false);
 const saved = useLoad(
   () => props.org,
   async () => {
     const s = await call(api.GET("/orgs/{org}/chat", params()));
     on.value = s.enabled;
+    outside.value = !!s.outside_collaborators_direct;
     return s;
   },
 );
@@ -22,7 +24,7 @@ const form = ref({ busy: false, error: "", done: false });
 async function save() {
   form.value = { busy: true, error: "", done: false };
   try {
-    saved.data = await call(api.PUT("/orgs/{org}/chat", { ...params(), body: { enabled: on.value } }));
+    saved.data = await call(api.PUT("/orgs/{org}/chat", { ...params(), body: { enabled: on.value, outside_collaborators_direct: outside.value } }));
     form.value.done = true;
   } catch (e) {
     form.value.error = failure(e);
@@ -43,8 +45,16 @@ async function save() {
           <input v-model="on" type="checkbox" />
           <span>Chat in issues and pull requests<span class="help small secondary">Turned off, threads are hidden and take no messages. Nothing is deleted, and retention and legal holds still apply.</span></span>
         </label>
+        <label class="choice">
+          <input v-model="outside" type="checkbox" />
+          <span
+            >Outside collaborators may message directly<span class="help small secondary"
+              >Collaborators on the organization's repositories who aren't members take part in direct conversations. Off, they can't, and lose those they had.</span
+            ></span
+          >
+        </label>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary" :disabled="on === saved.data.enabled">Save</button>
+          <button type="submit" class="btn btn-primary" :disabled="on === saved.data.enabled && outside === !!saved.data.outside_collaborators_direct">Save</button>
           <span v-if="form.done" class="small text-success" role="status">Saved.</span>
         </div>
         <p v-if="form.error" class="text-danger" role="alert">{{ form.error }}</p>

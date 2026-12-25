@@ -18,3 +18,13 @@ export function sendsOn(e: { key: string; shiftKey: boolean; ctrlKey: boolean; m
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return false;
   return e.ctrlKey || e.metaKey || enterSends;
 }
+
+/** The logins a "New message" box names: split on commas and spaces, without @, each once. */
+export function parseLogins(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[\s,]+/)) {
+    const l = raw.replace(/^@/, "").trim();
+    if (l && !out.includes(l)) out.push(l);
+  }
+  return out;
+}

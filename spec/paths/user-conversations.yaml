@@ -2,9 +2,8 @@ get:
   operationId: listUserConversations
   summary: List your conversations
   description: |
-    The channels you are a member of (and, with CH3, your direct
-    conversations), most recently active first, each with how much of it
-    you haven't read. Threads are on their issues and pull requests.
+    The channels and direct conversations you are a member of, most
+    recently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.
   tags: [chat]
   x-permission: chat.read
   x-surface: both
@@ -21,4 +20,42 @@ get:
           schema: {$ref: '../openapi.yaml#/components/schemas/ConversationPage'}
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: startDirectConversation
+  summary: Start a direct conversation
+  description: |
+    With one to eight others of your enterprise. Each joins at once when
+    their settings let you (by default, people who share an org with you),
+    and is invited otherwise. Starting one with the same people again
+    returns the one you have, 200 rather than 201, counting those still
+    invited. 403 when any of them can't be messaged by you, whoever and
+    whyever (a block either way, or someone outside the direct
+    conversations of your enterprise); 404 for a login not of your
+    enterprise. Only people take part: agents and bots don't.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.direct.started}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/StartDirectConversation'}
+  responses:
+    '200':
+      description: The conversation you have with them already.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Conversation'}
+    '201':
+      description: Started.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Conversation'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

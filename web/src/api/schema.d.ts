@@ -8192,14 +8192,181 @@ export interface paths {
         };
         /**
          * List your conversations
-         * @description The channels you are a member of (and, with CH3, your direct
-         *     conversations), most recently active first, each with how much of it
-         *     you haven't read. Threads are on their issues and pull requests.
+         * @description The channels and direct conversations you are a member of, most
+         *     recently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.
          */
         get: operations["listUserConversations"];
         put?: never;
+        /**
+         * Start a direct conversation
+         * @description With one to eight others of your enterprise. Each joins at once when
+         *     their settings let you (by default, people who share an org with you),
+         *     and is invited otherwise. Starting one with the same people again
+         *     returns the one you have, 200 rather than 201, counting those still
+         *     invited. 403 when any of them can't be messaged by you, whoever and
+         *     whyever (a block either way, or someone outside the direct
+         *     conversations of your enterprise); 404 for a login not of your
+         *     enterprise. Only people take part: agents and bots don't.
+         */
+        post: operations["startDirectConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/conversations/{conversation_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add someone to a direct conversation
+         * @description Any member who may write there adds someone of the enterprise: at once
+         *     when their settings let you, or else with an invitation they accept or
+         *     decline. They read the conversation's history once in. A direct
+         *     conversation holds at most nine people, counting those invited. 403
+         *     when they can't be added by you (a block between them and any member,
+         *     or someone outside the direct conversations of your enterprise); 400
+         *     when they are in it already or it is full.
+         */
+        post: operations["addDirectConversationPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/conversations/{conversation_id}/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Leave a direct conversation
+         * @description You no longer read it or hear of it. Nobody manages a direct
+         *     conversation, so nobody else can take you out; being added again
+         *     shows you its history. When its last member leaves, it stays as it is
+         *     for retention and legal holds.
+         */
+        delete: operations["leaveDirectConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/chat/invitations/direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your invitations to direct conversations
+         * @description Pending ones, newest first, with who is in each conversation. An
+         *     invitation lasts 14 days. Those from people you blocked never show.
+         */
+        get: operations["listDirectInvitations"];
+        put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/chat/invitations/direct/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Accept or decline an invitation to a direct conversation
+         * @description Its invitee's. Accepting joins the conversation and its history; 403
+         *     when you can't join it any more (a block between you and a member).
+         *     Declining tells the inviter only that it wasn't accepted. 400 for one
+         *     answered, withdrawn or expired.
+         */
+        put: operations["answerDirectInvitation"];
+        post?: never;
+        /**
+         * Withdraw an invitation to a direct conversation
+         * @description Its inviter's. 400 for one answered already.
+         */
+        delete: operations["withdrawDirectInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people you blocked
+         * @description Only you see whom you blocked.
+         */
+        get: operations["listChatBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/blocks/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Block a person
+         * @description Someone of your enterprise. Neither of you can start a direct
+         *     conversation with the other or add the other to one, the invitations
+         *     between you are dropped, they can't write in the direct conversations
+         *     you share, and you don't see their messages there. Threads and
+         *     channels are unchanged: blocking is for direct conversations. They
+         *     aren't told. Blocking again changes nothing.
+         */
+        put: operations["blockUser"];
+        post?: never;
+        /**
+         * Unblock a person
+         * @description Their messages show again where you are both members.
+         */
+        delete: operations["unblockUser"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13320,6 +13487,12 @@ export interface components {
         OrgChatSettings: {
             /** @description On by default. Off hides the org's threads and stops new messages; nothing is deleted. */
             enabled: boolean;
+            /**
+             * @description Whether collaborators on the org's repos who aren't in the org may
+             *     take part in direct conversations. Off by default. Left out of an
+             *     update, it stays as it is.
+             */
+            outside_collaborators_direct?: boolean;
         };
         ChatSettings: {
             /** @description Enter sends a message, or else Ctrl+Enter does. */
@@ -13328,6 +13501,16 @@ export interface components {
             inline_images: boolean;
             /** @description Hide chat from your screens. Threads stay readable through the API. */
             chat_off: boolean;
+            /**
+             * @description Who may bring you into a direct conversation at once: people who
+             *     share an org with you (orgs, the default), anyone of your
+             *     enterprise, or nobody. Anyone else of your enterprise sends an
+             *     invitation, which you accept or decline; people you blocked can't.
+             *     Agents and bots never message you directly. Left out of an update,
+             *     it stays as it is.
+             * @enum {string}
+             */
+            direct_from?: "orgs" | "enterprise" | "nobody";
         };
         /**
          * @description One line of streamChat. message: one new, edited, deleted or reacted
@@ -13346,9 +13529,11 @@ export interface components {
             read_pos?: number;
         };
         /**
-         * @description A conversation: a thread on an issue or pull request, or a channel of an
-         *     org or a team. An org's owners see the private channels they manage but
-         *     can't read: read is false for them.
+         * @description A conversation: a thread on an issue or pull request, a channel of an
+         *     org or a team, or a direct conversation between people of an
+         *     enterprise. An org's owners see the private channels they manage but
+         *     can't read: read is false for them. Only its members see a direct
+         *     conversation, the enterprise's owners included.
          */
         Conversation: {
             /**
@@ -13396,6 +13581,10 @@ export interface components {
             unread: number;
             /** @description A channel's members: who joined an open one, or the people of a private one. */
             members?: number;
+            /** @description A direct conversation's members, you included, by when they joined. */
+            people?: components["schemas"]["PrincipalRef"][];
+            /** @description A direct conversation's pending invitations, for its members to see and their inviters to withdraw. */
+            invitations?: components["schemas"]["ConversationInvitation"][];
             /**
              * @description Yours, when you're a member.
              * @enum {string}
@@ -13498,6 +13687,67 @@ export interface components {
              * @enum {string}
              */
             role: "member" | "admin";
+        };
+        /** @description A pending invitation to a direct conversation, as its members see it. */
+        ConversationInvitation: {
+            /** Format: uuid */
+            id: string;
+            invitee: components["schemas"]["PrincipalRef"];
+            inviter?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description 14 days after it was sent.
+             */
+            expires_at: string;
+        };
+        StartDirectConversation: {
+            /** @description The logins of the others, one to eight people of your enterprise. */
+            people: string[];
+        };
+        AddDirectPerson: {
+            login: string;
+        };
+        /** @description Whether they joined at once, as their settings let you, or were invited. */
+        DirectAddition: {
+            joined: boolean;
+            /**
+             * Format: uuid
+             * @description The invitation they answer, when they did not join at once.
+             */
+            invitation_id?: string;
+        };
+        /** @description An invitation to a direct conversation, as its invitee sees it. */
+        DirectInvitation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            inviter?: components["schemas"]["PrincipalRef"];
+            /** @description Who is in the conversation now. */
+            people: components["schemas"]["PrincipalRef"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /** @description Newest first. */
+        DirectInvitationList: {
+            items: components["schemas"]["DirectInvitation"][];
+        };
+        AnswerDirectInvitation: {
+            /** @description Join, or decline. Declining tells the inviter only that it was not accepted. */
+            accept: boolean;
+        };
+        ChatBlock: {
+            user: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description Most recently blocked first. */
+        ChatBlockList: {
+            items: components["schemas"]["ChatBlock"][];
         };
         AgentTaskUsageReport: {
             model: string;
@@ -33439,6 +33689,245 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startDirectConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartDirectConversation"];
+            };
+        };
+        responses: {
+            /** @description The conversation you have with them already. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description Started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addDirectConversationPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDirectPerson"];
+            };
+        };
+        responses: {
+            /** @description Added, or invited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectAddition"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    leaveDirectConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Left. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listDirectInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectInvitationList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    answerDirectInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerDirectInvitation"];
+            };
+        };
+        responses: {
+            /** @description Answered; joined says whether you are in it now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectAddition"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    withdrawDirectInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listChatBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people you blocked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatBlockList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    blockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unblockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unblocked, or wasn't blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

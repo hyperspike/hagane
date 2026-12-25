@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+delete:
+  operationId: leaveDirectConversation
+  summary: Leave a direct conversation
+  description: |
+    You no longer read it or hear of it. Nobody manages a direct
+    conversation, so nobody else can take you out; being added again
+    shows you its history. When its last member leaves, it stays as it is
+    for retention and legal holds.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.direct.left}
+  responses:
+    '204': {description: Left.}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

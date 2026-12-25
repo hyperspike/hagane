@@ -1,0 +1,33 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+post:
+  operationId: addDirectConversationPerson
+  summary: Add someone to a direct conversation
+  description: |
+    Any member who may write there adds someone of the enterprise: at once
+    when their settings let you, or else with an invitation they accept or
+    decline. They read the conversation's history once in. A direct
+    conversation holds at most nine people, counting those invited. 403
+    when they can't be added by you (a block between them and any member,
+    or someone outside the direct conversations of your enterprise); 400
+    when they are in it already or it is full.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.direct.added}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddDirectPerson'}
+  responses:
+    '200':
+      description: Added, or invited.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DirectAddition'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -2,7 +2,8 @@
 // A conversation's page (CH2): a channel's messages, as an issue's thread
 // shows them, and beside them its settings, members and invitations for
 // those who manage it. An org's owner who manages a private channel sees
-// its settings, not its messages.
+// its settings, not its messages. A direct conversation (CH3) shows its
+// people and pending invitations; any member adds someone or leaves.
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -103,6 +104,22 @@ const setRole = (login: string, role: "member" | "admin") =>
 const takeOut = (login: string) => act(() => call(api.DELETE("/conversations/{conversation_id}/members/{login}", { params: { path: { ...path(), login } } })));
 const withdraw = (iid: string) =>
   act(() => call(api.DELETE("/conversations/{conversation_id}/invitations/{invitation_id}", { params: { path: { ...path(), invitation_id: iid } } })));
+// A direct conversation's people (CH3).
+const directWho = ref("");
+const addDirect = () =>
+  act(async () => {
+    const login = directWho.value.replace(/^@/, "").trim();
+    if (!login) return;
+    await call(api.POST("/user/conversations/{conversation_id}/people", { params: { path: path() }, body: { login } }));
+    directWho.value = "";
+  });
+const withdrawDirect = (iid: string) => act(() => call(api.DELETE("/user/chat/invitations/direct/{invitation_id}", { params: { path: { invitation_id: iid } } })));
+const leaveDirect = () =>
+  act(async () => {
+    if (!window.confirm("Leave this conversation? You won't read it again unless someone adds you.")) return;
+    await call(api.DELETE("/user/conversations/{conversation_id}/membership", { params: { path: path() } }));
+    await router.push({ name: "chat" });
+  });
 const canPeople = computed(() => !!c.value && c.value.viewer_can.read && (c.value.private ? isAdmin.value : c.value.viewer_can.manage));
 </script>
 
@@ -113,9 +130,10 @@ const canPeople = computed(() => !!c.value && c.value.viewer_can.read && (c.valu
     <template v-else-if="c">
       <div class="top">
         <RouterLink :to="{ name: 'chat' }" class="back" aria-label="All conversations"><Icon name="arrow-left" /></RouterLink>
-        <h1 class="h1"><Icon v-if="c.private" name="lock" label="Private" /> {{ conversationTitle(c) }}</h1>
+        <h1 class="h1"><Icon v-if="c.private" name="lock" label="Private" /> {{ conversationTitle(c, session.user?.login) }}</h1>
         <button v-if="c.viewer_can.join" type="button" class="btn btn-small btn-primary" :disabled="busy" @click="join">Join</button>
         <button v-else-if="c.role && c.kind === 'channel'" type="button" class="btn btn-small" :disabled="busy" @click="leave">Leave</button>
+        <button v-else-if="c.kind === 'direct'" type="button" class="btn btn-small" :disabled="busy" @click="leaveDirect">Leave</button>
       </div>
       <p v-if="c.topic" class="secondary topic">{{ c.topic }}</p>
       <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
@@ -128,7 +146,7 @@ const canPeople = computed(() => !!c.value && c.value.viewer_can.read && (c.valu
             :can-write="c.viewer_can.write"
             :last-pos="c.last_pos"
             :read-pos="c.read_pos"
-            :label="conversationTitle(c)"
+            :label="conversationTitle(c, session.user?.login)"
             tall
           >
             <template #readonly>
@@ -191,6 +209,26 @@ const canPeople = computed(() => !!c.value && c.value.viewer_can.read && (c.valu
                 <button v-if="i.state === 'pending'" type="button" class="link-button" :disabled="busy" @click="withdraw(i.id)">Withdraw</button>
               </li>
             </ul>
+          </section>
+        </aside>
+        <aside v-else-if="c.kind === 'direct'" class="side stack-sm">
+          <section class="side-section stack-sm" aria-labelledby="h-people">
+            <h2 id="h-people" class="h2">People<span class="counter">{{ c.people?.length ?? 0 }}</span></h2>
+            <ul class="plain-list">
+              <li v-for="p in c.people ?? []" :key="p.login" class="member small">
+                <RouterLink :to="`/${p.login}`" class="grow">{{ p.login }}</RouterLink>
+              </li>
+              <li v-for="i in c.invitations ?? []" :key="i.id" class="member small">
+                <span class="grow secondary">{{ i.invitee.login }} · invited <RelTime :at="i.created_at" /></span>
+                <button v-if="i.inviter?.login === session.user?.login" type="button" class="link-button" :disabled="busy" @click="withdrawDirect(i.id)">Withdraw</button>
+              </li>
+            </ul>
+            <form v-if="c.viewer_can.write" class="row-actions" @submit.prevent="addDirect">
+              <label for="cd-who" class="sr-only">Add by login</label>
+              <input id="cd-who" v-model="directWho" class="input" maxlength="100" placeholder="login" />
+              <button type="submit" class="btn btn-small" :disabled="busy || !directWho.trim()"><Icon name="person-add" />Add</button>
+            </form>
+            <p class="small secondary">Whoever you add reads what was said before. People whose settings don't let you add them at once get an invitation.</p>
           </section>
         </aside>
       </div>

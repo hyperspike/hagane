@@ -17931,7 +17931,7 @@
   {
     "name": "list_user_conversations",
     "title": "List your conversations",
-    "description": "List your conversations. The channels you are a member of (and, with CH3, your direct\nconversations), most recently active first, each with how much of it\nyou haven't read. Threads are on their issues and pull requests.",
+    "description": "List your conversations. The channels and direct conversations you are a member of, most\nrecently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

@@ -474,6 +474,27 @@ func (e ChatInvitationState) Valid() bool {
 	}
 }
 
+// Defines values for ChatSettingsDirectFrom.
+const (
+	ChatSettingsDirectFromEnterprise ChatSettingsDirectFrom = "enterprise"
+	ChatSettingsDirectFromNobody     ChatSettingsDirectFrom = "nobody"
+	ChatSettingsDirectFromOrgs       ChatSettingsDirectFrom = "orgs"
+)
+
+// Valid indicates whether the value is a known member of the ChatSettingsDirectFrom enum.
+func (e ChatSettingsDirectFrom) Valid() bool {
+	switch e {
+	case ChatSettingsDirectFromEnterprise:
+		return true
+	case ChatSettingsDirectFromNobody:
+		return true
+	case ChatSettingsDirectFromOrgs:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckConclusion.
 const (
 	ConclusionActionRequired CheckConclusion = "action_required"
@@ -5803,6 +5824,11 @@ type AddDeployKey struct {
 	Write *bool `json:"write,omitempty"`
 }
 
+// AddDirectPerson defines model for AddDirectPerson.
+type AddDirectPerson struct {
+	Login string `json:"login"`
+}
+
 // AddProjectItem An issue or pull request (repository and number), from any repo you can read, or a draft (title and body).
 type AddProjectItem struct {
 	// Body A draft's.
@@ -6038,6 +6064,12 @@ type AgentUsageItem struct {
 
 // AnnotationLevel defines model for AnnotationLevel.
 type AnnotationLevel string
+
+// AnswerDirectInvitation defines model for AnswerDirectInvitation.
+type AnswerDirectInvitation struct {
+	// Accept Join, or decline. Declining tells the inviter only that it was not accepted.
+	Accept bool `json:"accept"`
+}
 
 // AppliedRule defines model for AppliedRule.
 type AppliedRule struct {
@@ -6469,6 +6501,19 @@ type BypassApproval struct {
 	PushOption string `json:"push_option"`
 }
 
+// ChatBlock defines model for ChatBlock.
+type ChatBlock struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// User Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	User PrincipalRef `json:"user"`
+}
+
+// ChatBlockList Most recently blocked first.
+type ChatBlockList struct {
+	Items []ChatBlock `json:"items"`
+}
+
 // ChatEvent One line of streamChat. message: one new, edited, deleted or reacted
 // to. read: your read marker moved, on this device or another. keepalive:
 // nothing happened. Follow again from the last cursor.
@@ -6603,12 +6648,28 @@ type ChatSettings struct {
 	// ChatOff Hide chat from your screens. Threads stay readable through the API.
 	ChatOff bool `json:"chat_off"`
 
+	// DirectFrom Who may bring you into a direct conversation at once: people who
+	// share an org with you (orgs, the default), anyone of your
+	// enterprise, or nobody. Anyone else of your enterprise sends an
+	// invitation, which you accept or decline; people you blocked can't.
+	// Agents and bots never message you directly. Left out of an update,
+	// it stays as it is.
+	DirectFrom *ChatSettingsDirectFrom `json:"direct_from,omitempty"`
+
 	// EnterSends Enter sends a message, or else Ctrl+Enter does.
 	EnterSends bool `json:"enter_sends"`
 
 	// InlineImages Show images in messages, or only links to them.
 	InlineImages bool `json:"inline_images"`
 }
+
+// ChatSettingsDirectFrom Who may bring you into a direct conversation at once: people who
+// share an org with you (orgs, the default), anyone of your
+// enterprise, or nobody. Anyone else of your enterprise sends an
+// invitation, which you accept or decline; people you blocked can't.
+// Agents and bots never message you directly. Left out of an update,
+// it stays as it is.
+type ChatSettingsDirectFrom string
 
 // ChatThread An issue's or pull request's chat thread. Its id is the issue's, so it
 // exists as soon as the issue does; last_pos is 0 until someone writes.
@@ -7048,9 +7109,11 @@ type ContactLink struct {
 	Url string `json:"url"`
 }
 
-// Conversation A conversation: a thread on an issue or pull request, or a channel of an
-// org or a team. An org's owners see the private channels they manage but
-// can't read: read is false for them.
+// Conversation A conversation: a thread on an issue or pull request, a channel of an
+// org or a team, or a direct conversation between people of an
+// enterprise. An org's owners see the private channels they manage but
+// can't read: read is false for them. Only its members see a direct
+// conversation, the enterprise's owners included.
 type Conversation struct {
 	// Archived An archived channel is read, not written.
 	Archived   bool       `json:"archived"`
@@ -7059,6 +7122,9 @@ type Conversation struct {
 
 	// Id A thread's is its issue's.
 	Id openapi_types.UUID `json:"id"`
+
+	// Invitations A direct conversation's pending invitations, for its members to see and their inviters to withdraw.
+	Invitations *[]ConversationInvitation `json:"invitations,omitempty"`
 
 	// IssueNumber A thread's issue or pull request.
 	IssueNumber   *int64           `json:"issue_number,omitempty"`
@@ -7076,6 +7142,9 @@ type Conversation struct {
 
 	// Org The org's login: a thread's repo's, or a channel's.
 	Org *string `json:"org,omitempty"`
+
+	// People A direct conversation's members, you included, by when they joined.
+	People *[]PrincipalRef `json:"people,omitempty"`
 
 	// Private A channel only its members read.
 	Private bool `json:"private"`
@@ -7114,6 +7183,21 @@ type ConversationKind string
 
 // ConversationRole Yours, when you're a member.
 type ConversationRole string
+
+// ConversationInvitation A pending invitation to a direct conversation, as its members see it.
+type ConversationInvitation struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt 14 days after it was sent.
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Invitee Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Invitee PrincipalRef `json:"invitee"`
+
+	// Inviter Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Inviter *PrincipalRef `json:"inviter,omitempty"`
+}
 
 // ConversationMember defines model for ConversationMember.
 type ConversationMember struct {
@@ -7872,6 +7956,32 @@ type DeploymentReviewState string
 
 // DeploymentState waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
 type DeploymentState string
+
+// DirectAddition Whether they joined at once, as their settings let you, or were invited.
+type DirectAddition struct {
+	// InvitationId The invitation they answer, when they did not join at once.
+	InvitationId *openapi_types.UUID `json:"invitation_id,omitempty"`
+	Joined       bool                `json:"joined"`
+}
+
+// DirectInvitation An invitation to a direct conversation, as its invitee sees it.
+type DirectInvitation struct {
+	ConversationId openapi_types.UUID `json:"conversation_id"`
+	CreatedAt      time.Time          `json:"created_at"`
+	ExpiresAt      time.Time          `json:"expires_at"`
+	Id             openapi_types.UUID `json:"id"`
+
+	// Inviter Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Inviter *PrincipalRef `json:"inviter,omitempty"`
+
+	// People Who is in the conversation now.
+	People []PrincipalRef `json:"people"`
+}
+
+// DirectInvitationList Newest first.
+type DirectInvitationList struct {
+	Items []DirectInvitation `json:"items"`
+}
 
 // DismissPullReview defines model for DismissPullReview.
 type DismissPullReview struct {
@@ -11021,6 +11131,11 @@ type NotificationState string
 type OrgChatSettings struct {
 	// Enabled On by default. Off hides the org's threads and stops new messages; nothing is deleted.
 	Enabled bool `json:"enabled"`
+
+	// OutsideCollaboratorsDirect Whether collaborators on the org's repos who aren't in the org may
+	// take part in direct conversations. Off by default. Left out of an
+	// update, it stays as it is.
+	OutsideCollaboratorsDirect *bool `json:"outside_collaborators_direct,omitempty"`
 }
 
 // OrgEmailSettings defines model for OrgEmailSettings.
@@ -13730,6 +13845,12 @@ type Stargazer struct {
 type StargazerPage struct {
 	Items      []Stargazer `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
+}
+
+// StartDirectConversation defines model for StartDirectConversation.
+type StartDirectConversation struct {
+	// People The logins of the others, one to eight people of your enterprise.
+	People []string `json:"people"`
 }
 
 // StartEmergencyOverride defines model for StartEmergencyOverride.
@@ -18190,8 +18311,17 @@ type ReplaceTopicsJSONRequestBody = Topics
 // TransferRepositoryJSONRequestBody defines body for TransferRepository for application/json ContentType.
 type TransferRepositoryJSONRequestBody = CreateTransfer
 
+// AnswerDirectInvitationJSONRequestBody defines body for AnswerDirectInvitation for application/json ContentType.
+type AnswerDirectInvitationJSONRequestBody = AnswerDirectInvitation
+
 // SetChatSettingsJSONRequestBody defines body for SetChatSettings for application/json ContentType.
 type SetChatSettingsJSONRequestBody = ChatSettings
+
+// StartDirectConversationJSONRequestBody defines body for StartDirectConversation for application/json ContentType.
+type StartDirectConversationJSONRequestBody = StartDirectConversation
+
+// AddDirectConversationPersonJSONRequestBody defines body for AddDirectConversationPerson for application/json ContentType.
+type AddDirectConversationPersonJSONRequestBody = AddDirectPerson
 
 // CreateGitTokenJSONRequestBody defines body for CreateGitToken for application/json ContentType.
 type CreateGitTokenJSONRequestBody = CreateGitToken
@@ -25391,6 +25521,32 @@ type ClientInterface interface {
 	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 	SetAuthenticatedUserAvatarWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListChatBlocks List the people you blocked
+	//
+	// Only you see whom you blocked.
+	//
+	// Corresponds with GET /user/blocks (the `ListChatBlocks` operationId).
+	ListChatBlocks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnblockUser Unblock a person
+	//
+	// Their messages show again where you are both members.
+	//
+	// Corresponds with DELETE /user/blocks/{login} (the `UnblockUser` operationId).
+	UnblockUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BlockUser Block a person
+	//
+	// Someone of your enterprise. Neither of you can start a direct
+	// conversation with the other or add the other to one, the invitations
+	// between you are dropped, they can't write in the direct conversations
+	// you share, and you don't see their messages there. Threads and
+	// channels are unchanged: blocking is for direct conversations. They
+	// aren't told. Blocking again changes nothing.
+	//
+	// Corresponds with PUT /user/blocks/{login} (the `BlockUser` operationId).
+	BlockUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListChatInvitations List your invitations
 	//
 	// Pending and unexpired, newest first, with the channel's name and org,
@@ -25398,6 +25554,45 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
 	ListChatInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListDirectInvitations List your invitations to direct conversations
+	//
+	// Pending ones, newest first, with who is in each conversation. An
+	// invitation lasts 14 days. Those from people you blocked never show.
+	//
+	// Corresponds with GET /user/chat/invitations/direct (the `ListDirectInvitations` operationId).
+	ListDirectInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WithdrawDirectInvitation Withdraw an invitation to a direct conversation
+	//
+	// Its inviter's. 400 for one answered already.
+	//
+	// Corresponds with DELETE /user/chat/invitations/direct/{invitation_id} (the `WithdrawDirectInvitation` operationId).
+	WithdrawDirectInvitation(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerDirectInvitationWithBody Accept or decline an invitation to a direct conversation
+	//
+	// Its invitee's. Accepting joins the conversation and its history; 403
+	// when you can't join it any more (a block between you and a member).
+	// Declining tells the inviter only that it wasn't accepted. 400 for one
+	// answered, withdrawn or expired.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+	AnswerDirectInvitationWithBody(ctx context.Context, invitationId ChatInvitationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerDirectInvitation Accept or decline an invitation to a direct conversation
+	//
+	// Its invitee's. Accepting joins the conversation and its history; 403
+	// when you can't join it any more (a block between you and a member).
+	// Declining tells the inviter only that it wasn't accepted. 400 for one
+	// answered, withdrawn or expired.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+	AnswerDirectInvitation(ctx context.Context, invitationId ChatInvitationIDParam, body AnswerDirectInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AcceptChatInvitation Accept an invitation
 	//
@@ -25447,12 +25642,83 @@ type ClientInterface interface {
 
 	// ListUserConversations List your conversations
 	//
-	// The channels you are a member of (and, with CH3, your direct
-	// conversations), most recently active first, each with how much of it
-	// you haven't read. Threads are on their issues and pull requests.
+	// The channels and direct conversations you are a member of, most
+	// recently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.
 	//
 	// Corresponds with GET /user/conversations (the `ListUserConversations` operationId).
 	ListUserConversations(ctx context.Context, params *ListUserConversationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDirectConversationWithBody Start a direct conversation
+	//
+	// With one to eight others of your enterprise. Each joins at once when
+	// their settings let you (by default, people who share an org with you),
+	// and is invited otherwise. Starting one with the same people again
+	// returns the one you have, 200 rather than 201, counting those still
+	// invited. 403 when any of them can't be messaged by you, whoever and
+	// whyever (a block either way, or someone outside the direct
+	// conversations of your enterprise); 404 for a login not of your
+	// enterprise. Only people take part: agents and bots don't.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+	StartDirectConversationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDirectConversation Start a direct conversation
+	//
+	// With one to eight others of your enterprise. Each joins at once when
+	// their settings let you (by default, people who share an org with you),
+	// and is invited otherwise. Starting one with the same people again
+	// returns the one you have, 200 rather than 201, counting those still
+	// invited. 403 when any of them can't be messaged by you, whoever and
+	// whyever (a block either way, or someone outside the direct
+	// conversations of your enterprise); 404 for a login not of your
+	// enterprise. Only people take part: agents and bots don't.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+	StartDirectConversation(ctx context.Context, body StartDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LeaveDirectConversation Leave a direct conversation
+	//
+	// You no longer read it or hear of it. Nobody manages a direct
+	// conversation, so nobody else can take you out; being added again
+	// shows you its history. When its last member leaves, it stays as it is
+	// for retention and legal holds.
+	//
+	// Corresponds with DELETE /user/conversations/{conversation_id}/membership (the `LeaveDirectConversation` operationId).
+	LeaveDirectConversation(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDirectConversationPersonWithBody Add someone to a direct conversation
+	//
+	// Any member who may write there adds someone of the enterprise: at once
+	// when their settings let you, or else with an invitation they accept or
+	// decline. They read the conversation's history once in. A direct
+	// conversation holds at most nine people, counting those invited. 403
+	// when they can't be added by you (a block between them and any member,
+	// or someone outside the direct conversations of your enterprise); 400
+	// when they are in it already or it is full.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+	AddDirectConversationPersonWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddDirectConversationPerson Add someone to a direct conversation
+	//
+	// Any member who may write there adds someone of the enterprise: at once
+	// when their settings let you, or else with an invitation they accept or
+	// decline. They read the conversation's history once in. A direct
+	// conversation holds at most nine people, counting those invited. 403
+	// when they can't be added by you (a block between them and any member,
+	// or someone outside the direct conversations of your enterprise); 400
+	// when they are in it already or it is full.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+	AddDirectConversationPerson(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateGitTokenWithBody Get a short-lived token for git over HTTPS
 	//
@@ -40712,6 +40978,62 @@ func (c *Client) SetAuthenticatedUserAvatarWithBody(ctx context.Context, content
 	return c.Client.Do(req)
 }
 
+// ListChatBlocks List the people you blocked
+//
+// Only you see whom you blocked.
+//
+// Corresponds with GET /user/blocks (the `ListChatBlocks` operationId).
+func (c *Client) ListChatBlocks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListChatBlocksRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnblockUser Unblock a person
+//
+// Their messages show again where you are both members.
+//
+// Corresponds with DELETE /user/blocks/{login} (the `UnblockUser` operationId).
+func (c *Client) UnblockUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnblockUserRequest(c.Server, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BlockUser Block a person
+//
+// Someone of your enterprise. Neither of you can start a direct
+// conversation with the other or add the other to one, the invitations
+// between you are dropped, they can't write in the direct conversations
+// you share, and you don't see their messages there. Threads and
+// channels are unchanged: blocking is for direct conversations. They
+// aren't told. Blocking again changes nothing.
+//
+// Corresponds with PUT /user/blocks/{login} (the `BlockUser` operationId).
+func (c *Client) BlockUser(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBlockUserRequest(c.Server, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListChatInvitations List your invitations
 //
 // Pending and unexpired, newest first, with the channel's name and org,
@@ -40720,6 +41042,85 @@ func (c *Client) SetAuthenticatedUserAvatarWithBody(ctx context.Context, content
 // Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
 func (c *Client) ListChatInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListChatInvitationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListDirectInvitations List your invitations to direct conversations
+//
+// Pending ones, newest first, with who is in each conversation. An
+// invitation lasts 14 days. Those from people you blocked never show.
+//
+// Corresponds with GET /user/chat/invitations/direct (the `ListDirectInvitations` operationId).
+func (c *Client) ListDirectInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDirectInvitationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WithdrawDirectInvitation Withdraw an invitation to a direct conversation
+//
+// Its inviter's. 400 for one answered already.
+//
+// Corresponds with DELETE /user/chat/invitations/direct/{invitation_id} (the `WithdrawDirectInvitation` operationId).
+func (c *Client) WithdrawDirectInvitation(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWithdrawDirectInvitationRequest(c.Server, invitationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerDirectInvitationWithBody Accept or decline an invitation to a direct conversation
+//
+// Its invitee's. Accepting joins the conversation and its history; 403
+// when you can't join it any more (a block between you and a member).
+// Declining tells the inviter only that it wasn't accepted. 400 for one
+// answered, withdrawn or expired.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+func (c *Client) AnswerDirectInvitationWithBody(ctx context.Context, invitationId ChatInvitationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerDirectInvitationRequestWithBody(c.Server, invitationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerDirectInvitation Accept or decline an invitation to a direct conversation
+//
+// Its invitee's. Accepting joins the conversation and its history; 403
+// when you can't join it any more (a block between you and a member).
+// Declining tells the inviter only that it wasn't accepted. 400 for one
+// answered, withdrawn or expired.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+func (c *Client) AnswerDirectInvitation(ctx context.Context, invitationId ChatInvitationIDParam, body AnswerDirectInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerDirectInvitationRequest(c.Server, invitationId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -40838,13 +41239,134 @@ func (c *Client) StreamChat(ctx context.Context, params *StreamChatParams, reqEd
 
 // ListUserConversations List your conversations
 //
-// The channels you are a member of (and, with CH3, your direct
-// conversations), most recently active first, each with how much of it
-// you haven't read. Threads are on their issues and pull requests.
+// The channels and direct conversations you are a member of, most
+// recently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.
 //
 // Corresponds with GET /user/conversations (the `ListUserConversations` operationId).
 func (c *Client) ListUserConversations(ctx context.Context, params *ListUserConversationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListUserConversationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartDirectConversationWithBody Start a direct conversation
+//
+// With one to eight others of your enterprise. Each joins at once when
+// their settings let you (by default, people who share an org with you),
+// and is invited otherwise. Starting one with the same people again
+// returns the one you have, 200 rather than 201, counting those still
+// invited. 403 when any of them can't be messaged by you, whoever and
+// whyever (a block either way, or someone outside the direct
+// conversations of your enterprise); 404 for a login not of your
+// enterprise. Only people take part: agents and bots don't.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+func (c *Client) StartDirectConversationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDirectConversationRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartDirectConversation Start a direct conversation
+//
+// With one to eight others of your enterprise. Each joins at once when
+// their settings let you (by default, people who share an org with you),
+// and is invited otherwise. Starting one with the same people again
+// returns the one you have, 200 rather than 201, counting those still
+// invited. 403 when any of them can't be messaged by you, whoever and
+// whyever (a block either way, or someone outside the direct
+// conversations of your enterprise); 404 for a login not of your
+// enterprise. Only people take part: agents and bots don't.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+func (c *Client) StartDirectConversation(ctx context.Context, body StartDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDirectConversationRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LeaveDirectConversation Leave a direct conversation
+//
+// You no longer read it or hear of it. Nobody manages a direct
+// conversation, so nobody else can take you out; being added again
+// shows you its history. When its last member leaves, it stays as it is
+// for retention and legal holds.
+//
+// Corresponds with DELETE /user/conversations/{conversation_id}/membership (the `LeaveDirectConversation` operationId).
+func (c *Client) LeaveDirectConversation(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLeaveDirectConversationRequest(c.Server, conversationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDirectConversationPersonWithBody Add someone to a direct conversation
+//
+// Any member who may write there adds someone of the enterprise: at once
+// when their settings let you, or else with an invitation they accept or
+// decline. They read the conversation's history once in. A direct
+// conversation holds at most nine people, counting those invited. 403
+// when they can't be added by you (a block between them and any member,
+// or someone outside the direct conversations of your enterprise); 400
+// when they are in it already or it is full.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+func (c *Client) AddDirectConversationPersonWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDirectConversationPersonRequestWithBody(c.Server, conversationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddDirectConversationPerson Add someone to a direct conversation
+//
+// Any member who may write there adds someone of the enterprise: at once
+// when their settings let you, or else with an invitation they accept or
+// decline. They read the conversation's history once in. A direct
+// conversation holds at most nine people, counting those invited. 403
+// when they can't be added by you (a block between them and any member,
+// or someone outside the direct conversations of your enterprise); 400
+// when they are in it already or it is full.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+func (c *Client) AddDirectConversationPerson(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddDirectConversationPersonRequest(c.Server, conversationId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -77671,6 +78193,101 @@ func NewSetAuthenticatedUserAvatarRequestWithBody(server string, contentType str
 	return req, nil
 }
 
+// NewListChatBlocksRequest constructs an http.Request for the ListChatBlocks method
+func NewListChatBlocksRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/blocks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnblockUserRequest constructs an http.Request for the UnblockUser method
+func NewUnblockUserRequest(server string, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/blocks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBlockUserRequest constructs an http.Request for the BlockUser method
+func NewBlockUserRequest(server string, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/blocks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListChatInvitationsRequest constructs an http.Request for the ListChatInvitations method
 func NewListChatInvitationsRequest(server string) (*http.Request, error) {
 	var err error
@@ -77694,6 +78311,114 @@ func NewListChatInvitationsRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListDirectInvitationsRequest constructs an http.Request for the ListDirectInvitations method
+func NewListDirectInvitationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/invitations/direct"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewWithdrawDirectInvitationRequest constructs an http.Request for the WithdrawDirectInvitation method
+func NewWithdrawDirectInvitationRequest(server string, invitationId ChatInvitationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/invitations/direct/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAnswerDirectInvitationRequest calls the generic AnswerDirectInvitation builder with application/json body
+func NewAnswerDirectInvitationRequest(server string, invitationId ChatInvitationIDParam, body AnswerDirectInvitationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerDirectInvitationRequestWithBody(server, invitationId, "application/json", bodyReader)
+}
+
+// NewAnswerDirectInvitationRequestWithBody constructs an http.Request for the AnswerDirectInvitation method, with any body, and a specified content type
+func NewAnswerDirectInvitationRequestWithBody(server string, invitationId ChatInvitationIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/invitations/direct/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -77961,6 +78686,127 @@ func NewListUserConversationsRequest(server string, params *ListUserConversation
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewStartDirectConversationRequest calls the generic StartDirectConversation builder with application/json body
+func NewStartDirectConversationRequest(server string, body StartDirectConversationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartDirectConversationRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewStartDirectConversationRequestWithBody constructs an http.Request for the StartDirectConversation method, with any body, and a specified content type
+func NewStartDirectConversationRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/conversations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLeaveDirectConversationRequest constructs an http.Request for the LeaveDirectConversation method
+func NewLeaveDirectConversationRequest(server string, conversationId ConversationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/conversations/" + pathParam0 + "/membership"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddDirectConversationPersonRequest calls the generic AddDirectConversationPerson builder with application/json body
+func NewAddDirectConversationPersonRequest(server string, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddDirectConversationPersonRequestWithBody(server, conversationId, "application/json", bodyReader)
+}
+
+// NewAddDirectConversationPersonRequestWithBody constructs an http.Request for the AddDirectConversationPerson method, with any body, and a specified content type
+func NewAddDirectConversationPersonRequestWithBody(server string, conversationId ConversationIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/conversations/" + pathParam0 + "/people"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -87680,6 +88526,38 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 	SetAuthenticatedUserAvatarWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAuthenticatedUserAvatarResponse, error)
 
+	// ListChatBlocksWithResponse List the people you blocked
+	//
+	// Only you see whom you blocked.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/blocks (the `ListChatBlocks` operationId).
+	ListChatBlocksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListChatBlocksResponse, error)
+
+	// UnblockUserWithResponse Unblock a person
+	//
+	// Their messages show again where you are both members.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/blocks/{login} (the `UnblockUser` operationId).
+	UnblockUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*UnblockUserResponse, error)
+
+	// BlockUserWithResponse Block a person
+	//
+	// Someone of your enterprise. Neither of you can start a direct
+	// conversation with the other or add the other to one, the invitations
+	// between you are dropped, they can't write in the direct conversations
+	// you share, and you don't see their messages there. Threads and
+	// channels are unchanged: blocking is for direct conversations. They
+	// aren't told. Blocking again changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/blocks/{login} (the `BlockUser` operationId).
+	BlockUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*BlockUserResponse, error)
+
 	// ListChatInvitationsWithResponse List your invitations
 	//
 	// Pending and unexpired, newest first, with the channel's name and org,
@@ -87689,6 +88567,49 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
 	ListChatInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListChatInvitationsResponse, error)
+
+	// ListDirectInvitationsWithResponse List your invitations to direct conversations
+	//
+	// Pending ones, newest first, with who is in each conversation. An
+	// invitation lasts 14 days. Those from people you blocked never show.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/chat/invitations/direct (the `ListDirectInvitations` operationId).
+	ListDirectInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDirectInvitationsResponse, error)
+
+	// WithdrawDirectInvitationWithResponse Withdraw an invitation to a direct conversation
+	//
+	// Its inviter's. 400 for one answered already.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/chat/invitations/direct/{invitation_id} (the `WithdrawDirectInvitation` operationId).
+	WithdrawDirectInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*WithdrawDirectInvitationResponse, error)
+
+	// AnswerDirectInvitationWithBodyWithResponse Accept or decline an invitation to a direct conversation
+	//
+	// Its invitee's. Accepting joins the conversation and its history; 403
+	// when you can't join it any more (a block between you and a member).
+	// Declining tells the inviter only that it wasn't accepted. 400 for one
+	// answered, withdrawn or expired.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+	AnswerDirectInvitationWithBodyWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerDirectInvitationResponse, error)
+
+	// AnswerDirectInvitationWithResponse Accept or decline an invitation to a direct conversation
+	//
+	// Its invitee's. Accepting joins the conversation and its history; 403
+	// when you can't join it any more (a block between you and a member).
+	// Declining tells the inviter only that it wasn't accepted. 400 for one
+	// answered, withdrawn or expired.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+	AnswerDirectInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, body AnswerDirectInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerDirectInvitationResponse, error)
 
 	// AcceptChatInvitationWithResponse Accept an invitation
 	//
@@ -87746,14 +88667,87 @@ type ClientWithResponsesInterface interface {
 
 	// ListUserConversationsWithResponse List your conversations
 	//
-	// The channels you are a member of (and, with CH3, your direct
-	// conversations), most recently active first, each with how much of it
-	// you haven't read. Threads are on their issues and pull requests.
+	// The channels and direct conversations you are a member of, most
+	// recently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /user/conversations (the `ListUserConversations` operationId).
 	ListUserConversationsWithResponse(ctx context.Context, params *ListUserConversationsParams, reqEditors ...RequestEditorFn) (*ListUserConversationsResponse, error)
+
+	// StartDirectConversationWithBodyWithResponse Start a direct conversation
+	//
+	// With one to eight others of your enterprise. Each joins at once when
+	// their settings let you (by default, people who share an org with you),
+	// and is invited otherwise. Starting one with the same people again
+	// returns the one you have, 200 rather than 201, counting those still
+	// invited. 403 when any of them can't be messaged by you, whoever and
+	// whyever (a block either way, or someone outside the direct
+	// conversations of your enterprise); 404 for a login not of your
+	// enterprise. Only people take part: agents and bots don't.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+	StartDirectConversationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDirectConversationResponse, error)
+
+	// StartDirectConversationWithResponse Start a direct conversation
+	//
+	// With one to eight others of your enterprise. Each joins at once when
+	// their settings let you (by default, people who share an org with you),
+	// and is invited otherwise. Starting one with the same people again
+	// returns the one you have, 200 rather than 201, counting those still
+	// invited. 403 when any of them can't be messaged by you, whoever and
+	// whyever (a block either way, or someone outside the direct
+	// conversations of your enterprise); 404 for a login not of your
+	// enterprise. Only people take part: agents and bots don't.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+	StartDirectConversationWithResponse(ctx context.Context, body StartDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDirectConversationResponse, error)
+
+	// LeaveDirectConversationWithResponse Leave a direct conversation
+	//
+	// You no longer read it or hear of it. Nobody manages a direct
+	// conversation, so nobody else can take you out; being added again
+	// shows you its history. When its last member leaves, it stays as it is
+	// for retention and legal holds.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/conversations/{conversation_id}/membership (the `LeaveDirectConversation` operationId).
+	LeaveDirectConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*LeaveDirectConversationResponse, error)
+
+	// AddDirectConversationPersonWithBodyWithResponse Add someone to a direct conversation
+	//
+	// Any member who may write there adds someone of the enterprise: at once
+	// when their settings let you, or else with an invitation they accept or
+	// decline. They read the conversation's history once in. A direct
+	// conversation holds at most nine people, counting those invited. 403
+	// when they can't be added by you (a block between them and any member,
+	// or someone outside the direct conversations of your enterprise); 400
+	// when they are in it already or it is full.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+	AddDirectConversationPersonWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDirectConversationPersonResponse, error)
+
+	// AddDirectConversationPersonWithResponse Add someone to a direct conversation
+	//
+	// Any member who may write there adds someone of the enterprise: at once
+	// when their settings let you, or else with an invitation they accept or
+	// decline. They read the conversation's history once in. A direct
+	// conversation holds at most nine people, counting those invited. 403
+	// when they can't be added by you (a block between them and any member,
+	// or someone outside the direct conversations of your enterprise); 400
+	// when they are in it already or it is full.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+	AddDirectConversationPersonWithResponse(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDirectConversationPersonResponse, error)
 
 	// CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
 	//
@@ -124211,6 +125205,178 @@ func (r SetAuthenticatedUserAvatarResponse) ContentType() string {
 	return ""
 }
 
+type ListChatBlocksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatBlockList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListChatBlocksResponse) GetJSON200() *ChatBlockList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListChatBlocksResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListChatBlocksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListChatBlocksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListChatBlocksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListChatBlocksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListChatBlocksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnblockUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UnblockUserResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnblockUserResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnblockUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnblockUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnblockUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnblockUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnblockUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BlockUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r BlockUserResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r BlockUserResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r BlockUserResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BlockUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BlockUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BlockUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BlockUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BlockUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListChatInvitationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -124260,6 +125426,185 @@ func (r ListChatInvitationsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListChatInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListDirectInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectInvitationList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDirectInvitationsResponse) GetJSON200() *DirectInvitationList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListDirectInvitationsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListDirectInvitationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDirectInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDirectInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDirectInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDirectInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WithdrawDirectInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r WithdrawDirectInvitationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r WithdrawDirectInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WithdrawDirectInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WithdrawDirectInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WithdrawDirectInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WithdrawDirectInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WithdrawDirectInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerDirectInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectAddition
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerDirectInvitationResponse) GetJSON200() *DirectAddition {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AnswerDirectInvitationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AnswerDirectInvitationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AnswerDirectInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerDirectInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerDirectInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerDirectInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerDirectInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerDirectInvitationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -124639,6 +125984,213 @@ func (r ListUserConversationsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListUserConversationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartDirectConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Conversation
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Conversation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartDirectConversationResponse) GetJSON200() *Conversation {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartDirectConversationResponse) GetJSON201() *Conversation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartDirectConversationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StartDirectConversationResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StartDirectConversationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartDirectConversationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartDirectConversationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartDirectConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartDirectConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartDirectConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartDirectConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LeaveDirectConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r LeaveDirectConversationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LeaveDirectConversationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LeaveDirectConversationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LeaveDirectConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LeaveDirectConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LeaveDirectConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LeaveDirectConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddDirectConversationPersonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectAddition
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddDirectConversationPersonResponse) GetJSON200() *DirectAddition {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddDirectConversationPersonResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AddDirectConversationPersonResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddDirectConversationPersonResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddDirectConversationPersonResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddDirectConversationPersonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddDirectConversationPersonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddDirectConversationPersonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddDirectConversationPersonResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -139631,6 +141183,56 @@ func (c *ClientWithResponses) SetAuthenticatedUserAvatarWithBodyWithResponse(ctx
 	return ParseSetAuthenticatedUserAvatarResponse(rsp)
 }
 
+// ListChatBlocksWithResponse List the people you blocked
+//
+// Only you see whom you blocked.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/blocks (the `ListChatBlocks` operationId).
+func (c *ClientWithResponses) ListChatBlocksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListChatBlocksResponse, error) {
+	rsp, err := c.ListChatBlocks(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListChatBlocksResponse(rsp)
+}
+
+// UnblockUserWithResponse Unblock a person
+//
+// Their messages show again where you are both members.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/blocks/{login} (the `UnblockUser` operationId).
+func (c *ClientWithResponses) UnblockUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*UnblockUserResponse, error) {
+	rsp, err := c.UnblockUser(ctx, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnblockUserResponse(rsp)
+}
+
+// BlockUserWithResponse Block a person
+//
+// Someone of your enterprise. Neither of you can start a direct
+// conversation with the other or add the other to one, the invitations
+// between you are dropped, they can't write in the direct conversations
+// you share, and you don't see their messages there. Threads and
+// channels are unchanged: blocking is for direct conversations. They
+// aren't told. Blocking again changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/blocks/{login} (the `BlockUser` operationId).
+func (c *ClientWithResponses) BlockUserWithResponse(ctx context.Context, login LoginParam, reqEditors ...RequestEditorFn) (*BlockUserResponse, error) {
+	rsp, err := c.BlockUser(ctx, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBlockUserResponse(rsp)
+}
+
 // ListChatInvitationsWithResponse List your invitations
 //
 // Pending and unexpired, newest first, with the channel's name and org,
@@ -139645,6 +141247,73 @@ func (c *ClientWithResponses) ListChatInvitationsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseListChatInvitationsResponse(rsp)
+}
+
+// ListDirectInvitationsWithResponse List your invitations to direct conversations
+//
+// Pending ones, newest first, with who is in each conversation. An
+// invitation lasts 14 days. Those from people you blocked never show.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/chat/invitations/direct (the `ListDirectInvitations` operationId).
+func (c *ClientWithResponses) ListDirectInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDirectInvitationsResponse, error) {
+	rsp, err := c.ListDirectInvitations(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDirectInvitationsResponse(rsp)
+}
+
+// WithdrawDirectInvitationWithResponse Withdraw an invitation to a direct conversation
+//
+// Its inviter's. 400 for one answered already.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/chat/invitations/direct/{invitation_id} (the `WithdrawDirectInvitation` operationId).
+func (c *ClientWithResponses) WithdrawDirectInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*WithdrawDirectInvitationResponse, error) {
+	rsp, err := c.WithdrawDirectInvitation(ctx, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWithdrawDirectInvitationResponse(rsp)
+}
+
+// AnswerDirectInvitationWithBodyWithResponse Accept or decline an invitation to a direct conversation
+//
+// Its invitee's. Accepting joins the conversation and its history; 403
+// when you can't join it any more (a block between you and a member).
+// Declining tells the inviter only that it wasn't accepted. 400 for one
+// answered, withdrawn or expired.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+func (c *ClientWithResponses) AnswerDirectInvitationWithBodyWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerDirectInvitationResponse, error) {
+	rsp, err := c.AnswerDirectInvitationWithBody(ctx, invitationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerDirectInvitationResponse(rsp)
+}
+
+// AnswerDirectInvitationWithResponse Accept or decline an invitation to a direct conversation
+//
+// Its invitee's. Accepting joins the conversation and its history; 403
+// when you can't join it any more (a block between you and a member).
+// Declining tells the inviter only that it wasn't accepted. 400 for one
+// answered, withdrawn or expired.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/chat/invitations/direct/{invitation_id} (the `AnswerDirectInvitation` operationId).
+func (c *ClientWithResponses) AnswerDirectInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, body AnswerDirectInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerDirectInvitationResponse, error) {
+	rsp, err := c.AnswerDirectInvitation(ctx, invitationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerDirectInvitationResponse(rsp)
 }
 
 // AcceptChatInvitationWithResponse Accept an invitation
@@ -139739,9 +141408,8 @@ func (c *ClientWithResponses) StreamChatWithResponse(ctx context.Context, params
 
 // ListUserConversationsWithResponse List your conversations
 //
-// The channels you are a member of (and, with CH3, your direct
-// conversations), most recently active first, each with how much of it
-// you haven't read. Threads are on their issues and pull requests.
+// The channels and direct conversations you are a member of, most
+// recently active first, each with how much of it you haven't read. Threads are on their issues and pull requests.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -139752,6 +141420,110 @@ func (c *ClientWithResponses) ListUserConversationsWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseListUserConversationsResponse(rsp)
+}
+
+// StartDirectConversationWithBodyWithResponse Start a direct conversation
+//
+// With one to eight others of your enterprise. Each joins at once when
+// their settings let you (by default, people who share an org with you),
+// and is invited otherwise. Starting one with the same people again
+// returns the one you have, 200 rather than 201, counting those still
+// invited. 403 when any of them can't be messaged by you, whoever and
+// whyever (a block either way, or someone outside the direct
+// conversations of your enterprise); 404 for a login not of your
+// enterprise. Only people take part: agents and bots don't.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+func (c *ClientWithResponses) StartDirectConversationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDirectConversationResponse, error) {
+	rsp, err := c.StartDirectConversationWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDirectConversationResponse(rsp)
+}
+
+// StartDirectConversationWithResponse Start a direct conversation
+//
+// With one to eight others of your enterprise. Each joins at once when
+// their settings let you (by default, people who share an org with you),
+// and is invited otherwise. Starting one with the same people again
+// returns the one you have, 200 rather than 201, counting those still
+// invited. 403 when any of them can't be messaged by you, whoever and
+// whyever (a block either way, or someone outside the direct
+// conversations of your enterprise); 404 for a login not of your
+// enterprise. Only people take part: agents and bots don't.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/conversations (the `StartDirectConversation` operationId).
+func (c *ClientWithResponses) StartDirectConversationWithResponse(ctx context.Context, body StartDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDirectConversationResponse, error) {
+	rsp, err := c.StartDirectConversation(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDirectConversationResponse(rsp)
+}
+
+// LeaveDirectConversationWithResponse Leave a direct conversation
+//
+// You no longer read it or hear of it. Nobody manages a direct
+// conversation, so nobody else can take you out; being added again
+// shows you its history. When its last member leaves, it stays as it is
+// for retention and legal holds.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/conversations/{conversation_id}/membership (the `LeaveDirectConversation` operationId).
+func (c *ClientWithResponses) LeaveDirectConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*LeaveDirectConversationResponse, error) {
+	rsp, err := c.LeaveDirectConversation(ctx, conversationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLeaveDirectConversationResponse(rsp)
+}
+
+// AddDirectConversationPersonWithBodyWithResponse Add someone to a direct conversation
+//
+// Any member who may write there adds someone of the enterprise: at once
+// when their settings let you, or else with an invitation they accept or
+// decline. They read the conversation's history once in. A direct
+// conversation holds at most nine people, counting those invited. 403
+// when they can't be added by you (a block between them and any member,
+// or someone outside the direct conversations of your enterprise); 400
+// when they are in it already or it is full.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+func (c *ClientWithResponses) AddDirectConversationPersonWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddDirectConversationPersonResponse, error) {
+	rsp, err := c.AddDirectConversationPersonWithBody(ctx, conversationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDirectConversationPersonResponse(rsp)
+}
+
+// AddDirectConversationPersonWithResponse Add someone to a direct conversation
+//
+// Any member who may write there adds someone of the enterprise: at once
+// when their settings let you, or else with an invitation they accept or
+// decline. They read the conversation's history once in. A direct
+// conversation holds at most nine people, counting those invited. 403
+// when they can't be added by you (a block between them and any member,
+// or someone outside the direct conversations of your enterprise); 400
+// when they are in it already or it is full.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
+func (c *ClientWithResponses) AddDirectConversationPersonWithResponse(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDirectConversationPersonResponse, error) {
+	rsp, err := c.AddDirectConversationPerson(ctx, conversationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddDirectConversationPersonResponse(rsp)
 }
 
 // CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
@@ -169099,6 +170871,139 @@ func ParseSetAuthenticatedUserAvatarResponse(rsp *http.Response) (*SetAuthentica
 	return response, nil
 }
 
+// ParseListChatBlocksResponse parses an HTTP response from a ListChatBlocksWithResponse call
+func ParseListChatBlocksResponse(rsp *http.Response) (*ListChatBlocksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListChatBlocksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatBlockList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnblockUserResponse parses an HTTP response from a UnblockUserWithResponse call
+func ParseUnblockUserResponse(rsp *http.Response) (*UnblockUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnblockUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBlockUserResponse parses an HTTP response from a BlockUserWithResponse call
+func ParseBlockUserResponse(rsp *http.Response) (*BlockUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BlockUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListChatInvitationsResponse parses an HTTP response from a ListChatInvitationsWithResponse call
 func ParseListChatInvitationsResponse(rsp *http.Response) (*ListChatInvitationsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -169126,6 +171031,143 @@ func ParseListChatInvitationsResponse(rsp *http.Response) (*ListChatInvitationsR
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListDirectInvitationsResponse parses an HTTP response from a ListDirectInvitationsWithResponse call
+func ParseListDirectInvitationsResponse(rsp *http.Response) (*ListDirectInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDirectInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectInvitationList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseWithdrawDirectInvitationResponse parses an HTTP response from a WithdrawDirectInvitationWithResponse call
+func ParseWithdrawDirectInvitationResponse(rsp *http.Response) (*WithdrawDirectInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WithdrawDirectInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerDirectInvitationResponse parses an HTTP response from a AnswerDirectInvitationWithResponse call
+func ParseAnswerDirectInvitationResponse(rsp *http.Response) (*AnswerDirectInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerDirectInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectAddition
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -169415,6 +171457,171 @@ func ParseListUserConversationsResponse(rsp *http.Response) (*ListUserConversati
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartDirectConversationResponse parses an HTTP response from a StartDirectConversationWithResponse call
+func ParseStartDirectConversationResponse(rsp *http.Response) (*StartDirectConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartDirectConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Conversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Conversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLeaveDirectConversationResponse parses an HTTP response from a LeaveDirectConversationWithResponse call
+func ParseLeaveDirectConversationResponse(rsp *http.Response) (*LeaveDirectConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LeaveDirectConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddDirectConversationPersonResponse parses an HTTP response from a AddDirectConversationPersonWithResponse call
+func ParseAddDirectConversationPersonResponse(rsp *http.Response) (*AddDirectConversationPersonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddDirectConversationPersonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectAddition
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

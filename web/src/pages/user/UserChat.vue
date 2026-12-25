@@ -10,7 +10,7 @@ import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 
 type Settings = components["schemas"]["ChatSettings"];
-const chosen = ref<Settings>({ enter_sends: true, inline_images: true, chat_off: false });
+const chosen = ref<Settings>({ enter_sends: true, inline_images: true, chat_off: false, direct_from: "orgs" });
 const saved = useLoad(
   () => "chat",
   async () => {
@@ -30,6 +30,27 @@ async function save() {
     form.value.error = failure(e);
   } finally {
     form.value.busy = false;
+  }
+}
+
+// The people you blocked (CH3): only you see them.
+type Block = components["schemas"]["ChatBlock"];
+const blocks = useLoad(
+  () => "chat-blocks",
+  async () => (await call(api.GET("/user/blocks"))).items as Block[],
+);
+const blocking = ref({ login: "", busy: false, error: "" });
+async function setBlock(login: string, on: boolean) {
+  blocking.value = { ...blocking.value, busy: true, error: "" };
+  try {
+    const p = { params: { path: { login } } };
+    await call(on ? api.PUT("/user/blocks/{login}", p) : api.DELETE("/user/blocks/{login}", p));
+    blocks.data = (await call(api.GET("/user/blocks"))).items;
+    if (on) blocking.value.login = "";
+  } catch (e) {
+    blocking.value.error = failure(e);
+  } finally {
+    blocking.value.busy = false;
   }
 }
 </script>
@@ -54,6 +75,21 @@ async function save() {
           <input v-model="chosen.chat_off" type="checkbox" />
           <span>Hide chat<span class="help small secondary">Issues and pull requests show only their comments. Others can still message in their threads.</span></span>
         </label>
+        <fieldset class="plain stack-sm">
+          <legend class="choice-legend">Who may message you directly</legend>
+          <label class="choice">
+            <input v-model="chosen.direct_from" type="radio" value="orgs" />
+            <span>People who share an organization with you<span class="help small secondary">Anyone else of your enterprise sends an invitation you accept or decline.</span></span>
+          </label>
+          <label class="choice">
+            <input v-model="chosen.direct_from" type="radio" value="enterprise" />
+            <span>Anyone in your enterprise</span>
+          </label>
+          <label class="choice">
+            <input v-model="chosen.direct_from" type="radio" value="nobody" />
+            <span>Nobody at once<span class="help small secondary">Everyone sends an invitation first. Agents and bots never message you directly.</span></span>
+          </label>
+        </fieldset>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">Save</button>
           <span v-if="form.done" class="small text-success" role="status">Saved.</span>
@@ -61,6 +97,32 @@ async function save() {
         <p v-if="form.error" class="text-danger" role="alert">{{ form.error }}</p>
       </fieldset>
     </form>
+    <section class="box" aria-labelledby="ub-h">
+      <h3 id="ub-h" class="box-header h">Blocked people</h3>
+      <div class="pad stack-sm">
+        <p class="small secondary">
+          Someone you block can't start a direct conversation with you or add you to one, can't write in the direct conversations you share, and
+          their messages there are hidden from you. They aren't told. Threads and channels are unchanged.
+        </p>
+        <ErrorState v-if="blocks.error" :error="blocks.error" />
+        <Loading v-else-if="!blocks.data" />
+        <template v-else>
+          <p v-if="!blocks.data.length" class="small secondary">You haven't blocked anyone.</p>
+          <ul v-else class="blocks">
+            <li v-for="b in blocks.data" :key="b.user.login" class="block-row">
+              <RouterLink :to="`/${b.user.login}`">{{ b.user.login }}</RouterLink>
+              <button type="button" class="btn btn-small" :disabled="blocking.busy" @click="setBlock(b.user.login, false)">Unblock</button>
+            </li>
+          </ul>
+        </template>
+        <form class="block-row" @submit.prevent="setBlock(blocking.login.replace(/^@/, '').trim(), true)">
+          <label for="ub-login" class="sr-only">Login to block</label>
+          <input id="ub-login" v-model="blocking.login" class="input input-small" placeholder="login" :disabled="blocking.busy" />
+          <button type="submit" class="btn btn-small" :disabled="blocking.busy || !blocking.login.trim()">Block</button>
+        </form>
+        <p v-if="blocking.error" class="text-danger" role="alert">{{ blocking.error }}</p>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -104,5 +166,22 @@ async function save() {
 
 .help {
   display: block;
+}
+
+.choice-legend {
+  padding: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+.blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.block-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 </style>

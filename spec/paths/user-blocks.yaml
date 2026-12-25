@@ -1,0 +1,16 @@
+get:
+  operationId: listChatBlocks
+  summary: List the people you blocked
+  description: Only you see whom you blocked.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The people you blocked.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatBlockList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

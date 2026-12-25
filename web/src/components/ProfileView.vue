@@ -3,8 +3,10 @@
 // same enterprise see one; anyone else gets the same 404 as for no one. A
 // user's lists their personal repositories the viewer can see, and every
 // profile what its owner did that the viewer may read.
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 import { api } from "@/api/client";
+import { failure } from "@/lib/mutate";
 import { call, useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
 import { projectsLink } from "@/lib/links";
@@ -40,6 +42,44 @@ const repos = usePaged(
 );
 const activity = (query: FeedQuery) => call(api.GET("/users/{login}/activity", { params: { path: { login: props.login }, query } }));
 const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data?.kind ?? "user"]);
+
+// Messaging and blocking another person (chat, CH3): only people take
+// part in direct conversations. Whether you blocked them is in your own
+// list; whether they blocked you is never shown.
+const router = useRouter();
+const reachable = computed(() => !!user.data && isUser.value && !mine.value && session.user?.kind === "user");
+const blocked = ref(false);
+const chat = ref({ busy: false, error: "" });
+useLoad(
+  () => (reachable.value ? props.login : ""),
+  async () => {
+    if (!reachable.value) return null;
+    const b = await call(api.GET("/user/blocks"));
+    blocked.value = b.items.some((x) => x.user.login.toLowerCase() === props.login.toLowerCase());
+    return b;
+  },
+);
+async function chatAct(f: () => Promise<unknown>) {
+  chat.value = { busy: true, error: "" };
+  try {
+    await f();
+  } catch (e) {
+    chat.value.error = failure(e);
+  } finally {
+    chat.value.busy = false;
+  }
+}
+const message = () =>
+  chatAct(async () => {
+    const c = await call(api.POST("/user/conversations", { body: { people: [props.login] } }));
+    await router.push({ name: "chat-conversation", params: { id: c.id } });
+  });
+const block = (on: boolean) =>
+  chatAct(async () => {
+    const p = { params: { path: { login: props.login } } };
+    await call(on ? api.PUT("/user/blocks/{login}", p) : api.DELETE("/user/blocks/{login}", p));
+    blocked.value = on;
+  });
 </script>
 
 <template>
@@ -59,6 +99,12 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
         </p>
         <p class="muted small">Joined <RelTime :at="user.data.created_at" /></p>
         <AvatarEditor v-if="mine" :target="{ kind: 'user' }" :has="!!user.data.avatar_url" @changed="changed" />
+        <div v-if="reachable" class="chat-actions">
+          <button v-if="!blocked" type="button" class="btn btn-small" :disabled="chat.busy" @click="message"><Icon name="comment-discussion" />Message</button>
+          <button v-if="!blocked" type="button" class="btn btn-small" :disabled="chat.busy" @click="block(true)"><Icon name="blocked" />Block</button>
+          <button v-else type="button" class="btn btn-small" :disabled="chat.busy" @click="block(false)">Unblock</button>
+          <span v-if="chat.error" class="small text-danger" role="alert">{{ chat.error }}</span>
+        </div>
       </div>
     </section>
     <section v-if="isUser" class="stack" aria-labelledby="pr-repos">
@@ -113,6 +159,13 @@ const kind = computed(() => ({ user: "", bot: "Bot", agent: "Agent" })[user.data
 .h {
   margin: 0;
   font-size: var(--font-size-base);
+}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .repos-actions {

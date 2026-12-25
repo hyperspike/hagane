@@ -1,0 +1,37 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/LoginParam'}
+put:
+  operationId: blockUser
+  summary: Block a person
+  description: |
+    Someone of your enterprise. Neither of you can start a direct
+    conversation with the other or add the other to one, the invitations
+    between you are dropped, they can't write in the direct conversations
+    you share, and you don't see their messages there. Threads and
+    channels are unchanged: blocking is for direct conversations. They
+    aren't told. Blocking again changes nothing.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.block.added}
+  responses:
+    '204': {description: Blocked.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unblockUser
+  summary: Unblock a person
+  description: Their messages show again where you are both members.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.block.removed}
+  responses:
+    '204': {description: "Unblocked, or wasn't blocked."}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

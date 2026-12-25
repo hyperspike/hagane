@@ -531,7 +531,11 @@ func (s *Server) GetOrganizationChat(ctx context.Context, req api.GetOrganizatio
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return api.GetOrganizationChat200JSONResponse{Enabled: on}, nil
+	outside, err := q(ctx).ChatOrgOutsideDirect(ctx, a.OrgID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return api.GetOrganizationChat200JSONResponse{Enabled: on, OutsideCollaboratorsDirect: &outside}, nil
 }
 
 func (s *Server) UpdateOrganizationChat(ctx context.Context, req api.UpdateOrganizationChatRequestObject) (api.UpdateOrganizationChatResponseObject, error) {
@@ -546,7 +550,19 @@ func (s *Server) UpdateOrganizationChat(ctx context.Context, req api.UpdateOrgan
 	st := stateFrom(ctx)
 	st.resource = "org:" + req.Org
 	st.detail = map[string]any{"org": req.Org, "enabled": req.Body.Enabled, "was": was}
-	return api.UpdateOrganizationChat200JSONResponse{Enabled: req.Body.Enabled}, nil
+	// CH3: whether the org's outside collaborators message directly.
+	if o := req.Body.OutsideCollaboratorsDirect; o != nil {
+		was, err := q(ctx).SetOrgChatOutsideDirect(ctx, db.SetOrgChatOutsideDirectParams{OrgID: a.OrgID, Allowed: *o})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		st.detail["outside_collaborators_direct"], st.detail["outside_was"] = *o, was
+	}
+	outside, err := q(ctx).ChatOrgOutsideDirect(ctx, a.OrgID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return api.UpdateOrganizationChat200JSONResponse{Enabled: req.Body.Enabled, OutsideCollaboratorsDirect: &outside}, nil
 }
 
 // --- your settings ---
@@ -559,7 +575,12 @@ func (s *Server) GetChatSettings(ctx context.Context, _ api.GetChatSettingsReque
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return api.GetChatSettings200JSONResponse{EnterSends: r.EnterSends, InlineImages: r.InlineImages, ChatOff: r.ChatOff}, nil
+	from, err := q(ctx).ChatDirectFrom(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	df := api.ChatSettingsDirectFrom(from)
+	return api.GetChatSettings200JSONResponse{EnterSends: r.EnterSends, InlineImages: r.InlineImages, ChatOff: r.ChatOff, DirectFrom: &df}, nil
 }
 
 func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsRequestObject) (api.SetChatSettingsResponseObject, error) {
@@ -573,5 +594,22 @@ func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsReq
 	}
 	st := stateFrom(ctx)
 	st.detail = map[string]any{"enter_sends": b.EnterSends, "inline_images": b.InlineImages, "chat_off": b.ChatOff}
-	return api.SetChatSettings200JSONResponse(*b), nil
+	// CH3: who may message you directly; left out, it stays.
+	if b.DirectFrom != nil {
+		if !b.DirectFrom.Valid() {
+			return nil, invalid("direct_from", "One of orgs, enterprise or nobody.")
+		}
+		if err := q(ctx).SetChatDirectFrom(ctx, db.SetChatDirectFromParams{DirectFrom: string(*b.DirectFrom), At: s.now()}); err != nil {
+			return nil, internalError(err)
+		}
+		st.detail["direct_from"] = string(*b.DirectFrom)
+	}
+	from, err := q(ctx).ChatDirectFrom(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := *b
+	df := api.ChatSettingsDirectFrom(from)
+	out.DirectFrom = &df
+	return api.SetChatSettings200JSONResponse(out), nil
 }

@@ -1,0 +1,44 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ChatInvitationIDParam'}
+put:
+  operationId: answerDirectInvitation
+  summary: Accept or decline an invitation to a direct conversation
+  description: |
+    Its invitee's. Accepting joins the conversation and its history; 403
+    when you can't join it any more (a block between you and a member).
+    Declining tells the inviter only that it wasn't accepted. 400 for one
+    answered, withdrawn or expired.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.direct.answered}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AnswerDirectInvitation'}
+  responses:
+    '200':
+      description: Answered; joined says whether you are in it now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DirectAddition'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: withdrawDirectInvitation
+  summary: Withdraw an invitation to a direct conversation
+  description: Its inviter's. 400 for one answered already.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.direct.withdrawn}
+  responses:
+    '204': {description: Withdrawn.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

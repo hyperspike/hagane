@@ -1,0 +1,18 @@
+get:
+  operationId: listDirectInvitations
+  summary: List your invitations to direct conversations
+  description: |
+    Pending ones, newest first, with who is in each conversation. An
+    invitation lasts 14 days. Those from people you blocked never show.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The invitations.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DirectInvitationList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

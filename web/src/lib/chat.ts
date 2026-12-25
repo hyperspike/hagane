@@ -6,12 +6,14 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { call } from "./load";
 
-export { mergeMessage, sendsOn } from "./chatlist";
+export { mergeMessage, parseLogins, sendsOn } from "./chatlist";
 
 type S = components["schemas"];
 export type ChatMessage = S["ChatMessage"];
 export type ChatEvent = S["ChatEvent"];
 export type ChatSettings = S["ChatSettings"];
+export type Conversation = S["Conversation"];
+export type DirectInvitation = S["DirectInvitation"];
 
 /** Your chat settings, once loaded (undefined until then). */
 export const chatSettings = ref<ChatSettings | undefined>();

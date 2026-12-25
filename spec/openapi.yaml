@@ -28,7 +28,7 @@ tags:
   - name: chat
     description: |
       Chat (docs/design/chat.md): threads on issues and pull requests, beside
-      the comments, and the channels of orgs and teams, followed live. Chat is not the record: decisions go in
+      the comments, the channels of orgs and teams, and direct conversations, followed live. Chat is not the record: decisions go in
       comments, which copyIssueChatToComment makes from messages.
   - name: repos
     description: Repositories
@@ -779,6 +779,18 @@ paths:
     $ref: paths/user-chat-stream.yaml
   /user/conversations:
     $ref: paths/user-conversations.yaml
+  /user/conversations/{conversation_id}/people:
+    $ref: paths/user-conversation-people.yaml
+  /user/conversations/{conversation_id}/membership:
+    $ref: paths/user-conversation-membership.yaml
+  /user/chat/invitations/direct:
+    $ref: paths/user-chat-direct-invitations.yaml
+  /user/chat/invitations/direct/{invitation_id}:
+    $ref: paths/user-chat-direct-invitation.yaml
+  /user/blocks:
+    $ref: paths/user-blocks.yaml
+  /user/blocks/{login}:
+    $ref: paths/user-block.yaml
   /conversations/{conversation_id}:
     $ref: paths/conversation.yaml
   /conversations/{conversation_id}/messages:
@@ -2021,6 +2033,24 @@ components:
       $ref: components/chat.yaml#/ChatInvitationList
     CreateChatInvitation:
       $ref: components/chat.yaml#/CreateChatInvitation
+    ConversationInvitation:
+      $ref: components/chat.yaml#/ConversationInvitation
+    StartDirectConversation:
+      $ref: components/chat.yaml#/StartDirectConversation
+    AddDirectPerson:
+      $ref: components/chat.yaml#/AddDirectPerson
+    DirectAddition:
+      $ref: components/chat.yaml#/DirectAddition
+    DirectInvitation:
+      $ref: components/chat.yaml#/DirectInvitation
+    DirectInvitationList:
+      $ref: components/chat.yaml#/DirectInvitationList
+    AnswerDirectInvitation:
+      $ref: components/chat.yaml#/AnswerDirectInvitation
+    ChatBlock:
+      $ref: components/chat.yaml#/ChatBlock
+    ChatBlockList:
+      $ref: components/chat.yaml#/ChatBlockList
     AgentTaskUsageReport:
       $ref: components/agent-tasks.yaml#/AgentTaskUsageReport
     AgentTaskUsage:
