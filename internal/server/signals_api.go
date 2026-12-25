@@ -28,14 +28,17 @@ func (s *Server) noSignals() error {
 
 type signalFilter struct {
 	actor, repo, classes, outcome string
-	since, until                  time.Time
-	cursor                        api.CursorParam
-	limit                         api.LimitParam
+	// principal and onBehalfOf narrow by id, for the caller's own.
+	principal, onBehalfOf *uuid.UUID
+	since, until          time.Time
+	cursor                api.CursorParam
+	limit                 api.LimitParam
 }
 
 func (s *Server) signalPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f signalFilter) (api.SignalPage, error) {
 	page := api.SignalPage{Items: []api.Signal{}}
-	sq := signals.Query{EnterpriseID: eid, OrgID: oid, Outcome: f.outcome, Since: f.since, Until: f.until, Limit: limitOr(f.limit) + 1}
+	sq := signals.Query{EnterpriseID: eid, OrgID: oid, PrincipalID: f.principal, OnBehalfOf: f.onBehalfOf, Outcome: f.outcome,
+		Since: f.since, Until: f.until, Limit: limitOr(f.limit) + 1}
 	if f.classes != "" {
 		for c := range strings.SplitSeq(f.classes, ",") {
 			if c = strings.TrimSpace(c); c != "" {
@@ -408,7 +411,17 @@ func (s *Server) sightingList(ctx context.Context, sq signals.SightingQuery) (ap
 	}
 	for _, g := range rows {
 		it := api.Sighting{CredentialId: g.CredentialID, Network: g.Network, Asn: g.ASN, UaFamily: g.UAFamily, FirstSeen: g.FirstSeen,
-			LastSeen: g.LastSeen, Seen: g.Seen, LastIp: g.LastIP, Country: g.Country}
+			LastSeen: g.LastSeen, Seen: g.Seen, LastIp: g.LastIP, Country: g.Country, NetworkTags: []string{}}
+		// The network's name and tags, as the forge's files have them now:
+		// its last address, or else its first.
+		ip := g.LastIP
+		if ip == "" {
+			ip, _, _ = strings.Cut(g.Network, "/")
+		}
+		if info := s.geo.Lookup(ip, geoip.GeoOff); info.ASN != 0 || len(info.Tags) > 0 {
+			it.AsnName = info.ASNName
+			it.NetworkTags = append(it.NetworkTags, info.Tags...)
+		}
 		if g.PrincipalID != nil {
 			it.Actor = logins[*g.PrincipalID]
 		}
@@ -455,4 +468,52 @@ func (s *Server) ListMySightings(ctx context.Context, req api.ListMySightingsReq
 		return nil, err
 	}
 	return api.ListMySightings200JSONResponse(out), nil
+}
+
+// --- yours (security-signals.md §7.1) ---
+
+func (s *Server) ListMySignals(ctx context.Context, req api.ListMySignalsRequestObject) (api.ListMySignalsResponseObject, error) {
+	if s.sigStore == nil {
+		return nil, s.noSignals()
+	}
+	p := principalFrom(ctx)
+	me := uuid.MustParse(p.ID)
+	f := signalFilter{classes: req.Params.Class, outcome: string(req.Params.Outcome), since: req.Params.Since,
+		cursor: req.Params.Cursor, limit: req.Params.Limit, principal: &me}
+	if req.Params.Agents {
+		f.principal, f.onBehalfOf = nil, &me
+	}
+	page, err := s.signalPage(ctx, uuid.MustParse(p.Enterprise), nil, f)
+	if err != nil {
+		return nil, err
+	}
+	return api.ListMySignals200JSONResponse(page), nil
+}
+
+// summaryDays is how many days the security page's sparklines cover.
+const summaryDays = 30
+
+func (s *Server) GetMySecuritySummary(ctx context.Context, _ api.GetMySecuritySummaryRequestObject) (api.GetMySecuritySummaryResponseObject, error) {
+	if s.sigStore == nil {
+		return nil, s.noSignals()
+	}
+	p := principalFrom(ctx)
+	eid, me := uuid.MustParse(p.Enterprise), uuid.MustParse(p.ID)
+	since := s.now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -(summaryDays - 1))
+	uses, err := s.sigStore.Uses(ctx, eid, me, since, summaryDays)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	counts, err := s.sigStore.Counts(ctx, eid, me, since)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.MySecuritySummary{Since: since, Days: summaryDays, Credentials: []api.CredentialUse{}, Counts: []api.SignalCount{}}
+	for _, u := range uses {
+		out.Credentials = append(out.Credentials, api.CredentialUse{CredentialId: u.CredentialID, Hours: u.Hours})
+	}
+	for _, c := range counts {
+		out.Counts = append(out.Counts, api.SignalCount{Class: c.Class, Outcome: api.SignalCountOutcome(c.Outcome), Count: c.N})
+	}
+	return api.GetMySecuritySummary200JSONResponse(out), nil
 }

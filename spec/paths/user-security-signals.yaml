@@ -1,0 +1,41 @@
+get:
+  operationId: listMySignals
+  summary: List your security signals
+  description: |
+    What you did, as the forge saw it: clones and fetches, downloads,
+    refusals and where your credentials were used from. Newest first, for
+    the enterprise's signal retention. With agents, your agents' signals
+    for you instead. Session only: a token can't read where its owner signs
+    in from.
+  tags: [signals]
+  x-permission: user.read
+  x-surface: ui
+  x-agent: deny
+  parameters:
+    - name: class
+      in: query
+      description: Classes, comma-separated (git.access,api.refused).
+      schema: {type: string, maxLength: 200}
+    - name: outcome
+      in: query
+      schema: {type: string, enum: [allowed, refused, error]}
+    - name: since
+      in: query
+      schema: {type: string, format: date-time}
+    - name: agents
+      in: query
+      description: Your agents' signals, acting for you, in place of your own.
+      schema: {type: boolean, default: false}
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: The signals.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SignalPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

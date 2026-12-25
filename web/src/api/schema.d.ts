@@ -1869,6 +1869,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/security/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your security signals
+         * @description What you did, as the forge saw it: clones and fetches, downloads,
+         *     refusals and where your credentials were used from. Newest first, for
+         *     the enterprise's signal retention. With agents, your agents' signals
+         *     for you instead. Session only: a token can't read where its owner signs
+         *     in from.
+         */
+        get: operations["listMySignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/security/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarise your last 30 days
+         * @description Your security page's numbers: each credential's use, an hour count a
+         *     day for the last 30 days (UTC, oldest first), and your signals and your
+         *     agents' by class and outcome. Session only.
+         */
+        get: operations["getMySecuritySummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/trust-domains": {
         parameters: {
             query?: never;
@@ -16532,6 +16578,10 @@ export interface components {
              * @description 0 without an ASN database.
              */
             asn: number;
+            /** @description The network's organisation (Deutsche Telekom, Amazon), from the ASN database now; empty without one. */
+            asn_name: string;
+            /** @description hosting, vpn or tor, from the forge's lists now. */
+            network_tags: string[];
             /** @description The user agent's product and major version: git/2, Firefox/133. */
             ua_family: string;
             /** Format: date-time */
@@ -16550,6 +16600,31 @@ export interface components {
         };
         SightingList: {
             items: components["schemas"]["Sighting"][];
+        };
+        MySecuritySummary: {
+            /**
+             * Format: date-time
+             * @description The first day's start, UTC.
+             */
+            since: string;
+            /** @description How many days each credential's hours cover, today included. */
+            days: number;
+            /** @description Your credentials used in the period: tokens, sessions and the keys whose use is recorded. */
+            credentials: components["schemas"]["CredentialUse"][];
+            counts: components["schemas"]["SignalCount"][];
+        };
+        CredentialUse: {
+            /** Format: uuid */
+            credential_id: string;
+            /** @description Hours it was used in, one a day, oldest first. */
+            hours: number[];
+        };
+        SignalCount: {
+            class: string;
+            /** @enum {string} */
+            outcome: "allowed" | "refused" | "error";
+            /** Format: int64 */
+            count: number;
         };
         /**
          * @description What a detection rule raised (security-signals.md §5.1). A finding is
@@ -21211,6 +21286,65 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMySignals: {
+        parameters: {
+            query?: {
+                /** @description Classes, comma-separated (git.access,api.refused). */
+                class?: string;
+                outcome?: "allowed" | "refused" | "error";
+                since?: string;
+                /** @description Your agents' signals, acting for you, in place of your own. */
+                agents?: boolean;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getMySecuritySummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySecuritySummary"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -292,6 +292,10 @@ paths:
     $ref: paths/user-security-findings.yaml
   /user/security/appeal:
     $ref: paths/user-security-appeal.yaml
+  /user/security/signals:
+    $ref: paths/user-security-signals.yaml
+  /user/security/summary:
+    $ref: paths/user-security-summary.yaml
   /enterprises/{enterprise}/trust-domains:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
@@ -2681,6 +2685,12 @@ components:
       $ref: components/signals.yaml#/Sighting
     SightingList:
       $ref: components/signals.yaml#/SightingList
+    MySecuritySummary:
+      $ref: components/signals.yaml#/MySecuritySummary
+    CredentialUse:
+      $ref: components/signals.yaml#/CredentialUse
+    SignalCount:
+      $ref: components/signals.yaml#/SignalCount
     SecurityFinding:
       $ref: components/security.yaml#/SecurityFinding
     SecurityFindingState:

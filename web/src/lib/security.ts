@@ -1,0 +1,207 @@
+// Your security page (docs/design/security-signals.md §7.1): where your
+// credentials were used from, which of them is somewhere nothing else of
+// yours is, and your activity in a form a person can read.
+import type { components } from "@/api/schema";
+import type { IconName } from "@/icons.gen";
+
+type Sighting = components["schemas"]["Sighting"];
+type Signal = components["schemas"]["Signal"];
+type SignalCount = components["schemas"]["SignalCount"];
+
+/** A place your credentials were used from: one network provider (an ASN),
+ * or, without an ASN database, one network. */
+export interface Place {
+  key: string;
+  /** What to call it: the provider, or the network. */
+  name: string;
+  asn: number;
+  tags: string[];
+  networks: string[];
+  credentials: string[];
+  agents: string[];
+  firstSeen: string;
+  lastSeen: string;
+  /** Hours seen in, all its sightings together. */
+  seen: number;
+  country: string;
+}
+
+export const placeKey = (s: Sighting) => (s.asn ? `AS${s.asn}` : s.network);
+
+const earlier = (a: string, b: string) => (a < b ? a : b);
+const later = (a: string, b: string) => (a > b ? a : b);
+const add = (list: string[], v: string) => {
+  if (v && !list.includes(v)) list.push(v);
+};
+
+/** The places in sightings, the most recently seen first. */
+export function places(sightings: readonly Sighting[]): Place[] {
+  const by = new Map<string, Place>();
+  for (const s of sightings) {
+    const key = placeKey(s);
+    let p = by.get(key);
+    if (!p) {
+      p = {
+        key,
+        name: s.asn_name || (s.asn ? `AS${s.asn}` : s.network),
+        asn: s.asn,
+        tags: [],
+        networks: [],
+        credentials: [],
+        agents: [],
+        firstSeen: s.first_seen,
+        lastSeen: s.last_seen,
+        seen: 0,
+        country: s.country,
+      };
+      by.set(key, p);
+    }
+    for (const t of s.network_tags) add(p.tags, t);
+    add(p.networks, s.network);
+    add(p.credentials, s.credential_id);
+    p.firstSeen = earlier(p.firstSeen, s.first_seen);
+    p.lastSeen = later(p.lastSeen, s.last_seen);
+    p.seen += s.seen;
+    p.country ||= s.country;
+  }
+  return [...by.values()].sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
+}
+
+/** The credentials used from a place none of your other credentials were:
+ * each with those places. A token used only from CI's provider is one; so is
+ * a token a thief uses from theirs. */
+export function alone(sightings: readonly Sighting[]): Map<string, string[]> {
+  const users = new Map<string, Set<string>>();
+  for (const s of sightings) {
+    const k = placeKey(s);
+    if (!users.has(k)) users.set(k, new Set());
+    users.get(k)!.add(s.credential_id);
+  }
+  const out = new Map<string, string[]>();
+  // With one credential there is nothing to compare it with.
+  const credentials = new Set(sightings.map((s) => s.credential_id));
+  if (credentials.size < 2) return out;
+  for (const [k, cs] of users) {
+    if (cs.size !== 1) continue;
+    for (const c of cs) out.set(c, [...(out.get(c) ?? []), k]);
+  }
+  return out;
+}
+
+/** An SVG path for a sparkline of values, width by height, with a baseline
+ * at the bottom. Nothing used draws a flat line. */
+export function sparkPath(values: readonly number[], width: number, height: number): string {
+  if (values.length === 0) return "";
+  const max = Math.max(1, ...values);
+  const step = values.length > 1 ? width / (values.length - 1) : 0;
+  const y = (v: number) => +(height - 1 - (v / max) * (height - 2)).toFixed(2);
+  return values.map((v, i) => `${i === 0 ? "M" : "L"}${+(i * step).toFixed(2)} ${y(v)}`).join(" ");
+}
+
+/** How many signals of class (and outcome, if given) counts have. */
+export function countOf(counts: readonly SignalCount[], cls: string | readonly string[], outcome?: string): number {
+  const classes = typeof cls === "string" ? [cls] : cls;
+  return counts.filter((c) => classes.includes(c.class) && (!outcome || c.outcome === outcome)).reduce((n, c) => n + c.count, 0);
+}
+
+/** One line of the activity: a signal, or a run of like ones (a CI job
+ * fetching on your token every few minutes). */
+export interface Activity {
+  key: string;
+  first: Signal;
+  count: number;
+  /** The run's oldest signal's time; the first's is its newest. */
+  since: string;
+}
+
+const alike = (a: Signal, b: Signal) =>
+  a.class === b.class &&
+  a.outcome === b.outcome &&
+  a.repo === b.repo &&
+  a.actor === b.actor &&
+  (a.credential_id ?? "") === (b.credential_id ?? "") &&
+  a.user_agent === b.user_agent &&
+  String(a.detail.kind ?? "") === String(b.detail.kind ?? "") &&
+  String(a.detail.code ?? "") === String(b.detail.code ?? "");
+
+/** signals, newest first, with each run of like ones in a row as one. */
+export function activity(signals: readonly Signal[]): Activity[] {
+  const out: Activity[] = [];
+  for (const g of signals) {
+    const last = out[out.length - 1];
+    if (last && alike(last.first, g)) {
+      last.count++;
+      last.since = g.at;
+      continue;
+    }
+    out.push({ key: String(g.id), first: g, count: 1, since: g.at });
+  }
+  return out;
+}
+
+const gitKinds: Record<string, string> = {
+  clone: "Cloned",
+  fetch: "Fetched",
+  push: "Pushed to",
+  "ls-refs": "Listed the refs of",
+  advertise: "Listed the refs of",
+};
+
+const refusals: Record<string, string> = {
+  unauthenticated: "a token that didn't sign in",
+  forbidden: "not allowed",
+  insufficient_scope: "the token's scopes don't cover it",
+  sso_required: "single sign-on needed",
+  ip_not_allowed: "outside the IP allowlist",
+  token_policy: "the token policy",
+  agent_denied: "not for agents",
+  not_found: "not found",
+  rate_limited: "rate limited",
+  frozen: "frozen",
+};
+
+/** What a signal says, in a few words. */
+export function describeSignal(g: Signal): string {
+  const repo = g.repo || (typeof g.detail.path === "string" ? g.detail.path : "") || "a repository";
+  const kind = String(g.detail.kind ?? "");
+  switch (g.class) {
+    case "git.access":
+      return `${gitKinds[kind] ?? "Read"} ${repo}`;
+    case "git.refused": {
+      const why = String(g.detail.reason ?? "");
+      return `Refused git access to ${repo}${why ? `: ${refusals[why] ?? why.replaceAll("_", " ")}` : ""}`;
+    }
+    case "lfs.download":
+      return `Downloaded LFS files from ${repo}`;
+    case "registry.pull":
+      return `Pulled ${String(g.detail.image ?? "an image")}`;
+    case "archive.download":
+      return kind === "release_asset" ? `Downloaded a release file from ${repo}` : `Downloaded an archive of ${repo}`;
+    case "api.refused": {
+      const code = String(g.detail.code ?? "");
+      return `Refused: ${refusals[code] ?? (code.replaceAll("_", " ") || "the request")}`;
+    }
+    case "credential.use": {
+      const what = String(g.detail.credential_kind ?? "") === "session" ? "Signed in" : "Used a token";
+      const where = String(g.detail.asn_name ?? "") || String(g.detail.network ?? "");
+      return where ? `${what} from ${where}` : what;
+    }
+    case "repo.created":
+      return `Created ${repo}`;
+    case "repo.exposed":
+      return `Made ${repo} public`;
+    case "credential.created":
+      return "Made a credential";
+  }
+  return g.class;
+}
+
+/** The icon for a signal's class. */
+export function signalIcon(g: Signal): IconName {
+  if (g.outcome === "refused") return "stop";
+  if (g.class === "credential.use") return "globe";
+  if (g.class.startsWith("git.")) return "git-branch";
+  if (g.class === "credential.created") return "key";
+  if (g.class.startsWith("repo.")) return "repo";
+  return "download";
+}

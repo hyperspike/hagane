@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { activity, alone, countOf, describeSignal, places, sparkPath } from "./security.ts";
+
+const sighting = (credential: string, network: string, asn: number, last: string, extra: Record<string, unknown> = {}) => ({
+  credential_id: credential,
+  actor: "bob",
+  network,
+  asn,
+  asn_name: asn ? `Net ${asn}` : "",
+  network_tags: [],
+  ua_family: "git/2",
+  first_seen: "2026-12-01T00:00:00Z",
+  last_seen: last,
+  seen: 2,
+  last_ip: "",
+  country: "",
+  ...extra,
+});
+
+test("places group by provider, newest first", () => {
+  const ps = places([
+    sighting("a", "192.0.2.0/24", 64500, "2026-12-20T00:00:00Z"),
+    sighting("b", "192.0.3.0/24", 64500, "2026-12-22T00:00:00Z", { network_tags: ["hosting"] }),
+    sighting("a", "198.51.100.0/24", 0, "2026-12-24T00:00:00Z"),
+  ]);
+  assert.deepEqual(
+    ps.map((p) => [p.name, p.networks.length, p.credentials.join(","), p.seen, p.tags.join(",")]),
+    [
+      ["198.51.100.0/24", 1, "a", 2, ""],
+      ["Net 64500", 2, "a,b", 4, "hosting"],
+    ],
+  );
+  assert.equal(ps[1].lastSeen, "2026-12-22T00:00:00Z");
+});
+
+test("a credential alone in a place", () => {
+  const s = [
+    sighting("a", "192.0.2.0/24", 64500, "2026-12-20T00:00:00Z"),
+    sighting("b", "192.0.2.0/24", 64500, "2026-12-20T00:00:00Z"),
+    sighting("b", "203.0.113.0/24", 64501, "2026-12-21T00:00:00Z"),
+  ];
+  assert.deepEqual([...alone(s)], [["b", ["AS64501"]]]);
+  // One credential has nothing to be compared with.
+  assert.equal(alone([s[2]]).size, 0);
+});
+
+test("a sparkline", () => {
+  assert.equal(sparkPath([0, 2, 1], 10, 10), "M0 9 L5 1 L10 5");
+  assert.equal(sparkPath([0, 0], 4, 4), "M0 3 L4 3");
+  assert.equal(sparkPath([], 4, 4), "");
+});
+
+const signal = (id: number, cls: string, at: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  at,
+  class: cls,
+  outcome: "allowed" as const,
+  actor: "bob",
+  actor_kind: "user",
+  on_behalf_of: "",
+  org: "acme",
+  repo: "acme/widgets",
+  source_ip: "",
+  user_agent: "git/2.47",
+  country: "",
+  city: "",
+  credential_id: "c1",
+  detail: { kind: "fetch" } as Record<string, unknown>,
+  ...extra,
+});
+
+test("runs of like signals are one", () => {
+  const a = activity([
+    signal(4, "git.access", "2026-12-24T10:03:00Z"),
+    signal(3, "git.access", "2026-12-24T10:02:00Z"),
+    signal(2, "git.access", "2026-12-24T10:01:00Z"),
+    signal(1, "git.access", "2026-12-24T10:00:00Z", { detail: { kind: "clone" } }),
+  ]);
+  assert.deepEqual(
+    a.map((x) => [x.first.id, x.count, x.since]),
+    [
+      [4, 3, "2026-12-24T10:01:00Z"],
+      [1, 1, "2026-12-24T10:00:00Z"],
+    ],
+  );
+});
+
+test("signals in words", () => {
+  assert.equal(describeSignal(signal(1, "git.access", "")), "Fetched acme/widgets");
+  assert.equal(describeSignal(signal(1, "api.refused", "", { outcome: "refused", detail: { code: "ip_not_allowed" } })), "Refused: outside the IP allowlist");
+  assert.equal(
+    describeSignal(signal(1, "credential.use", "", { detail: { credential_kind: "session", asn_name: "Deutsche Telekom" } })),
+    "Signed in from Deutsche Telekom",
+  );
+  assert.equal(describeSignal(signal(1, "git.refused", "", { repo: "", detail: { path: "acme/secret", reason: "not_found" } })), "Refused git access to acme/secret: not found");
+});
+
+test("counts", () => {
+  const cs = [
+    { class: "git.access", outcome: "allowed" as const, count: 5 },
+    { class: "api.refused", outcome: "refused" as const, count: 2 },
+    { class: "git.refused", outcome: "refused" as const, count: 1 },
+  ];
+  assert.equal(countOf(cs, "git.access"), 5);
+  assert.equal(countOf(cs, ["api.refused", "git.refused"], "refused"), 3);
+});

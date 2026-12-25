@@ -3550,6 +3550,94 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/security/signals:
+    get:
+      operationId: listMySignals
+      summary: List your security signals
+      description: |
+        What you did, as the forge saw it: clones and fetches, downloads,
+        refusals and where your credentials were used from. Newest first, for
+        the enterprise's signal retention. With agents, your agents' signals
+        for you instead. Session only: a token can't read where its owner signs
+        in from.
+      tags:
+        - signals
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      parameters:
+        - name: class
+          in: query
+          description: Classes, comma-separated (git.access,api.refused).
+          schema:
+            type: string
+            maxLength: 200
+        - name: outcome
+          in: query
+          schema:
+            type: string
+            enum:
+              - allowed
+              - refused
+              - error
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: agents
+          in: query
+          description: Your agents' signals, acting for you, in place of your own.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The signals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignalPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/security/summary:
+    get:
+      operationId: getMySecuritySummary
+      summary: Summarise your last 30 days
+      description: |
+        Your security page's numbers: each credential's use, an hour count a
+        day for the last 30 days (UTC, oldest first), and your signals and your
+        agents' by class and outcome. Session only.
+      tags:
+        - signals
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MySecuritySummary'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/trust-domains:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -32723,6 +32811,8 @@ components:
         - actor
         - network
         - asn
+        - asn_name
+        - network_tags
         - ua_family
         - first_seen
         - last_seen
@@ -32743,6 +32833,14 @@ components:
           type: integer
           format: int64
           description: 0 without an ASN database.
+        asn_name:
+          type: string
+          description: The network's organisation (Deutsche Telekom, Amazon), from the ASN database now; empty without one.
+        network_tags:
+          type: array
+          items:
+            type: string
+          description: hosting, vpn or tor, from the forge's lists now.
         ua_family:
           type: string
           description: 'The user agent''s product and major version: git/2, Firefox/133.'
@@ -32771,6 +32869,62 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Sighting'
+    MySecuritySummary:
+      type: object
+      required:
+        - since
+        - days
+        - credentials
+        - counts
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: The first day's start, UTC.
+        days:
+          type: integer
+          description: How many days each credential's hours cover, today included.
+        credentials:
+          type: array
+          items:
+            $ref: '#/components/schemas/CredentialUse'
+          description: 'Your credentials used in the period: tokens, sessions and the keys whose use is recorded.'
+        counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SignalCount'
+    CredentialUse:
+      type: object
+      required:
+        - credential_id
+        - hours
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        hours:
+          type: array
+          items:
+            type: integer
+          description: Hours it was used in, one a day, oldest first.
+    SignalCount:
+      type: object
+      required:
+        - class
+        - outcome
+        - count
+      properties:
+        class:
+          type: string
+        outcome:
+          type: string
+          enum:
+            - allowed
+            - refused
+            - error
+        count:
+          type: integer
+          format: int64
     SecurityFinding:
       type: object
       description: |

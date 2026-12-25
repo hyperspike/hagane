@@ -142,6 +142,8 @@ type Query struct {
 	OrgID        *uuid.UUID
 	RepoID       *uuid.UUID
 	PrincipalID  *uuid.UUID
+	// OnBehalfOf: an agent's signals for this person.
+	OnBehalfOf   *uuid.UUID
 	CredentialID *uuid.UUID
 	Classes      []string
 	Outcome      string
@@ -180,6 +182,9 @@ func (s *Store) List(ctx context.Context, q Query) ([]Signal, error) {
 		}
 		if q.PrincipalID != nil {
 			add("principal_id = $%d", *q.PrincipalID)
+		}
+		if q.OnBehalfOf != nil {
+			add("on_behalf_of = $%d", *q.OnBehalfOf)
 		}
 		if q.CredentialID != nil {
 			add("credential_id = $%d", *q.CredentialID)
@@ -284,6 +289,93 @@ func (s *Store) SeenBefore(ctx context.Context, eid, credential uuid.UUID, asn i
 			eid, credential, asn, network, at).Scan(&seen)
 	})
 	return seen, err
+}
+
+// Use is how one credential of a principal's was used, a day at a time:
+// the hours it was seen in (its credential.use signals, one an hour), for
+// each of the days since since, oldest first.
+type Use struct {
+	CredentialID uuid.UUID
+	Hours        []int
+}
+
+// Uses is principal's credentials' use for each of days days from since
+// (a day's start, UTC).
+func (s *Store) Uses(ctx context.Context, eid, principal uuid.UUID, since time.Time, days int) ([]Use, error) {
+	if s == nil {
+		return nil, nil
+	}
+	since = since.UTC().Truncate(24 * time.Hour)
+	byCred := map[uuid.UUID][]int{}
+	var order []uuid.UUID
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT credential_id, date_trunc('day', at AT TIME ZONE 'UTC') AS day, count(*)
+			FROM signals WHERE enterprise_id = $1 AND principal_id = $2 AND class = $3 AND at >= $4 AND credential_id IS NOT NULL
+			GROUP BY 1, 2 ORDER BY 1, 2`, eid, principal, CredentialUse, since)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c uuid.UUID
+			var day time.Time
+			var n int
+			if err := rows.Scan(&c, &day, &n); err != nil {
+				return err
+			}
+			h, ok := byCred[c]
+			if !ok {
+				h = make([]int, days)
+				byCred[c] = h
+				order = append(order, c)
+			}
+			if i := int(day.UTC().Sub(since) / (24 * time.Hour)); i >= 0 && i < days {
+				h[i] += n
+			}
+		}
+		return rows.Err()
+	})
+	out := make([]Use, 0, len(order))
+	for _, c := range order {
+		out = append(out, Use{CredentialID: c, Hours: byCred[c]})
+	}
+	return out, err
+}
+
+// Count is how many of a principal's signals of a class and outcome there
+// were.
+type Count struct {
+	Class, Outcome string
+	N              int64
+}
+
+// Counts is principal's signals since since, and its agents' for it, by
+// class and outcome.
+func (s *Store) Counts(ctx context.Context, eid, principal uuid.UUID, since time.Time) ([]Count, error) {
+	if s == nil {
+		return nil, nil
+	}
+	var out []Count
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT class, outcome, count(*) FROM signals
+			WHERE enterprise_id = $1 AND (principal_id = $2 OR on_behalf_of = $2) AND at >= $3 GROUP BY 1, 2 ORDER BY 1, 2`,
+			eid, principal, since)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Count, error) {
+			var c Count
+			return c, r.Scan(&c.Class, &c.Outcome, &c.N)
+		})
+		return err
+	})
+	return out, err
 }
 
 func scanSignal(row pgx.CollectableRow) (Signal, error) {

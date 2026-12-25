@@ -1,0 +1,21 @@
+get:
+  operationId: getMySecuritySummary
+  summary: Summarise your last 30 days
+  description: |
+    Your security page's numbers: each credential's use, an hour count a
+    day for the last 30 days (UTC, oldest first), and your signals and your
+    agents' by class and outcome. Session only.
+  tags: [signals]
+  x-permission: user.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: The summary.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/MySecuritySummary'}
+    '401': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

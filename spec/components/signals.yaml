@@ -88,12 +88,14 @@ UpdateSignalSettings:
     org_owners_see_addresses: {type: boolean, x-go-type-skip-optional-pointer: false}
 Sighting:
   type: object
-  required: [credential_id, actor, network, asn, ua_family, first_seen, last_seen, seen, last_ip, country]
+  required: [credential_id, actor, network, asn, asn_name, network_tags, ua_family, first_seen, last_seen, seen, last_ip, country]
   properties:
     credential_id: {type: string, format: uuid}
     actor: {type: string, description: 'The principal''s login now.'}
     network: {type: string, description: 'The address''s /24 (IPv4) or /48 (IPv6).'}
     asn: {type: integer, format: int64, description: '0 without an ASN database.'}
+    asn_name: {type: string, description: 'The network''s organisation (Deutsche Telekom, Amazon), from the ASN database now; empty without one.'}
+    network_tags: {type: array, items: {type: string}, description: 'hosting, vpn or tor, from the forge''s lists now.'}
     ua_family: {type: string, description: 'The user agent''s product and major version: git/2, Firefox/133.'}
     first_seen: {type: string, format: date-time}
     last_seen: {type: string, format: date-time}
@@ -105,3 +107,29 @@ SightingList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/Sighting'}}
+MySecuritySummary:
+  type: object
+  required: [since, days, credentials, counts]
+  properties:
+    since: {type: string, format: date-time, description: 'The first day''s start, UTC.'}
+    days: {type: integer, description: 'How many days each credential''s hours cover, today included.'}
+    credentials:
+      type: array
+      items: {$ref: '#/CredentialUse'}
+      description: 'Your credentials used in the period: tokens, sessions and the keys whose use is recorded.'
+    counts:
+      type: array
+      items: {$ref: '#/SignalCount'}
+CredentialUse:
+  type: object
+  required: [credential_id, hours]
+  properties:
+    credential_id: {type: string, format: uuid}
+    hours: {type: array, items: {type: integer}, description: 'Hours it was used in, one a day, oldest first.'}
+SignalCount:
+  type: object
+  required: [class, outcome, count]
+  properties:
+    class: {type: string}
+    outcome: {type: string, enum: [allowed, refused, error]}
+    count: {type: integer, format: int64}

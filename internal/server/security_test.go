@@ -272,3 +272,66 @@ func audited(t *testing.T, h *harness, event string) bool {
 	t.Helper()
 	return slices.ContainsFunc(h.srv.Audit(t), func(r server.AuditRecord) bool { return r.Event == event })
 }
+
+// TestMySecurityPage: your own signals (and your agents' for you, apart),
+// the 30-day summary of your credentials' use, and sightings named by
+// their network's provider. Session only.
+func TestMySecurityPage(t *testing.T) {
+	h := newGeoHarness(t)
+	bob := h.as(fixture.TokenBob)
+	for range 2 {
+		r, err := bob.GetRepositoryWithResponse(ctx, "acme", "widgets")
+		want(t, "bob reads", r, err, 200)
+	}
+	eid, oid, me, agent := uuid.MustParse(fixture.EnterpriseAcme), uuid.MustParse(fixture.OrgAcme), uuid.MustParse(fixture.Bob), uuid.MustParse(fixture.AgentBob)
+	now := time.Now().UTC()
+	if err := h.srv.Signals.Insert(ctx, []signals.Signal{
+		{At: now.Add(-time.Minute), EnterpriseID: eid, OrgID: &oid, Class: signals.GitAccess, PrincipalID: &me, PrincipalKind: "user",
+			Outcome: signals.Allowed, Detail: map[string]any{"kind": "clone"}},
+		{At: now.Add(-time.Minute), EnterpriseID: eid, OrgID: &oid, Class: signals.GitAccess, PrincipalID: &agent, PrincipalKind: "agent",
+			OnBehalfOf: &me, Outcome: signals.Allowed, Detail: map[string]any{"kind": "fetch"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.srv.Server.FlushSignals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ui := h.ui(fixture.SessionBob)
+	l, err := ui.ListMySignalsWithResponse(ctx, nil)
+	want(t, "bob's signals", l, err, 200)
+	classes := map[string]int{}
+	for _, g := range l.JSON200.Items {
+		if g.Actor != "bob" {
+			t.Fatalf("not bob's %+v", g)
+		}
+		classes[g.Class]++
+	}
+	if classes["git.access"] != 1 || classes["credential.use"] != 1 {
+		t.Fatalf("classes %v", classes)
+	}
+	a, err := ui.ListMySignalsWithResponse(ctx, &client.ListMySignalsParams{Agents: ptr(true)})
+	want(t, "his agents'", a, err, 200)
+	if len(a.JSON200.Items) != 1 || a.JSON200.Items[0].OnBehalfOf != "bob" || a.JSON200.Items[0].Detail["kind"] != "fetch" {
+		t.Fatalf("agents' %+v", a.JSON200.Items)
+	}
+	s, err := ui.GetMySecuritySummaryWithResponse(ctx)
+	want(t, "bob's summary", s, err, 200)
+	if s.JSON200.Days != 30 || len(s.JSON200.Credentials) != 1 || s.JSON200.Credentials[0].CredentialId != tokenID(t, h, fixture.TokenBob) ||
+		len(s.JSON200.Credentials[0].Hours) != 30 || s.JSON200.Credentials[0].Hours[29] != 1 {
+		t.Fatalf("summary %+v", s.JSON200)
+	}
+	clones := int64(0)
+	for _, c := range s.JSON200.Counts {
+		if c.Class == "git.access" {
+			clones += c.Count
+		}
+	}
+	if clones != 2 { // his own and his agent's
+		t.Fatalf("counts %+v", s.JSON200.Counts)
+	}
+	m, err := ui.ListMySightingsWithResponse(ctx, nil)
+	want(t, "bob's sightings", m, err, 200)
+	if len(m.JSON200.Items) != 1 || m.JSON200.Items[0].AsnName != "Loopback Net" || m.JSON200.Items[0].NetworkTags == nil {
+		t.Fatalf("sightings %+v", m.JSON200.Items)
+	}
+}

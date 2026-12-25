@@ -2985,6 +2985,27 @@ func (e SignalOutcome) Valid() bool {
 	}
 }
 
+// Defines values for SignalCountOutcome.
+const (
+	SignalCountOutcomeAllowed SignalCountOutcome = "allowed"
+	SignalCountOutcomeError   SignalCountOutcome = "error"
+	SignalCountOutcomeRefused SignalCountOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the SignalCountOutcome enum.
+func (e SignalCountOutcome) Valid() bool {
+	switch e {
+	case SignalCountOutcomeAllowed:
+		return true
+	case SignalCountOutcomeError:
+		return true
+	case SignalCountOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SignalSettingsGeo.
 const (
 	SignalSettingsGeoCity    SignalSettingsGeo = "city"
@@ -4866,6 +4887,27 @@ func (e ListNotificationsParamsState) Valid() bool {
 	case ListInbox:
 		return true
 	case ListUnread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListMySignalsParamsOutcome.
+const (
+	ListMySignalsParamsOutcomeAllowed ListMySignalsParamsOutcome = "allowed"
+	ListMySignalsParamsOutcomeError   ListMySignalsParamsOutcome = "error"
+	ListMySignalsParamsOutcomeRefused ListMySignalsParamsOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the ListMySignalsParamsOutcome enum.
+func (e ListMySignalsParamsOutcome) Valid() bool {
+	switch e {
+	case ListMySignalsParamsOutcomeAllowed:
+		return true
+	case ListMySignalsParamsOutcomeError:
+		return true
+	case ListMySignalsParamsOutcomeRefused:
 		return true
 	default:
 		return false
@@ -6858,6 +6900,14 @@ type CreateWorkloadToken struct {
 
 	// Scopes OAuth scopes to narrow it to.
 	Scopes *[]string `json:"scopes,omitempty"`
+}
+
+// CredentialUse defines model for CredentialUse.
+type CredentialUse struct {
+	CredentialId openapi_types.UUID `json:"credential_id"`
+
+	// Hours Hours it was used in, one a day, oldest first.
+	Hours []int `json:"hours"`
 }
 
 // DeletedOrg defines model for DeletedOrg.
@@ -9930,6 +9980,20 @@ type MySecurity struct {
 	Notices []SecurityNotice `json:"notices"`
 }
 
+// MySecuritySummary defines model for MySecuritySummary.
+type MySecuritySummary struct {
+	Counts []SignalCount `json:"counts"`
+
+	// Credentials Your credentials used in the period: tokens, sessions and the keys whose use is recorded.
+	Credentials []CredentialUse `json:"credentials"`
+
+	// Days How many days each credential's hours cover, today included.
+	Days int `json:"days"`
+
+	// Since The first day's start, UTC.
+	Since time.Time `json:"since"`
+}
+
 // NewCheckAnnotation defines model for NewCheckAnnotation.
 type NewCheckAnnotation struct {
 	AnnotationLevel AnnotationLevel `json:"annotation_level"`
@@ -12250,6 +12314,9 @@ type Sighting struct {
 	// Asn 0 without an ASN database.
 	Asn int64 `json:"asn"`
 
+	// AsnName The network's organisation (Deutsche Telekom, Amazon), from the ASN database now; empty without one.
+	AsnName string `json:"asn_name"`
+
 	// Country When the enterprise keeps countries.
 	Country      string             `json:"country"`
 	CredentialId openapi_types.UUID `json:"credential_id"`
@@ -12261,6 +12328,9 @@ type Sighting struct {
 
 	// Network The address's /24 (IPv4) or /48 (IPv6).
 	Network string `json:"network"`
+
+	// NetworkTags hosting, vpn or tor, from the forge's lists now.
+	NetworkTags []string `json:"network_tags"`
 
 	// Seen Hours it was seen in, not every use.
 	Seen int64 `json:"seen"`
@@ -12336,6 +12406,16 @@ type Signal struct {
 
 // SignalOutcome defines model for Signal.Outcome.
 type SignalOutcome string
+
+// SignalCount defines model for SignalCount.
+type SignalCount struct {
+	Class   string             `json:"class"`
+	Count   int64              `json:"count"`
+	Outcome SignalCountOutcome `json:"outcome"`
+}
+
+// SignalCountOutcome defines model for SignalCount.Outcome.
+type SignalCountOutcome string
 
 // SignalHour defines model for SignalHour.
 type SignalHour struct {
@@ -16112,6 +16192,24 @@ type ListMySecurityFindingsParams struct {
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListMySignalsParams defines parameters for ListMySignals.
+type ListMySignalsParams struct {
+	// Class Classes, comma-separated (git.access,api.refused).
+	Class   *string                     `form:"class,omitempty" json:"class,omitempty"`
+	Outcome *ListMySignalsParamsOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+	Since   *time.Time                  `form:"since,omitempty" json:"since,omitempty"`
+
+	// Agents Your agents' signals, acting for you, in place of your own.
+	Agents *bool `form:"agents,omitempty" json:"agents,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListMySignalsParamsOutcome defines parameters for ListMySignals.
+type ListMySignalsParamsOutcome string
 
 // ListMySightingsParams defines parameters for ListMySightings.
 type ListMySightingsParams struct {
@@ -23484,6 +23582,26 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
 	ListMySecurityFindings(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMySignals List your security signals
+	//
+	// What you did, as the forge saw it: clones and fetches, downloads,
+	// refusals and where your credentials were used from. Newest first, for
+	// the enterprise's signal retention. With agents, your agents' signals
+	// for you instead. Session only: a token can't read where its owner signs
+	// in from.
+	//
+	// Corresponds with GET /user/security/signals (the `ListMySignals` operationId).
+	ListMySignals(ctx context.Context, params *ListMySignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMySecuritySummary Summarise your last 30 days
+	//
+	// Your security page's numbers: each credential's use, an hour count a
+	// day for the last 30 days (UTC, oldest first), and your signals and your
+	// agents' by class and outcome. Session only.
+	//
+	// Corresponds with GET /user/security/summary (the `GetMySecuritySummary` operationId).
+	GetMySecuritySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevokeOtherUserSessions Sign out everywhere else
 	//
@@ -37569,6 +37687,46 @@ func (c *Client) CreateSecurityAppeal(ctx context.Context, body CreateSecurityAp
 // Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
 func (c *Client) ListMySecurityFindings(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListMySecurityFindingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMySignals List your security signals
+//
+// What you did, as the forge saw it: clones and fetches, downloads,
+// refusals and where your credentials were used from. Newest first, for
+// the enterprise's signal retention. With agents, your agents' signals
+// for you instead. Session only: a token can't read where its owner signs
+// in from.
+//
+// Corresponds with GET /user/security/signals (the `ListMySignals` operationId).
+func (c *Client) ListMySignals(ctx context.Context, params *ListMySignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMySignalsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMySecuritySummary Summarise your last 30 days
+//
+// Your security page's numbers: each credential's use, an hour count a
+// day for the last 30 days (UTC, oldest first), and your signals and your
+// agents' by class and outcome. Session only.
+//
+// Corresponds with GET /user/security/summary (the `GetMySecuritySummary` operationId).
+func (c *Client) GetMySecuritySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMySecuritySummaryRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -71716,6 +71874,147 @@ func NewListMySecurityFindingsRequest(server string, params *ListMySecurityFindi
 	return req, nil
 }
 
+// NewListMySignalsRequest constructs an http.Request for the ListMySignals method
+func NewListMySignalsRequest(server string, params *ListMySignalsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/security/signals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Class != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "class", *params.Class, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Outcome != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "outcome", *params.Outcome, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Agents != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "agents", *params.Agents, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetMySecuritySummaryRequest constructs an http.Request for the GetMySecuritySummary method
+func NewGetMySecuritySummaryRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/security/summary"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRevokeOtherUserSessionsRequest constructs an http.Request for the RevokeOtherUserSessions method
 func NewRevokeOtherUserSessionsRequest(server string) (*http.Request, error) {
 	var err error
@@ -79945,6 +80244,30 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
 	ListMySecurityFindingsWithResponse(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListMySecurityFindingsResponse, error)
+
+	// ListMySignalsWithResponse List your security signals
+	//
+	// What you did, as the forge saw it: clones and fetches, downloads,
+	// refusals and where your credentials were used from. Newest first, for
+	// the enterprise's signal retention. With agents, your agents' signals
+	// for you instead. Session only: a token can't read where its owner signs
+	// in from.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/security/signals (the `ListMySignals` operationId).
+	ListMySignalsWithResponse(ctx context.Context, params *ListMySignalsParams, reqEditors ...RequestEditorFn) (*ListMySignalsResponse, error)
+
+	// GetMySecuritySummaryWithResponse Summarise your last 30 days
+	//
+	// Your security page's numbers: each credential's use, an hour count a
+	// day for the last 30 days (UTC, oldest first), and your signals and your
+	// agents' by class and outcome. Session only.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/security/summary (the `GetMySecuritySummary` operationId).
+	GetMySecuritySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMySecuritySummaryResponse, error)
 
 	// RevokeOtherUserSessionsWithResponse Sign out everywhere else
 	//
@@ -113795,6 +114118,151 @@ func (r ListMySecurityFindingsResponse) ContentType() string {
 	return ""
 }
 
+type ListMySignalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SignalPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMySignalsResponse) GetJSON200() *SignalPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMySignalsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMySignalsResponse) GetApplicationproblemJSON401() *ErrorResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMySignalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListMySignalsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMySignalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMySignalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMySignalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMySignalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMySignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMySecuritySummaryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MySecuritySummary
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMySecuritySummaryResponse) GetJSON200() *MySecuritySummary {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMySecuritySummaryResponse) GetApplicationproblemJSON401() *ErrorResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMySecuritySummaryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetMySecuritySummaryResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMySecuritySummaryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMySecuritySummaryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMySecuritySummaryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMySecuritySummaryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMySecuritySummaryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RevokeOtherUserSessionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -126627,6 +127095,42 @@ func (c *ClientWithResponses) ListMySecurityFindingsWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseListMySecurityFindingsResponse(rsp)
+}
+
+// ListMySignalsWithResponse List your security signals
+//
+// What you did, as the forge saw it: clones and fetches, downloads,
+// refusals and where your credentials were used from. Newest first, for
+// the enterprise's signal retention. With agents, your agents' signals
+// for you instead. Session only: a token can't read where its owner signs
+// in from.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/security/signals (the `ListMySignals` operationId).
+func (c *ClientWithResponses) ListMySignalsWithResponse(ctx context.Context, params *ListMySignalsParams, reqEditors ...RequestEditorFn) (*ListMySignalsResponse, error) {
+	rsp, err := c.ListMySignals(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMySignalsResponse(rsp)
+}
+
+// GetMySecuritySummaryWithResponse Summarise your last 30 days
+//
+// Your security page's numbers: each credential's use, an hour count a
+// day for the last 30 days (UTC, oldest first), and your signals and your
+// agents' by class and outcome. Session only.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/security/summary (the `GetMySecuritySummary` operationId).
+func (c *ClientWithResponses) GetMySecuritySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMySecuritySummaryResponse, error) {
+	rsp, err := c.GetMySecuritySummary(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMySecuritySummaryResponse(rsp)
 }
 
 // RevokeOtherUserSessionsWithResponse Sign out everywhere else
@@ -153588,6 +154092,121 @@ func ParseListMySecurityFindingsResponse(rsp *http.Response) (*ListMySecurityFin
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMySignalsResponse parses an HTTP response from a ListMySignalsWithResponse call
+func ParseListMySignalsResponse(rsp *http.Response) (*ListMySignalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMySignalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SignalPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMySecuritySummaryResponse parses an HTTP response from a GetMySecuritySummaryWithResponse call
+func ParseGetMySecuritySummaryResponse(rsp *http.Response) (*GetMySecuritySummaryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMySecuritySummaryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MySecuritySummary
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

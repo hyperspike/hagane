@@ -377,6 +377,23 @@ The refusal names what tainted the run and what it read. It is also a finding (`
 
 API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, since), `/user/security/findings`, `/user/security/summary` (the page's header numbers). These are session-only (`/api/ui`) and `x-agent: deny`, so a token can't read where its owner signs in from.
 
+*As built (slice 4a, 2026-12-25):*
+- The page is `/settings/security` (`UserSecurity.vue`). From the top:
+  - the freezes and the appeal;
+  - four numbers: places, clones and fetches, refusals and open findings;
+  - places as cards, grouped by ASN, else by network, with the provider's name and its hosting, VPN or Tor tags;
+  - your sessions and tokens, each with its places, a 30-day sparkline, and Revoke;
+  - findings about you;
+  - activity, filterable, with your agents' as a switch. Runs of like signals (a CI job fetching) show as one line with a count.
+- A credential used from a place none of your others were is marked.
+- The new operations are `listMySignals` (`GET /user/security/signals`: class, outcome, since, agents) and `getMySecuritySummary` (`GET /user/security/summary`: each credential's hours a day for 30 days, and the counts by class and outcome). Both are session-only and `x-agent: deny`.
+- Sightings now carry `asn_name` and `network_tags`, read from the ASN file at read time. `/user/sightings` stays where it was.
+- Signals migration 0003 indexes `on_behalf_of`.
+- Not built yet:
+  - the world map, which waits for city geo;
+  - SSH and signing keys in the credentials list, because their use over git isn't sighted;
+  - agents' trust-boundary refusals, which come with slice 5.
+
 ### 7.2 Org and enterprise pages
 
 `/organizations/:org/settings/security` and `/enterprises/:enterprise/settings/security`:
@@ -449,6 +466,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
      - Findings as stream classes (OCSF 2004).
      - Unfreezing from the CLI.
 4. **The pages.** Your security page, and the org and enterprise pages.
+   - 4a, your page, built 2026-12-25 (§7.1). 4b, the org and enterprise pages and works-council mode, is next.
 5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.
 6. **Custom rules.** CRUD over the API and MCP, the test runner, Sigma import and export.
    Outside agents arrive through [WAG](wag.md), whose first two slices can land before this one.
