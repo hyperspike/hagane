@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/codeowners"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -28,8 +30,34 @@ func (s *Server) codeOwnersAt(ctx context.Context, sc scope, commit string) (cod
 	return s.codeOwnersIn(ctx, sc.repo.key(), commit)
 }
 
+// codeOwnersText is the CODEOWNERS file a commit has, if any, as read.
+type codeOwnersText struct {
+	Found   bool   `json:"found"`
+	Content string `json:"content"`
+}
+
+// codeOwnersKind is a commit's CODEOWNERS file, which takes up to three
+// reads to find; parsing it again is cheap.
+var codeOwnersKind = cache.JSON[codeOwnersText]("codeowners", 1, 24*time.Hour)
+
 // codeOwnersIn is codeOwnersAt for any repo.
 func (s *Server) codeOwnersIn(ctx context.Context, key RepoKey, commit string) (codeowners.File, bool, error) {
+	find := func(ctx context.Context) (codeOwnersText, error) { return s.findCodeOwners(ctx, key, commit) }
+	var t codeOwnersText
+	var err error
+	if commitID.MatchString(commit) {
+		t, err = cache.Get(ctx, s.results, codeOwnersKind, fmt.Sprintf("%d:%s", key.GitdbID, commit), find)
+	} else {
+		t, err = find(ctx)
+	}
+	if err != nil || !t.Found {
+		return codeowners.File{}, false, err
+	}
+	return codeowners.Parse(t.Content), true, nil
+}
+
+// findCodeOwners reads the first CODEOWNERS file commit has.
+func (s *Server) findCodeOwners(ctx context.Context, key RepoKey, commit string) (codeOwnersText, error) {
 	for _, path := range codeowners.Files {
 		b, _, err := s.git.BlobView(ctx, key, commit, path)
 		var p *Problem
@@ -37,14 +65,14 @@ func (s *Server) codeOwnersIn(ctx context.Context, key RepoKey, commit string) (
 			continue
 		}
 		if err != nil {
-			return codeowners.File{}, false, gitError(err)
+			return codeOwnersText{}, gitError(err)
 		}
 		if b.File.Binary || b.File.Encoding != "utf-8" && b.File.Encoding != "" {
 			continue
 		}
-		return codeowners.Parse(b.File.Content), true, nil
+		return codeOwnersText{Found: true, Content: b.File.Content}, nil
 	}
-	return codeowners.File{}, false, nil
+	return codeOwnersText{}, nil
 }
 
 // ownerSet resolves owners (logins, and org/team) to principals: a team

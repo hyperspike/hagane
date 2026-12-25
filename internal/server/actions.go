@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"gitea.com/gitea/runner/act/model"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -453,9 +453,23 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	return nil
 }
 
+// workflowsKind is the workflow files at a commit. Each caller gets its
+// own copy, since some add to it.
+var workflowsKind = cache.JSON[[]actions.Workflow]("workflows", 1, 24*time.Hour)
+
 // readWorkflows reads the workflows at commit, from the first workflow
-// directory there is.
+// directory there is: cached when commit is a commit id.
 func (s *Server) readWorkflows(ctx context.Context, key RepoKey, commit string) ([]actions.Workflow, error) {
+	if !commitID.MatchString(commit) {
+		return s.loadWorkflows(ctx, key, commit)
+	}
+	return cache.Get(ctx, s.results, workflowsKind, fmt.Sprintf("%d:%s", key.GitdbID, commit), func(ctx context.Context) ([]actions.Workflow, error) {
+		return s.loadWorkflows(ctx, key, commit)
+	})
+}
+
+// loadWorkflows is readWorkflows, from gitdb.
+func (s *Server) loadWorkflows(ctx context.Context, key RepoKey, commit string) ([]actions.Workflow, error) {
 	for _, dir := range actions.WorkflowDirs {
 		tv, _, err := s.git.TreeView(ctx, key, commit, dir, "", 200, false)
 		if isNotFound(err) {
@@ -680,14 +694,14 @@ func (s *Server) policyStatus(ctx context.Context, id uuid.UUID, key RepoKey, na
 	if !ok {
 		return policyState{problem: "the policy repo has no default branch"}, nil
 	}
-	if st, ok := s.policies.get(id, tip); ok {
+	if st, ok := s.policies.Get(id.String() + "@" + tip); ok {
 		return st, nil
 	}
 	st, err := s.readPolicy(ctx, key, tip)
 	if err != nil {
 		return policyState{}, err
 	}
-	s.policies.put(id, tip, st)
+	s.policies.Add(id.String()+"@"+tip, st)
 	return st, nil
 }
 
@@ -722,28 +736,10 @@ func (s *Server) readPolicy(ctx context.Context, key RepoKey, tip string) (polic
 	return policyState{sets: sets}, nil
 }
 
-// policyCache holds policy files read, by policy repo and commit: a
-// commit's file never changes, so entries never go stale, only unused.
-type policyCache struct {
-	mu sync.Mutex
-	m  map[string]policyState
-}
-
-func (c *policyCache) get(repo uuid.UUID, commit string) (policyState, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	st, ok := c.m[repo.String()+"@"+commit]
-	return st, ok
-}
-
-func (c *policyCache) put(repo uuid.UUID, commit string, st policyState) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.m == nil || len(c.m) >= 256 {
-		c.m = map[string]policyState{}
-	}
-	c.m[repo.String()+"@"+commit] = st
-}
+// maxPolicies is how many policy files, by policy repo and commit, this
+// process keeps: a commit's file never changes, so entries never go stale,
+// only unused.
+const maxPolicies = 256
 
 // requiredWorkflow is a required workflow as read for a run: its content
 // at its pinned ref, and that ref's commit; or why it couldn't be read.

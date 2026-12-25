@@ -20,6 +20,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/google/uuid"
+	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/jackc/pgx/v5"
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
@@ -74,10 +75,11 @@ type Server struct {
 	spiffe          *spiffe.Verifier
 	seal            secrets.Sealer
 	graph           Graph
-	// policies caches policy files read, by policy repo and commit.
-	policies policyCache
+	// policies caches policy files read, by policy repo and commit, in
+	// this process: a parsed ruleset isn't stored elsewhere.
+	policies *lru.Cache[string, policyState]
 	// listens caches the events a commit's workflows run on.
-	listens listenCache
+	listens *cache.Local[map[string]bool]
 	// search answers forge-wide searches; Postgres's indexes when nil.
 	search search.Backend
 	// issueSem finds issues by meaning; none when nil.
@@ -189,6 +191,8 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
 	s.results = opts.Results
+	s.listens = cache.NewLocal(opts.Results, listensKind, maxListens)
+	s.policies, _ = lru.New[string, policyState](maxPolicies)
 	s.geo = opts.Geo
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {

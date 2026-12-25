@@ -8,13 +8,14 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -22,32 +23,23 @@ import (
 // code (s4-actions.md §3): issues, comments, other runs, and
 // repository_dispatch. Their payloads are GitHub's, as far as they go.
 
-// listenCache remembers which events a commit's workflows run on, so an
-// issue or a run in a repo with no workflow for it reads no files.
-type listenCache struct {
-	mu sync.Mutex
-	m  map[string]map[string]bool
-}
+// listensKind is which events a commit's workflows run on, so that an
+// issue or a run in a repo with no workflow for it reads no files; this
+// process keeps maxListens of them (Server.listens).
+var listensKind = cache.JSON[map[string]bool]("listens", 1, 24*time.Hour)
 
 const maxListens = 4096
 
 func (s *Server) listensTo(ctx context.Context, key RepoKey, commit, event string) (bool, error) {
-	k := key.ID + "@" + commit
-	s.listens.mu.Lock()
-	on, ok := s.listens.m[k]
-	s.listens.mu.Unlock()
-	if !ok {
+	on, err := s.listens.Get(ctx, fmt.Sprintf("%d:%s", key.GitdbID, commit), func(ctx context.Context) (map[string]bool, error) {
 		wfs, err := s.readWorkflows(ctx, key, commit)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		on = actions.Listens(wfs)
-		s.listens.mu.Lock()
-		if s.listens.m == nil || len(s.listens.m) >= maxListens {
-			s.listens.m = map[string]map[string]bool{}
-		}
-		s.listens.m[k] = on
-		s.listens.mu.Unlock()
+		return actions.Listens(wfs), nil
+	})
+	if err != nil {
+		return false, err
 	}
 	return on[event], nil
 }

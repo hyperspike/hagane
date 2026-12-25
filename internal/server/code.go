@@ -776,16 +776,18 @@ func (s *Server) GetLanguages(ctx context.Context, req api.GetLanguagesRequestOb
 		return nil, gitError(err)
 	}
 	out := api.Languages{Languages: []api.Language{}}
-	empty := false
+	empty, rev := false, p.Ref
 	if p.Ref == "" {
-		_, ok, err := s.git.Branch(ctx, r.key(), r.DefaultBranch)
+		tip, ok, err := s.git.Branch(ctx, r.key(), r.DefaultBranch)
 		if err != nil {
 			return nil, gitError(err)
 		}
-		empty = !ok
+		// The default branch's tip, read by its id, so that the stats can
+		// be cached by it.
+		empty, rev = !ok, tip
 	}
 	if !empty {
-		langs, err := s.git.Languages(ctx, r.key(), p.Ref)
+		langs, err := s.git.Languages(ctx, r.key(), rev)
 		if err != nil {
 			return nil, gitError(err)
 		}

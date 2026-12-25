@@ -129,10 +129,17 @@ The process caches above stay, in front of Valkey, as its first level for the ho
    - The tree with each path's last commit, its README and the commit count (`TreeView`), blame, and language stats (`Languages`).
    - Key: the commit SHA. A read by branch resolves the branch first and keys on the commit it got. The ETag code already does that resolution.
    - TTL: a day for SHA keys.
+   - As built (C4): `TreeView` (`tree`, protobuf), `Blame` (`blame`) and `Languages` (`languages`), in `gitdb.Git`. A branch or tag is resolved with `GetCommit` first, and only when there is a results cache, so a deployment without Valkey makes no extra call. A read by branch takes the repo's generation from that call, not from the cached answer, so its ETag still follows the repo and a push is seen at once. A ref gitdb can't resolve is read uncached, so its error is the read's own. Blame by a commit no longer resolves it afterwards. The languages endpoint with no ref now reads the default branch's tip by its id, so it is cached too.
 4. **Per-commit results that each process keeps today.**
    - `fileLists`, `changeCache`, `listenCache`, `policyCache`, the workflow files `readWorkflows` reads (a tree view and N blobs per commit), issue templates, and CODEOWNERS as parsed (`required.go`, up to three blob reads per call, run on every pull request view through `mergeBlockers`).
    - Key: repo and commit.
    - CODEOWNERS's team expansion (`ownerSet`) reads membership, which changes. It stays uncached, or is keyed with a membership version (§3).
+   - As built (C4), with `cache.Local`, an LRU of each kind's last values in the process in front of Valkey (`hashicorp/golang-lru`), which is all there is without Valkey:
+     - `fileLists` (`file-list`, 1,024) and `changeCache` (`changes`, 100,000) in `gitdb.Git`. The file list is cached only when both sides are commit ids; before, it was cached by whatever it was given.
+     - `listenCache` (`listens`, 4,096), keyed by gitdb id and commit.
+     - The workflow files at a commit (`workflows`) and the CODEOWNERS file a commit has (`codeowners`, as read; it is parsed again each time, which is cheap) go to Valkey alone: some callers add to the workflows they get, so each needs its own copy.
+     - `policyCache` is an LRU of 256 in the process only, since a parsed ruleset isn't encodable.
+     - Issue templates read their tree through the cached `TreeView`; their files aren't cached.
 5. **Code graph reads.**
    - Cycles, layout, communities and hubs (`internal/graphsvc`) are heavy SQL over the whole graph.
    - Key: graph id, its `StateVersion`, and the parameters.
@@ -200,7 +207,7 @@ These are the largest cost per request, and the riskiest to cache.
 | C1 | Advisory locks for git access signals and anchors | No migration |
 | C2 | The cache handed to `Server` and `gitdb.Git`; `cache.Get`, the do-nothing cache, metrics; `HAGANE_VALKEY_CACHE_URL` | Built |
 | C3 | Compare views, highlighting | Built |
-| C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | C2 |
+| C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | Built |
 | C5 | Rate-limit settings version; SIEM backoff in its row | C2 for the first; a migration for the second |
 | C6 | Code graph reads, rendered Markdown, signature checks | C2 |
 | C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | – |

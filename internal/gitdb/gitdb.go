@@ -68,11 +68,13 @@ type Config struct {
 
 // Git implements server.Git on gitdb.
 type Git struct {
-	c     *client.Client
-	files fileLists
-	// changes caches each commit's changed paths, by gitdb repo and
-	// commit id: a commit's diff with its parent never changes.
-	changes changeCache
+	c *client.Client
+	// files is a comparison's file list, by its two commit ids, so that
+	// paging a pull request's files lists them once.
+	files *cache.Local[*gitv1.FileListResponse]
+	// changes is each commit's changed paths, by gitdb repo and commit id:
+	// a commit's diff with its parent never changes.
+	changes *cache.Local[[]server.PathChange]
 
 	// results is the read-through cache (nil: none).
 	results *cache.Results
@@ -98,8 +100,9 @@ func New(cfg Config) (*Git, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Git{c: c, files: fileLists{m: map[string][]*gitv1.FileStat{}},
-		changes: changeCache{m: map[string][]server.PathChange{}}, results: cfg.Results}, nil
+	return &Git{c: c, results: cfg.Results,
+		files:   cache.NewLocal(cfg.Results, fileListKind, fileListsMax),
+		changes: cache.NewLocal(cfg.Results, changesKind, changeCacheMax)}, nil
 }
 
 // Close closes the connection.
@@ -269,10 +272,24 @@ func fileStat(f *gitv1.FileStat) api.FileStat {
 // --- reads ---
 
 func (g *Git) TreeView(ctx context.Context, k server.RepoKey, ref, dir, token string, limit int, count bool) (api.TreeView, server.Pin, error) {
-	r, err := g.c.View.GetTreeView(as(ctx), &gitv1.GetTreeViewRequest{Header: read(k), Revision: ref, Path: []byte(dir),
-		Page: &gitv1.Page{Size: int32(limit), Token: token}, CountCommits: count})
+	call := func(ctx context.Context, rev string) (*gitv1.GetTreeViewResponse, error) {
+		return g.c.View.GetTreeView(as(ctx), &gitv1.GetTreeViewRequest{Header: read(k), Revision: rev, Path: []byte(dir),
+			Page: &gitv1.Page{Size: int32(limit), Token: token}, CountCommits: count})
+	}
+	var r *gitv1.GetTreeViewResponse
+	id, pn, ok := g.commitOf(ctx, k, ref)
+	var err error
+	if ok {
+		key := fmt.Sprintf("%d:%s:%x:%x:%d:%t", k.GitdbID, id, dir, token, limit, count)
+		r, err = cache.Get(ctx, g.results, treeKind, key, func(ctx context.Context) (*gitv1.GetTreeViewResponse, error) { return call(ctx, id) })
+	} else {
+		r, err = call(ctx, ref)
+	}
 	if err != nil {
 		return api.TreeView{}, server.Pin{}, statusError(err)
+	}
+	if !ok || pn == (server.Pin{}) {
+		pn = pin(r.GetHeader())
 	}
 	view := api.TreeView{CommitId: r.GetCommit().GetId(), Commit: commit(r.GetCommit(), false), TreeId: r.GetTreeId(),
 		Path: dir, PathCommitId: r.GetPathCommitId(), TotalEntries: int(r.GetTotalEntries()),
@@ -285,7 +302,7 @@ func (g *Git) TreeView(ctx context.Context, k server.RepoKey, ref, dir, token st
 	if rd := r.GetReadme(); rd != nil {
 		view.Readme = content(rd.GetPath(), rd.GetInfo(), rd.GetData(), rd.GetTruncated())
 	}
-	return view, pin(r.GetHeader()), nil
+	return view, pn, nil
 }
 
 // blobLimit is the blob page's cap, as the spike set it.
@@ -526,44 +543,61 @@ func (g *Git) compareView(ctx context.Context, k server.RepoKey, base, head stri
 	return cache.Get(ctx, g.results, compareKind, key, call)
 }
 
-// fileLists caches a comparison's file list by its two commit ids, which
-// fix it for good, so paging a PR's files lists them once.
-type fileLists struct {
-	mu sync.Mutex
-	m  map[string][]*gitv1.FileStat
-}
+// The results cached by commit ids (docs/design/caching.md §2), each for
+// a day, since nothing but eviction ends them.
+var (
+	treeKind     = cache.Proto("tree", 1, 24*time.Hour, func() *gitv1.GetTreeViewResponse { return &gitv1.GetTreeViewResponse{} })
+	blameKind    = cache.JSON[api.BlameView]("blame", 1, 24*time.Hour)
+	languageKind = cache.JSON[[]server.Language]("languages", 1, 24*time.Hour)
+	fileListKind = cache.Proto("file-list", 1, 24*time.Hour, func() *gitv1.FileListResponse { return &gitv1.FileListResponse{} })
+	changesKind  = cache.JSON[[]server.PathChange]("changes", 1, 24*time.Hour)
+)
 
-const fileListsMax = 1024
+// How many of each this process keeps itself.
+const (
+	fileListsMax = 1024
+	// changeCacheMax: a build lists at most 2000 commits (History twice),
+	// so this keeps about fifty repos' worth.
+	changeCacheMax = 100_000
+)
 
-func (f *fileLists) get(key string) ([]*gitv1.FileStat, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	v, ok := f.m[key]
-	return v, ok
-}
-
-func (f *fileLists) put(key string, v []*gitv1.FileStat) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.m) >= fileListsMax {
-		clear(f.m) // crude, and enough until a real LRU is wanted
+// commitOf is the commit ref names, for a read cached by commit id, and
+// the repo's generation now when ref is a branch or tag, for its ETag (a
+// cached answer's is when it was stored). ok is false, and the caller
+// reads by ref uncached, without a results cache (no extra call is made
+// then), for an empty ref, or when gitdb can't resolve it, so that errors
+// are the read's own.
+func (g *Git) commitOf(ctx context.Context, k server.RepoKey, ref string) (string, server.Pin, bool) {
+	if commitID.MatchString(ref) {
+		return ref, server.Pin{}, true
 	}
-	f.m[key] = v
+	if ref == "" || g.results == nil {
+		return "", server.Pin{}, false
+	}
+	r, err := g.c.Commit.GetCommit(as(ctx), &gitv1.GetCommitRequest{Header: read(k), Revision: ref})
+	if err != nil || !commitID.MatchString(r.GetCommit().GetId()) {
+		return "", server.Pin{}, false
+	}
+	return r.GetCommit().GetId(), pin(r.GetHeader()), true
 }
 
 // CompareFiles is one page of a comparison's patches: the file list (cached
 // by the two ids), then CompareDiff limited to the page's paths.
 func (g *Git) CompareFiles(ctx context.Context, k server.RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, server.Pin, error) {
-	key := fmt.Sprintf("%d\x00%s\x00%s", k.GitdbID, baseID, headID)
-	list, ok := g.files.get(key)
-	if !ok {
-		r, err := g.c.Diff.FileList(as(ctx), &gitv1.FileListRequest{Header: read(k), Base: baseID, Head: headID})
-		if err != nil {
-			return nil, 0, server.Pin{}, statusError(err)
-		}
-		list = r.GetFiles()
-		g.files.put(key, list)
+	listFiles := func(ctx context.Context) (*gitv1.FileListResponse, error) {
+		return g.c.Diff.FileList(as(ctx), &gitv1.FileListRequest{Header: read(k), Base: baseID, Head: headID})
 	}
+	var fl *gitv1.FileListResponse
+	var err error
+	if commitID.MatchString(baseID) && commitID.MatchString(headID) {
+		fl, err = g.files.Get(ctx, fmt.Sprintf("%d:%s:%s", k.GitdbID, baseID, headID), listFiles)
+	} else {
+		fl, err = listFiles(ctx)
+	}
+	if err != nil {
+		return nil, 0, server.Pin{}, statusError(err)
+	}
+	list := fl.GetFiles()
 	page := list[min(offset, len(list)):min(offset+limit, len(list))]
 	out := make([]api.FileDiff, 0, len(page))
 	if len(page) == 0 {
@@ -600,6 +634,26 @@ func (g *Git) CompareFiles(ctx context.Context, k server.RepoKey, baseID, headID
 }
 
 func (g *Git) Blame(ctx context.Context, k server.RepoKey, ref, p string, from, to int) (api.BlameView, server.Pin, error) {
+	id, pn, ok := g.commitOf(ctx, k, ref)
+	if !ok {
+		return g.blame(ctx, k, ref, p, from, to, "")
+	}
+	key := fmt.Sprintf("%d:%s:%x:%d:%d", k.GitdbID, id, p, from, to)
+	view, err := cache.Get(ctx, g.results, blameKind, key, func(ctx context.Context) (api.BlameView, error) {
+		v, _, err := g.blame(ctx, k, id, p, from, to, id)
+		return v, err
+	})
+	if err != nil {
+		return api.BlameView{}, server.Pin{}, err
+	}
+	// pn is the repo's generation for a branch; a read by commit id, whose
+	// ETag doesn't use it, has none.
+	return view, pn, nil
+}
+
+// blame is gitdb's blame of p at ref; id is ref's commit, or "" for blame
+// to resolve.
+func (g *Git) blame(ctx context.Context, k server.RepoKey, ref, p string, from, to int, id string) (api.BlameView, server.Pin, error) {
 	stream, err := g.c.Blame.Blame(as(ctx), &gitv1.BlameRequest{Header: read(k), Revision: ref, Path: []byte(p),
 		FirstLine: int32(from), LastLine: int32(to)})
 	if err != nil {
@@ -635,12 +689,15 @@ func (g *Git) Blame(ctx context.Context, k server.RepoKey, ref, p string, from, 
 		view.Truncated = view.Truncated || m.GetTruncated()
 	}
 	// Blame names the revision it read in no field of its own; the first
-	// range's commit is not it. Resolve it, cheaply.
-	c, err := g.c.Commit.GetCommit(as(ctx), &gitv1.GetCommitRequest{Header: read(k), Revision: ref})
-	if err != nil {
-		return api.BlameView{}, server.Pin{}, statusError(err)
+	// range's commit is not it. Resolve it, cheaply, unless it is known.
+	if id == "" {
+		c, err := g.c.Commit.GetCommit(as(ctx), &gitv1.GetCommitRequest{Header: read(k), Revision: ref})
+		if err != nil {
+			return api.BlameView{}, server.Pin{}, statusError(err)
+		}
+		id = c.GetCommit().GetId()
 	}
-	view.CommitId = c.GetCommit().GetId()
+	view.CommitId = id
 	return view, pn, nil
 }
 
@@ -655,6 +712,17 @@ func (g *Git) Generation(ctx context.Context, k server.RepoKey) (int64, error) {
 }
 
 func (g *Git) Languages(ctx context.Context, k server.RepoKey, revision string) ([]server.Language, error) {
+	id, _, ok := g.commitOf(ctx, k, revision)
+	if !ok {
+		return g.languages(ctx, k, revision)
+	}
+	return cache.Get(ctx, g.results, languageKind, fmt.Sprintf("%d:%s", k.GitdbID, id), func(ctx context.Context) ([]server.Language, error) {
+		return g.languages(ctx, k, id)
+	})
+}
+
+// languages is gitdb's language stats at revision.
+func (g *Git) languages(ctx context.Context, k server.RepoKey, revision string) ([]server.Language, error) {
 	r, err := g.c.Repository.Languages(as(ctx), &gitv1.LanguagesRequest{Header: read(k), Revision: revision})
 	if err != nil {
 		return nil, statusError(err)
@@ -1406,32 +1474,6 @@ func (g *Git) ProvisionUser(ctx context.Context, login string) (int64, string, e
 	return u.ID, u.Name, nil
 }
 
-// changeCache is History's cache of commits' changed paths.
-type changeCache struct {
-	mu sync.Mutex
-	m  map[string][]server.PathChange
-}
-
-// changeCacheMax bounds the cache: a build lists at most 2000 commits
-// (History twice), so this keeps about fifty repos' worth.
-const changeCacheMax = 100_000
-
-func (c *changeCache) get(key string) ([]server.PathChange, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	v, ok := c.m[key]
-	return v, ok
-}
-
-func (c *changeCache) put(key string, v []server.PathChange) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.m) >= changeCacheMax {
-		clear(c.m) // crude, as fileLists is
-	}
-	c.m[key] = v
-}
-
 // historyDiffs is how many commits History diffs at once.
 const historyDiffs = 8
 
@@ -1474,10 +1516,13 @@ func (g *Git) History(ctx context.Context, k server.RepoKey, commit string, n in
 
 // changed is c's changed paths against its first parent.
 func (g *Git) changed(ctx context.Context, k server.RepoKey, c *gitv1.Commit) ([]server.PathChange, error) {
-	key := fmt.Sprintf("%d\x00%s", k.GitdbID, c.GetId())
-	if v, ok := g.changes.get(key); ok {
-		return v, nil
-	}
+	return g.changes.Get(ctx, fmt.Sprintf("%d:%s", k.GitdbID, c.GetId()), func(ctx context.Context) ([]server.PathChange, error) {
+		return g.listChanges(ctx, k, c)
+	})
+}
+
+// listChanges is changed, from gitdb.
+func (g *Git) listChanges(ctx context.Context, k server.RepoKey, c *gitv1.Commit) ([]server.PathChange, error) {
 	var files []*gitv1.FileStat
 	if ps := c.GetParentIds(); len(ps) > 0 {
 		r, err := g.c.Diff.FileList(as(ctx), &gitv1.FileListRequest{Header: read(k), Base: ps[0], Head: c.GetId(), PathsOnly: true})
@@ -1520,7 +1565,6 @@ func (g *Git) changed(ctx context.Context, k server.RepoKey, c *gitv1.Commit) ([
 		}
 		out = append(out, ch)
 	}
-	g.changes.put(key, out)
 	return out, nil
 }
 

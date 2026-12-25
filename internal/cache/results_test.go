@@ -277,3 +277,28 @@ func TestResultsValkey(t *testing.T) {
 		t.Fatalf("a miss marked Valkey down (%v)", err)
 	}
 }
+
+// Local keeps the last n values in the process, in front of Results, and
+// works without Results.
+func TestLocal(t *testing.T) {
+	ctx := context.Background()
+	var n atomic.Int32
+	for _, r := range []*Results{nil, newResults(newMapStore(), 0)} {
+		n.Store(0)
+		l := NewLocal(r, words, 2)
+		for _, k := range []string{"a", "a", "b", "c", "a"} {
+			if _, err := l.Get(ctx, k, counter(&n, []string{k})); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// a, b, c miss; a is the first evicted, so it is computed again
+		// without Results and read from it with.
+		want := int32(4)
+		if r != nil {
+			want = 3
+		}
+		if n.Load() != want {
+			t.Fatalf("with Results %v: computed %d times, want %d", r != nil, n.Load(), want)
+		}
+	}
+}
