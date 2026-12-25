@@ -379,7 +379,9 @@ func (s *Server) answerInvitation(ctx context.Context, id uuid.UUID, accept bool
 	if err != nil {
 		return api.ChatInvitation{}, channelRefused(err)
 	}
-	c := conv{row: db.ChatConversationRow{ID: x.ConversationID, Kind: "channel"}}
+	// A declined invitation leaves the conversation unreadable, so its kind is unknown here: the
+	// audit record carries no kind rather than a guess.
+	c := conv{row: db.ChatConversationRow{ID: x.ConversationID}}
 	if accept {
 		if got, err := s.conversation(ctx, x.ConversationID, false, false); err == nil {
 			c = got

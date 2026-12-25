@@ -112,7 +112,9 @@ func (c conv) audited(ctx context.Context, detail map[string]any) {
 	if detail == nil {
 		detail = map[string]any{}
 	}
-	detail["kind"] = c.row.Kind
+	if c.row.Kind != "" {
+		detail["kind"] = c.row.Kind
+	}
 	if c.iss != nil {
 		detail["number"] = c.iss.Number
 		if c.iss.Confidential {
