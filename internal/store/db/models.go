@@ -469,6 +469,8 @@ type EmergencyOverride struct {
 	EnterpriseID uuid.UUID
 	RepoID       uuid.UUID
 	IssueID      uuid.UUID
+	RepoFullName string
+	IssueNumber  int64
 	PrincipalID  uuid.UUID
 	Reason       string
 	StartedAt    time.Time

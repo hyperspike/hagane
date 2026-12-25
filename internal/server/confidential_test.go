@@ -458,6 +458,9 @@ var checkedFunctions = map[string]string{
 	"hagane_graph_planning_queue":    "repo ids only, returns void",
 	// It excludes confidential issues, at either end of a link.
 	"hagane_graph_planning": "checks",
+	// It refuses an issue the caller can't see (hagane_sees_issue).
+	"hagane_override_start": "checks",
+	"hagane_override_end": "an override's own issue, seen when it started: notes its end there and returns nothing of it",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

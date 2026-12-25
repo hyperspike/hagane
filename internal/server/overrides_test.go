@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/specmeta"
 )
 
 // TestEmergencyOverride: a person with enterprise.overrides.write bypasses
@@ -183,4 +185,77 @@ func contains(xs []string, x string) bool {
 		}
 	}
 	return false
+}
+
+// TestEmergencyOverrideConfidential: an override names only an issue its
+// starter sees; one for a confidential issue, and its reason, are seen only
+// by who sees that issue (and the enterprise's readers), and its event is
+// read as the issue's are. The enterprise's readers list overrides on
+// repos they can't read (here, through a token that reads none).
+func TestEmergencyOverrideConfidential(t *testing.T) {
+	h := newHarness(t)
+	// bob's token reads issues and starts overrides, but no confidential ones.
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES ($1, 'token', $2, $3)`,
+		fixture.Bob, fixture.Hash("bob-narrow"), append(slices.Clone(specmeta.Scopes["issues:write"]), specmeta.Scopes["overrides"]...)); err != nil {
+		t.Fatal(err)
+	}
+	// And this one only issues: as a reader of widgets, not of overrides.
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES ($1, 'token', $2, $3)`,
+		fixture.Bob, fixture.Hash("bob-issues"), specmeta.Scopes["issues:write"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES ($1, 'token', $2, $3)`,
+		fixture.Dave, fixture.Hash("dave-overrides"), specmeta.Scopes["overrides"]); err != nil {
+		t.Fatal(err)
+	}
+	alice, bob, dave := h.as(fixture.TokenAlice), h.as("bob-narrow"), h.as("dave-overrides")
+	hole, err := alice.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "A hole", Confidential: ptr(true)})
+	want(t, "a confidential issue", hole, err, 201)
+	plain, err := alice.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "An outage"})
+	want(t, "an ordinary one", plain, err, 201)
+	g, err := bob.GetIssueWithResponse(ctx, "acme", "widgets", hole.JSON201.Number, nil)
+	want(t, "bob can't see the hole", g, err, 404)
+
+	// Both are the enterprise's owners: bob's token keeps him from the
+	// hole, and dave's reads overrides and no repo.
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO enterprise_members (enterprise_id, principal_id, role_id)
+		SELECT $1, p, r.id FROM roles r, unnest($2::uuid[]) p WHERE r.enterprise_id IS NULL AND r.level = 'enterprise' AND r.name = 'owner'
+		ON CONFLICT (enterprise_id, principal_id) DO UPDATE SET role_id = excluded.role_id`,
+		fixture.EnterpriseAcme, []string{fixture.Bob, fixture.Dave}); err != nil {
+		t.Fatal(err)
+	}
+
+	reason := "The hole is being exploited right now; patching it"
+	body := func(n int64) client.StartEmergencyOverride {
+		return client.StartEmergencyOverride{Repo: "acme/widgets", IssueNumber: n, Reason: reason}
+	}
+	r, err := bob.StartEmergencyOverrideWithResponse(ctx, "acme", body(hole.JSON201.Number))
+	want(t, "bob names the hole", r, err, 404)
+	r, err = bob.StartEmergencyOverrideWithResponse(ctx, "acme", body(plain.JSON201.Number))
+	want(t, "bob names the outage", r, err, 201)
+	r, err = alice.StartEmergencyOverrideWithResponse(ctx, "acme", body(hole.JSON201.Number))
+	want(t, "alice names the hole", r, err, 201)
+	var perm string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT perm FROM events WHERE type = 'override.started' AND actor_id = $1`,
+		fixture.Alice).Scan(&perm); err != nil || perm != "repo.issues.confidential.read" {
+		t.Fatalf("the event's perm %q %v", perm, err)
+	}
+
+	// bob, as a reader of widgets who can't see the hole, sees his own, not alice's.
+	ro, err := h.as("bob-issues").ListRepoEmergencyOverridesWithResponse(ctx, "acme", "widgets")
+	want(t, "bob lists widgets'", ro, err, 200)
+	if len(ro.JSON200.Items) != 1 || ro.JSON200.Items[0].Holder != "bob" {
+		t.Fatalf("bob sees %s", ro.Body)
+	}
+	// dave's token, which reads no repo, lists both.
+	all, err := dave.ListEmergencyOverridesWithResponse(ctx, "acme", nil)
+	want(t, "dave lists", all, err, 200)
+	if len(all.JSON200.Items) != 2 {
+		t.Fatalf("dave sees %s", all.Body)
+	}
+	for _, o := range all.JSON200.Items {
+		if o.Repo != "acme/widgets" || o.IssueNumber == 0 {
+			t.Fatalf("dave sees %+v", o)
+		}
+	}
 }

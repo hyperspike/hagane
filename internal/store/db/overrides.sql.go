@@ -13,7 +13,7 @@ import (
 )
 
 const endOverride = `-- name: EndOverride :one
-SELECT id, enterprise_id, repo_id, issue_id, principal_id, reason, started_at, ends_at, ended_at, ended_by FROM hagane_override_end($1::uuid)
+SELECT id, enterprise_id, repo_id, issue_id, repo_full_name, issue_number, principal_id, reason, started_at, ends_at, ended_at, ended_by FROM hagane_override_end($1::uuid)
 `
 
 func (q *Queries) EndOverride(ctx context.Context, id uuid.UUID) (EmergencyOverride, error) {
@@ -24,6 +24,8 @@ func (q *Queries) EndOverride(ctx context.Context, id uuid.UUID) (EmergencyOverr
 		&i.EnterpriseID,
 		&i.RepoID,
 		&i.IssueID,
+		&i.RepoFullName,
+		&i.IssueNumber,
 		&i.PrincipalID,
 		&i.Reason,
 		&i.StartedAt,
@@ -35,14 +37,14 @@ func (q *Queries) EndOverride(ctx context.Context, id uuid.UUID) (EmergencyOverr
 }
 
 const getOverride = `-- name: GetOverride :one
-SELECT o.id, o.enterprise_id, o.repo_id, o.issue_id, o.principal_id, o.reason, o.started_at, o.ends_at, o.ended_at, o.ended_by, p.login AS holder_login, coalesce(e.login, '') AS ended_by_login, ow.login AS repo_owner, r.name AS repo_name,
-  i.number AS issue_number, (o.ended_at IS NULL AND now() < o.ends_at)::boolean AS active
+SELECT o.id, o.enterprise_id, o.repo_id, o.issue_id, o.repo_full_name, o.issue_number, o.principal_id, o.reason, o.started_at, o.ends_at, o.ended_at, o.ended_by, p.login AS holder_login, coalesce(e.login, '') AS ended_by_login,
+  coalesce(ow.login || '/' || r.name, o.repo_full_name)::text AS repo,
+  (o.ended_at IS NULL AND now() < o.ends_at)::boolean AS active
 FROM emergency_overrides o
 JOIN principals p ON p.id = o.principal_id
 LEFT JOIN principals e ON e.id = o.ended_by
-JOIN repos r ON r.id = o.repo_id
-JOIN orgs ow ON ow.id = r.org_id
-JOIN issues i ON i.id = o.issue_id
+LEFT JOIN repos r ON r.id = o.repo_id
+LEFT JOIN orgs ow ON ow.id = r.org_id
 WHERE o.id = $1
 `
 
@@ -51,6 +53,8 @@ type GetOverrideRow struct {
 	EnterpriseID uuid.UUID
 	RepoID       uuid.UUID
 	IssueID      uuid.UUID
+	RepoFullName string
+	IssueNumber  int64
 	PrincipalID  uuid.UUID
 	Reason       string
 	StartedAt    time.Time
@@ -59,12 +63,11 @@ type GetOverrideRow struct {
 	EndedBy      *uuid.UUID
 	HolderLogin  string
 	EndedByLogin string
-	RepoOwner    string
-	RepoName     string
-	IssueNumber  int64
+	Repo         string
 	Active       bool
 }
 
+// The repo's name now if the caller reads it, else as it was named.
 func (q *Queries) GetOverride(ctx context.Context, id uuid.UUID) (GetOverrideRow, error) {
 	row := q.db.QueryRow(ctx, getOverride, id)
 	var i GetOverrideRow
@@ -73,6 +76,8 @@ func (q *Queries) GetOverride(ctx context.Context, id uuid.UUID) (GetOverrideRow
 		&i.EnterpriseID,
 		&i.RepoID,
 		&i.IssueID,
+		&i.RepoFullName,
+		&i.IssueNumber,
 		&i.PrincipalID,
 		&i.Reason,
 		&i.StartedAt,
@@ -81,23 +86,21 @@ func (q *Queries) GetOverride(ctx context.Context, id uuid.UUID) (GetOverrideRow
 		&i.EndedBy,
 		&i.HolderLogin,
 		&i.EndedByLogin,
-		&i.RepoOwner,
-		&i.RepoName,
-		&i.IssueNumber,
+		&i.Repo,
 		&i.Active,
 	)
 	return i, err
 }
 
 const listOverrides = `-- name: ListOverrides :many
-SELECT o.id, o.enterprise_id, o.repo_id, o.issue_id, o.principal_id, o.reason, o.started_at, o.ends_at, o.ended_at, o.ended_by, p.login AS holder_login, coalesce(e.login, '') AS ended_by_login, ow.login AS repo_owner, r.name AS repo_name,
-  i.number AS issue_number, (o.ended_at IS NULL AND now() < o.ends_at)::boolean AS active
+SELECT o.id, o.enterprise_id, o.repo_id, o.issue_id, o.repo_full_name, o.issue_number, o.principal_id, o.reason, o.started_at, o.ends_at, o.ended_at, o.ended_by, p.login AS holder_login, coalesce(e.login, '') AS ended_by_login,
+  coalesce(ow.login || '/' || r.name, o.repo_full_name)::text AS repo,
+  (o.ended_at IS NULL AND now() < o.ends_at)::boolean AS active
 FROM emergency_overrides o
 JOIN principals p ON p.id = o.principal_id
 LEFT JOIN principals e ON e.id = o.ended_by
-JOIN repos r ON r.id = o.repo_id
-JOIN orgs ow ON ow.id = r.org_id
-JOIN issues i ON i.id = o.issue_id
+LEFT JOIN repos r ON r.id = o.repo_id
+LEFT JOIN orgs ow ON ow.id = r.org_id
 WHERE o.enterprise_id = hagane_current_enterprise()
   AND (NOT $1::boolean OR (o.ended_at IS NULL AND now() < o.ends_at))
   AND ($2::uuid IS NULL OR o.repo_id = $2::uuid)
@@ -118,6 +121,8 @@ type ListOverridesRow struct {
 	EnterpriseID uuid.UUID
 	RepoID       uuid.UUID
 	IssueID      uuid.UUID
+	RepoFullName string
+	IssueNumber  int64
 	PrincipalID  uuid.UUID
 	Reason       string
 	StartedAt    time.Time
@@ -126,13 +131,12 @@ type ListOverridesRow struct {
 	EndedBy      *uuid.UUID
 	HolderLogin  string
 	EndedByLogin string
-	RepoOwner    string
-	RepoName     string
-	IssueNumber  int64
+	Repo         string
 	Active       bool
 }
 
 // The enterprise's overrides, newest first; active only, or a repo's.
+// The repo's name now if the caller reads it, else as it was named.
 func (q *Queries) ListOverrides(ctx context.Context, arg ListOverridesParams) ([]ListOverridesRow, error) {
 	rows, err := q.db.Query(ctx, listOverrides,
 		arg.ActiveOnly,
@@ -152,6 +156,8 @@ func (q *Queries) ListOverrides(ctx context.Context, arg ListOverridesParams) ([
 			&i.EnterpriseID,
 			&i.RepoID,
 			&i.IssueID,
+			&i.RepoFullName,
+			&i.IssueNumber,
 			&i.PrincipalID,
 			&i.Reason,
 			&i.StartedAt,
@@ -160,9 +166,7 @@ func (q *Queries) ListOverrides(ctx context.Context, arg ListOverridesParams) ([
 			&i.EndedBy,
 			&i.HolderLogin,
 			&i.EndedByLogin,
-			&i.RepoOwner,
-			&i.RepoName,
-			&i.IssueNumber,
+			&i.Repo,
 			&i.Active,
 		); err != nil {
 			return nil, err
@@ -235,7 +239,7 @@ func (q *Queries) OverrideUsed(ctx context.Context, arg OverrideUsedParams) (uui
 }
 
 const startOverride = `-- name: StartOverride :one
-SELECT id, enterprise_id, repo_id, issue_id, principal_id, reason, started_at, ends_at, ended_at, ended_by FROM hagane_override_start($1::uuid, $2::bigint, $3::text, $4::int)
+SELECT id, enterprise_id, repo_id, issue_id, repo_full_name, issue_number, principal_id, reason, started_at, ends_at, ended_at, ended_by FROM hagane_override_start($1::uuid, $2::bigint, $3::text, $4::int)
 `
 
 type StartOverrideParams struct {
@@ -258,6 +262,8 @@ func (q *Queries) StartOverride(ctx context.Context, arg StartOverrideParams) (E
 		&i.EnterpriseID,
 		&i.RepoID,
 		&i.IssueID,
+		&i.RepoFullName,
+		&i.IssueNumber,
 		&i.PrincipalID,
 		&i.Reason,
 		&i.StartedAt,

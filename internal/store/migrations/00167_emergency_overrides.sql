@@ -9,6 +9,10 @@ CREATE TABLE emergency_overrides (
   enterprise_id  uuid NOT NULL REFERENCES enterprises(id) ON DELETE CASCADE,
   repo_id        uuid NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
   issue_id       uuid NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  -- Where it was, as it was named at the start: listed so to those who
+  -- may see overrides and can't read the repo or the issue.
+  repo_full_name text NOT NULL,
+  issue_number   bigint NOT NULL,
   principal_id   uuid NOT NULL REFERENCES principals(id) ON DELETE CASCADE,
   reason         text NOT NULL CHECK (length(btrim(reason)) BETWEEN 20 AND 2000),
   started_at     timestamptz NOT NULL,
@@ -21,14 +25,41 @@ CREATE TABLE emergency_overrides (
 CREATE INDEX emergency_overrides_active ON emergency_overrides (repo_id, principal_id, ends_at) WHERE ended_at IS NULL;
 CREATE INDEX emergency_overrides_enterprise ON emergency_overrides (enterprise_id, started_at DESC);
 
+-- The request's enterprise permissions: the principal's, as far as its
+-- credential's permissions allow (a token for repos reads no overrides).
+-- A task's credential has none.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_request_enterprise_perms(eid uuid) RETURNS text[]
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE c uuid := hagane_current_credential(); cred credentials; perms text[];
+BEGIN
+  perms := coalesce(hagane_principal_enterprise_perms(hagane_current_principal(), eid), '{}');
+  IF c IS NULL THEN
+    RETURN perms;
+  END IF;
+  SELECT * INTO cred FROM credentials WHERE id = c;
+  IF NOT FOUND OR cred.task_id IS NOT NULL THEN
+    RETURN '{}';
+  END IF;
+  IF cred.permissions IS NOT NULL THEN
+    perms := hagane_intersect(perms, cred.permissions);
+  END IF;
+  RETURN perms;
+END $$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION hagane_request_enterprise_perms(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_request_enterprise_perms(uuid) TO hagane_app;
+
 -- Read by those who may see the enterprise's overrides, by its holder,
--- and by those who read the repo's issues (the timeline shows it anyway).
+-- and by those who read the repo's issues and see the issue it names (the
+-- timeline shows it anyway): the reason of one for a confidential issue
+-- may say what that issue does.
 -- Written only through the functions below.
 ALTER TABLE emergency_overrides ENABLE ROW LEVEL SECURITY;
 CREATE POLICY emergency_overrides_read ON emergency_overrides FOR SELECT TO hagane_app
   USING (enterprise_id = hagane_current_enterprise() AND (principal_id = hagane_current_principal()
-    OR 'enterprise.overrides.read' = ANY(hagane_principal_enterprise_perms(hagane_current_principal(), enterprise_id))
-    OR 'repo.issues.read' = ANY(hagane_request_repo_perms(repo_id))));
+    OR 'enterprise.overrides.read' = ANY(hagane_request_enterprise_perms(enterprise_id))
+    OR ('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) AND hagane_sees_issue(issue_id))));
 GRANT SELECT ON emergency_overrides TO hagane_app;
 
 -- +goose StatementBegin
@@ -68,14 +99,16 @@ DECLARE me uuid := hagane_current_principal(); r repos; i issues; o emergency_ov
 BEGIN
   SELECT x.* INTO r FROM repos x WHERE x.id = rid AND x.enterprise_id = hagane_current_enterprise() AND x.deleted_at IS NULL;
   IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM principals p WHERE p.id = me AND p.kind = 'user' AND p.deleted_at IS NULL)
-     OR NOT 'enterprise.overrides.write' = ANY(hagane_principal_enterprise_perms(me, r.enterprise_id)) THEN
+     OR NOT 'enterprise.overrides.write' = ANY(hagane_request_enterprise_perms(r.enterprise_id)) THEN
     RAISE EXCEPTION 'only a person with enterprise.overrides.write starts an override' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF minutes IS NULL OR minutes < 1 OR minutes > 240 THEN
     RAISE EXCEPTION 'an override lasts 1 to 240 minutes' USING ERRCODE = 'check_violation';
   END IF;
+  -- One the caller can't read, a confidential one included, is as one
+  -- that doesn't exist.
   SELECT x.* INTO i FROM issues x WHERE x.repo_id = rid AND x.number = num AND x.deleted_at IS NULL;
-  IF NOT FOUND THEN
+  IF NOT FOUND OR NOT hagane_reads_kind(hagane_request_repo_perms(rid), i.kind) OR NOT hagane_sees_issue(i.id) THEN
     RAISE EXCEPTION 'no such issue or pull request' USING ERRCODE = 'no_data_found';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('override:' || rid::text || ':' || me::text, 0));
@@ -83,8 +116,9 @@ BEGIN
     RAISE EXCEPTION 'an override of yours is active on the repo' USING ERRCODE = 'unique_violation',
       CONSTRAINT = 'emergency_overrides_one_active';
   END IF;
-  INSERT INTO emergency_overrides (enterprise_id, repo_id, issue_id, principal_id, reason, started_at, ends_at)
-  VALUES (r.enterprise_id, rid, i.id, me, btrim(why), now(), now() + make_interval(mins => minutes))
+  INSERT INTO emergency_overrides (enterprise_id, repo_id, issue_id, repo_full_name, issue_number, principal_id, reason, started_at, ends_at)
+  VALUES (r.enterprise_id, rid, i.id, (SELECT g.login FROM orgs g WHERE g.id = r.org_id) || '/' || r.name, i.number, me, btrim(why),
+    now(), now() + make_interval(mins => minutes))
   RETURNING * INTO o;
   INSERT INTO issue_events (issue_id, repo_id, kind, actor_id, data, at)
   VALUES (i.id, rid, 'override_started', me,
@@ -102,7 +136,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'no such override' USING ERRCODE = 'no_data_found';
   END IF;
-  IF o.principal_id <> me AND NOT 'enterprise.overrides.write' = ANY(hagane_principal_enterprise_perms(me, o.enterprise_id)) THEN
+  IF o.principal_id <> me AND NOT 'enterprise.overrides.write' = ANY(hagane_request_enterprise_perms(o.enterprise_id)) THEN
     RAISE EXCEPTION 'only its holder, or another with enterprise.overrides.write, ends an override'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
@@ -177,3 +211,4 @@ DROP FUNCTION hagane_override_end(uuid);
 DROP FUNCTION hagane_override_start(uuid, bigint, text, int);
 DROP FUNCTION hagane_active_override(uuid, uuid, timestamptz);
 DROP TABLE emergency_overrides;
+DROP FUNCTION hagane_request_enterprise_perms(uuid);

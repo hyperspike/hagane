@@ -73,7 +73,12 @@ func (s *Server) StartEmergencyOverride(ctx context.Context, req api.StartEmerge
 	st.orgID = uuid.MustParse(repo.OrgID)
 	st.detail = map[string]any{"override": o.ID, "repo": out.Repo, "issue_number": out.IssueNumber, "reason": o.Reason,
 		"minutes": minutes, "ends_at": o.EndsAt}
-	emitIn(ctx, repo, "override.started", "repo.issues.read", map[string]any{
+	// It's read as its thread's events are.
+	iss, err := q(ctx).GetIssue(ctx, db.GetIssueParams{RepoID: a.RepoID, Number: b.IssueNumber})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	emitIn(ctx, repo, "override.started", issuePerm(iss.Confidential), map[string]any{
 		"override": overridePayload(out), "issue": map[string]any{"number": out.IssueNumber},
 		"repository": map[string]any{"id": repo.ID, "full_name": out.Repo}})
 	return api.StartEmergencyOverride201JSONResponse(out), nil
@@ -153,7 +158,7 @@ func overrideAPI(ctx context.Context, id uuid.UUID) (api.EmergencyOverride, erro
 }
 
 func overrideRow(r db.GetOverrideRow) api.EmergencyOverride {
-	out := api.EmergencyOverride{Id: r.ID, Repo: r.RepoOwner + "/" + r.RepoName, IssueNumber: r.IssueNumber, Holder: r.HolderLogin,
+	out := api.EmergencyOverride{Id: r.ID, Repo: r.Repo, IssueNumber: r.IssueNumber, Holder: r.HolderLogin,
 		Reason: r.Reason, Active: r.Active, StartedAt: r.StartedAt, EndsAt: r.EndsAt, EndedBy: r.EndedByLogin}
 	if r.EndedAt != nil {
 		out.EndedAt = *r.EndedAt
