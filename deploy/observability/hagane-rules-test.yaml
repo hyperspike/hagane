@@ -34,6 +34,8 @@ tests:
         values: '0+300x30'
       - series: 'hagane_cache_errors_total{use="ratelimit",instance="h1"}'
         values: '0+5x30'
+      - series: 'hagane_cache_errors_total{use="cache",instance="h2"}'
+        values: '0+5x30'
     alert_rule_test:
       - eval_time: 25m
         alertname: HaganeRateLimiting
@@ -49,6 +51,13 @@ tests:
             exp_annotations:
               summary: "Hagane's calls to Valkey fail"
               description: "Rate limits fall back to each process's own buckets, so a principal gets its budget once per replica. Check Valkey and HAGANE_VALKEY_URL."
+      - eval_time: 20m
+        alertname: HaganeCacheFailing
+        exp_alerts:
+          - exp_labels: {severity: info}
+            exp_annotations:
+              summary: "Hagane's results cache can't reach Valkey"
+              description: "Nothing is wrong, only slower: results are computed each time. Check Valkey and HAGANE_VALKEY_CACHE_URL, or HAGANE_VALKEY_URL when that is unset."
       - eval_time: 20m
         alertname: HaganeServerErrors
         exp_alerts:

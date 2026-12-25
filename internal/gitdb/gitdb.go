@@ -44,6 +44,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signing"
@@ -59,6 +60,9 @@ type Config struct {
 	Token string
 	// Insecure dials gRPC without TLS (tests, unix sockets).
 	Insecure bool
+	// Results is the read-through cache for results fixed by commit ids;
+	// nil for none.
+	Results *cache.Results
 }
 
 // Git implements server.Git on gitdb.
@@ -68,6 +72,9 @@ type Git struct {
 	// changes caches each commit's changed paths, by gitdb repo and
 	// commit id: a commit's diff with its parent never changes.
 	changes changeCache
+
+	// results is the read-through cache (nil: none).
+	results *cache.Results
 
 	forgeMu   sync.Mutex
 	forgeKeys []signing.ForgeKey
@@ -91,7 +98,7 @@ func New(cfg Config) (*Git, error) {
 		return nil, err
 	}
 	return &Git{c: c, files: fileLists{m: map[string][]*gitv1.FileStat{}},
-		changes: changeCache{m: map[string][]server.PathChange{}}}, nil
+		changes: changeCache{m: map[string][]server.PathChange{}}, results: cfg.Results}, nil
 }
 
 // Close closes the connection.
@@ -1539,7 +1546,9 @@ func (g *Git) RevokeSSHKey(ctx context.Context, id int64) error {
 
 // --- secret scanning (admin API) ---
 
-func gitdbRepo(id int64) *gitv1.Repository { return &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}} }
+func gitdbRepo(id int64) *gitv1.Repository {
+	return &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}}
+}
 
 // RepoProtection is gitdb repo id's protection level.
 func (g *Git) RepoProtection(ctx context.Context, repo int64) (string, error) {

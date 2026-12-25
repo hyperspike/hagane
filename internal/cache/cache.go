@@ -1,6 +1,9 @@
 // Package cache is Hagane's connection to Valkey (HAGANE_VALKEY_URL),
-// shared by everything that needs state common to every Hagane process:
-// first the rate limits' buckets.
+// shared by everything that needs state common to every Hagane process,
+// such as the rate limits' buckets, and its read-through cache of results
+// that can be computed again (Results), on HAGANE_VALKEY_CACHE_URL when
+// that is set and on HAGANE_VALKEY_URL otherwise
+// (docs/design/caching.md).
 //
 // A standalone server and a cluster are both supported, and the client
 // tells which it was given; a cluster can be given several seed addresses
@@ -15,7 +18,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -29,8 +31,10 @@ type Cache struct {
 	Client valkey.Client
 }
 
-// Config is what FromEnv reads.
+// Config is what ConfigFromEnv reads.
 type Config struct {
+	// Env is the settings' prefix, for errors: HAGANE_VALKEY when empty.
+	Env          string
 	URL          string
 	CAFile       string
 	CertFile     string
@@ -39,10 +43,21 @@ type Config struct {
 }
 
 // ConfigFromEnv reads the HAGANE_VALKEY_ settings.
-func ConfigFromEnv() Config {
-	return Config{URL: os.Getenv("HAGANE_VALKEY_URL"), CAFile: os.Getenv("HAGANE_VALKEY_CA_FILE"),
-		CertFile: os.Getenv("HAGANE_VALKEY_CERT_FILE"), KeyFile: os.Getenv("HAGANE_VALKEY_KEY_FILE"),
-		PasswordFile: os.Getenv("HAGANE_VALKEY_PASSWORD_FILE")}
+func ConfigFromEnv() Config { return ConfigFromEnvPrefix("HAGANE_VALKEY") }
+
+// ConfigFromEnvPrefix reads prefix's _URL, _CA_FILE, _CERT_FILE,
+// _KEY_FILE and _PASSWORD_FILE.
+func ConfigFromEnvPrefix(prefix string) Config {
+	return Config{Env: prefix, URL: os.Getenv(prefix + "_URL"), CAFile: os.Getenv(prefix + "_CA_FILE"),
+		CertFile: os.Getenv(prefix + "_CERT_FILE"), KeyFile: os.Getenv(prefix + "_KEY_FILE"),
+		PasswordFile: os.Getenv(prefix + "_PASSWORD_FILE")}
+}
+
+func (cfg Config) env() string {
+	if cfg.Env == "" {
+		return "HAGANE_VALKEY"
+	}
+	return cfg.Env
 }
 
 // Open connects to cfg.URL and checks the server answers. With no URL it
@@ -74,6 +89,7 @@ func Options(cfg Config) (valkey.ClientOption, error) {
 	if err != nil {
 		return opt, err
 	}
+	e := cfg.env()
 	// Nothing here reads through the client-side cache, and managed
 	// services may refuse CLIENT TRACKING.
 	opt.DisableCache = true
@@ -81,27 +97,27 @@ func Options(cfg Config) (valkey.ClientOption, error) {
 	opt.Dialer.Timeout = 5 * time.Second
 	opt.ConnWriteTimeout = 5 * time.Second
 	if (cfg.CAFile != "" || cfg.CertFile != "") && opt.TLSConfig == nil {
-		return opt, errors.New("HAGANE_VALKEY_CA_FILE and _CERT_FILE need a valkeys:// URL")
+		return opt, fmt.Errorf("%s_CA_FILE and _CERT_FILE need a valkeys:// URL", e)
 	}
 	if opt.TLSConfig != nil {
 		opt.TLSConfig.MinVersion = tls.VersionTLS12
 		if cfg.CAFile != "" {
 			pem, err := os.ReadFile(cfg.CAFile)
 			if err != nil {
-				return opt, fmt.Errorf("HAGANE_VALKEY_CA_FILE: %w", err)
+				return opt, fmt.Errorf("%s_CA_FILE: %w", e, err)
 			}
 			pool := x509.NewCertPool()
 			if !pool.AppendCertsFromPEM(pem) {
-				return opt, errors.New("HAGANE_VALKEY_CA_FILE has no PEM certificates")
+				return opt, fmt.Errorf("%s_CA_FILE has no PEM certificates", e)
 			}
 			opt.TLSConfig.RootCAs = pool
 		}
 		if (cfg.CertFile == "") != (cfg.KeyFile == "") {
-			return opt, errors.New("HAGANE_VALKEY_CERT_FILE and HAGANE_VALKEY_KEY_FILE go together")
+			return opt, fmt.Errorf("%s_CERT_FILE and %s_KEY_FILE go together", e, e)
 		}
 		if cfg.CertFile != "" {
 			if _, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile); err != nil {
-				return opt, fmt.Errorf("HAGANE_VALKEY_CERT_FILE: %w", err)
+				return opt, fmt.Errorf("%s_CERT_FILE: %w", e, err)
 			}
 			certFile, keyFile := cfg.CertFile, cfg.KeyFile
 			opt.TLSConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
@@ -112,10 +128,10 @@ func Options(cfg Config) (valkey.ClientOption, error) {
 	}
 	if cfg.PasswordFile != "" {
 		if opt.Password != "" {
-			return opt, errors.New("HAGANE_VALKEY_PASSWORD_FILE and a password in HAGANE_VALKEY_URL are one too many")
+			return opt, fmt.Errorf("%s_PASSWORD_FILE and a password in %s_URL are one too many", e, e)
 		}
 		if _, err := readSecret(cfg.PasswordFile); err != nil {
-			return opt, fmt.Errorf("HAGANE_VALKEY_PASSWORD_FILE: %w", err)
+			return opt, fmt.Errorf("%s_PASSWORD_FILE: %w", e, err)
 		}
 		user, file := opt.Username, cfg.PasswordFile
 		opt.AuthCredentialsFn = func(valkey.AuthCredentialsContext) (valkey.AuthCredentials, error) {

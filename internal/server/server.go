@@ -25,6 +25,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/geoip"
 	"github.com/hyperspike/hagane/internal/issuer"
@@ -85,7 +86,10 @@ type Server struct {
 	registry *registry
 
 	// limiter is the rate limits (RateLimit); nil for none.
-	limiter      *ratelimit.Limiter
+	limiter *ratelimit.Limiter
+	// results is the read-through cache of results that can be computed
+	// again; nil for none (docs/design/caching.md).
+	results      *cache.Results
 	rateSettings rateSettings
 	// sigStore is the signals database, and signals its writer; nil for
 	// none, when nothing is recorded (security-signals.md §2).
@@ -154,6 +158,9 @@ type Options struct {
 	Registry RegistryOptions
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
+	// Results is the read-through cache; without it, everything is
+	// computed each time.
+	Results *cache.Results
 	// Signals is the security signals database; without it, no signals are
 	// recorded. RunSignals runs its workers.
 	Signals *signals.Store
@@ -181,6 +188,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
+	s.results = opts.Results
 	s.geo = opts.Geo
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {

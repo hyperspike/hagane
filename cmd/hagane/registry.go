@@ -182,12 +182,16 @@ func registryCmd(ctx context.Context) error {
 	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
 		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
 	go refreshBundles(ctx, sv)
-	limiter, stopCache, err := rateLimits(ctx)
+	valkeyState, results, closeValkey, err := openValkey(ctx)
 	if err != nil {
 		return err
 	}
-	defer stopCache()
-	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Limiter: limiter})
+	defer closeValkey()
+	limiter, err := rateLimits(valkeyState)
+	if err != nil {
+		return err
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Limiter: limiter, Results: results})
 	mux := http.NewServeMux()
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

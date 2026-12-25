@@ -89,6 +89,15 @@
 //	                             more of a cluster's nodes; HAGANE_VALKEY_CA_FILE,
 //	                             _CERT_FILE, _KEY_FILE and _PASSWORD_FILE
 //	                             (internal/cache). Unset, there's none
+//	HAGANE_VALKEY_CACHE_URL      another Valkey for the results cache alone,
+//	                             which may evict (docs/design/caching.md),
+//	                             with HAGANE_VALKEY_CACHE_CA_FILE and the rest
+//	                             as above; unset, the cache shares
+//	                             HAGANE_VALKEY_URL, which must then be sized
+//	                             not to evict (evicting a rate-limit bucket
+//	                             refills it). With neither, nothing is cached
+//	HAGANE_CACHE_MAX_VALUE       the largest value the results cache stores,
+//	                             in bytes (default 5 MiB)
 //	HAGANE_RATE_LIMITS           off for no per-principal rate limits; on by
 //	                             default, shared in Valkey or, without it, per
 //	                             process (internal/ratelimit)
@@ -798,12 +807,18 @@ func serve(ctx context.Context, args []string) error {
 	}
 	addr := listenAddr()
 
+	valkeyState, results, closeValkey, err := openValkey(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeValkey()
+
 	var git server.Git
 	var graph server.Graph
 	graphName := "none (HAGANE_GRAPH_DATABASE_URL is unset)"
 	gitdbName := "fake (in memory)"
 	if a := os.Getenv("HAGANE_GITDB_ADDR"); a != "" {
-		g, err := dialGitdb()
+		g, err := dialGitdb(results)
 		if err != nil {
 			return err
 		}
@@ -942,11 +957,10 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	limiter, stopCache, err := rateLimits(ctx)
+	limiter, err := rateLimits(valkeyState)
 	if err != nil {
 		return err
 	}
-	defer stopCache()
 	sigs, closeSignals, err := openSignals(ctx, dsn)
 	if err != nil {
 		return err
@@ -959,7 +973,7 @@ func serve(ctx context.Context, args []string) error {
 	defer geo.Close()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter, Signals: sigs, Geo: geo})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1180,13 +1194,13 @@ func (fakePurge) PurgeRepo(context.Context, int64) error { return nil }
 func (fakePurge) EraseUser(context.Context, int64) error { return nil }
 func (fakePurge) EraseOrg(context.Context, string) error { return nil }
 
-func dialGitdb() (*gitdb.Git, error) {
+func dialGitdb(results *cache.Results) (*gitdb.Git, error) {
 	a, err := env("HAGANE_GITDB_ADDR")
 	if err != nil {
 		return nil, err
 	}
 	return gitdb.New(gitdb.Config{Addr: a,
-		Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1"})
+		Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1", Results: results})
 }
 
 // serveAuthz serves gitdb's AuthzProvider on l until stopped.
@@ -1241,7 +1255,7 @@ func syncUsers(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	g, err := dialGitdb()
+	g, err := dialGitdb(nil)
 	if err != nil {
 		return err
 	}
@@ -1401,29 +1415,63 @@ func graphQueue(m *telemetry.Metrics, pool *pgxpool.Pool) {
 	})
 }
 
+// openValkey connects to Valkey: state that every process shares, such
+// as the rate limits' buckets, on HAGANE_VALKEY_URL, and the results
+// cache on HAGANE_VALKEY_CACHE_URL, or on the first when that is unset.
+// Either is nil without its URL. closeAll closes what was opened.
+func openValkey(ctx context.Context) (state *cache.Cache, results *cache.Results, closeAll func(), err error) {
+	max := cache.DefaultMaxValue
+	if v := os.Getenv("HAGANE_CACHE_MAX_VALUE"); v != "" {
+		if max, err = strconv.Atoi(v); err != nil || max <= 0 {
+			return nil, nil, nil, fmt.Errorf("HAGANE_CACHE_MAX_VALUE %q isn't a number of bytes", v)
+		}
+	}
+	state, err = cache.Open(ctx, cache.ConfigFromEnv())
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("HAGANE_VALKEY_URL: %w", err)
+	}
+	closeAll = func() {
+		if state != nil {
+			state.Close()
+		}
+	}
+	cacheCfg := cache.ConfigFromEnvPrefix("HAGANE_VALKEY_CACHE")
+	rc := state
+	switch {
+	case cacheCfg.URL != "":
+		if rc, err = cache.Open(ctx, cacheCfg); err != nil {
+			closeAll()
+			return nil, nil, nil, fmt.Errorf("HAGANE_VALKEY_CACHE_URL: %w", err)
+		}
+		closeState := closeAll
+		closeAll = func() { rc.Close(); closeState() }
+		slog.Info("results cache: in valkey (HAGANE_VALKEY_CACHE_URL)", "max_value", max)
+	case state != nil:
+		slog.Info("results cache: in valkey (HAGANE_VALKEY_URL, shared with the rate limits)", "max_value", max)
+	default:
+		slog.Info("results cache: none (HAGANE_VALKEY_URL is unset)")
+	}
+	return state, cache.NewResults(rc, max), closeAll, nil
+}
+
 // rateLimits is the per-principal rate limits, their buckets shared in
-// Valkey when HAGANE_VALKEY_URL names one, and kept in this process
-// otherwise; HAGANE_RATE_LIMITS=off is none. The function closes the
-// connection.
-func rateLimits(ctx context.Context) (*ratelimit.Limiter, func(), error) {
+// Valkey (state) when there is one, and kept in this process otherwise;
+// HAGANE_RATE_LIMITS=off is none.
+func rateLimits(state *cache.Cache) (*ratelimit.Limiter, error) {
 	switch v := os.Getenv("HAGANE_RATE_LIMITS"); v {
 	case "", "on":
 	case "off":
 		slog.Warn("rate limits: off (HAGANE_RATE_LIMITS)")
-		return nil, func() {}, nil
+		return nil, nil
 	default:
-		return nil, nil, fmt.Errorf("HAGANE_RATE_LIMITS is on or off, not %q", v)
+		return nil, fmt.Errorf("HAGANE_RATE_LIMITS is on or off, not %q", v)
 	}
-	c, err := cache.Open(ctx, cache.ConfigFromEnv())
-	if err != nil {
-		return nil, nil, fmt.Errorf("HAGANE_VALKEY_URL: %w", err)
-	}
-	if c == nil {
+	if state == nil {
 		slog.Info("rate limits: buckets in this process (HAGANE_VALKEY_URL is unset)")
-		return ratelimit.New(nil), func() {}, nil
+		return ratelimit.New(nil), nil
 	}
 	slog.Info("rate limits: buckets in valkey")
-	return ratelimit.New(c), c.Close, nil
+	return ratelimit.New(state), nil
 }
 
 // serveMetrics serves /metrics, /healthz and /readyz on
