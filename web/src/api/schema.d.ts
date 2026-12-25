@@ -2267,6 +2267,34 @@ export interface paths {
         patch: operations["updateEnterpriseIdentityProvider"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate a SAML provider's service-provider key
+         * @description Makes a new key and certificate current for a SAML provider: Hagane's
+         *     requests are signed with it, and its metadata offers it for
+         *     encryption. The previous key still decrypts, and stays in the
+         *     metadata, for 7 days, so the IdP can be given the new certificate
+         *     without a gap. 503 when the server has no secret store.
+         */
+        post: operations["rotateEnterpriseIdpSamlKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/import-connections": {
         parameters: {
             query?: never;
@@ -18198,6 +18226,16 @@ export interface components {
             sp_entity_id: string;
             /** @description Where the IdP posts its Response (HTTP-POST). */
             acs_url: string;
+            /** @description Hagane's SingleLogoutService, for the IdP's LogoutRequests and its answers to Hagane's (HTTP-Redirect or HTTP-POST). */
+            sp_slo_url: string;
+            /** @description The IdP's HTTP-Redirect SingleLogoutService; "" for none, when signing out is only Hagane's. */
+            slo_url: string;
+            /** @description Hagane's own certificates for this provider, the current one first: it signs Hagane's requests, and assertions may be encrypted to it. One rotated out still decrypts until its retires_at. Empty when the server has no secret store to keep the key in, or before the provider's first use. */
+            sp_certificates: components["schemas"]["IdpSAMLSPCertificate"][];
+            /** @description Sign-in started at the IdP (an unsolicited Response) is taken. Off by default: such a sign-in isn't tied to this browser, so a page can sign someone in as someone else (login CSRF). */
+            allow_idp_initiated: boolean;
+            /** @description A Response whose assertion isn't encrypted to Hagane's certificate is refused. */
+            require_encrypted_assertions: boolean;
             /** @description Hagane's service-provider metadata, to load into the IdP. */
             sp_metadata_url: string;
             /** @description The IdP's HTTP-Redirect SingleSignOnService. */
@@ -18215,6 +18253,22 @@ export interface components {
             /** @description The certificate's SHA-256 fingerprint, hex. */
             sha256: string;
         };
+        IdpSAMLSPCertificate: {
+            subject: string;
+            /** Format: date-time */
+            not_after: string;
+            /** @description The certificate's SHA-256 fingerprint, hex. */
+            sha256: string;
+            /** @description The certificate, PEM, to give the IdP. */
+            pem: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description For one rotated out: when it stops decrypting and leaves the metadata.
+             */
+            retires_at?: string;
+        };
         CreateEnterpriseIdentityProvider: {
             slug: string;
             kind?: components["schemas"]["IdpKind"];
@@ -18228,8 +18282,12 @@ export interface components {
             subject_claim?: string;
             /** @description Must include openid; openid, profile and email by default. Not for kind saml. */
             scopes?: string[];
-            /** @description For kind saml, and required for it: the IdP's metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate. */
+            /** @description For kind saml, and required for it: the IdP's metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL and name a signing certificate. It may want them signed only on a server with a secret store. */
             saml_metadata?: string;
+            /** @description For kind saml: take sign-in started at the IdP. Off by default. */
+            saml_allow_idp_initiated?: boolean;
+            /** @description For kind saml: refuse assertions not encrypted to Hagane. Off by default. */
+            saml_require_encrypted_assertions?: boolean;
             display_name?: string;
             auto_provision?: boolean;
             session_ttl?: number;
@@ -18244,6 +18302,10 @@ export interface components {
             scopes?: string[];
             /** @description For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider's. */
             saml_metadata?: string;
+            /** @description For kind saml: take sign-in started at the IdP. */
+            saml_allow_idp_initiated?: boolean;
+            /** @description For kind saml: refuse assertions not encrypted to Hagane. */
+            saml_require_encrypted_assertions?: boolean;
             display_name?: string;
             auto_provision?: boolean;
             session_ttl?: number;
@@ -22533,6 +22595,34 @@ export interface operations {
         };
         responses: {
             /** @description The provider, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseIdentityProvider"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rotateEnterpriseIdpSamlKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider, with its certificates as they are now. */
             200: {
                 headers: {
                     [name: string]: unknown;

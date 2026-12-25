@@ -233,6 +233,49 @@ func (q *Queries) SAMLConsume(ctx context.Context, arg SAMLConsumeParams) (bool,
 	return fresh, err
 }
 
+const sAMLLogout = `-- name: SAMLLogout :many
+SELECT credential_id::uuid AS credential_id, login::text AS login
+FROM hagane_saml_logout($1::uuid, $2::text, $3::text[],
+  $4::timestamptz)
+`
+
+type SAMLLogoutParams struct {
+	ProviderID     uuid.UUID
+	NameID         string
+	SessionIndexes []string
+	At             time.Time
+}
+
+type SAMLLogoutRow struct {
+	CredentialID uuid.UUID
+	Login        string
+}
+
+func (q *Queries) SAMLLogout(ctx context.Context, arg SAMLLogoutParams) ([]SAMLLogoutRow, error) {
+	rows, err := q.db.Query(ctx, sAMLLogout,
+		arg.ProviderID,
+		arg.NameID,
+		arg.SessionIndexes,
+		arg.At,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SAMLLogoutRow{}
+	for rows.Next() {
+		var i SAMLLogoutRow
+		if err := rows.Scan(&i.CredentialID, &i.Login); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sAMLMetadata = `-- name: SAMLMetadata :one
 SELECT coalesce(hagane_saml_metadata($1::text), '')::text AS metadata
 `
@@ -243,6 +286,143 @@ func (q *Queries) SAMLMetadata(ctx context.Context, slug string) (string, error)
 	var metadata string
 	err := row.Scan(&metadata)
 	return metadata, err
+}
+
+const sAMLOptions = `-- name: SAMLOptions :one
+SELECT allow_idp_initiated::boolean AS allow_idp_initiated, require_encrypted::boolean AS require_encrypted
+FROM hagane_saml_options($1::text)
+`
+
+type SAMLOptionsRow struct {
+	AllowIdpInitiated bool
+	RequireEncrypted  bool
+}
+
+func (q *Queries) SAMLOptions(ctx context.Context, slug string) (SAMLOptionsRow, error) {
+	row := q.db.QueryRow(ctx, sAMLOptions, slug)
+	var i SAMLOptionsRow
+	err := row.Scan(&i.AllowIdpInitiated, &i.RequireEncrypted)
+	return i, err
+}
+
+const sAMLSPKeyInit = `-- name: SAMLSPKeyInit :one
+SELECT id::uuid AS id, sealed_key::text AS sealed_key, certificate::bytea AS certificate
+FROM hagane_saml_sp_key_init($1::uuid, $2::uuid, $3::text,
+  $4::bytea, $5::timestamptz)
+`
+
+type SAMLSPKeyInitParams struct {
+	ProviderID  uuid.UUID
+	ID          uuid.UUID
+	SealedKey   string
+	Certificate []byte
+	At          time.Time
+}
+
+type SAMLSPKeyInitRow struct {
+	ID          uuid.UUID
+	SealedKey   string
+	Certificate []byte
+}
+
+func (q *Queries) SAMLSPKeyInit(ctx context.Context, arg SAMLSPKeyInitParams) (SAMLSPKeyInitRow, error) {
+	row := q.db.QueryRow(ctx, sAMLSPKeyInit,
+		arg.ProviderID,
+		arg.ID,
+		arg.SealedKey,
+		arg.Certificate,
+		arg.At,
+	)
+	var i SAMLSPKeyInitRow
+	err := row.Scan(&i.ID, &i.SealedKey, &i.Certificate)
+	return i, err
+}
+
+const sAMLSPKeys = `-- name: SAMLSPKeys :many
+SELECT id::uuid AS id, sealed_key::text AS sealed_key, certificate::bytea AS certificate,
+  created_at::timestamptz AS created_at,
+  (retired_at IS NOT NULL)::boolean AS retired, coalesce(retired_at, created_at)::timestamptz AS retired_at
+FROM hagane_saml_sp_keys($1::uuid, $2::timestamptz)
+`
+
+type SAMLSPKeysParams struct {
+	ProviderID uuid.UUID
+	At         time.Time
+}
+
+type SAMLSPKeysRow struct {
+	ID          uuid.UUID
+	SealedKey   string
+	Certificate []byte
+	CreatedAt   time.Time
+	Retired     bool
+	RetiredAt   time.Time
+}
+
+func (q *Queries) SAMLSPKeys(ctx context.Context, arg SAMLSPKeysParams) ([]SAMLSPKeysRow, error) {
+	rows, err := q.db.Query(ctx, sAMLSPKeys, arg.ProviderID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SAMLSPKeysRow{}
+	for rows.Next() {
+		var i SAMLSPKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SealedKey,
+			&i.Certificate,
+			&i.CreatedAt,
+			&i.Retired,
+			&i.RetiredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sessionSAML = `-- name: SessionSAML :one
+SELECT provider_id::uuid AS provider_id, slug::text AS slug, name_id::text AS name_id, session_index::text AS session_index
+FROM hagane_session_saml($1::bytea)
+`
+
+type SessionSAMLRow struct {
+	ProviderID   uuid.UUID
+	Slug         string
+	NameID       string
+	SessionIndex string
+}
+
+func (q *Queries) SessionSAML(ctx context.Context, secretHash []byte) (SessionSAMLRow, error) {
+	row := q.db.QueryRow(ctx, sessionSAML, secretHash)
+	var i SessionSAMLRow
+	err := row.Scan(
+		&i.ProviderID,
+		&i.Slug,
+		&i.NameID,
+		&i.SessionIndex,
+	)
+	return i, err
+}
+
+const sessionSAMLSet = `-- name: SessionSAMLSet :exec
+SELECT hagane_session_saml_set($1::uuid, $2::text, $3::text)
+`
+
+type SessionSAMLSetParams struct {
+	CredentialID uuid.UUID
+	NameID       string
+	SessionIndex string
+}
+
+func (q *Queries) SessionSAMLSet(ctx context.Context, arg SessionSAMLSetParams) error {
+	_, err := q.db.Exec(ctx, sessionSAMLSet, arg.CredentialID, arg.NameID, arg.SessionIndex)
+	return err
 }
 
 const signInProviders = `-- name: SignInProviders :many

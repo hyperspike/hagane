@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -60,9 +62,32 @@ func (s *Server) withSAML(ctx context.Context, eid uuid.UUID, out *api.Enterpris
 	}
 	entity, acs := samlmeta.SPPaths(out.Slug)
 	out.Saml = api.IdpSAML{SpEntityId: s.baseURL + entity, SpMetadataUrl: s.baseURL + entity, AcsUrl: s.baseURL + acs,
-		Certificates: []api.IdpSAMLCertificate{}}
+		SpSloUrl: s.baseURL + samlmeta.SLOPath(out.Slug), Certificates: []api.IdpSAMLCertificate{}, SpCertificates: []api.IdpSAMLSPCertificate{}}
+	opts, err := q(ctx).IdpSAMLOptions(ctx, db.IdpSAMLOptionsParams{EnterpriseID: eid, Slug: out.Slug})
+	if err != nil && !store.NotFound(err) {
+		return internalError(err)
+	}
+	out.Saml.AllowIdpInitiated, out.Saml.RequireEncryptedAssertions = opts.SamlAllowIdpInitiated, opts.SamlRequireEncrypted
+	keys, err := q(ctx).IdpSAMLKeys(ctx, db.IdpSAMLKeysParams{EnterpriseID: eid, Slug: out.Slug, At: s.now()})
+	if err != nil {
+		return internalError(err)
+	}
+	for _, k := range keys {
+		c, err := x509.ParseCertificate(k.Certificate)
+		if err != nil {
+			return internalError(err)
+		}
+		d := samlmeta.Describe(c)
+		sc := api.IdpSAMLSPCertificate{Subject: d.Subject, NotAfter: d.NotAfter, Sha256: d.SHA256, CreatedAt: k.CreatedAt,
+			Pem: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: k.Certificate}))}
+		if k.Retired {
+			t := k.RetiredAt.Add(samlmeta.KeyOverlap)
+			sc.RetiresAt = t
+		}
+		out.Saml.SpCertificates = append(out.Saml.SpCertificates, sc)
+	}
 	if m, err := samlmeta.Parse([]byte(md[out.Slug])); err == nil {
-		out.Saml.SsoUrl = m.SSOURL
+		out.Saml.SsoUrl, out.Saml.SloUrl = m.SSOURL, m.SLOURL
 		for _, c := range m.Certs {
 			d := samlmeta.Describe(c)
 			out.Saml.Certificates = append(out.Saml.Certificates, api.IdpSAMLCertificate{Subject: d.Subject, NotAfter: d.NotAfter, Sha256: d.SHA256})
@@ -73,10 +98,13 @@ func (s *Server) withSAML(ctx context.Context, eid uuid.UUID, out *api.Enterpris
 
 // samlMetadata is the IdP metadata a request gives, checked as sign-in will
 // read it.
-func samlMetadata(md string) (*samlmeta.IdP, error) {
+func (s *Server) samlMetadata(md string) (*samlmeta.IdP, error) {
 	m, err := samlmeta.Parse([]byte(md))
 	if err != nil {
 		return nil, invalid("saml_metadata", err.Error())
+	}
+	if m.WantsSigned && s.seal.Name() == "none" {
+		return nil, invalid("saml_metadata", "the identity provider wants signed AuthnRequests, which need a key in the secret store (HAGANE_BAO_ADDR), and this server has none: turn that off at the IdP")
 	}
 	return m, nil
 }
@@ -182,6 +210,9 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 		if b.SamlMetadata != "" {
 			return nil, invalid("saml_metadata", "only a provider of kind saml has SAML metadata")
 		}
+		if b.SamlAllowIdpInitiated || b.SamlRequireEncryptedAssertions {
+			return nil, invalid("saml_allow_idp_initiated", "only a provider of kind saml has SAML options")
+		}
 	}
 	switch arg.Kind {
 	case "saml":
@@ -189,7 +220,7 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 		if b.ClientId != "" || b.ClientSecret != "" || b.Scopes != nil || b.TenantId != "" {
 			return nil, invalid("client_id", "a SAML provider has no client id, client secret, scopes or tenant: give its saml_metadata")
 		}
-		if saml, err = samlMetadata(b.SamlMetadata); err != nil {
+		if saml, err = s.samlMetadata(b.SamlMetadata); err != nil {
 			return nil, err
 		}
 		if b.Issuer != "" && b.Issuer != saml.EntityID {
@@ -261,6 +292,11 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 		if err := s.setIdpSAML(ctx, eid, b.Slug, saml.EntityID, b.SamlMetadata); err != nil {
 			return nil, err
 		}
+		if b.SamlAllowIdpInitiated || b.SamlRequireEncryptedAssertions {
+			if err := setSAMLOptions(ctx, eid, b.Slug, &b.SamlAllowIdpInitiated, &b.SamlRequireEncryptedAssertions); err != nil {
+				return nil, err
+			}
+		}
 	}
 	r, err := enterpriseIdp(ctx, eid, b.Slug)
 	if err != nil {
@@ -295,12 +331,14 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 			return nil, invalid("client_id", "a SAML provider has no client id, client secret or scopes")
 		}
 		if b.SamlMetadata != nil {
-			if saml, err = samlMetadata(*b.SamlMetadata); err != nil {
+			if saml, err = s.samlMetadata(*b.SamlMetadata); err != nil {
 				return nil, err
 			}
 		}
 	} else if b.SamlMetadata != nil {
 		return nil, invalid("saml_metadata", "only a provider of kind saml has SAML metadata")
+	} else if b.SamlAllowIdpInitiated != nil || b.SamlRequireEncryptedAssertions != nil {
+		return nil, invalid("saml_allow_idp_initiated", "only a provider of kind saml has SAML options")
 	}
 	arg := db.UpdateIdpParams{EnterpriseID: eid, Slug: r.Slug, ClientID: r.ClientID, Scopes: r.Scopes, DisplayName: r.DisplayName,
 		AutoProvision: r.AutoProvision, SessionTtl: r.SessionTtl, IdleTimeout: r.IdleTimeout, RequiredAcr: r.RequiredAcr,
@@ -351,6 +389,11 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 			return nil, err
 		}
 	}
+	if b.SamlAllowIdpInitiated != nil || b.SamlRequireEncryptedAssertions != nil {
+		if err := setSAMLOptions(ctx, eid, r.Slug, b.SamlAllowIdpInitiated, b.SamlRequireEncryptedAssertions); err != nil {
+			return nil, err
+		}
+	}
 	r, err = enterpriseIdp(ctx, eid, req.Idp)
 	if err != nil {
 		return nil, err
@@ -363,6 +406,64 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 	st.resource, st.detail = "idp:"+r.ID.String(), map[string]any{"provider": out, "was": was,
 		"secret_changed": b.ClientSecret != nil}
 	return api.UpdateEnterpriseIdentityProvider200JSONResponse(out), nil
+}
+
+func setSAMLOptions(ctx context.Context, eid uuid.UUID, slug string, allow, require *bool) error {
+	switch p, err := q(ctx).SetSAMLOptions(ctx, db.SetSAMLOptionsParams{EnterpriseID: eid, Slug: slug, Allow: allow, Require: require}); {
+	case err != nil:
+		return internalError(err)
+	case p == "forbidden":
+		return problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change identity providers.")
+	case p != "":
+		return invalid("saml_allow_idp_initiated", "only a provider of kind saml has SAML options")
+	}
+	return nil
+}
+
+// RotateEnterpriseIdpSamlKey makes a new service-provider key current for a
+// SAML provider; the old one still decrypts for samlmeta.KeyOverlap.
+func (s *Server) RotateEnterpriseIdpSamlKey(ctx context.Context, req api.RotateEnterpriseIdpSamlKeyRequestObject) (api.RotateEnterpriseIdpSamlKeyResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	r, err := enterpriseIdp(ctx, eid, req.Idp)
+	if err != nil {
+		return nil, err
+	}
+	if r.Kind != "saml" {
+		return nil, invalid("idp", "only a provider of kind saml has a service-provider key")
+	}
+	was := idpAPI(r)
+	if err := s.withSAML(ctx, eid, &was, nil); err != nil {
+		return nil, err
+	}
+	kid, sealed, cert, err := samlmeta.NewSPKey(ctx, s.seal, r.ID, r.Slug, s.now())
+	if errors.Is(err, secrets.ErrNoStore) {
+		return nil, problem(http.StatusServiceUnavailable, "no_secret_store",
+			"This server has no secret store to keep the key in (HAGANE_BAO_ADDR).")
+	}
+	if err != nil {
+		slog.Error("sso: saml sp key", "idp", r.Slug, "err", err)
+		return nil, problem(http.StatusServiceUnavailable, "secret_store_unavailable", "The secret store didn't answer. Try again.")
+	}
+	switch p, err := q(ctx).RotateSAMLKey(ctx, db.RotateSAMLKeyParams{EnterpriseID: eid, Slug: r.Slug, ID: kid,
+		SealedKey: sealed, Certificate: cert, At: s.now()}); {
+	case err != nil:
+		return nil, internalError(err)
+	case p == "forbidden":
+		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change identity providers.")
+	case p != "":
+		return nil, invalid("idp", "only a provider of kind saml has a service-provider key")
+	}
+	out := idpAPI(r)
+	if err := s.withSAML(ctx, eid, &out, nil); err != nil {
+		return nil, err
+	}
+	st := stateFrom(ctx)
+	st.resource, st.detail = "idp:"+r.ID.String(), map[string]any{"key": kid.String(),
+		"sp_certificates": out.Saml.SpCertificates, "was": was.Saml.SpCertificates}
+	return api.RotateEnterpriseIdpSamlKey200JSONResponse(out), nil
 }
 
 func orgSSO(ctx context.Context, eid uuid.UUID, org string) (api.OrgSSO, error) {

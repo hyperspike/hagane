@@ -38,6 +38,12 @@ type IdP struct {
 	SSOURL string
 	// Certs are the certificates its responses may be signed with.
 	Certs []*x509.Certificate
+	// SLOURL is its HTTP-Redirect SingleLogoutService, "" for none: then
+	// signing out is only Hagane's.
+	SLOURL string
+	// WantsSigned says it wants signed AuthnRequests, which only a
+	// provider with its own key (a secret store to keep it in) sends.
+	WantsSigned bool
 	// Descriptor is the parsed metadata.
 	Descriptor *saml.EntityDescriptor
 }
@@ -57,8 +63,7 @@ func Describe(c *x509.Certificate) Cert {
 
 // Parse reads metadata: one entity with an IDPSSODescriptor that takes
 // AuthnRequests by HTTP-Redirect at an https URL, and at least one signing
-// certificate. Hagane doesn't sign its AuthnRequests, so an IdP that wants
-// them signed is refused here rather than at everyone's first sign-in.
+// certificate.
 func Parse(data []byte) (*IdP, error) {
 	if len(data) == 0 {
 		return nil, errors.New("the metadata is empty")
@@ -77,10 +82,17 @@ func Parse(data []byte) (*IdP, error) {
 		return nil, errors.New("the metadata must describe one identity provider (one IDPSSODescriptor)")
 	}
 	d := ed.IDPSSODescriptors[0]
-	if d.WantAuthnRequestsSigned != nil && *d.WantAuthnRequestsSigned {
-		return nil, errors.New("the identity provider wants signed AuthnRequests, which Hagane doesn't send: turn that off at the IdP")
+	p := &IdP{EntityID: ed.EntityID, Descriptor: ed,
+		WantsSigned: d.WantAuthnRequestsSigned != nil && *d.WantAuthnRequestsSigned}
+	for _, s := range d.SingleLogoutServices {
+		if s.Binding == saml.HTTPRedirectBinding {
+			if u, err := url.Parse(s.Location); err != nil || u.Scheme != "https" || u.Host == "" {
+				return nil, errors.New("the identity provider's SingleLogoutService must be an https URL")
+			}
+			p.SLOURL = s.Location
+			break
+		}
 	}
-	p := &IdP{EntityID: ed.EntityID, Descriptor: ed}
 	for _, s := range d.SingleSignOnServices {
 		if s.Binding == saml.HTTPRedirectBinding {
 			p.SSOURL = s.Location

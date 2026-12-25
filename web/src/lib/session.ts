@@ -33,7 +33,10 @@ export function signInURL(providerURL: string, returnTo: string): string {
 }
 
 export async function signOut(): Promise<void> {
-  await fetch("/logout", { method: "POST", credentials: "same-origin" });
+  const res = await fetch("/logout", { method: "POST", credentials: "same-origin" });
+  // Signed out here; a SAML session's provider may sign it out there too,
+  // and then sends the browser back home.
+  const next = res.status === 200 ? await res.json().then((b: { redirect?: string }) => b.redirect, () => undefined) : undefined;
   // A full load drops every cached answer that was the signed-in user's.
-  window.location.assign("/");
+  window.location.assign(next && /^https:\/\//.test(next) ? next : "/");
 }

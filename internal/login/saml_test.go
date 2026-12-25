@@ -39,6 +39,11 @@ type samlIdP struct {
 	mu      sync.Mutex
 	session *saml.Session
 	extra   []saml.Attribute
+	// plain: assertions aren't encrypted, as though Hagane's metadata
+	// offered no certificate for it.
+	plain bool
+	// slo is what came to its single logout service, each a raw query.
+	slo []string
 }
 
 func selfSigned(t *testing.T, cn string) (*rsa.PrivateKey, *x509.Certificate) {
@@ -70,7 +75,17 @@ func startSAMLIdP(t *testing.T) *samlIdP {
 	base, _ := url.Parse(p.ts.URL)
 	p.idp = &saml.IdentityProvider{Key: p.key, Certificate: p.cert, MetadataURL: *base.JoinPath("metadata"),
 		SSOURL: *base.JoinPath("sso"), ServiceProviderProvider: p, SessionProvider: p, AssertionMaker: p}
+	p.idp.LogoutURL = *base.JoinPath("slo")
 	mux.HandleFunc("/sso", p.idp.ServeSSO)
+	mux.HandleFunc("/idp-initiated", func(w http.ResponseWriter, r *http.Request) {
+		p.idp.ServeIDPInitiated(w, r, p.sp, r.URL.Query().Get("relay"))
+	})
+	mux.HandleFunc("/slo", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		p.slo = append(p.slo, r.URL.RawQuery)
+		p.mu.Unlock()
+		_, _ = io.WriteString(w, "signed out at the IdP")
+	})
 	return p
 }
 
@@ -88,6 +103,9 @@ func (p *samlIdP) signIn(s saml.Session, extra ...saml.Attribute) {
 	defer p.mu.Unlock()
 	if s.ID == "" {
 		s.ID = "s1"
+	}
+	if s.Index == "" {
+		s.Index = "idx-" + s.ID
 	}
 	s.CreateTime, s.ExpireTime = time.Now(), time.Now().Add(time.Hour)
 	p.session, p.extra = &s, extra
@@ -123,7 +141,24 @@ func (p *samlIdP) GetServiceProvider(_ *http.Request, id string) (*saml.EntityDe
 	}
 	defer resp.Body.Close()
 	var ed saml.EntityDescriptor
-	return &ed, xml.NewDecoder(resp.Body).Decode(&ed)
+	if err := xml.NewDecoder(resp.Body).Decode(&ed); err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.plain {
+		for i := range ed.SPSSODescriptors {
+			d := &ed.SPSSODescriptors[i]
+			var keep []saml.KeyDescriptor
+			for _, k := range d.KeyDescriptors {
+				if k.Use != "encryption" {
+					keep = append(keep, k)
+				}
+			}
+			d.KeyDescriptors = keep
+		}
+	}
+	return &ed, nil
 }
 
 const samlPID = "88888888-8888-4888-8888-888888888888"
@@ -255,6 +290,7 @@ func TestSAMLRefusals(t *testing.T) {
 	}
 
 	// A signed answer someone changed: bob isn't who the IdP said.
+	p.plain = true
 	p.signIn(persistent("alice@acme.example"))
 	refused("tampered", "bad_assertion", func(f url.Values) {
 		x, _ := base64.StdEncoding.DecodeString(f.Get("SAMLResponse"))
@@ -277,6 +313,7 @@ func TestSAMLRefusals(t *testing.T) {
 	p.idp.Key, p.idp.Certificate = key, cert
 	refused("other key", "bad_assertion", nil)
 	p.idp.Key, p.idp.Certificate = good, goodCert
+	p.plain = false
 
 	// A required authentication context the assertion lacks.
 	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET required_acr = '{urn:example:mfa}' WHERE id = $1`, samlPID); err != nil {

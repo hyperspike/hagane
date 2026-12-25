@@ -157,6 +157,74 @@ func (q *Queries) EnterpriseIdpsSAML(ctx context.Context, enterpriseID uuid.UUID
 	return items, nil
 }
 
+const idpSAMLKeys = `-- name: IdpSAMLKeys :many
+SELECT id::uuid AS id, certificate::bytea AS certificate, created_at::timestamptz AS created_at,
+  (retired_at IS NOT NULL)::boolean AS retired, coalesce(retired_at, created_at)::timestamptz AS retired_at
+FROM hagane_idp_saml_keys($1::uuid, $2::text, $3::timestamptz)
+`
+
+type IdpSAMLKeysParams struct {
+	EnterpriseID uuid.UUID
+	Slug         string
+	At           time.Time
+}
+
+type IdpSAMLKeysRow struct {
+	ID          uuid.UUID
+	Certificate []byte
+	CreatedAt   time.Time
+	Retired     bool
+	RetiredAt   time.Time
+}
+
+func (q *Queries) IdpSAMLKeys(ctx context.Context, arg IdpSAMLKeysParams) ([]IdpSAMLKeysRow, error) {
+	rows, err := q.db.Query(ctx, idpSAMLKeys, arg.EnterpriseID, arg.Slug, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []IdpSAMLKeysRow{}
+	for rows.Next() {
+		var i IdpSAMLKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Certificate,
+			&i.CreatedAt,
+			&i.Retired,
+			&i.RetiredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const idpSAMLOptions = `-- name: IdpSAMLOptions :one
+SELECT allow_idp_initiated::boolean AS saml_allow_idp_initiated, require_encrypted::boolean AS saml_require_encrypted
+FROM hagane_idp_saml_options($1::uuid, $2::text)
+`
+
+type IdpSAMLOptionsParams struct {
+	EnterpriseID uuid.UUID
+	Slug         string
+}
+
+type IdpSAMLOptionsRow struct {
+	SamlAllowIdpInitiated bool
+	SamlRequireEncrypted  bool
+}
+
+func (q *Queries) IdpSAMLOptions(ctx context.Context, arg IdpSAMLOptionsParams) (IdpSAMLOptionsRow, error) {
+	row := q.db.QueryRow(ctx, idpSAMLOptions, arg.EnterpriseID, arg.Slug)
+	var i IdpSAMLOptionsRow
+	err := row.Scan(&i.SamlAllowIdpInitiated, &i.SamlRequireEncrypted)
+	return i, err
+}
+
 const orgSso = `-- name: OrgSso :one
 SELECT coalesce(hagane_org_sso($1::uuid, $2::text), '-')::text AS slug
 `
@@ -171,6 +239,34 @@ func (q *Queries) OrgSso(ctx context.Context, arg OrgSsoParams) (string, error) 
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const rotateSAMLKey = `-- name: RotateSAMLKey :one
+SELECT hagane_saml_sp_key_rotate($1::uuid, $2::text, $3::uuid,
+  $4::text, $5::bytea, $6::timestamptz)::text AS problem
+`
+
+type RotateSAMLKeyParams struct {
+	EnterpriseID uuid.UUID
+	Slug         string
+	ID           uuid.UUID
+	SealedKey    string
+	Certificate  []byte
+	At           time.Time
+}
+
+func (q *Queries) RotateSAMLKey(ctx context.Context, arg RotateSAMLKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, rotateSAMLKey,
+		arg.EnterpriseID,
+		arg.Slug,
+		arg.ID,
+		arg.SealedKey,
+		arg.Certificate,
+		arg.At,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
 }
 
 const setIdpSAML = `-- name: SetIdpSAML :one
@@ -226,6 +322,30 @@ type SetOrgSsoParams struct {
 
 func (q *Queries) SetOrgSso(ctx context.Context, arg SetOrgSsoParams) (string, error) {
 	row := q.db.QueryRow(ctx, setOrgSso, arg.EnterpriseID, arg.Org, arg.Idp)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const setSAMLOptions = `-- name: SetSAMLOptions :one
+SELECT hagane_set_saml_options($1::uuid, $2::text, $3::boolean,
+  $4::boolean)::text AS problem
+`
+
+type SetSAMLOptionsParams struct {
+	EnterpriseID uuid.UUID
+	Slug         string
+	Allow        *bool
+	Require      *bool
+}
+
+func (q *Queries) SetSAMLOptions(ctx context.Context, arg SetSAMLOptionsParams) (string, error) {
+	row := q.db.QueryRow(ctx, setSAMLOptions,
+		arg.EnterpriseID,
+		arg.Slug,
+		arg.Allow,
+		arg.Require,
+	)
 	var problem string
 	err := row.Scan(&problem)
 	return problem, err

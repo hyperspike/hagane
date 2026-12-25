@@ -4287,6 +4287,41 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/IdpParam'
+    post:
+      operationId: rotateEnterpriseIdpSamlKey
+      summary: Rotate a SAML provider's service-provider key
+      description: |
+        Makes a new key and certificate current for a SAML provider: Hagane's
+        requests are signed with it, and its metadata offers it for
+        encryption. The previous key still decrypts, and stays in the
+        metadata, for 7 days, so the IdP can be given the new certificate
+        without a gap. 503 when the server has no secret store.
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: idp.samlkey.rotated
+      responses:
+        '200':
+          description: The provider, with its certificates as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseIdentityProvider'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/import-connections:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -36247,8 +36282,13 @@ components:
         - sp_entity_id
         - acs_url
         - sp_metadata_url
+        - sp_slo_url
         - sso_url
+        - slo_url
         - certificates
+        - sp_certificates
+        - allow_idp_initiated
+        - require_encrypted_assertions
       properties:
         sp_entity_id:
           type: string
@@ -36256,6 +36296,23 @@ components:
         acs_url:
           type: string
           description: Where the IdP posts its Response (HTTP-POST).
+        sp_slo_url:
+          type: string
+          description: Hagane's SingleLogoutService, for the IdP's LogoutRequests and its answers to Hagane's (HTTP-Redirect or HTTP-POST).
+        slo_url:
+          type: string
+          description: The IdP's HTTP-Redirect SingleLogoutService; "" for none, when signing out is only Hagane's.
+        sp_certificates:
+          type: array
+          description: 'Hagane''s own certificates for this provider, the current one first: it signs Hagane''s requests, and assertions may be encrypted to it. One rotated out still decrypts until its retires_at. Empty when the server has no secret store to keep the key in, or before the provider''s first use.'
+          items:
+            $ref: '#/components/schemas/IdpSAMLSPCertificate'
+        allow_idp_initiated:
+          type: boolean
+          description: 'Sign-in started at the IdP (an unsolicited Response) is taken. Off by default: such a sign-in isn''t tied to this browser, so a page can sign someone in as someone else (login CSRF).'
+        require_encrypted_assertions:
+          type: boolean
+          description: A Response whose assertion isn't encrypted to Hagane's certificate is refused.
         sp_metadata_url:
           type: string
           description: Hagane's service-provider metadata, to load into the IdP.
@@ -36283,6 +36340,33 @@ components:
         sha256:
           type: string
           description: The certificate's SHA-256 fingerprint, hex.
+    IdpSAMLSPCertificate:
+      type: object
+      required:
+        - subject
+        - not_after
+        - sha256
+        - pem
+        - created_at
+      properties:
+        subject:
+          type: string
+        not_after:
+          type: string
+          format: date-time
+        sha256:
+          type: string
+          description: The certificate's SHA-256 fingerprint, hex.
+        pem:
+          type: string
+          description: The certificate, PEM, to give the IdP.
+        created_at:
+          type: string
+          format: date-time
+        retires_at:
+          type: string
+          format: date-time
+          description: 'For one rotated out: when it stops decrypting and leaves the metadata.'
     CreateEnterpriseIdentityProvider:
       type: object
       required:
@@ -36318,7 +36402,13 @@ components:
         saml_metadata:
           type: string
           maxLength: 200000
-          description: 'For kind saml, and required for it: the IdP''s metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate.'
+          description: 'For kind saml, and required for it: the IdP''s metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL and name a signing certificate. It may want them signed only on a server with a secret store.'
+        saml_allow_idp_initiated:
+          type: boolean
+          description: 'For kind saml: take sign-in started at the IdP. Off by default.'
+        saml_require_encrypted_assertions:
+          type: boolean
+          description: 'For kind saml: refuse assertions not encrypted to Hagane. Off by default.'
         display_name:
           type: string
           maxLength: 100
@@ -36365,6 +36455,14 @@ components:
           type: string
           maxLength: 200000
           description: 'For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider''s.'
+          x-go-type-skip-optional-pointer: false
+        saml_allow_idp_initiated:
+          type: boolean
+          description: 'For kind saml: take sign-in started at the IdP.'
+          x-go-type-skip-optional-pointer: false
+        saml_require_encrypted_assertions:
+          type: boolean
+          description: 'For kind saml: refuse assertions not encrypted to Hagane.'
           x-go-type-skip-optional-pointer: false
         display_name:
           type: string

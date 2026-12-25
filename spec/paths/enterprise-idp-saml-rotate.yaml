@@ -1,0 +1,27 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/IdpParam'
+post:
+  operationId: rotateEnterpriseIdpSamlKey
+  summary: Rotate a SAML provider's service-provider key
+  description: |
+    Makes a new key and certificate current for a SAML provider: Hagane's
+    requests are signed with it, and its metadata offers it for
+    encryption. The previous key still decrypts, and stays in the
+    metadata, for 7 days, so the IdP can be given the new certificate
+    without a gap. 503 when the server has no secret store.
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: idp.samlkey.rotated}
+  responses:
+    '200':
+      description: The provider, with its certificates as they are now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseIdentityProvider'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

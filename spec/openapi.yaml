@@ -327,6 +327,8 @@ paths:
     $ref: paths/enterprise-idps.yaml
   /enterprises/{enterprise}/identity-providers/{idp}:
     $ref: paths/enterprise-idp.yaml
+  /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
+    $ref: paths/enterprise-idp-saml-rotate.yaml
   /enterprises/{enterprise}/import-connections:
     $ref: paths/enterprise-import-connections.yaml
   /enterprises/{enterprise}/import-connections/{connection_id}:
@@ -2954,6 +2956,8 @@ components:
       $ref: components/sso.yaml#/IdpSAML
     IdpSAMLCertificate:
       $ref: components/sso.yaml#/IdpSAMLCertificate
+    IdpSAMLSPCertificate:
+      $ref: components/sso.yaml#/IdpSAMLSPCertificate
     CreateEnterpriseIdentityProvider:
       $ref: components/sso.yaml#/CreateEnterpriseIdentityProvider
     UpdateEnterpriseIdentityProvider:

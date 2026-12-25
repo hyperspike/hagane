@@ -429,30 +429,32 @@ type Conversation struct {
 }
 
 type Credential struct {
-	ID            uuid.UUID
-	PrincipalID   uuid.UUID
-	Kind          string
-	SecretHash    []byte
-	Permissions   []string
-	RepoIds       []uuid.UUID
-	CreatedAt     time.Time
-	ExpiresAt     *time.Time
-	RevokedAt     *time.Time
-	ProviderID    *uuid.UUID
-	IdleTimeout   pgtype.Interval
-	LastUsedAt    *time.Time
-	Amr           []string
-	Acr           *string
-	Name          string
-	CreatedBy     *uuid.UUID
-	Run           string
-	TaskID        *int64
-	SourceIp      string
-	UserAgent     string
-	FrozenAt      *time.Time
-	FrozenBy      *uuid.UUID
-	FrozenFinding *uuid.UUID
-	FrozenReason  string
+	ID               uuid.UUID
+	PrincipalID      uuid.UUID
+	Kind             string
+	SecretHash       []byte
+	Permissions      []string
+	RepoIds          []uuid.UUID
+	CreatedAt        time.Time
+	ExpiresAt        *time.Time
+	RevokedAt        *time.Time
+	ProviderID       *uuid.UUID
+	IdleTimeout      pgtype.Interval
+	LastUsedAt       *time.Time
+	Amr              []string
+	Acr              *string
+	Name             string
+	CreatedBy        *uuid.UUID
+	Run              string
+	TaskID           *int64
+	SourceIp         string
+	UserAgent        string
+	FrozenAt         *time.Time
+	FrozenBy         *uuid.UUID
+	FrozenFinding    *uuid.UUID
+	FrozenReason     string
+	SamlNameID       *string
+	SamlSessionIndex *string
 }
 
 type DeletedBranch struct {
@@ -673,23 +675,25 @@ type IdempotencyKey struct {
 }
 
 type IdentityProvider struct {
-	ID            uuid.UUID
-	EnterpriseID  uuid.UUID
-	Slug          string
-	Issuer        string
-	ClientID      string
-	ClientSecret  string
-	Scopes        []string
-	AutoProvision bool
-	SessionTtl    pgtype.Interval
-	IdleTimeout   pgtype.Interval
-	DisabledAt    *time.Time
-	SubjectClaim  string
-	Kind          string
-	TenantID      *string
-	DisplayName   string
-	RequiredAcr   []string
-	SamlMetadata  string
+	ID                    uuid.UUID
+	EnterpriseID          uuid.UUID
+	Slug                  string
+	Issuer                string
+	ClientID              string
+	ClientSecret          string
+	Scopes                []string
+	AutoProvision         bool
+	SessionTtl            pgtype.Interval
+	IdleTimeout           pgtype.Interval
+	DisabledAt            *time.Time
+	SubjectClaim          string
+	Kind                  string
+	TenantID              *string
+	DisplayName           string
+	RequiredAcr           []string
+	SamlMetadata          string
+	SamlAllowIdpInitiated bool
+	SamlRequireEncrypted  bool
 }
 
 type IdpGroup struct {
@@ -1770,6 +1774,15 @@ type SamlAssertion struct {
 	ProviderID uuid.UUID
 	IDHash     []byte
 	ExpiresAt  time.Time
+}
+
+type SamlSpKey struct {
+	ID          uuid.UUID
+	ProviderID  uuid.UUID
+	SealedKey   string
+	Certificate []byte
+	CreatedAt   time.Time
+	RetiredAt   *time.Time
 }
 
 type ScimToken struct {

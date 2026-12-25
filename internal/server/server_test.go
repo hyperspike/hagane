@@ -80,8 +80,8 @@ var ctx = context.Background()
 
 func TestEveryOperationHasMetadata(t *testing.T) {
 	// specgen fails the build without it; this guards the generated table.
-	if got := len(specmeta.Operations); got != 590 {
-		t.Fatalf("specmeta has %d operations, want 590", got)
+	if got := len(specmeta.Operations); got != 591 {
+		t.Fatalf("specmeta has %d operations, want 591", got)
 	}
 	for id, op := range specmeta.Operations {
 		if op.Permission == "" || op.Surface == "" || op.Agent == "" {

@@ -6714,8 +6714,14 @@ type CreateEnterpriseIdentityProvider struct {
 	Kind        *IdpKind  `json:"kind,omitempty"`
 	RequiredAcr *[]string `json:"required_acr,omitempty"`
 
-	// SamlMetadata For kind saml, and required for it: the IdP's metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL, not want them signed, and name a signing certificate.
+	// SamlAllowIdpInitiated For kind saml: take sign-in started at the IdP. Off by default.
+	SamlAllowIdpInitiated *bool `json:"saml_allow_idp_initiated,omitempty"`
+
+	// SamlMetadata For kind saml, and required for it: the IdP's metadata XML. It must take AuthnRequests by HTTP-Redirect at an https URL and name a signing certificate. It may want them signed only on a server with a secret store.
 	SamlMetadata *string `json:"saml_metadata,omitempty"`
+
+	// SamlRequireEncryptedAssertions For kind saml: refuse assertions not encrypted to Hagane. Off by default.
+	SamlRequireEncryptedAssertions *bool `json:"saml_require_encrypted_assertions,omitempty"`
 
 	// Scopes Must include openid; openid, profile and email by default. Not for kind saml.
 	Scopes     *[]string `json:"scopes,omitempty"`
@@ -9074,14 +9080,29 @@ type IdpSAML struct {
 	// AcsUrl Where the IdP posts its Response (HTTP-POST).
 	AcsUrl string `json:"acs_url"`
 
+	// AllowIdpInitiated Sign-in started at the IdP (an unsolicited Response) is taken. Off by default: such a sign-in isn't tied to this browser, so a page can sign someone in as someone else (login CSRF).
+	AllowIdpInitiated bool `json:"allow_idp_initiated"`
+
 	// Certificates The certificates the IdP signs with; a response signed with no other is taken.
 	Certificates []IdpSAMLCertificate `json:"certificates"`
+
+	// RequireEncryptedAssertions A Response whose assertion isn't encrypted to Hagane's certificate is refused.
+	RequireEncryptedAssertions bool `json:"require_encrypted_assertions"`
+
+	// SloUrl The IdP's HTTP-Redirect SingleLogoutService; "" for none, when signing out is only Hagane's.
+	SloUrl string `json:"slo_url"`
+
+	// SpCertificates Hagane's own certificates for this provider, the current one first: it signs Hagane's requests, and assertions may be encrypted to it. One rotated out still decrypts until its retires_at. Empty when the server has no secret store to keep the key in, or before the provider's first use.
+	SpCertificates []IdpSAMLSPCertificate `json:"sp_certificates"`
 
 	// SpEntityId Hagane's entity ID, the audience its assertions must name.
 	SpEntityId string `json:"sp_entity_id"`
 
 	// SpMetadataUrl Hagane's service-provider metadata, to load into the IdP.
 	SpMetadataUrl string `json:"sp_metadata_url"`
+
+	// SpSloUrl Hagane's SingleLogoutService, for the IdP's LogoutRequests and its answers to Hagane's (HTTP-Redirect or HTTP-POST).
+	SpSloUrl string `json:"sp_slo_url"`
 
 	// SsoUrl The IdP's HTTP-Redirect SingleSignOnService.
 	SsoUrl string `json:"sso_url"`
@@ -9091,6 +9112,22 @@ type IdpSAML struct {
 type IdpSAMLCertificate struct {
 	// NotAfter Responses signed with it are refused after this.
 	NotAfter time.Time `json:"not_after"`
+
+	// Sha256 The certificate's SHA-256 fingerprint, hex.
+	Sha256  string `json:"sha256"`
+	Subject string `json:"subject"`
+}
+
+// IdpSAMLSPCertificate defines model for IdpSAMLSPCertificate.
+type IdpSAMLSPCertificate struct {
+	CreatedAt time.Time `json:"created_at"`
+	NotAfter  time.Time `json:"not_after"`
+
+	// Pem The certificate, PEM, to give the IdP.
+	Pem string `json:"pem"`
+
+	// RetiresAt For one rotated out: when it stops decrypting and leaves the metadata.
+	RetiresAt *time.Time `json:"retires_at,omitempty"`
 
 	// Sha256 The certificate's SHA-256 fingerprint, hex.
 	Sha256  string `json:"sha256"`
@@ -13490,10 +13527,16 @@ type UpdateEnterpriseIdentityProvider struct {
 	IdleTimeout  *int      `json:"idle_timeout,omitempty"`
 	RequiredAcr  *[]string `json:"required_acr,omitempty"`
 
+	// SamlAllowIdpInitiated For kind saml: take sign-in started at the IdP.
+	SamlAllowIdpInitiated *bool `json:"saml_allow_idp_initiated,omitempty"`
+
 	// SamlMetadata For kind saml: new metadata, such as for a new signing certificate. Its entity ID must be the provider's.
-	SamlMetadata *string   `json:"saml_metadata,omitempty"`
-	Scopes       *[]string `json:"scopes,omitempty"`
-	SessionTtl   *int      `json:"session_ttl,omitempty"`
+	SamlMetadata *string `json:"saml_metadata,omitempty"`
+
+	// SamlRequireEncryptedAssertions For kind saml: refuse assertions not encrypted to Hagane.
+	SamlRequireEncryptedAssertions *bool     `json:"saml_require_encrypted_assertions,omitempty"`
+	Scopes                         *[]string `json:"scopes,omitempty"`
+	SessionTtl                     *int      `json:"session_ttl,omitempty"`
 }
 
 // UpdateGraphSettings defines model for UpdateGraphSettings.
@@ -17761,6 +17804,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
 	UpdateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateEnterpriseIdpSamlKey Rotate a SAML provider's service-provider key
+	//
+	// Makes a new key and certificate current for a SAML provider: Hagane's
+	// requests are signed with it, and its metadata offers it for
+	// encryption. The previous key still decrypts, and stays in the
+	// metadata, for 7 days, so the IdP can be given the new certificate
+	// without a gap. 503 when the server has no secret store.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
+	RotateEnterpriseIdpSamlKey(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListImportConnections List the enterprise's connections to other forges
 	//
@@ -25167,6 +25221,27 @@ func (c *Client) UpdateEnterpriseIdentityProviderWithBody(ctx context.Context, e
 // Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
 func (c *Client) UpdateEnterpriseIdentityProvider(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateEnterpriseIdentityProviderRequest(c.Server, enterprise, idp, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateEnterpriseIdpSamlKey Rotate a SAML provider's service-provider key
+//
+// Makes a new key and certificate current for a SAML provider: Hagane's
+// requests are signed with it, and its metadata offers it for
+// encryption. The previous key still decrypts, and stays in the
+// metadata, for 7 days, so the IdP can be given the new certificate
+// without a gap. 503 when the server has no secret store.
+//
+// Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
+func (c *Client) RotateEnterpriseIdpSamlKey(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateEnterpriseIdpSamlKeyRequest(c.Server, enterprise, idp)
 	if err != nil {
 		return nil, err
 	}
@@ -40911,6 +40986,47 @@ func NewUpdateEnterpriseIdentityProviderRequestWithBody(server string, enterpris
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRotateEnterpriseIdpSamlKeyRequest constructs an http.Request for the RotateEnterpriseIdpSamlKey method
+func NewRotateEnterpriseIdpSamlKeyRequest(server string, enterprise EnterpriseParam, idp IdpParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idp", idp, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers/" + pathParam1 + "/saml/rotate-key"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -75754,6 +75870,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/identity-providers/{idp} (the `UpdateEnterpriseIdentityProvider` operationId).
 	UpdateEnterpriseIdentityProviderWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body UpdateEnterpriseIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseIdentityProviderResponse, error)
 
+	// RotateEnterpriseIdpSamlKeyWithResponse Rotate a SAML provider's service-provider key
+	//
+	// Makes a new key and certificate current for a SAML provider: Hagane's
+	// requests are signed with it, and its metadata offers it for
+	// encryption. The previous key still decrypts, and stays in the
+	// metadata, for 7 days, so the IdP can be given the new certificate
+	// without a gap. 503 when the server has no secret store.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
+	RotateEnterpriseIdpSamlKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*RotateEnterpriseIdpSamlKeyResponse, error)
+
 	// ListImportConnectionsWithResponse List the enterprise's connections to other forges
 	//
 	// Never their secrets.
@@ -84895,6 +85024,75 @@ func (r UpdateEnterpriseIdentityProviderResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateEnterpriseIdentityProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateEnterpriseIdpSamlKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseIdentityProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RotateEnterpriseIdpSamlKeyResponse) GetJSON200() *EnterpriseIdentityProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RotateEnterpriseIdpSamlKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateEnterpriseIdpSamlKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RotateEnterpriseIdpSamlKeyResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RotateEnterpriseIdpSamlKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateEnterpriseIdpSamlKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateEnterpriseIdpSamlKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateEnterpriseIdpSamlKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateEnterpriseIdpSamlKeyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -119960,6 +120158,25 @@ func (c *ClientWithResponses) UpdateEnterpriseIdentityProviderWithResponse(ctx c
 	return ParseUpdateEnterpriseIdentityProviderResponse(rsp)
 }
 
+// RotateEnterpriseIdpSamlKeyWithResponse Rotate a SAML provider's service-provider key
+//
+// Makes a new key and certificate current for a SAML provider: Hagane's
+// requests are signed with it, and its metadata offers it for
+// encryption. The previous key still decrypts, and stays in the
+// metadata, for 7 days, so the IdP can be given the new certificate
+// without a gap. 503 when the server has no secret store.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
+func (c *ClientWithResponses) RotateEnterpriseIdpSamlKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*RotateEnterpriseIdpSamlKeyResponse, error) {
+	rsp, err := c.RotateEnterpriseIdpSamlKey(ctx, enterprise, idp, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateEnterpriseIdpSamlKeyResponse(rsp)
+}
+
 // ListImportConnectionsWithResponse List the enterprise's connections to other forges
 //
 // Never their secrets.
@@ -133153,6 +133370,60 @@ func ParseUpdateEnterpriseIdentityProviderResponse(rsp *http.Response) (*UpdateE
 	}
 
 	response := &UpdateEnterpriseIdentityProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseIdentityProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateEnterpriseIdpSamlKeyResponse parses an HTTP response from a RotateEnterpriseIdpSamlKeyWithResponse call
+func ParseRotateEnterpriseIdpSamlKeyResponse(rsp *http.Response) (*RotateEnterpriseIdpSamlKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateEnterpriseIdpSamlKeyResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

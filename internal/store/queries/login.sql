@@ -45,3 +45,30 @@ SELECT coalesce(hagane_saml_metadata(sqlc.arg(slug)::text), '')::text AS metadat
 -- Records an assertion as used: false if it already was.
 SELECT hagane_saml_consume(sqlc.arg(provider_id)::uuid, sqlc.arg(id_hash)::bytea, sqlc.arg(expires_at)::timestamptz,
   sqlc.arg(at)::timestamptz)::boolean AS fresh;
+
+-- name: SAMLOptions :one
+SELECT allow_idp_initiated::boolean AS allow_idp_initiated, require_encrypted::boolean AS require_encrypted
+FROM hagane_saml_options(sqlc.arg(slug)::text);
+
+-- name: SAMLSPKeys :many
+SELECT id::uuid AS id, sealed_key::text AS sealed_key, certificate::bytea AS certificate,
+  created_at::timestamptz AS created_at,
+  (retired_at IS NOT NULL)::boolean AS retired, coalesce(retired_at, created_at)::timestamptz AS retired_at
+FROM hagane_saml_sp_keys(sqlc.arg(provider_id)::uuid, sqlc.arg(at)::timestamptz);
+
+-- name: SAMLSPKeyInit :one
+SELECT id::uuid AS id, sealed_key::text AS sealed_key, certificate::bytea AS certificate
+FROM hagane_saml_sp_key_init(sqlc.arg(provider_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(sealed_key)::text,
+  sqlc.arg(certificate)::bytea, sqlc.arg(at)::timestamptz);
+
+-- name: SessionSAMLSet :exec
+SELECT hagane_session_saml_set(sqlc.arg(credential_id)::uuid, sqlc.arg(name_id)::text, sqlc.arg(session_index)::text);
+
+-- name: SessionSAML :one
+SELECT provider_id::uuid AS provider_id, slug::text AS slug, name_id::text AS name_id, session_index::text AS session_index
+FROM hagane_session_saml(sqlc.arg(secret_hash)::bytea);
+
+-- name: SAMLLogout :many
+SELECT credential_id::uuid AS credential_id, login::text AS login
+FROM hagane_saml_logout(sqlc.arg(provider_id)::uuid, sqlc.arg(name_id)::text, sqlc.arg(session_indexes)::text[],
+  sqlc.arg(at)::timestamptz);

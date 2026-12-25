@@ -96,3 +96,81 @@ func TestEnterpriseSAML(t *testing.T) {
 	o, err := alice.SetOrgSsoWithResponse(ctx, "acme", "acme", client.SetOrgSSO{IdentityProvider: "acme-saml"})
 	want(t, "require it", o, err, 200)
 }
+
+func TestEnterpriseSAMLOptionsAndKeys(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	md := idpMetadata(t, "https://idp.acme.example/saml", "https://idp.acme.example/sso")
+	c, err := alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", client.CreateEnterpriseIdentityProvider{
+		Slug: "acme-saml", Kind: ptr(client.IdpKindSaml), SamlMetadata: &md, SamlRequireEncryptedAssertions: ptr(true)})
+	want(t, "add", c, err, 201)
+	s := c.JSON201.Saml
+	if s.AllowIdpInitiated || !s.RequireEncryptedAssertions || s.SloUrl != "" || !strings.HasSuffix(s.SpSloUrl, "/login/acme-saml/saml/slo") ||
+		len(s.SpCertificates) != 0 {
+		t.Fatalf("provider %+v", s)
+	}
+	o, err := alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", client.CreateEnterpriseIdentityProvider{
+		Slug: "acme-oidc", Issuer: ptr("https://idp.example"), ClientId: ptr("c"), SamlAllowIdpInitiated: ptr(true)})
+	want(t, "an OIDC provider with SAML options", o, err, 400)
+
+	u, err := alice.UpdateEnterpriseIdentityProviderWithResponse(ctx, "acme", "acme-saml", client.UpdateEnterpriseIdentityProvider{
+		SamlAllowIdpInitiated: ptr(true)})
+	want(t, "allow IdP-initiated", u, err, 200)
+	if s := u.JSON200.Saml; !s.AllowIdpInitiated || !s.RequireEncryptedAssertions {
+		t.Fatalf("provider %+v", s)
+	}
+	u, err = alice.UpdateEnterpriseIdentityProviderWithResponse(ctx, "acme", "acme-saml", client.UpdateEnterpriseIdentityProvider{
+		SamlRequireEncryptedAssertions: ptr(false)})
+	want(t, "encryption optional", u, err, 200)
+	if s := u.JSON200.Saml; !s.AllowIdpInitiated || s.RequireEncryptedAssertions {
+		t.Fatalf("provider %+v", s)
+	}
+
+	// Rotating makes the first key, then a second; the first stays listed
+	// until it retires.
+	r, err := alice.RotateEnterpriseIdpSamlKeyWithResponse(ctx, "acme", "acme-saml")
+	want(t, "rotate", r, err, 200)
+	if k := r.JSON200.Saml.SpCertificates; len(k) != 1 || k[0].RetiresAt != nil || !strings.HasPrefix(k[0].Pem, "-----BEGIN CERTIFICATE-----") ||
+		len(k[0].Sha256) != 64 {
+		t.Fatalf("keys %+v", k)
+	}
+	first := r.JSON200.Saml.SpCertificates[0].Sha256
+	r, err = alice.RotateEnterpriseIdpSamlKeyWithResponse(ctx, "acme", "acme-saml")
+	want(t, "rotate again", r, err, 200)
+	k := r.JSON200.Saml.SpCertificates
+	if len(k) != 2 || k[0].RetiresAt != nil || k[1].Sha256 != first || k[1].RetiresAt == nil ||
+		k[1].RetiresAt.Sub(fixture.Now) != 7*24*time.Hour {
+		t.Fatalf("keys %+v", k)
+	}
+	var sealed string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT sealed_key FROM saml_sp_keys WHERE retired_at IS NULL`).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(sealed, "PRIVATE") || len(sealed) < 100 {
+		t.Fatalf("sealed %q", sealed[:min(len(sealed), 30)])
+	}
+	var audited int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event = 'idp.samlkey.rotated'`).Scan(&audited); err != nil || audited != 2 {
+		t.Fatalf("audited %d (%v)", audited, err)
+	}
+
+	// Only owners; only SAML providers.
+	bob := h.as(fixture.TokenBob)
+	r, err = bob.RotateEnterpriseIdpSamlKeyWithResponse(ctx, "acme", "acme-saml")
+	want(t, "bob rotates", r, err, 403)
+	_, err = h.srv.DB.Super.Exec(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id)
+		VALUES ($1, 'acme-o', 'https://o.example', 'c')`, fixture.EnterpriseAcme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err = alice.RotateEnterpriseIdpSamlKeyWithResponse(ctx, "acme", "acme-o")
+	want(t, "an OIDC provider", r, err, 400)
+
+	// A provider whose IdP wants signed requests is taken with a secret
+	// store.
+	signed := strings.Replace(idpMetadata(t, "https://idp2.acme.example/saml", "https://idp2.acme.example/sso"),
+		"<IDPSSODescriptor ", `<IDPSSODescriptor WantAuthnRequestsSigned="true" `, 1)
+	c, err = alice.CreateEnterpriseIdentityProviderWithResponse(ctx, "acme", client.CreateEnterpriseIdentityProvider{
+		Slug: "acme-saml-signed", Kind: ptr(client.IdpKindSaml), SamlMetadata: &signed})
+	want(t, "wants signed requests", c, err, 201)
+}

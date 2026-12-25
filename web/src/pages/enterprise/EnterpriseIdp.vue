@@ -4,7 +4,9 @@
 // linked to it are subjects at that issuer. The client secret goes in and
 // never comes back out. A SAML provider is set up from its IdP's
 // metadata instead: its issuer is the metadata's entity ID, and new
-// metadata (a new signing certificate) can replace it.
+// metadata (a new signing certificate) can replace it. Hagane's own
+// certificate for it (signing requests, and for encrypted assertions) is
+// shown, and can be rotated.
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -45,6 +47,8 @@ const blank = () => ({
   required_acr: "",
   disabled: false,
   saml_metadata: "",
+  allow_idp_initiated: false,
+  require_encrypted: false,
 });
 const form = reactive(blank());
 watch(
@@ -68,6 +72,8 @@ watch(
       required_acr: p.required_acr.join(" "),
       disabled: p.disabled,
       saml_metadata: "",
+      allow_idp_initiated: p.saml?.allow_idp_initiated ?? false,
+      require_encrypted: p.saml?.require_encrypted_assertions ?? false,
     });
   },
   { immediate: true },
@@ -116,7 +122,12 @@ async function save() {
             ...(form.kind === "entra"
               ? { tenant_id: form.tenant_id.trim() }
               : saml.value
-                ? { saml_metadata: form.saml_metadata, subject_claim: form.subject_claim.trim() || "nameid" }
+                ? {
+                    saml_metadata: form.saml_metadata,
+                    subject_claim: form.subject_claim.trim() || "nameid",
+                    saml_allow_idp_initiated: form.allow_idp_initiated,
+                    saml_require_encrypted_assertions: form.require_encrypted,
+                  }
                 : { issuer: form.issuer.trim(), subject_claim: form.subject_claim.trim() || "sub" }),
             ...(form.client_secret ? { client_secret: form.client_secret } : {}),
           },
@@ -131,9 +142,11 @@ async function save() {
             ...common,
             disabled: form.disabled,
             ...(saml.value
-              ? form.saml_metadata
-                ? { saml_metadata: form.saml_metadata }
-                : {}
+              ? {
+                  ...(form.saml_metadata ? { saml_metadata: form.saml_metadata } : {}),
+                  saml_allow_idp_initiated: form.allow_idp_initiated,
+                  saml_require_encrypted_assertions: form.require_encrypted,
+                }
               : form.client_secret
                 ? { client_secret: form.client_secret }
                 : form.clearSecret
@@ -152,6 +165,21 @@ async function save() {
   }
 }
 const origin = window.location.origin;
+const rotating = ref(false);
+const rotateError = ref("");
+async function rotate() {
+  rotating.value = true;
+  rotateError.value = "";
+  try {
+    idp.data = await call(
+      api.POST("/enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key", { params: { path: { enterprise: slug.value, idp: id.value } } }),
+    );
+  } catch (e) {
+    rotateError.value = failure(e);
+  } finally {
+    rotating.value = false;
+  }
+}
 </script>
 
 <template>
@@ -191,13 +219,18 @@ const origin = window.location.origin;
             <label for="eid-md">IdP metadata <span class="muted">{{ isNew ? "(XML)" : "(paste or load new metadata to replace it, such as for a new signing certificate)" }}</span></label>
             <textarea id="eid-md" v-model="form.saml_metadata" class="input mono md" :required="isNew" maxlength="200000" spellcheck="false" placeholder="<EntityDescriptor …>"></textarea>
             <input type="file" accept=".xml,application/samlmetadata+xml,text/xml" class="small" aria-label="Load the metadata from a file" @change="readMetadata" />
-            <p class="help small secondary">It must send sign-ins by HTTP-Redirect to an https URL and name the certificate it signs with. Hagane doesn't sign its requests.</p>
+            <p class="help small secondary">It must send sign-ins by HTTP-Redirect to an https URL and name the certificate it signs with. Hagane signs its requests, when the server has a secret store for the key.</p>
           </div>
           <div class="field">
             <label for="eid-sub">Subject</label>
             <input id="eid-sub" v-model="form.subject_claim" class="input mono narrow" maxlength="100" :disabled="!isNew" autocomplete="off" spellcheck="false" />
             <p class="help small secondary">nameid for the assertion's NameID (persistent, not transient), or the name of the attribute that is the person's ID, as SCIM provisions it.</p>
           </div>
+          <label class="choice"><input v-model="form.require_encrypted" type="checkbox" /> Refuse assertions that aren't encrypted to Hagane</label>
+          <label class="choice"
+            ><input v-model="form.allow_idp_initiated" type="checkbox" /> Take sign-in started at the IdP, such as from its app portal
+            <span class="help small secondary">Such a sign-in isn't tied to the browser, so another site can sign someone in as someone else. Leave it off unless people need it.</span></label
+          >
         </template>
         <div v-else class="two">
           <div class="field">
@@ -231,13 +264,32 @@ const origin = window.location.origin;
             <dd class="mono">{{ idp.data.saml.sp_entity_id }}</dd>
             <dt>Assertion consumer service (HTTP-POST)</dt>
             <dd class="mono">{{ idp.data.saml.acs_url }}</dd>
+            <dt>Single logout (HTTP-Redirect or HTTP-POST)</dt>
+            <dd class="mono">{{ idp.data.saml.sp_slo_url }}</dd>
             <dt>Its sign-in URL</dt>
             <dd class="mono">{{ idp.data.saml.sso_url || "(the metadata doesn't read)" }}</dd>
-            <dt>Signing certificates</dt>
+            <dt>Its single logout URL</dt>
+            <dd>{{ idp.data.saml.slo_url || "None: signing out of Hagane doesn't sign out there." }}</dd>
+            <dt>Its signing certificates</dt>
             <dd v-for="c in idp.data.saml.certificates" :key="c.sha256">
               {{ c.subject }}, until {{ day(c.not_after) }}<br /><span class="mono secondary fp">SHA-256 {{ c.sha256 }}</span>
             </dd>
+            <dt>Hagane's certificate (signing, and encryption)</dt>
+            <dd v-if="!idp.data.saml.sp_certificates.length">None yet: it's made at the first sign-in, when the server has a secret store.</dd>
+            <dd v-for="(c, i) in idp.data.saml.sp_certificates" :key="c.sha256">
+              {{ i === 0 ? "Current" : "Previous" }}, until {{ day(c.not_after) }}<template v-if="c.retires_at">; it still decrypts until {{ day(c.retires_at) }}</template
+              ><br /><span class="mono secondary fp">SHA-256 {{ c.sha256 }}</span>
+              <details>
+                <summary>PEM</summary>
+                <pre class="mono pem">{{ c.pem }}</pre>
+              </details>
+            </dd>
           </dl>
+          <p v-if="write">
+            <button type="button" class="btn btn-sm" :disabled="rotating" @click="rotate">Rotate Hagane's key</button>
+            <span class="secondary"> Give the IdP the new certificate within 7 days: the old one stops decrypting then.</span>
+          </p>
+          <p v-if="rotateError" class="text-danger" role="alert">{{ rotateError }}</p>
         </div>
         <div class="two">
           <div class="field">
@@ -359,6 +411,13 @@ const origin = window.location.origin;
 
 .fp {
   font-size: var(--font-size-sm);
+}
+
+.pem {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  white-space: pre;
+  overflow-x: auto;
 }
 
 .choice {

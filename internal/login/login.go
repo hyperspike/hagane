@@ -7,6 +7,8 @@
 //	GET  /login/{idp}/callback          OIDC: verify, sign in, redirect
 //	POST /login/{idp}/saml/acs          SAML: verify, sign in, redirect
 //	GET  /login/{idp}/saml/metadata     SAML: Hagane's SP metadata
+//	GET  /login/{idp}/saml/slo          SAML: single logout, either way
+//	POST /login/{idp}/saml/slo          (slo.go)
 //	POST /logout                        revoke this browser's session
 //
 // A person is linked to an IdP subject (external_identities) by SCIM or,
@@ -95,6 +97,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	// once-only assertion are what make it safe.
 	mux.HandleFunc("POST /login/{idp}/saml/acs", h.samlACS)
 	mux.HandleFunc("GET /login/{idp}/saml/metadata", h.samlMetadata)
+	// Single logout is cross-site too, a redirect or a form post: the IdP's
+	// requests are signed and once-only, and its answers must answer this
+	// browser's request.
+	mux.HandleFunc("GET /login/{idp}/saml/slo", h.samlSLO)
+	mux.HandleFunc("POST /login/{idp}/saml/slo", h.samlSLO)
 	cop := http.NewCrossOriginProtection()
 	mux.Handle("POST /logout", cop.Handler(http.HandlerFunc(h.logout)))
 }
@@ -292,6 +299,9 @@ type profile struct {
 	subject, login, name, email string
 	amr                         []string
 	acr                         string
+	// samlNameID and samlSessionIndex are a SAML sign-in's, kept on the
+	// session for single logout.
+	samlNameID, samlSessionIndex string
 }
 
 // finish signs p in, after the provider's answer verified: the session,
@@ -333,6 +343,14 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 		SourceIp: sourceIP(r), UserAgent: strings.ToValidUTF8(r.UserAgent(), "")}); err != nil {
 		slog.Error("login: session origin", "idp", ev.idp, "err", err)
 	}
+	// Without them, signing out here doesn't sign out at the IdP, nor the
+	// IdP's at Hagane; they are still signed in.
+	if p.samlNameID != "" {
+		if err := h.q.SessionSAMLSet(r.Context(), db.SessionSAMLSetParams{CredentialID: res.CredentialID,
+			NameID: p.samlNameID, SessionIndex: p.samlSessionIndex}); err != nil {
+			slog.Error("login: saml session", "idp", ev.idp, "err", err)
+		}
+	}
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
 		fail(w, err)
 		return
@@ -373,6 +391,11 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	saml, err := h.q.SessionSAML(r.Context(), hash(ck.Value))
+	if err != nil && !store.NotFound(err) {
+		fail(w, err)
+		return
+	}
 	if _, err := h.q.Logout(r.Context(), db.LogoutParams{SecretHash: hash(ck.Value), At: h.now()}); err != nil {
 		fail(w, err)
 		return
@@ -381,6 +404,13 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	if err := ev.record("auth.logout", nil); err != nil {
 		fail(w, err)
 		return
+	}
+	// Signed out here first; then, for a SAML session, at the IdP too.
+	if saml.NameID != "" {
+		if u := h.samlLogoutURL(w, r, saml); u != "" {
+			logoutRedirect(w, u)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -393,6 +423,7 @@ type event struct {
 	idp, subject, login  string
 	amr                  []string
 	acr                  string
+	idpInitiated         bool
 }
 
 func (e *event) record(name string, detail map[string]any) error {
@@ -410,6 +441,9 @@ func (e *event) record(name string, detail map[string]any) error {
 	}
 	if e.acr != "" {
 		detail["acr"] = e.acr
+	}
+	if e.idpInitiated {
+		detail["idp_initiated"] = true
 	}
 	js, err := json.Marshal(detail)
 	if err != nil {

@@ -34,7 +34,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
 | 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144) |
 | 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration; licences and vulnerabilities (VEX) next |
-| 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | SP-initiated only (00120); certificates refused |
+| 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | SAML done (00178): encrypted assertions, signed requests, IdP-initiated sign-in (opt-in), single logout. SSH certificates next: they need a gitdb admin RPC ([design](design/saml-and-ssh-certificates.md)) |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
 | 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | Designed ([caching](design/caching.md)), decided 2026-12-25: C1 (the replica fixes) first, then a shared cache keyed by commit and blob ids, pollers woken by `NOTIFY`, and credentials cached once revoking one sends a notice (C8). C1 done with signals slice 3; C2 (the cache), C3 (compare views, highlighting), C4 (trees, blame, languages, per-commit caches), C5 (settings version, SIEM backoff shared, 00163) and C6 (graph reads, Markdown, verifications) built |
 | **Later, or when a customer asks** | | | | |
@@ -158,6 +158,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
 | Repo templates and language stats against gitdb | The fake gitdb only |
 | Following a job's log while a real runner writes it | A test runner over the API |
+| SAML's encrypted assertions, IdP-initiated sign-in and single logout with Okta, Entra ID, ADFS or Keycloak | crewjam's IdP in tests only; the provider page not looked at in a browser |
 | Mermaid inside the SPA | Headless Chrome, on a test page that does what the SPA does |
 | The first-hour screens: templates, stars, CSV, languages, live logs | Not looked at in a browser |
 | gitdb's hardware soak, game day and benchmarks | Open, by the architecture's §2 |
@@ -174,6 +175,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Protected environments and deployment approvals | 00125 |
 | Registry pages and API, provenance, deletion, agents' tags (R2) | 00126 |
 | LFS files straight to and from S3 (L2) | 00127 |
+| SAML: encrypted assertions, signed requests, IdP-initiated sign-in, single logout | 00178 |
 | Prometheus metrics, health and readiness on an operations listener; worker and gitdb traces; example alerts | 00132 |
 | Repo templates: a new repo from a template's files | 00133 |
 | Stars, stargazers and your own stars | 00134 |
