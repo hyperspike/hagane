@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -480,8 +481,7 @@ func (g *Git) CommitView(ctx context.Context, k server.RepoKey, id string) (api.
 }
 
 func (g *Git) CompareView(ctx context.Context, k server.RepoKey, base, head string, threeDot, mergeable bool) (api.CompareView, server.Pin, error) {
-	r, err := g.c.View.GetCompareView(as(ctx), &gitv1.GetCompareViewRequest{Header: read(k), Base: base, Head: head,
-		MergeBase: threeDot, CheckMergeable: mergeable})
+	r, err := g.compareView(ctx, k, base, head, threeDot, mergeable)
 	if err != nil {
 		return api.CompareView{}, server.Pin{}, statusError(err)
 	}
@@ -499,6 +499,31 @@ func (g *Git) CompareView(ctx context.Context, k server.RepoKey, base, head stri
 		view.Mergeable = api.MergeStatus{Mergeable: m.GetMergeable(), ConflictedPaths: int(m.GetConflictedPaths())}
 	}
 	return view, pin(r.GetHeader()), nil
+}
+
+// compareKind is gitdb's answer to a comparison of two commit ids, which
+// it fixes for good, mergeability included (docs/design/caching.md §2).
+var compareKind = cache.Proto("compare", 1, 24*time.Hour, func() *gitv1.GetCompareViewResponse { return &gitv1.GetCompareViewResponse{} })
+
+// commitID is a full commit id, as server.immutable takes it.
+var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// compareView is gitdb's comparison of base and head, through the results
+// cache when both are commit ids. A hit doesn't ask gitdb, so gitdb's own
+// check of the acting user is skipped: Hagane has authorized the repo
+// before any of its reads, gitdb grants reads by repo and not by ref, and
+// the key is the repo's gitdb id, which is never reused. The response's
+// generation is the first read's, which immutable reads don't use.
+func (g *Git) compareView(ctx context.Context, k server.RepoKey, base, head string, threeDot, mergeable bool) (*gitv1.GetCompareViewResponse, error) {
+	call := func(ctx context.Context) (*gitv1.GetCompareViewResponse, error) {
+		return g.c.View.GetCompareView(as(ctx), &gitv1.GetCompareViewRequest{Header: read(k), Base: base, Head: head,
+			MergeBase: threeDot, CheckMergeable: mergeable})
+	}
+	if !commitID.MatchString(base) || !commitID.MatchString(head) {
+		return call(ctx)
+	}
+	key := fmt.Sprintf("%d:%s:%s:%t:%t", k.GitdbID, base, head, threeDot, mergeable)
+	return cache.Get(ctx, g.results, compareKind, key, call)
 }
 
 // fileLists caches a comparison's file list by its two commit ids, which

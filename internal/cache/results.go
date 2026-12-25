@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -231,4 +233,64 @@ func (s valkeyStore) get(ctx context.Context, key string) ([]byte, bool, error) 
 
 func (s valkeyStore) set(ctx context.Context, key string, v []byte, ttl time.Duration) error {
 	return s.c.Do(ctx, s.c.B().Set().Key(key).Value(valkey.BinaryString(v)).Px(ttl).Build()).Error()
+}
+
+// NewMemoryResults is a results cache in this process's memory, holding at
+// most n values (each expiring as in Valkey), for tests and for anything
+// that wants to see what is stored (Keys).
+func NewMemoryResults(n, max int) *Results {
+	return newResults(&memoryStore{n: n, m: map[string]memoryValue{}, now: time.Now}, max)
+}
+
+// Keys is the keys a memory cache holds, unexpired; nil for any other.
+func (r *Results) Keys() []string {
+	if r == nil {
+		return nil
+	}
+	m, ok := r.s.(*memoryStore)
+	if !ok {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for k, v := range m.m {
+		if m.now().Before(v.until) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+type memoryValue struct {
+	v     []byte
+	until time.Time
+}
+
+type memoryStore struct {
+	mu  sync.Mutex
+	n   int
+	m   map[string]memoryValue
+	now func() time.Time
+}
+
+func (s *memoryStore) get(_ context.Context, key string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.m[key]
+	if !ok || !s.now().Before(v.until) {
+		return nil, false, nil
+	}
+	return v.v, true, nil
+}
+
+func (s *memoryStore) set(_ context.Context, key string, v []byte, ttl time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.m[key]; !ok && len(s.m) >= s.n {
+		clear(s.m)
+	}
+	s.m[key] = memoryValue{v: slices.Clone(v), until: s.now().Add(ttl)}
+	return nil
 }

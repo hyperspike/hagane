@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/mail"
@@ -59,6 +60,9 @@ type Fixture struct {
 	Signals *signals.Store
 	// SignalsSuper is the signals database as its owner, to tamper with.
 	SignalsSuper *pgxpool.Pool
+	// Results is the server's results cache, in memory, so that every test
+	// reads through it (Results.Keys is what it holds).
+	Results *cache.Results
 }
 
 // New seeds a fresh database and returns a server on it and the fake
@@ -143,9 +147,10 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	mb := &Mailbox{}
 	ho := secrets.FileHandoff{Dir: t.TempDir(), Prefix: "mirrors"}
 	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
+	rc := cache.NewMemoryResults(10000, 0)
 	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
-		IssueSemantic: sem, IssueIndex: ix, Signals: sig})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho}
+		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc})
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

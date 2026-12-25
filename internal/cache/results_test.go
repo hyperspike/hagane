@@ -73,6 +73,9 @@ func TestNoValkey(t *testing.T) {
 	if n.Load() != 4 {
 		t.Fatalf("computed %d times, want every time (4)", n.Load())
 	}
+	if k := (*Results)(nil).Keys(); k != nil {
+		t.Fatalf("no cache holds %q", k)
+	}
 }
 
 // A miss computes and stores for the kind's TTL; a hit doesn't compute,

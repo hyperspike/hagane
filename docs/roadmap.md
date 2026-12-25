@@ -35,7 +35,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 14 | SBOM export | Dependencies and advisories are there already | S | Missing |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | SP-initiated only (00120); certificates refused |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
-| 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | Designed ([caching](design/caching.md)), decided 2026-12-25: C1 (the replica fixes) first, then a shared cache keyed by commit and blob ids, pollers woken by `NOTIFY`, and credentials cached once revoking one sends a notice (C8). Not started |
+| 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | Designed ([caching](design/caching.md)), decided 2026-12-25: C1 (the replica fixes) first, then a shared cache keyed by commit and blob ids, pollers woken by `NOTIFY`, and credentials cached once revoking one sends a notice (C8). C1 with signals slice 3; C2 (the cache) and C3 (compare views, highlighting) built |
 | **Later, or when a customer asks** | | | | |
 | 18 | Everything else below | | | |
 

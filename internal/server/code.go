@@ -443,7 +443,9 @@ func (s *Server) GetBlob(ctx context.Context, req api.GetBlobRequestObject) (api
 		return nil, gitError(err)
 	}
 	if p.Highlight && !view.File.Binary && view.File.Encoding == "utf-8" {
-		if lines, ok := markup.Highlight(p.Path, view.Language, view.File.Content); ok {
+		if lines, ok := s.highlighted(ctx, "blob", p.Path, view.Language, view.File.Content, func() ([][][2]string, bool) {
+			return markup.Highlight(p.Path, view.Language, view.File.Content)
+		}); ok {
 			view.Highlight = runs(lines)
 		}
 	}
@@ -500,7 +502,7 @@ func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) 
 		return nil, gitError(err)
 	}
 	if req.Params.Highlight {
-		highlightDiffs(view.Files)
+		s.highlightDiffs(ctx, view.Files)
 	}
 	one := []api.GitCommit{view.Commit}
 	s.verifyCommits(ctx, r, one)
@@ -549,7 +551,7 @@ func (s *Server) ListCompareFiles(ctx context.Context, req api.ListCompareFilesR
 		return nil, gitError(err)
 	}
 	if p.Highlight {
-		highlightDiffs(files)
+		s.highlightDiffs(ctx, files)
 	}
 	page := api.FileDiffPage{BaseId: p.BaseId, HeadId: p.HeadId, Files: files}
 	if end := offset + len(files); end < total {
@@ -582,7 +584,7 @@ func (s *Server) GetBlame(ctx context.Context, req api.GetBlameRequestObject) (a
 		return nil, gitError(err)
 	}
 	if p.Highlight {
-		highlightBlame(&view)
+		s.highlightBlame(ctx, &view)
 	}
 	etag, cache := etagFor(pin.Generation, fixed, "blame", parts...)
 	return api.GetBlame200JSONResponse{Body: view, Headers: api.GetBlame200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
@@ -713,12 +715,15 @@ func runs(lines [][][2]string) [][]api.HighlightRun {
 }
 
 // highlightDiffs adds syntax runs to each patch.
-func highlightDiffs(files []api.FileDiff) {
+func (s *Server) highlightDiffs(ctx context.Context, files []api.FileDiff) {
 	for i := range files {
 		if files[i].Patch == "" {
 			continue
 		}
-		if hl, ok := markup.HighlightPatch(files[i].Path, files[i].Patch); ok {
+		f := &files[i]
+		if hl, ok := s.highlighted(ctx, "patch", f.Path, "", f.Patch, func() ([][][2]string, bool) {
+			return markup.HighlightPatch(f.Path, f.Patch)
+		}); ok {
 			files[i].Highlight = runs(hl)
 		}
 	}
@@ -726,13 +731,15 @@ func highlightDiffs(files []api.FileDiff) {
 
 // highlightBlame adds syntax runs to each range, the file's lines read in
 // order as one text.
-func highlightBlame(view *api.BlameView) {
+func (s *Server) highlightBlame(ctx context.Context, view *api.BlameView) {
 	var lines []string
 	for _, r := range view.Ranges {
 		lines = append(lines, r.Lines...)
 	}
-	hl, ok := markup.HighlightLines(view.Path, "", lines)
-	if !ok {
+	hl, ok := s.highlighted(ctx, "lines", view.Path, "", strings.Join(lines, "\n"), func() ([][][2]string, bool) {
+		return markup.HighlightLines(view.Path, "", lines)
+	})
+	if !ok || len(hl) != len(lines) {
 		return
 	}
 	at := 0

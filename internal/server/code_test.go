@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -314,6 +315,21 @@ func TestBlobHighlight(t *testing.T) {
 	}
 	if png, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "logo.png", Highlight: ptr(true)}); png.JSON200.Highlight != nil {
 		t.Fatalf("binary: %s", png.Body)
+	}
+	// The runs were cached once, and a second read answers the same from
+	// the cache.
+	var keys []string
+	for _, k := range h.srv.Results.Keys() {
+		if strings.HasPrefix(k, "hagane:c:highlight:") {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) != 1 {
+		t.Fatalf("highlight keys %q, want one", keys)
+	}
+	again, _ := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd/widgets/main.go", Highlight: ptr(true)})
+	if !reflect.DeepEqual(val(again.JSON200.Highlight), hl) {
+		t.Fatalf("from the cache: %v, want %v", again.JSON200.Highlight, hl)
 	}
 }
 

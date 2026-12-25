@@ -99,6 +99,14 @@ func Get[T any](ctx context.Context, c *Cache, key string, ttl time.Duration, co
 - Values over a size limit aren't stored, and are counted. The limit is 5 MiB by default and can be set (`HAGANE_CACHE_MAX_VALUE`).
 - Metrics: `hagane_cache_requests_total{kind, result=hit|miss|error|skipped}`, and the encoded bytes stored per kind.
 
+As built (C2):
+- `cache.Get(ctx, results, kind, key, compute)` takes a `cache.Kind[T]`: a name, a format version, a TTL, and a codec (`cache.JSON` or `cache.Proto`). The format version is in the key, `hagane:c:<kind>:v<n>:<key>`, so there is no version byte in the value. A value that doesn't decode is computed again and overwritten.
+- A nil `*cache.Results`, which is what there is without Valkey, computes every time. `cache.NewMemoryResults` keeps values in the process, expiring as Valkey would; the server tests' fixture uses it, so every server test reads through the cache.
+- A read waits 250ms at most. After any Valkey failure, Valkey is left alone for 5 seconds and everything computes, so a slow or missing Valkey costs a request one short wait at most. A failure counts in `hagane_cache_errors_total{use="cache"}`, which raises `HaganeCacheFailing` (info), apart from the rate limits' `HaganeValkeyFailing`.
+- Concurrent misses share one computation, but each caller decodes its own copy, so one caller changing what it got can't change another's. A caller whose leader's request ended computes for itself.
+- `hagane_cache_requests_total` has results `hit`, `miss`, `error`, `down` (skipped after a failure) and `skipped` (too large or not encodable); `hagane_cache_stored_bytes_total` counts bytes written.
+- A kind with no TTL is kept for an hour: every key expires.
+
 The process caches above stay, in front of Valkey, as its first level for the hottest keys. Each one keeps its own size, gets an LRU in place of emptying when full, and reads through to Valkey when it misses.
 
 ### What goes in, in this order
@@ -110,9 +118,12 @@ The process caches above stay, in front of Valkey, as its first level for the ho
    - `mergeable` comes from a speculative merge, and is fixed by the same two SHAs. It is cached as its own key, so the far more frequent compares without it don't pay for it.
    - The commits' signature results are checked after the call, by `verifyCommits`, and are not part of the cached value.
    - TTL: a day. Eviction or expiry only costs a recompute.
-2. **Syntax highlighting, by blob.**
+   - As built (C3): gitdb's whole answer is cached (`compare`, protobuf), in `gitdb.Git`. A hit doesn't ask gitdb, so gitdb's own check of the acting user is skipped. That is safe because Hagane authorizes the repo before any read, gitdb grants reads by repo and not by ref, and the key's gitdb id is never reused. Erasing a repo removes what could reach its entries; a commit scrubbed from a live repo keeps its compare entries (messages and file names, no content) for up to a day.
+2. **Syntax highlighting.**
    - `markup.Highlight` (file view), `HighlightPatch` (diffs) and `HighlightLines` (blame), in `code.go`, run Chroma over files of up to 512 KiB on every view.
-   - Key: the blob id and the lexer (chosen from the path and the language). For a patch, sha256 of the patch text and the path.
+   - Measured: tokenising takes about 2.4 ms for 1 KiB of Go and 380 ms for 256 KiB, and decoding the cached runs about a fortieth of that at every size. So every size is cached.
+   - As built (C3), the key is sha256 of the highlighter (blob, patch or lines), Chroma's version from the build, the file's name and language, and the text itself, not the blob id. One key covers the file view, diffs and blame alike, and the text is already in hand when the key is made: the blob is read from gitdb first, so gitdb still checks the read. Chroma's version in the key means an upgrade's runs replace the old ones.
+   - Texts with no runs (no lexer, or too large) aren't stored: finding that again is quick.
    - TTL: a day.
 3. **The repo home page's git reads.**
    - The tree with each path's last commit, its README and the commit count (`TreeView`), blame, and language stats (`Languages`).
@@ -187,8 +198,8 @@ These are the largest cost per request, and the riskiest to cache.
 | Step | What | Needs |
 |---|---|---|
 | C1 | Advisory locks for git access signals and anchors | No migration |
-| C2 | The cache handed to `Server` and `gitdb.Git`; `cache.Get`, the do-nothing cache, metrics; `HAGANE_VALKEY_CACHE_URL` | – |
-| C3 | Compare views, highlighting | C2 |
+| C2 | The cache handed to `Server` and `gitdb.Git`; `cache.Get`, the do-nothing cache, metrics; `HAGANE_VALKEY_CACHE_URL` | Built |
+| C3 | Compare views, highlighting | Built |
 | C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | C2 |
 | C5 | Rate-limit settings version; SIEM backoff in its row | C2 for the first; a migration for the second |
 | C6 | Code graph reads, rendered Markdown, signature checks | C2 |
