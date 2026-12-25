@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LoginParam'}
+put:
+  operationId: setConversationMember
+  summary: Join a channel, add someone to one, or set their role
+  description: |
+    Your own login joins an open channel you read. An open channel's
+    managers add people of the org (of the team, for a team's) and set
+    roles; a private channel's admins set its members' roles, and add
+    people only by inviting them (400). An archived channel takes nobody
+    new.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.member.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetConversationMember'}
+  responses:
+    '200':
+      description: The member.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ConversationMember'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeConversationMember
+  summary: Leave a channel, or take someone out of one
+  description: |
+    Anyone leaves. An open channel's managers, or a private one's admins,
+    take others out.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.member.removed}
+  responses:
+    '204': {description: Out.}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

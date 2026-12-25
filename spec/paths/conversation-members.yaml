@@ -1,0 +1,21 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+get:
+  operationId: listConversationMembers
+  summary: List a conversation's members
+  description: |
+    Admins first. Whoever reads the conversation sees them.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: Its members.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ConversationMemberList'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

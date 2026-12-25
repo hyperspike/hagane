@@ -51,3 +51,61 @@ WHERE m.principal_id = hagane_current_principal()
     OR (coalesce(l.created_at, m.joined_at), v.id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::uuid))
 ORDER BY active_at DESC, v.id DESC
 LIMIT sqlc.arg(lim)::int;
+
+-- name: ChatCreateChannel :one
+SELECT v.id FROM hagane_chat_create_channel(sqlc.arg(org)::uuid, sqlc.arg(team)::text, sqlc.arg(name)::text, sqlc.arg(topic)::text,
+  sqlc.arg(private)::boolean, sqlc.arg(repo)::text, sqlc.arg(at)::timestamptz) v;
+
+-- name: ChatUpdateChannel :one
+-- Nulls change nothing; what the channel was comes back.
+SELECT v.name, v.topic, v.private, v.repo_id, v.archived_at FROM hagane_chat_update_channel(sqlc.arg(id)::uuid, sqlc.narg(name)::text,
+  sqlc.narg(topic)::text, sqlc.narg(private)::boolean, sqlc.narg(repo)::text, sqlc.narg(archived)::boolean, sqlc.arg(at)::timestamptz) v;
+
+-- name: ChatDeleteChannel :exec
+SELECT hagane_chat_delete_channel(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz);
+
+-- name: ChatSetMember :one
+SELECT hagane_chat_set_member(sqlc.arg(id)::uuid, sqlc.arg(principal)::uuid, sqlc.arg(role)::text, sqlc.arg(at)::timestamptz)::text AS was;
+
+-- name: ChatRemoveMember :one
+SELECT hagane_chat_remove_member(sqlc.arg(id)::uuid, sqlc.arg(principal)::uuid)::boolean AS was;
+
+-- name: ChatMembers :many
+-- A conversation's members, as its readers see them: admins first.
+SELECT m.principal_id, m.role, m.joined_at FROM conversation_members m
+WHERE m.conversation_id = sqlc.arg(id)::uuid
+ORDER BY m.role = 'admin' DESC, m.joined_at, m.principal_id LIMIT 1000;
+
+-- name: ChatInvite :one
+SELECT x.id, x.conversation_id, x.invitee_id, x.inviter_id, x.role, x.state, x.created_at, x.expires_at
+FROM hagane_chat_invite(sqlc.arg(id)::uuid, sqlc.arg(principal)::uuid, sqlc.arg(role)::text, sqlc.arg(at)::timestamptz) x;
+
+-- name: ChatWithdrawInvitation :one
+SELECT x.id, x.conversation_id, x.invitee_id, x.inviter_id, x.role, x.state, x.created_at, x.expires_at
+FROM hagane_chat_withdraw_invitation(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz) x;
+
+-- name: ChatAnswerInvitation :one
+SELECT x.id, x.conversation_id, x.invitee_id, x.inviter_id, x.role, x.state, x.created_at, x.expires_at
+FROM hagane_chat_answer_invitation(sqlc.arg(id)::uuid, sqlc.arg(accept)::boolean, sqlc.arg(at)::timestamptz) x;
+
+-- name: ChatConversationInvitations :many
+-- A conversation's invitations, as its managers who read it see them; a
+-- declined or expired one only as not accepted.
+SELECT x.id, x.invitee_id, x.inviter_id, x.role,
+  CASE WHEN x.state = 'declined' OR (x.state = 'pending' AND x.expires_at <= sqlc.arg(at)::timestamptz) THEN 'not_accepted'
+    ELSE x.state END::text AS state,
+  x.created_at, x.expires_at
+FROM chat_invitations x WHERE x.conversation_id = sqlc.arg(id)::uuid
+ORDER BY x.created_at DESC LIMIT 100;
+
+-- name: ChatMyInvitations :many
+SELECT id::uuid AS id, conversation_id::uuid AS conversation_id, kind::text AS kind, org::text AS org, team::text AS team,
+  name::text AS name, topic::text AS topic, coalesce(inviter_id, '00000000-0000-0000-0000-000000000000')::uuid AS inviter_id,
+  role::text AS role, created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at
+FROM hagane_chat_my_invitations(sqlc.arg(at)::timestamptz);
+
+-- name: ChatOrgChannels :many
+SELECT id::uuid AS id, team::text AS team, name::text AS name, topic::text AS topic, private::boolean AS private,
+  coalesce(archived_at, 'epoch')::timestamptz AS archived_at, created_at::timestamptz AS created_at, last_pos::bigint AS last_pos,
+  members::int AS members, role::text AS role, reads::boolean AS reads, access::text AS access, manages::boolean AS manages
+FROM hagane_chat_org_channels(sqlc.arg(org)::uuid);

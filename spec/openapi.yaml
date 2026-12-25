@@ -157,6 +157,8 @@ paths:
     $ref: paths/org-email.yaml
   /orgs/{org}/chat:
     $ref: paths/org-chat.yaml
+  /orgs/{org}/channels:
+    $ref: paths/org-channels.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/packages:
@@ -791,6 +793,20 @@ paths:
     $ref: paths/conversation-message-reaction.yaml
   /conversations/{conversation_id}/read:
     $ref: paths/conversation-read.yaml
+  /conversations/{conversation_id}/members:
+    $ref: paths/conversation-members.yaml
+  /conversations/{conversation_id}/members/{login}:
+    $ref: paths/conversation-member.yaml
+  /conversations/{conversation_id}/invitations:
+    $ref: paths/conversation-invitations.yaml
+  /conversations/{conversation_id}/invitations/{invitation_id}:
+    $ref: paths/conversation-invitation.yaml
+  /user/chat/invitations:
+    $ref: paths/user-chat-invitations.yaml
+  /user/chat/invitations/{invitation_id}/accept:
+    $ref: paths/user-chat-invitation-accept.yaml
+  /user/chat/invitations/{invitation_id}/decline:
+    $ref: paths/user-chat-invitation-decline.yaml
   /repos/{owner}/{repo}/subscription:
     $ref: paths/repo-subscription.yaml
   /repos/{owner}/{repo}/star:
@@ -1390,6 +1406,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ChatInvitationIDParam:
+      name: invitation_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     ConversationIDParam:
       name: conversation_id
       in: path
@@ -1984,6 +2005,22 @@ components:
       $ref: components/chat.yaml#/Conversation
     ConversationPage:
       $ref: components/chat.yaml#/ConversationPage
+    CreateChannel:
+      $ref: components/chat.yaml#/CreateChannel
+    UpdateConversation:
+      $ref: components/chat.yaml#/UpdateConversation
+    ConversationMember:
+      $ref: components/chat.yaml#/ConversationMember
+    ConversationMemberList:
+      $ref: components/chat.yaml#/ConversationMemberList
+    SetConversationMember:
+      $ref: components/chat.yaml#/SetConversationMember
+    ChatInvitation:
+      $ref: components/chat.yaml#/ChatInvitation
+    ChatInvitationList:
+      $ref: components/chat.yaml#/ChatInvitationList
+    CreateChatInvitation:
+      $ref: components/chat.yaml#/CreateChatInvitation
     AgentTaskUsageReport:
       $ref: components/agent-tasks.yaml#/AgentTaskUsageReport
     AgentTaskUsage:

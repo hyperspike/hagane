@@ -23,6 +23,44 @@ func (q *Queries) ChatAccess(ctx context.Context, conversation uuid.UUID) (strin
 	return access, err
 }
 
+const chatAnswerInvitation = `-- name: ChatAnswerInvitation :one
+SELECT x.id, x.conversation_id, x.invitee_id, x.inviter_id, x.role, x.state, x.created_at, x.expires_at
+FROM hagane_chat_answer_invitation($1::uuid, $2::boolean, $3::timestamptz) x
+`
+
+type ChatAnswerInvitationParams struct {
+	ID     uuid.UUID
+	Accept bool
+	At     time.Time
+}
+
+type ChatAnswerInvitationRow struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	InviteeID      uuid.UUID
+	InviterID      *uuid.UUID
+	Role           string
+	State          string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
+func (q *Queries) ChatAnswerInvitation(ctx context.Context, arg ChatAnswerInvitationParams) (ChatAnswerInvitationRow, error) {
+	row := q.db.QueryRow(ctx, chatAnswerInvitation, arg.ID, arg.Accept, arg.At)
+	var i ChatAnswerInvitationRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.InviteeID,
+		&i.InviterID,
+		&i.Role,
+		&i.State,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const chatConversation = `-- name: ChatConversation :one
 
 SELECT id::uuid AS id, kind::text AS kind, coalesce(org_id, '00000000-0000-0000-0000-000000000000')::uuid AS org_id,
@@ -138,6 +176,181 @@ func (q *Queries) ChatConversationDetail(ctx context.Context, arg ChatConversati
 	return i, err
 }
 
+const chatConversationInvitations = `-- name: ChatConversationInvitations :many
+SELECT x.id, x.invitee_id, x.inviter_id, x.role,
+  CASE WHEN x.state = 'declined' OR (x.state = 'pending' AND x.expires_at <= $1::timestamptz) THEN 'not_accepted'
+    ELSE x.state END::text AS state,
+  x.created_at, x.expires_at
+FROM chat_invitations x WHERE x.conversation_id = $2::uuid
+ORDER BY x.created_at DESC LIMIT 100
+`
+
+type ChatConversationInvitationsParams struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+type ChatConversationInvitationsRow struct {
+	ID        uuid.UUID
+	InviteeID uuid.UUID
+	InviterID *uuid.UUID
+	Role      string
+	State     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+// A conversation's invitations, as its managers who read it see them; a
+// declined or expired one only as not accepted.
+func (q *Queries) ChatConversationInvitations(ctx context.Context, arg ChatConversationInvitationsParams) ([]ChatConversationInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, chatConversationInvitations, arg.At, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatConversationInvitationsRow{}
+	for rows.Next() {
+		var i ChatConversationInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.InviteeID,
+			&i.InviterID,
+			&i.Role,
+			&i.State,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatCreateChannel = `-- name: ChatCreateChannel :one
+SELECT v.id FROM hagane_chat_create_channel($1::uuid, $2::text, $3::text, $4::text,
+  $5::boolean, $6::text, $7::timestamptz) v
+`
+
+type ChatCreateChannelParams struct {
+	Org     uuid.UUID
+	Team    string
+	Name    string
+	Topic   string
+	Private bool
+	Repo    string
+	At      time.Time
+}
+
+func (q *Queries) ChatCreateChannel(ctx context.Context, arg ChatCreateChannelParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, chatCreateChannel,
+		arg.Org,
+		arg.Team,
+		arg.Name,
+		arg.Topic,
+		arg.Private,
+		arg.Repo,
+		arg.At,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const chatDeleteChannel = `-- name: ChatDeleteChannel :exec
+SELECT hagane_chat_delete_channel($1::uuid, $2::timestamptz)
+`
+
+type ChatDeleteChannelParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+func (q *Queries) ChatDeleteChannel(ctx context.Context, arg ChatDeleteChannelParams) error {
+	_, err := q.db.Exec(ctx, chatDeleteChannel, arg.ID, arg.At)
+	return err
+}
+
+const chatInvite = `-- name: ChatInvite :one
+SELECT x.id, x.conversation_id, x.invitee_id, x.inviter_id, x.role, x.state, x.created_at, x.expires_at
+FROM hagane_chat_invite($1::uuid, $2::uuid, $3::text, $4::timestamptz) x
+`
+
+type ChatInviteParams struct {
+	ID        uuid.UUID
+	Principal uuid.UUID
+	Role      string
+	At        time.Time
+}
+
+type ChatInviteRow struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	InviteeID      uuid.UUID
+	InviterID      *uuid.UUID
+	Role           string
+	State          string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
+func (q *Queries) ChatInvite(ctx context.Context, arg ChatInviteParams) (ChatInviteRow, error) {
+	row := q.db.QueryRow(ctx, chatInvite,
+		arg.ID,
+		arg.Principal,
+		arg.Role,
+		arg.At,
+	)
+	var i ChatInviteRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.InviteeID,
+		&i.InviterID,
+		&i.Role,
+		&i.State,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const chatMembers = `-- name: ChatMembers :many
+SELECT m.principal_id, m.role, m.joined_at FROM conversation_members m
+WHERE m.conversation_id = $1::uuid
+ORDER BY m.role = 'admin' DESC, m.joined_at, m.principal_id LIMIT 1000
+`
+
+type ChatMembersRow struct {
+	PrincipalID uuid.UUID
+	Role        string
+	JoinedAt    time.Time
+}
+
+// A conversation's members, as its readers see them: admins first.
+func (q *Queries) ChatMembers(ctx context.Context, id uuid.UUID) ([]ChatMembersRow, error) {
+	rows, err := q.db.Query(ctx, chatMembers, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMembersRow{}
+	for rows.Next() {
+		var i ChatMembersRow
+		if err := rows.Scan(&i.PrincipalID, &i.Role, &i.JoinedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chatMyConversations = `-- name: ChatMyConversations :many
 SELECT v.id, v.kind, v.org_id, v.team_id, v.repo_id, v.name, v.topic, v.private, v.last_pos, v.created_at, v.archived_at,
   m.role, coalesce(o.login, '')::text AS org, coalesce(t.slug, '')::text AS team,
@@ -223,4 +436,235 @@ func (q *Queries) ChatMyConversations(ctx context.Context, arg ChatMyConversatio
 		return nil, err
 	}
 	return items, nil
+}
+
+const chatMyInvitations = `-- name: ChatMyInvitations :many
+SELECT id::uuid AS id, conversation_id::uuid AS conversation_id, kind::text AS kind, org::text AS org, team::text AS team,
+  name::text AS name, topic::text AS topic, coalesce(inviter_id, '00000000-0000-0000-0000-000000000000')::uuid AS inviter_id,
+  role::text AS role, created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at
+FROM hagane_chat_my_invitations($1::timestamptz)
+`
+
+type ChatMyInvitationsRow struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	Kind           string
+	Org            string
+	Team           string
+	Name           string
+	Topic          string
+	InviterID      uuid.UUID
+	Role           string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
+func (q *Queries) ChatMyInvitations(ctx context.Context, at time.Time) ([]ChatMyInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, chatMyInvitations, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMyInvitationsRow{}
+	for rows.Next() {
+		var i ChatMyInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.Kind,
+			&i.Org,
+			&i.Team,
+			&i.Name,
+			&i.Topic,
+			&i.InviterID,
+			&i.Role,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatOrgChannels = `-- name: ChatOrgChannels :many
+SELECT id::uuid AS id, team::text AS team, name::text AS name, topic::text AS topic, private::boolean AS private,
+  coalesce(archived_at, 'epoch')::timestamptz AS archived_at, created_at::timestamptz AS created_at, last_pos::bigint AS last_pos,
+  members::int AS members, role::text AS role, reads::boolean AS reads, access::text AS access, manages::boolean AS manages
+FROM hagane_chat_org_channels($1::uuid)
+`
+
+type ChatOrgChannelsRow struct {
+	ID         uuid.UUID
+	Team       string
+	Name       string
+	Topic      string
+	Private    bool
+	ArchivedAt time.Time
+	CreatedAt  time.Time
+	LastPos    int64
+	Members    int32
+	Role       string
+	Reads      bool
+	Access     string
+	Manages    bool
+}
+
+func (q *Queries) ChatOrgChannels(ctx context.Context, org uuid.UUID) ([]ChatOrgChannelsRow, error) {
+	rows, err := q.db.Query(ctx, chatOrgChannels, org)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatOrgChannelsRow{}
+	for rows.Next() {
+		var i ChatOrgChannelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Team,
+			&i.Name,
+			&i.Topic,
+			&i.Private,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.LastPos,
+			&i.Members,
+			&i.Role,
+			&i.Reads,
+			&i.Access,
+			&i.Manages,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatRemoveMember = `-- name: ChatRemoveMember :one
+SELECT hagane_chat_remove_member($1::uuid, $2::uuid)::boolean AS was
+`
+
+type ChatRemoveMemberParams struct {
+	ID        uuid.UUID
+	Principal uuid.UUID
+}
+
+func (q *Queries) ChatRemoveMember(ctx context.Context, arg ChatRemoveMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, chatRemoveMember, arg.ID, arg.Principal)
+	var was bool
+	err := row.Scan(&was)
+	return was, err
+}
+
+const chatSetMember = `-- name: ChatSetMember :one
+SELECT hagane_chat_set_member($1::uuid, $2::uuid, $3::text, $4::timestamptz)::text AS was
+`
+
+type ChatSetMemberParams struct {
+	ID        uuid.UUID
+	Principal uuid.UUID
+	Role      string
+	At        time.Time
+}
+
+func (q *Queries) ChatSetMember(ctx context.Context, arg ChatSetMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, chatSetMember,
+		arg.ID,
+		arg.Principal,
+		arg.Role,
+		arg.At,
+	)
+	var was string
+	err := row.Scan(&was)
+	return was, err
+}
+
+const chatUpdateChannel = `-- name: ChatUpdateChannel :one
+SELECT v.name, v.topic, v.private, v.repo_id, v.archived_at FROM hagane_chat_update_channel($1::uuid, $2::text,
+  $3::text, $4::boolean, $5::text, $6::boolean, $7::timestamptz) v
+`
+
+type ChatUpdateChannelParams struct {
+	ID       uuid.UUID
+	Name     *string
+	Topic    *string
+	Private  *bool
+	Repo     *string
+	Archived *bool
+	At       time.Time
+}
+
+type ChatUpdateChannelRow struct {
+	Name       string
+	Topic      string
+	Private    bool
+	RepoID     *uuid.UUID
+	ArchivedAt *time.Time
+}
+
+// Nulls change nothing; what the channel was comes back.
+func (q *Queries) ChatUpdateChannel(ctx context.Context, arg ChatUpdateChannelParams) (ChatUpdateChannelRow, error) {
+	row := q.db.QueryRow(ctx, chatUpdateChannel,
+		arg.ID,
+		arg.Name,
+		arg.Topic,
+		arg.Private,
+		arg.Repo,
+		arg.Archived,
+		arg.At,
+	)
+	var i ChatUpdateChannelRow
+	err := row.Scan(
+		&i.Name,
+		&i.Topic,
+		&i.Private,
+		&i.RepoID,
+		&i.ArchivedAt,
+	)
+	return i, err
+}
+
+const chatWithdrawInvitation = `-- name: ChatWithdrawInvitation :one
+SELECT x.id, x.conversation_id, x.invitee_id, x.inviter_id, x.role, x.state, x.created_at, x.expires_at
+FROM hagane_chat_withdraw_invitation($1::uuid, $2::timestamptz) x
+`
+
+type ChatWithdrawInvitationParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+type ChatWithdrawInvitationRow struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	InviteeID      uuid.UUID
+	InviterID      *uuid.UUID
+	Role           string
+	State          string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
+func (q *Queries) ChatWithdrawInvitation(ctx context.Context, arg ChatWithdrawInvitationParams) (ChatWithdrawInvitationRow, error) {
+	row := q.db.QueryRow(ctx, chatWithdrawInvitation, arg.ID, arg.At)
+	var i ChatWithdrawInvitationRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.InviteeID,
+		&i.InviterID,
+		&i.Role,
+		&i.State,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }

@@ -10,11 +10,58 @@ get:
   x-permission: chat.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   responses:
     '200':
       description: The conversation.
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/Conversation'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateConversation
+  summary: Change a channel
+  description: |
+    Its managers (its admins, its team's maintainers, the org's owners)
+    rename it, set its topic and default repo, and archive it or bring it
+    back; only its admins make it private or open, so managing a private
+    channel never becomes reading it.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.channel.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateConversation'}
+  responses:
+    '200':
+      description: The channel.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Conversation'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteConversation
+  summary: Delete a channel
+  description: |
+    Its managers may, the org's owners a private one they can't read too.
+    Nobody reads it afterwards; its messages are kept for legal holds and
+    retention.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.channel.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

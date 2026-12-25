@@ -13,6 +13,8 @@ export const router = createRouter({
     { path: "/search", name: "search", component: () => import("@/pages/SearchPage.vue") },
     { path: "/stars", name: "stars", component: () => import("@/pages/StarsPage.vue") },
     { path: "/notifications", name: "inbox", component: () => import("@/pages/InboxPage.vue") },
+    { path: "/chat", name: "chat", component: () => import("@/pages/chat/ChatPage.vue") },
+    { path: "/chat/:id", name: "chat-conversation", component: () => import("@/pages/chat/ConversationPage.vue") },
     { path: "/approvals", name: "approvals", component: () => import("@/pages/ApprovalsPage.vue") },
     { path: "/approvals/:id", name: "approval", component: () => import("@/pages/ApprovalPage.vue") },
     {

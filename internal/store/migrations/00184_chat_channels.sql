@@ -266,7 +266,313 @@ REVOKE ALL ON FUNCTION hagane_chat_person(text), hagane_chat_of_org(uuid), hagan
 GRANT EXECUTE ON FUNCTION hagane_chat_person(text), hagane_chat_of_org(uuid), hagane_chat_reads_channel(uuid), hagane_chat_manages_channel(uuid),
   hagane_chat_manages(uuid), hagane_chat_access(uuid), hagane_chat_conversation(uuid) TO hagane_app;
 
+-- Channels (the second half of CH2). Every write is one of these
+-- functions: they check who may, as the request's principal, and raise
+-- 42501 when it may not, 22023 for a bad argument (its message says
+-- which), 23505 for a name taken, P0002 for nothing there.
+-- +goose StatementBegin
+-- Whether principal p may be in channel c's org (and team): a person or
+-- bot of the org, of the team, nested teams included, for a team's.
+CREATE FUNCTION hagane_chat_channel_eligible(c uuid, p uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM conversations v JOIN principals x ON x.id = p AND x.deleted_at IS NULL AND x.kind <> 'agent'
+    WHERE v.id = c AND v.kind = 'channel' AND hagane_is_org_member(p, v.org_id)
+      AND (v.team_id IS NULL OR p IN (SELECT hagane_team_people(ARRAY[v.team_id]))))
+$$;
+
+-- Whether the request is an admin of channel c who reads it: what changes
+-- a channel's privacy and invites to it. Managing without that (an org's
+-- owner, a team's maintainer) is not enough, so managing a private
+-- channel never becomes reading it.
+CREATE FUNCTION hagane_chat_channel_admin(c uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT hagane_chat_person('chat.write') AND hagane_chat_reads_channel(c)
+    AND EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c
+      AND m.principal_id = hagane_current_principal() AND m.role = 'admin')
+$$;
+
+-- The repo of org oid named repo_ that the request reads, for a channel's
+-- default; raises 22023 for one it doesn't.
+CREATE FUNCTION hagane_chat_channel_repo(oid uuid, repo_ text) RETURNS uuid
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE rid uuid;
+BEGIN
+  SELECT r.id INTO rid FROM repos r WHERE r.org_id = oid AND lower(r.name) = lower(repo_) AND r.deleted_at IS NULL
+    AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id));
+  IF rid IS NULL THEN
+    RAISE EXCEPTION 'The org has no repository % that you can see.', repo_ USING ERRCODE = '22023';
+  END IF;
+  RETURN rid;
+END $$;
+
+-- Creates a channel of org oid (of its team team_, when not empty) as the
+-- request's principal, who becomes its admin. Needs org.channels.create,
+-- and for a team's, being of the team or managing it.
+CREATE FUNCTION hagane_chat_create_channel(oid uuid, team_ text, name_ text, topic_ text, private_ boolean, repo_ text, at timestamptz)
+RETURNS conversations
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE me uuid := hagane_current_principal(); tid uuid; rid uuid; v conversations;
+BEGIN
+  IF me IS NULL OR NOT hagane_chat_person('chat.write') OR NOT hagane_chat_of_org(oid)
+     OR NOT 'org.channels.create' = ANY(hagane_request_org_perms(oid)) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  IF team_ <> '' THEN
+    SELECT t.id INTO tid FROM teams t WHERE t.org_id = oid AND t.slug = lower(team_) AND t.deleted_at IS NULL;
+    IF tid IS NULL THEN
+      RAISE EXCEPTION 'The org has no team %.', team_ USING ERRCODE = '22023';
+    END IF;
+    IF NOT (me IN (SELECT hagane_team_people(ARRAY[tid])) OR 'team.settings.write' = ANY(hagane_principal_team_perms(me, tid))) THEN
+      RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  IF repo_ <> '' THEN
+    rid := hagane_chat_channel_repo(oid, repo_);
+  END IF;
+  INSERT INTO conversations (id, kind, enterprise_id, org_id, team_id, repo_id, name, topic, private, created_at, created_by)
+  SELECT gen_random_uuid(), 'channel', o.enterprise_id, o.id, tid, rid, name_, topic_, private_, at, me FROM orgs o WHERE o.id = oid
+  RETURNING * INTO v;
+  INSERT INTO conversation_members (conversation_id, principal_id, role, joined_at, added_by) VALUES (v.id, me, 'admin', at, me);
+  RETURN v;
+END $$;
+
+-- Changes channel c: each argument that isn't null. Its managers rename
+-- it, set its topic and default repo ('' for none), and archive it (or
+-- bring it back); only its admins change its privacy. Returns what it was.
+CREATE FUNCTION hagane_chat_update_channel(c uuid, name_ text, topic_ text, private_ boolean, repo_ text, archived boolean, at timestamptz)
+RETURNS conversations
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE was conversations; rid uuid;
+BEGIN
+  SELECT * INTO was FROM conversations WHERE id = c AND kind = 'channel' AND deleted_at IS NULL FOR UPDATE;
+  IF was.id IS NULL OR NOT hagane_chat_person('chat.write') OR NOT hagane_chat_manages_channel(c) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  IF private_ IS NOT NULL AND private_ <> was.private AND NOT hagane_chat_channel_admin(c) THEN
+    RAISE EXCEPTION 'Only the channel''s admins change whether it is private.' USING ERRCODE = '42501';
+  END IF;
+  rid := was.repo_id;
+  IF repo_ = '' THEN
+    rid := NULL;
+  ELSIF repo_ IS NOT NULL THEN
+    rid := hagane_chat_channel_repo(was.org_id, repo_);
+  END IF;
+  UPDATE conversations SET name = coalesce(name_, name), topic = coalesce(topic_, topic), private = coalesce(private_, private),
+    repo_id = rid,
+    archived_at = CASE WHEN archived IS NULL THEN archived_at WHEN archived THEN coalesce(archived_at, at) END
+  WHERE id = c;
+  RETURN was;
+END $$;
+
+-- Deletes channel c: nobody reads it any more, and its messages stay for
+-- legal holds and retention (CH6). Its managers may.
+CREATE FUNCTION hagane_chat_delete_channel(c uuid, at timestamptz) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM 1 FROM conversations WHERE id = c AND kind = 'channel' AND deleted_at IS NULL FOR UPDATE;
+  IF NOT FOUND OR NOT hagane_chat_person('chat.write') OR NOT hagane_chat_manages_channel(c) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  UPDATE conversations SET deleted_at = at, deleted_by = hagane_current_principal() WHERE id = c;
+  UPDATE chat_invitations SET state = 'withdrawn', decided_at = at WHERE conversation_id = c AND state = 'pending';
+END $$;
+
+-- Puts principal p in channel c with role_, returning the role it had (''
+-- for none). Anyone who reads an open channel joins it as a member; its
+-- managers add people of the org (of the team, for a team's) and set
+-- roles. A private channel's admins set its members' roles, and add
+-- people only by inviting them. An archived channel takes nobody new.
+CREATE FUNCTION hagane_chat_set_member(c uuid, p uuid, role_ text, at timestamptz) RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE me uuid := hagane_current_principal(); v conversations; was text;
+BEGIN
+  SELECT * INTO v FROM conversations WHERE id = c AND kind = 'channel' AND deleted_at IS NULL FOR UPDATE;
+  IF v.id IS NULL OR NOT hagane_chat_person('chat.write') THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  SELECT m.role INTO was FROM conversation_members m WHERE m.conversation_id = c AND m.principal_id = p;
+  was := coalesce(was, '');
+  IF was = role_ THEN
+    RETURN was;
+  END IF;
+  IF p = me AND was = '' AND role_ = 'member' AND NOT v.private AND hagane_chat_reads_channel(c) THEN
+    NULL; -- joining an open channel
+  ELSIF v.private AND NOT hagane_chat_channel_admin(c) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  ELSIF NOT v.private AND NOT hagane_chat_manages_channel(c) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  ELSIF v.private AND was = '' THEN
+    RAISE EXCEPTION 'People join a private channel by accepting an invitation.' USING ERRCODE = '22023';
+  END IF;
+  IF was = '' AND v.archived_at IS NOT NULL THEN
+    RAISE EXCEPTION 'The channel is archived.' USING ERRCODE = '22023';
+  END IF;
+  IF was = '' AND NOT hagane_chat_channel_eligible(c, p) THEN
+    RAISE EXCEPTION 'Only people of the channel''s org (and team) can be in it.' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO conversation_members (conversation_id, principal_id, role, joined_at, added_by) VALUES (c, p, role_, at, me)
+  ON CONFLICT (conversation_id, principal_id) DO UPDATE SET role = EXCLUDED.role;
+  RETURN was;
+END $$;
+
+-- Takes principal p out of channel c: anyone leaves; an open channel's
+-- managers, or a private one's admins, remove others. Returns whether p
+-- was a member.
+CREATE FUNCTION hagane_chat_remove_member(c uuid, p uuid) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE me uuid := hagane_current_principal(); v conversations;
+BEGIN
+  SELECT * INTO v FROM conversations WHERE id = c AND kind = 'channel' AND deleted_at IS NULL FOR UPDATE;
+  IF v.id IS NULL OR me IS NULL OR NOT hagane_chat_person('chat.write')
+     OR (p <> me AND NOT CASE WHEN v.private THEN hagane_chat_channel_admin(c) ELSE hagane_chat_manages_channel(c) END) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM conversation_members WHERE conversation_id = c AND principal_id = p;
+  RETURN FOUND;
+END $$;
+
+-- Invites principal p to private channel c with role_: its admins may,
+-- while it isn't archived, someone of its org (and team) who isn't in it.
+-- One already pending is returned as it is; an expired one is renewed.
+CREATE FUNCTION hagane_chat_invite(c uuid, p uuid, role_ text, at timestamptz) RETURNS chat_invitations
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE me uuid := hagane_current_principal(); v conversations; inv chat_invitations;
+BEGIN
+  SELECT * INTO v FROM conversations WHERE id = c AND deleted_at IS NULL FOR UPDATE;
+  IF v.id IS NULL OR v.kind <> 'channel' OR NOT hagane_chat_channel_admin(c) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  IF NOT v.private THEN
+    RAISE EXCEPTION 'Anyone of the org can join an open channel: add them instead.' USING ERRCODE = '22023';
+  END IF;
+  IF v.archived_at IS NOT NULL THEN
+    RAISE EXCEPTION 'The channel is archived.' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c AND m.principal_id = p) THEN
+    RAISE EXCEPTION 'They are in the channel already.' USING ERRCODE = '22023';
+  END IF;
+  IF NOT hagane_chat_channel_eligible(c, p) THEN
+    RAISE EXCEPTION 'Only people of the channel''s org (and team) can be in it.' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO inv FROM chat_invitations x WHERE x.conversation_id = c AND x.invitee_id = p AND x.state = 'pending' FOR UPDATE;
+  IF inv.id IS NOT NULL AND inv.expires_at > at THEN
+    RETURN inv;
+  ELSIF inv.id IS NOT NULL THEN
+    UPDATE chat_invitations SET inviter_id = me, role = role_, created_at = at, expires_at = at + interval '14 days'
+    WHERE id = inv.id RETURNING * INTO inv;
+    RETURN inv;
+  END IF;
+  INSERT INTO chat_invitations (conversation_id, invitee_id, inviter_id, role, created_at, expires_at)
+  VALUES (c, p, me, role_, at, at + interval '14 days') RETURNING * INTO inv;
+  RETURN inv;
+END $$;
+
+-- Withdraws pending invitation iid: its inviter, or an admin of its
+-- channel, may.
+CREATE FUNCTION hagane_chat_withdraw_invitation(iid uuid, at timestamptz) RETURNS chat_invitations
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE inv chat_invitations;
+BEGIN
+  SELECT * INTO inv FROM chat_invitations WHERE id = iid FOR UPDATE;
+  IF inv.id IS NULL OR NOT hagane_chat_person('chat.write')
+     OR NOT (hagane_chat_channel_admin(inv.conversation_id)
+       OR (inv.inviter_id = hagane_current_principal() AND hagane_chat_reads(inv.conversation_id))) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  IF inv.state <> 'pending' THEN
+    RAISE EXCEPTION 'The invitation was answered or withdrawn already.' USING ERRCODE = '22023';
+  END IF;
+  UPDATE chat_invitations SET state = 'withdrawn', decided_at = at WHERE id = iid RETURNING * INTO inv;
+  RETURN inv;
+END $$;
+
+-- Accepts (accept) or declines the request's pending invitation iid. To
+-- accept, the invitee must still be of the channel's org (and team), and
+-- the channel open to new people; they join with the invitation's role.
+CREATE FUNCTION hagane_chat_answer_invitation(iid uuid, accept boolean, at timestamptz) RETURNS chat_invitations
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE me uuid := hagane_current_principal(); inv chat_invitations; v conversations;
+BEGIN
+  SELECT * INTO inv FROM chat_invitations WHERE id = iid AND invitee_id = me FOR UPDATE;
+  IF inv.id IS NULL OR NOT hagane_chat_person('chat.write') THEN
+    RAISE EXCEPTION 'no such invitation' USING ERRCODE = 'P0002';
+  END IF;
+  IF inv.state <> 'pending' OR inv.expires_at <= at THEN
+    RAISE EXCEPTION 'The invitation was answered, withdrawn or has expired.' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v FROM conversations WHERE id = inv.conversation_id FOR UPDATE;
+  IF NOT accept THEN
+    UPDATE chat_invitations SET state = 'declined', decided_at = at WHERE id = iid RETURNING * INTO inv;
+    RETURN inv;
+  END IF;
+  IF v.deleted_at IS NOT NULL OR v.archived_at IS NOT NULL THEN
+    RAISE EXCEPTION 'The channel is archived or deleted.' USING ERRCODE = '22023';
+  END IF;
+  IF v.kind <> 'channel' OR NOT hagane_chat_channel_eligible(v.id, me) OR NOT hagane_chat_of_org(v.org_id) THEN
+    RAISE EXCEPTION 'insufficient privilege' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO conversation_members (conversation_id, principal_id, role, joined_at, added_by) VALUES (v.id, me, inv.role, at, inv.inviter_id)
+  ON CONFLICT (conversation_id, principal_id) DO NOTHING;
+  UPDATE chat_invitations SET state = 'accepted', decided_at = at WHERE id = iid RETURNING * INTO inv;
+  RETURN inv;
+END $$;
+
+-- The request's pending invitations, with what the invitee needs to
+-- decide: its channel's name and org, which they can't read yet.
+CREATE FUNCTION hagane_chat_my_invitations(at timestamptz)
+RETURNS TABLE (id uuid, conversation_id uuid, kind text, org text, team text, name text, topic text, inviter_id uuid, role text,
+  created_at timestamptz, expires_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT x.id, v.id, v.kind, coalesce(o.login, ''), coalesce(t.slug, ''), v.name, v.topic, x.inviter_id, x.role, x.created_at, x.expires_at
+  FROM chat_invitations x JOIN conversations v ON v.id = x.conversation_id AND v.deleted_at IS NULL
+  LEFT JOIN orgs o ON o.id = v.org_id LEFT JOIN teams t ON t.id = v.team_id
+  WHERE x.invitee_id = hagane_current_principal() AND x.state = 'pending' AND x.expires_at > at AND hagane_chat_person('chat.read')
+    AND (v.org_id IS NULL OR hagane_chat_of_org(v.org_id))
+  ORDER BY x.created_at DESC LIMIT 100
+$$;
+
+-- Org oid's channels the request reads or manages, by name.
+CREATE FUNCTION hagane_chat_org_channels(oid uuid)
+RETURNS TABLE (id uuid, team text, name text, topic text, private boolean, archived_at timestamptz, created_at timestamptz,
+  last_pos bigint, members int, role text, reads boolean, access text, manages boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT v.id, coalesce(t.slug, ''), v.name, v.topic, v.private, v.archived_at, v.created_at,
+    CASE WHEN hagane_chat_reads_channel(v.id) THEN v.last_pos ELSE 0 END,
+    (SELECT count(*) FROM conversation_members m WHERE m.conversation_id = v.id)::int,
+    coalesce((SELECT m.role FROM conversation_members m WHERE m.conversation_id = v.id AND m.principal_id = hagane_current_principal()), ''),
+    hagane_chat_reads_channel(v.id), hagane_chat_access(v.id), hagane_chat_manages_channel(v.id)
+  FROM conversations v LEFT JOIN teams t ON t.id = v.team_id
+  WHERE v.org_id = oid AND v.kind = 'channel' AND v.deleted_at IS NULL
+    AND (hagane_chat_reads_channel(v.id) OR hagane_chat_manages_channel(v.id))
+  ORDER BY v.name
+$$;
+-- +goose StatementEnd
+
+REVOKE ALL ON FUNCTION hagane_chat_channel_eligible(uuid, uuid), hagane_chat_channel_admin(uuid), hagane_chat_channel_repo(uuid, text),
+  hagane_chat_create_channel(uuid, text, text, text, boolean, text, timestamptz),
+  hagane_chat_update_channel(uuid, text, text, boolean, text, boolean, timestamptz), hagane_chat_delete_channel(uuid, timestamptz),
+  hagane_chat_set_member(uuid, uuid, text, timestamptz), hagane_chat_remove_member(uuid, uuid), hagane_chat_invite(uuid, uuid, text, timestamptz),
+  hagane_chat_withdraw_invitation(uuid, timestamptz), hagane_chat_answer_invitation(uuid, boolean, timestamptz),
+  hagane_chat_my_invitations(timestamptz), hagane_chat_org_channels(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_chat_channel_eligible(uuid, uuid), hagane_chat_channel_admin(uuid), hagane_chat_channel_repo(uuid, text),
+  hagane_chat_create_channel(uuid, text, text, text, boolean, text, timestamptz),
+  hagane_chat_update_channel(uuid, text, text, boolean, text, boolean, timestamptz), hagane_chat_delete_channel(uuid, timestamptz),
+  hagane_chat_set_member(uuid, uuid, text, timestamptz), hagane_chat_remove_member(uuid, uuid), hagane_chat_invite(uuid, uuid, text, timestamptz),
+  hagane_chat_withdraw_invitation(uuid, timestamptz), hagane_chat_answer_invitation(uuid, boolean, timestamptz),
+  hagane_chat_my_invitations(timestamptz), hagane_chat_org_channels(uuid) TO hagane_app;
+
+-- The chat list's page, /chat (as 00084).
+INSERT INTO namespaces (name, kind, owner_id) VALUES ('chat', 'reserved', '00000000-0000-0000-0000-000000000000')
+ON CONFLICT (name) DO NOTHING;
+
 -- +goose Down
+DELETE FROM namespaces WHERE kind = 'reserved' AND name = 'chat';
+DROP FUNCTION hagane_chat_org_channels(uuid), hagane_chat_my_invitations(timestamptz),
+  hagane_chat_answer_invitation(uuid, boolean, timestamptz), hagane_chat_withdraw_invitation(uuid, timestamptz),
+  hagane_chat_invite(uuid, uuid, text, timestamptz), hagane_chat_remove_member(uuid, uuid), hagane_chat_set_member(uuid, uuid, text, timestamptz),
+  hagane_chat_delete_channel(uuid, timestamptz), hagane_chat_update_channel(uuid, text, text, boolean, text, boolean, timestamptz),
+  hagane_chat_create_channel(uuid, text, text, text, boolean, text, timestamptz), hagane_chat_channel_repo(uuid, text),
+  hagane_chat_channel_admin(uuid), hagane_chat_channel_eligible(uuid, uuid);
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_set_chat_attachments(mid uuid, named uuid[], seen uuid[]) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$

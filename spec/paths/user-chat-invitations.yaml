@@ -1,0 +1,18 @@
+get:
+  operationId: listChatInvitations
+  summary: List your invitations
+  description: |
+    Pending and unexpired, newest first, with the channel's name and org,
+    which you can't read until you accept.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your invitations.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatInvitationList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

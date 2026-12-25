@@ -70,6 +70,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", slash));
         <input id="header-q" ref="box" v-model="text" class="input" type="search" placeholder="Search" autocomplete="off" maxlength="256" aria-keyshortcuts="/" />
       </form>
       <RouterLink :to="searchLink('')" class="search-link" aria-label="Search"><Icon name="search" /></RouterLink>
+      <RouterLink v-if="session.user" :to="{ name: 'chat' }" class="waiting" aria-label="Chat"><Icon name="comment-discussion" /></RouterLink>
       <RouterLink v-if="session.user" :to="{ name: 'inbox' }" class="waiting" :aria-label="unread.count ? `Notifications: ${unread.count}${unread.more ? '+' : ''} unread` : 'Notifications'">
         <Icon name="bell" /><span v-if="unread.count" class="count">{{ unread.count }}{{ unread.more ? "+" : "" }}</span>
       </RouterLink>

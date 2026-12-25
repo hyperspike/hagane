@@ -1,0 +1,50 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgChannels
+  summary: List an org's channels
+  description: |
+    The channels of the org you read: its open ones, your teams', and the
+    private ones you are in, with those you manage but can't read (an
+    owner's view of private channels). By name. Nothing for those outside
+    the org, repo collaborators included.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The channels.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ConversationPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgChannel
+  summary: Create a channel
+  description: |
+    Open or private, of the org or of one of its teams; you become its
+    admin. 409 name_taken when a live channel of the org has the name.
+  tags: [chat]
+  x-permission: org.channels.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.channel.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateChannel'}
+  responses:
+    '201':
+      description: Created.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Conversation'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

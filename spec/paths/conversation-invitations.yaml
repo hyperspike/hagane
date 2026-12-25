@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+get:
+  operationId: listConversationInvitations
+  summary: List a private channel's invitations
+  description: |
+    For its managers who read it: newest first, a declined or expired one
+    only as not_accepted.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The invitations.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatInvitationList'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createConversationInvitation
+  summary: Invite someone to a private channel
+  description: |
+    Its admins invite people of its org (of its team, for a team's) who
+    aren't in it; the invitee accepts or declines within 14 days. One
+    already pending comes back as it is.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.invitation.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateChatInvitation'}
+  responses:
+    '201':
+      description: Invited.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatInvitation'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

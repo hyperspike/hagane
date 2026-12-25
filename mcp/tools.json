@@ -11992,6 +11992,42 @@
     }
   },
   {
+    "name": "list_conversation_members",
+    "title": "List a conversation's members",
+    "description": "List a conversation's members. Admins first. Whoever reads the conversation sees them.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        }
+      },
+      "id": "listConversationMembers",
+      "method": "GET",
+      "path": "/conversations/{conversation_id}/members"
+    }
+  },
+  {
     "name": "list_conversation_message_edits",
     "title": "See what a message said before its edits",
     "description": "See what a message said before its edits. Oldest first. Nothing for a deleted message.",
@@ -14582,6 +14618,41 @@
       "id": "listOrgActivity",
       "method": "GET",
       "path": "/orgs/{org}/activity"
+    }
+  },
+  {
+    "name": "list_org_channels",
+    "title": "List an org's channels",
+    "description": "List an org's channels. The channels of the org you read: its open ones, your teams', and the\nprivate ones you are in, with those you manage but can't read (an\nowner's view of private channels). By name. Nothing for those outside\nthe org, repo collaborators included.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgChannels",
+      "method": "GET",
+      "path": "/orgs/{org}/channels"
     }
   },
   {

@@ -162,3 +162,68 @@ ConversationPage:
   properties:
     items: {type: array, items: {$ref: '#/Conversation'}}
     next_cursor: {type: string, description: 'Where the next page starts; absent on the last.'}
+CreateChannel:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,79}$', description: "Lower-case letters, digits, - and _; one live channel of the org has it."}
+    topic: {type: string, maxLength: 250}
+    private: {type: boolean, description: 'Only its members read it; people join by invitation.'}
+    team: {type: string, description: "A team's slug: the channel is the team's, read by its members, nested teams included. You must be of the team or maintain it."}
+    repository: {type: string, description: "The name of the org's repo that agent tasks started from the channel use (CH5)."}
+UpdateConversation:
+  type: object
+  description: What to change; what's left out stays.
+  properties:
+    name: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,79}$', x-go-type-skip-optional-pointer: false}
+    topic: {type: string, maxLength: 250, x-go-type-skip-optional-pointer: false}
+    private: {type: boolean, description: "Only the channel's admins change it.", x-go-type-skip-optional-pointer: false}
+    repository: {type: string, description: "The default repo's name; empty for none.", x-go-type-skip-optional-pointer: false}
+    archived: {type: boolean, description: 'An archived channel is read, not written.', x-go-type-skip-optional-pointer: false}
+ConversationMember:
+  type: object
+  required: [principal, role, joined_at]
+  properties:
+    principal: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    role: {type: string, enum: [member, admin], x-enum-varnames: [ConversationMemberRoleMember, ConversationMemberRoleAdmin]}
+    joined_at: {type: string, format: date-time}
+ConversationMemberList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/ConversationMember'}}
+SetConversationMember:
+  type: object
+  properties:
+    role: {type: string, enum: [member, admin], default: member, x-enum-varnames: [SetConversationMemberRoleMember, SetConversationMemberRoleAdmin]}
+ChatInvitation:
+  type: object
+  description: |
+    An invitation to a private channel. It lasts 14 days. Its inviter sees
+    a declined or expired one only as not accepted.
+  required: [id, conversation_id, role, state, created_at, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    conversation_id: {type: string, format: uuid}
+    kind: {type: string, enum: [channel, direct], x-enum-varnames: [ChatInvitationKindChannel, ChatInvitationKindDirect]}
+    org: {type: string}
+    team: {type: string}
+    name: {type: string, description: "The channel's."}
+    topic: {type: string}
+    invitee: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    inviter: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    role: {type: string, enum: [member, admin], x-enum-varnames: [ChatInvitationRoleMember, ChatInvitationRoleAdmin]}
+    state: {type: string, enum: [pending, accepted, declined, not_accepted, withdrawn], x-enum-varnames: [ChatInvitationPending, ChatInvitationAccepted, ChatInvitationDeclined, ChatInvitationNotAccepted, ChatInvitationWithdrawn], description: 'declined only to the invitee; the inviter sees not_accepted.'}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time}
+ChatInvitationList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/ChatInvitation'}}
+CreateChatInvitation:
+  type: object
+  required: [login]
+  properties:
+    login: {type: string, minLength: 1, maxLength: 100}
+    role: {type: string, enum: [member, admin], default: member, x-enum-varnames: [CreateChatInvitationRoleMember, CreateChatInvitationRoleAdmin]}

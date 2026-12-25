@@ -1,0 +1,19 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ChatInvitationIDParam'}
+delete:
+  operationId: withdrawConversationInvitation
+  summary: Withdraw an invitation
+  description: |
+    Its inviter, or an admin of its channel, while it is pending.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.invitation.withdrawn}
+  responses:
+    '204': {description: Withdrawn.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

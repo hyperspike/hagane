@@ -421,6 +421,70 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/channels:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgChannels
+      summary: List an org's channels
+      description: |
+        The channels of the org you read: its open ones, your teams', and the
+        private ones you are in, with those you manage but can't read (an
+        owner's view of private channels). By name. Nothing for those outside
+        the org, repo collaborators included.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The channels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgChannel
+      summary: Create a channel
+      description: |
+        Open or private, of the org or of one of its teams; you become its
+        admin. 409 name_taken when a live channel of the org has the name.
+      tags:
+        - chat
+      x-permission: org.channels.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.channel.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChannel'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/avatar:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -14382,6 +14446,7 @@ paths:
       x-permission: chat.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -14412,6 +14477,7 @@ paths:
       x-permission: chat.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The conversation.
@@ -14419,6 +14485,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Conversation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateConversation
+      summary: Change a channel
+      description: |
+        Its managers (its admins, its team's maintainers, the org's owners)
+        rename it, set its topic and default repo, and archive it or bring it
+        back; only its admins make it private or open, so managing a private
+        channel never becomes reading it.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.channel.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConversation'
+      responses:
+        '200':
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteConversation
+      summary: Delete a channel
+      description: |
+        Its managers may, the org's owners a private one they can't read too.
+        Nobody reads it afterwards; its messages are kept for legal holds and
+        retention.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.channel.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -14438,6 +14565,7 @@ paths:
       x-permission: chat.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -14589,6 +14717,7 @@ paths:
       x-permission: chat.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: Its earlier texts.
@@ -14698,6 +14827,268 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatReadMarker'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/members:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    get:
+      operationId: listConversationMembers
+      summary: List a conversation's members
+      description: |
+        Admins first. Whoever reads the conversation sees them.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: Its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationMemberList'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/members/{login}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: setConversationMember
+      summary: Join a channel, add someone to one, or set their role
+      description: |
+        Your own login joins an open channel you read. An open channel's
+        managers add people of the org (of the team, for a team's) and set
+        roles; a private channel's admins set its members' roles, and add
+        people only by inviting them (400). An archived channel takes nobody
+        new.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.member.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetConversationMember'
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationMember'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeConversationMember
+      summary: Leave a channel, or take someone out of one
+      description: |
+        Anyone leaves. An open channel's managers, or a private one's admins,
+        take others out.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.member.removed
+      responses:
+        '204':
+          description: Out.
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    get:
+      operationId: listConversationInvitations
+      summary: List a private channel's invitations
+      description: |
+        For its managers who read it: newest first, a declined or expired one
+        only as not_accepted.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The invitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatInvitationList'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createConversationInvitation
+      summary: Invite someone to a private channel
+      description: |
+        Its admins invite people of its org (of its team, for a team's) who
+        aren't in it; the invitee accepts or declines within 14 days. One
+        already pending comes back as it is.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.invitation.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChatInvitation'
+      responses:
+        '201':
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatInvitation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/invitations/{invitation_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - $ref: '#/components/parameters/ChatInvitationIDParam'
+    delete:
+      operationId: withdrawConversationInvitation
+      summary: Withdraw an invitation
+      description: |
+        Its inviter, or an admin of its channel, while it is pending.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.invitation.withdrawn
+      responses:
+        '204':
+          description: Withdrawn.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/chat/invitations:
+    get:
+      operationId: listChatInvitations
+      summary: List your invitations
+      description: |
+        Pending and unexpired, newest first, with the channel's name and org,
+        which you can't read until you accept.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your invitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatInvitationList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/chat/invitations/{invitation_id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/ChatInvitationIDParam'
+    post:
+      operationId: acceptChatInvitation
+      summary: Accept an invitation
+      description: |
+        You join the channel with the invitation's role, if you are still of its org (and team) and it isn't archived.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.invitation.accepted
+      responses:
+        '200':
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatInvitation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/chat/invitations/{invitation_id}/decline:
+    parameters:
+      - $ref: '#/components/parameters/ChatInvitationIDParam'
+    post:
+      operationId: declineChatInvitation
+      summary: Decline an invitation
+      description: |
+        Its inviter is told only that it wasn't accepted.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.invitation.declined
+      responses:
+        '200':
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatInvitation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '403':
           $ref: '#/components/responses/ErrorResponse'
         '404':
@@ -21115,6 +21506,13 @@ components:
       schema:
         type: string
         format: uuid
+    ChatInvitationIDParam:
+      name: invitation_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ConversationIDParam:
       name: conversation_id
       in: path
@@ -25080,6 +25478,188 @@ components:
         next_cursor:
           type: string
           description: Where the next page starts; absent on the last.
+    CreateChannel:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,79}$
+          description: Lower-case letters, digits, - and _; one live channel of the org has it.
+        topic:
+          type: string
+          maxLength: 250
+        private:
+          type: boolean
+          description: Only its members read it; people join by invitation.
+        team:
+          type: string
+          description: 'A team''s slug: the channel is the team''s, read by its members, nested teams included. You must be of the team or maintain it.'
+        repository:
+          type: string
+          description: The name of the org's repo that agent tasks started from the channel use (CH5).
+    UpdateConversation:
+      type: object
+      description: What to change; what's left out stays.
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,79}$
+          x-go-type-skip-optional-pointer: false
+        topic:
+          type: string
+          maxLength: 250
+          x-go-type-skip-optional-pointer: false
+        private:
+          type: boolean
+          description: Only the channel's admins change it.
+          x-go-type-skip-optional-pointer: false
+        repository:
+          type: string
+          description: The default repo's name; empty for none.
+          x-go-type-skip-optional-pointer: false
+        archived:
+          type: boolean
+          description: An archived channel is read, not written.
+          x-go-type-skip-optional-pointer: false
+    ConversationMember:
+      type: object
+      required:
+        - principal
+        - role
+        - joined_at
+      properties:
+        principal:
+          $ref: '#/components/schemas/PrincipalRef'
+        role:
+          type: string
+          enum:
+            - member
+            - admin
+          x-enum-varnames:
+            - ConversationMemberRoleMember
+            - ConversationMemberRoleAdmin
+        joined_at:
+          type: string
+          format: date-time
+    ConversationMemberList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationMember'
+    SetConversationMember:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+            - member
+            - admin
+          default: member
+          x-enum-varnames:
+            - SetConversationMemberRoleMember
+            - SetConversationMemberRoleAdmin
+    ChatInvitation:
+      type: object
+      description: |
+        An invitation to a private channel. It lasts 14 days. Its inviter sees
+        a declined or expired one only as not accepted.
+      required:
+        - id
+        - conversation_id
+        - role
+        - state
+        - created_at
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - channel
+            - direct
+          x-enum-varnames:
+            - ChatInvitationKindChannel
+            - ChatInvitationKindDirect
+        org:
+          type: string
+        team:
+          type: string
+        name:
+          type: string
+          description: The channel's.
+        topic:
+          type: string
+        invitee:
+          $ref: '#/components/schemas/PrincipalRef'
+        inviter:
+          $ref: '#/components/schemas/PrincipalRef'
+        role:
+          type: string
+          enum:
+            - member
+            - admin
+          x-enum-varnames:
+            - ChatInvitationRoleMember
+            - ChatInvitationRoleAdmin
+        state:
+          type: string
+          enum:
+            - pending
+            - accepted
+            - declined
+            - not_accepted
+            - withdrawn
+          x-enum-varnames:
+            - ChatInvitationPending
+            - ChatInvitationAccepted
+            - ChatInvitationDeclined
+            - ChatInvitationNotAccepted
+            - ChatInvitationWithdrawn
+          description: declined only to the invitee; the inviter sees not_accepted.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    ChatInvitationList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatInvitation'
+    CreateChatInvitation:
+      type: object
+      required:
+        - login
+      properties:
+        login:
+          type: string
+          minLength: 1
+          maxLength: 100
+        role:
+          type: string
+          enum:
+            - member
+            - admin
+          default: member
+          x-enum-varnames:
+            - CreateChatInvitationRoleMember
+            - CreateChatInvitationRoleAdmin
     AgentTaskUsageReport:
       type: object
       required:

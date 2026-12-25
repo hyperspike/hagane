@@ -1,6 +1,6 @@
 # Chat: threads on work, channels, direct messages and agents (design, 2026-12-25)
 
-*Proposed by Dan, 2026-12-25. Decided: the first version has all four kinds of conversation, it is built after [agent tasks](agent-tasks.md) T3–T5, and messages are kept as comments are, with retention an org can set. No questions open. Not built.*
+*Proposed by Dan, 2026-12-25. Decided: the first version has all four kinds of conversation, it is built after [agent tasks](agent-tasks.md) T3–T5, and messages are kept as comments are, with retention an org can set. No questions open. CH1 and CH2 built.*
 
 No other forge has chat. GitHub has Discussions, which are asynchronous, and GitLab no longer bundles Mattermost. What Hagane can do that a chat product can't is hold the conversation where the work is, under the same permissions, and let people talk to the agents doing the work.
 
@@ -211,6 +211,19 @@ CH1 is the core. CH2 and CH3 can be built side by side. CH5 is what makes chat H
 - **The org's switch** needs `org.channels.admin`, which owners hold. Its scope is `org:chat`.
 - **Your settings:** Enter sends, images inline, and hiding chat, at `/user/chat/settings`.
 - **Attachments** link from a thread's messages as from comments (`attachment_links.chat_message_id`). Uploading is still per repo. Channels and direct conversations as owners come with CH2 and CH3.
+
+## CH2 as built
+
+- **Conversations by id.** Every kind is reached at `/conversations/{id}` (a thread's id is still its issue's): its messages, edits, reactions and read marker, as the issue-path endpoints do for threads. `GET /user/conversations` lists the conversations you're a member of, most recently active first, with what you haven't read. Threads aren't listed: they're on their issues.
+- **New permissions, both `self`:** `chat.read` and `chat.write`, in new scopes `chat:read` and `chat:write`; `chat:write` also grants `org.channels.create`. A token's scopes still narrow inside a conversation: a thread needs the issue's permissions too. `org.channels.create` is in the org member role, as signed off.
+- **Decided by kind in the database:** `hagane_chat_reads`, `hagane_chat_access` (nothing, `write` or `moderate`) and `hagane_chat_manages` branch on the kind; CH3 adds `direct` to each. The writes of 00169 take any conversation, check `hagane_chat_access`, and lock the conversation's row before numbering, as before.
+- **Who reads a channel:** a person or bot of the org (a member, or of one of its teams), with the org's sign-in, address and token policy met, while its chat is on. A team's channel is the team's, nested teams included. A private one is its members'. Repo collaborators outside the org, agents (until CH5) and other enterprises see none. A deleted channel is read by nobody; its messages stay for retention and holds.
+- **Who manages:** its admins (while they read it), its team's maintainers, and the org's owners (`org.channels.admin`). Managers rename it, set its topic and default repo, archive and unarchive it, delete it, and moderate (delete others' messages). Only a channel's own admins make it private or open and invite to a private one, so an owner can archive or delete a private channel but never read it, nor invite or add themselves.
+- **Membership:** anyone who reads an open channel joins it (`PUT …/members/{your login}`); its managers add people of the org and set roles. A private channel takes people only by invitation (14 days; one pending per person; declining shows the inviter only "not accepted"), accepted while the invitee is still of the org and the channel isn't archived. Anyone leaves.
+- **Archived** channels are read, not written, and take nobody new. **Chat off** hides the org's channels from everyone, its owners included.
+- **Every write is audited** as `conversation:<id>`, naming messages, members and invitations, never text.
+- **Messages in channels render** without a repo: no issue links or repo-relative paths, and no attachments yet. Channels as attachments' owners (their quota, uploading) are still to do.
+- **The SPA:** `/chat` lists your conversations with unread counts, your invitations, an org's channels to join, and making a channel; `/chat/{id}` shows a channel with its settings, members and invitations. Its messages are the same component as an issue's thread (`ChatMessages.vue`).
 
 ## Decided after review (Dan, 2026-12-25)
 

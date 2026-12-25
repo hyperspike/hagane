@@ -144,6 +144,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an org's channels
+         * @description The channels of the org you read: its open ones, your teams', and the
+         *     private ones you are in, with those you manage but can't read (an
+         *     owner's view of private channels). By name. Nothing for those outside
+         *     the org, repo collaborators included.
+         */
+        get: operations["listOrgChannels"];
+        put?: never;
+        /**
+         * Create a channel
+         * @description Open or private, of the org or of one of its teams; you become its
+         *     admin. 409 name_taken when a live channel of the org has the name.
+         */
+        post: operations["createOrgChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/avatar": {
         parameters: {
             query?: never;
@@ -8193,10 +8223,23 @@ export interface paths {
         get: operations["getConversation"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a channel
+         * @description Its managers may, the org's owners a private one they can't read too.
+         *     Nobody reads it afterwards; its messages are kept for legal holds and
+         *     retention.
+         */
+        delete: operations["deleteConversation"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a channel
+         * @description Its managers (its admins, its team's maintainers, the org's owners)
+         *     rename it, set its topic and default repo, and archive it or bring it
+         *     back; only its admins make it private or open, so managing a private
+         *     channel never becomes reading it.
+         */
+        patch: operations["updateConversation"];
         trace?: never;
     };
     "/conversations/{conversation_id}/messages": {
@@ -8347,6 +8390,182 @@ export interface paths {
          */
         put: operations["markConversationRead"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a conversation's members
+         * @description Admins first. Whoever reads the conversation sees them.
+         */
+        get: operations["listConversationMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/members/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Join a channel, add someone to one, or set their role
+         * @description Your own login joins an open channel you read. An open channel's
+         *     managers add people of the org (of the team, for a team's) and set
+         *     roles; a private channel's admins set its members' roles, and add
+         *     people only by inviting them (400). An archived channel takes nobody
+         *     new.
+         */
+        put: operations["setConversationMember"];
+        post?: never;
+        /**
+         * Leave a channel, or take someone out of one
+         * @description Anyone leaves. An open channel's managers, or a private one's admins,
+         *     take others out.
+         */
+        delete: operations["removeConversationMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a private channel's invitations
+         * @description For its managers who read it: newest first, a declined or expired one
+         *     only as not_accepted.
+         */
+        get: operations["listConversationInvitations"];
+        put?: never;
+        /**
+         * Invite someone to a private channel
+         * @description Its admins invite people of its org (of its team, for a team's) who
+         *     aren't in it; the invitee accepts or declines within 14 days. One
+         *     already pending comes back as it is.
+         */
+        post: operations["createConversationInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation
+         * @description Its inviter, or an admin of its channel, while it is pending.
+         */
+        delete: operations["withdrawConversationInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/chat/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your invitations
+         * @description Pending and unexpired, newest first, with the channel's name and org,
+         *     which you can't read until you accept.
+         */
+        get: operations["listChatInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/chat/invitations/{invitation_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation
+         * @description You join the channel with the invitation's role, if you are still of its org (and team) and it isn't archived.
+         */
+        post: operations["acceptChatInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/chat/invitations/{invitation_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an invitation
+         * @description Its inviter is told only that it wasn't accepted.
+         */
+        post: operations["declineChatInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13199,6 +13418,86 @@ export interface components {
             items: components["schemas"]["Conversation"][];
             /** @description Where the next page starts; absent on the last. */
             next_cursor?: string;
+        };
+        CreateChannel: {
+            /** @description Lower-case letters, digits, - and _; one live channel of the org has it. */
+            name: string;
+            topic?: string;
+            /** @description Only its members read it; people join by invitation. */
+            private?: boolean;
+            /** @description A team's slug: the channel is the team's, read by its members, nested teams included. You must be of the team or maintain it. */
+            team?: string;
+            /** @description The name of the org's repo that agent tasks started from the channel use (CH5). */
+            repository?: string;
+        };
+        /** @description What to change; what's left out stays. */
+        UpdateConversation: {
+            name?: string;
+            topic?: string;
+            /** @description Only the channel's admins change it. */
+            private?: boolean;
+            /** @description The default repo's name; empty for none. */
+            repository?: string;
+            /** @description An archived channel is read, not written. */
+            archived?: boolean;
+        };
+        ConversationMember: {
+            principal: components["schemas"]["PrincipalRef"];
+            /** @enum {string} */
+            role: "member" | "admin";
+            /** Format: date-time */
+            joined_at: string;
+        };
+        ConversationMemberList: {
+            items: components["schemas"]["ConversationMember"][];
+        };
+        SetConversationMember: {
+            /**
+             * @default member
+             * @enum {string}
+             */
+            role: "member" | "admin";
+        };
+        /**
+         * @description An invitation to a private channel. It lasts 14 days. Its inviter sees
+         *     a declined or expired one only as not accepted.
+         */
+        ChatInvitation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /** @enum {string} */
+            kind?: "channel" | "direct";
+            org?: string;
+            team?: string;
+            /** @description The channel's. */
+            name?: string;
+            topic?: string;
+            invitee?: components["schemas"]["PrincipalRef"];
+            inviter?: components["schemas"]["PrincipalRef"];
+            /** @enum {string} */
+            role: "member" | "admin";
+            /**
+             * @description declined only to the invitee; the inviter sees not_accepted.
+             * @enum {string}
+             */
+            state: "pending" | "accepted" | "declined" | "not_accepted" | "withdrawn";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        ChatInvitationList: {
+            items: components["schemas"]["ChatInvitation"][];
+        };
+        CreateChatInvitation: {
+            login: string;
+            /**
+             * @default member
+             * @enum {string}
+             */
+            role: "member" | "admin";
         };
         AgentTaskUsageReport: {
             model: string;
@@ -19388,6 +19687,7 @@ export interface components {
         IdempotencyKeyParam: string;
         IssueNumberParam: number;
         ChatMessageIDParam: string;
+        ChatInvitationIDParam: string;
         /** @description A conversation's id; a thread's is its issue's. */
         ConversationIDParam: string;
         IssueCommentIDParam: string;
@@ -19740,6 +20040,61 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channels. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChannel"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -33112,6 +33467,62 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    deleteConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConversation"];
+            };
+        };
+        responses: {
+            /** @description The channel. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listConversationMessages: {
         parameters: {
             query?: {
@@ -33371,6 +33782,248 @@ export interface operations {
                     "application/json": components["schemas"]["ChatReadMarker"];
                 };
             };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listConversationMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationMemberList"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setConversationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetConversationMember"];
+            };
+        };
+        responses: {
+            /** @description The member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationMember"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeConversationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listConversationInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInvitationList"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createConversationInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChatInvitation"];
+            };
+        };
+        responses: {
+            /** @description Invited. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    withdrawConversationInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listChatInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInvitationList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    acceptChatInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    declineChatInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["parameters"]["ChatInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

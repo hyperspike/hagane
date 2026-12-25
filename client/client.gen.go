@@ -411,6 +411,69 @@ func (e ChatEventType) Valid() bool {
 	}
 }
 
+// Defines values for ChatInvitationKind.
+const (
+	ChatInvitationKindChannel ChatInvitationKind = "channel"
+	ChatInvitationKindDirect  ChatInvitationKind = "direct"
+)
+
+// Valid indicates whether the value is a known member of the ChatInvitationKind enum.
+func (e ChatInvitationKind) Valid() bool {
+	switch e {
+	case ChatInvitationKindChannel:
+		return true
+	case ChatInvitationKindDirect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatInvitationRole.
+const (
+	ChatInvitationRoleAdmin  ChatInvitationRole = "admin"
+	ChatInvitationRoleMember ChatInvitationRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the ChatInvitationRole enum.
+func (e ChatInvitationRole) Valid() bool {
+	switch e {
+	case ChatInvitationRoleAdmin:
+		return true
+	case ChatInvitationRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatInvitationState.
+const (
+	ChatInvitationAccepted    ChatInvitationState = "accepted"
+	ChatInvitationDeclined    ChatInvitationState = "declined"
+	ChatInvitationNotAccepted ChatInvitationState = "not_accepted"
+	ChatInvitationPending     ChatInvitationState = "pending"
+	ChatInvitationWithdrawn   ChatInvitationState = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the ChatInvitationState enum.
+func (e ChatInvitationState) Valid() bool {
+	switch e {
+	case ChatInvitationAccepted:
+		return true
+	case ChatInvitationDeclined:
+		return true
+	case ChatInvitationNotAccepted:
+		return true
+	case ChatInvitationPending:
+		return true
+	case ChatInvitationWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckConclusion.
 const (
 	ConclusionActionRequired CheckConclusion = "action_required"
@@ -645,6 +708,42 @@ func (e ConversationRole) Valid() bool {
 	case ConversationRoleAdmin:
 		return true
 	case ConversationRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConversationMemberRole.
+const (
+	ConversationMemberRoleAdmin  ConversationMemberRole = "admin"
+	ConversationMemberRoleMember ConversationMemberRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the ConversationMemberRole enum.
+func (e ConversationMemberRole) Valid() bool {
+	switch e {
+	case ConversationMemberRoleAdmin:
+		return true
+	case ConversationMemberRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateChatInvitationRole.
+const (
+	CreateChatInvitationRoleAdmin  CreateChatInvitationRole = "admin"
+	CreateChatInvitationRoleMember CreateChatInvitationRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the CreateChatInvitationRole enum.
+func (e CreateChatInvitationRole) Valid() bool {
+	switch e {
+	case CreateChatInvitationRoleAdmin:
+		return true
+	case CreateChatInvitationRoleMember:
 		return true
 	default:
 		return false
@@ -3264,6 +3363,24 @@ func (e SecurityRuleMode) Valid() bool {
 	case SecurityRuleNotify:
 		return true
 	case SecurityRuleOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetConversationMemberRole.
+const (
+	SetConversationMemberRoleAdmin  SetConversationMemberRole = "admin"
+	SetConversationMemberRoleMember SetConversationMemberRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the SetConversationMemberRole enum.
+func (e SetConversationMemberRole) Valid() bool {
+	switch e {
+	case SetConversationMemberRoleAdmin:
+		return true
+	case SetConversationMemberRoleMember:
 		return true
 	default:
 		return false
@@ -6368,6 +6485,46 @@ type ChatEvent struct {
 // ChatEventType defines model for ChatEvent.Type.
 type ChatEventType string
 
+// ChatInvitation An invitation to a private channel. It lasts 14 days. Its inviter sees
+// a declined or expired one only as not accepted.
+type ChatInvitation struct {
+	ConversationId openapi_types.UUID `json:"conversation_id"`
+	CreatedAt      time.Time          `json:"created_at"`
+	ExpiresAt      time.Time          `json:"expires_at"`
+	Id             openapi_types.UUID `json:"id"`
+
+	// Invitee Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Invitee *PrincipalRef `json:"invitee,omitempty"`
+
+	// Inviter Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Inviter *PrincipalRef       `json:"inviter,omitempty"`
+	Kind    *ChatInvitationKind `json:"kind,omitempty"`
+
+	// Name The channel's.
+	Name *string            `json:"name,omitempty"`
+	Org  *string            `json:"org,omitempty"`
+	Role ChatInvitationRole `json:"role"`
+
+	// State declined only to the invitee; the inviter sees not_accepted.
+	State ChatInvitationState `json:"state"`
+	Team  *string             `json:"team,omitempty"`
+	Topic *string             `json:"topic,omitempty"`
+}
+
+// ChatInvitationKind defines model for ChatInvitation.Kind.
+type ChatInvitationKind string
+
+// ChatInvitationRole defines model for ChatInvitation.Role.
+type ChatInvitationRole string
+
+// ChatInvitationState declined only to the invitee; the inviter sees not_accepted.
+type ChatInvitationState string
+
+// ChatInvitationList defines model for ChatInvitationList.
+type ChatInvitationList struct {
+	Items []ChatInvitation `json:"items"`
+}
+
 // ChatMessage defines model for ChatMessage.
 type ChatMessage struct {
 	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -6958,6 +7115,23 @@ type ConversationKind string
 // ConversationRole Yours, when you're a member.
 type ConversationRole string
 
+// ConversationMember defines model for ConversationMember.
+type ConversationMember struct {
+	JoinedAt time.Time `json:"joined_at"`
+
+	// Principal Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Principal PrincipalRef           `json:"principal"`
+	Role      ConversationMemberRole `json:"role"`
+}
+
+// ConversationMemberRole defines model for ConversationMember.Role.
+type ConversationMemberRole string
+
+// ConversationMemberList defines model for ConversationMemberList.
+type ConversationMemberList struct {
+	Items []ConversationMember `json:"items"`
+}
+
 // ConversationPage Most recently active first.
 type ConversationPage struct {
 	Items []Conversation `json:"items"`
@@ -7053,6 +7227,31 @@ type CreateBypassApproval struct {
 	// Note Why.
 	Note *string `json:"note,omitempty"`
 }
+
+// CreateChannel defines model for CreateChannel.
+type CreateChannel struct {
+	// Name Lower-case letters, digits, - and _; one live channel of the org has it.
+	Name string `json:"name"`
+
+	// Private Only its members read it; people join by invitation.
+	Private *bool `json:"private,omitempty"`
+
+	// Repository The name of the org's repo that agent tasks started from the channel use (CH5).
+	Repository *string `json:"repository,omitempty"`
+
+	// Team A team's slug: the channel is the team's, read by its members, nested teams included. You must be of the team or maintain it.
+	Team  *string `json:"team,omitempty"`
+	Topic *string `json:"topic,omitempty"`
+}
+
+// CreateChatInvitation defines model for CreateChatInvitation.
+type CreateChatInvitation struct {
+	Login string                    `json:"login"`
+	Role  *CreateChatInvitationRole `json:"role,omitempty"`
+}
+
+// CreateChatInvitationRole defines model for CreateChatInvitation.Role.
+type CreateChatInvitationRole string
 
 // CreateChatMessage defines model for CreateChatMessage.
 type CreateChatMessage struct {
@@ -13112,6 +13311,14 @@ type SetCollaborator struct {
 	Role string `json:"role"`
 }
 
+// SetConversationMember defines model for SetConversationMember.
+type SetConversationMember struct {
+	Role *SetConversationMemberRole `json:"role,omitempty"`
+}
+
+// SetConversationMemberRole defines model for SetConversationMember.Role.
+type SetConversationMemberRole string
+
 // SetEmailSettings defines model for SetEmailSettings.
 type SetEmailSettings struct {
 	// Reasons The notifications to mail; empty for none.
@@ -14134,6 +14341,20 @@ type UpdateCheckRun struct {
 	Status     *CheckRunStatus  `json:"status,omitempty"`
 }
 
+// UpdateConversation What to change; what's left out stays.
+type UpdateConversation struct {
+	// Archived An archived channel is read, not written.
+	Archived *bool   `json:"archived,omitempty"`
+	Name     *string `json:"name,omitempty"`
+
+	// Private Only the channel's admins change it.
+	Private *bool `json:"private,omitempty"`
+
+	// Repository The default repo's name; empty for none.
+	Repository *string `json:"repository,omitempty"`
+	Topic      *string `json:"topic,omitempty"`
+}
+
 // UpdateEnterpriseIdentityProvider Its kind, issuer and subject claim can't change: the identities linked to it are subjects at that issuer.
 type UpdateEnterpriseIdentityProvider struct {
 	AutoProvision *bool   `json:"auto_provision,omitempty"`
@@ -14805,6 +15026,9 @@ type ArtifactIDParam = int64
 
 // BranchParam defines model for BranchParam.
 type BranchParam = string
+
+// ChatInvitationIDParam defines model for ChatInvitationIDParam.
+type ChatInvitationIDParam = openapi_types.UUID
 
 // ChatMessageIDParam defines model for ChatMessageIDParam.
 type ChatMessageIDParam = openapi_types.UUID
@@ -17381,6 +17605,15 @@ type ApproveApprovalJSONRequestBody = ApprovalDecision
 // RejectApprovalJSONRequestBody defines body for RejectApproval for application/json ContentType.
 type RejectApprovalJSONRequestBody = ApprovalDecision
 
+// UpdateConversationJSONRequestBody defines body for UpdateConversation for application/json ContentType.
+type UpdateConversationJSONRequestBody = UpdateConversation
+
+// CreateConversationInvitationJSONRequestBody defines body for CreateConversationInvitation for application/json ContentType.
+type CreateConversationInvitationJSONRequestBody = CreateChatInvitation
+
+// SetConversationMemberJSONRequestBody defines body for SetConversationMember for application/json ContentType.
+type SetConversationMemberJSONRequestBody = SetConversationMember
+
 // CreateConversationMessageJSONRequestBody defines body for CreateConversationMessage for application/json ContentType.
 type CreateConversationMessageJSONRequestBody = CreateChatMessage
 
@@ -17563,6 +17796,9 @@ type UpdateBotJSONRequestBody = UpdateBot
 
 // CreateBotTokenJSONRequestBody defines body for CreateBotToken for application/json ContentType.
 type CreateBotTokenJSONRequestBody = CreateWorkloadToken
+
+// CreateOrgChannelJSONRequestBody defines body for CreateOrgChannel for application/json ContentType.
+type CreateOrgChannelJSONRequestBody = CreateChannel
 
 // UpdateOrganizationChatJSONRequestBody defines body for UpdateOrganizationChat for application/json ContentType.
 type UpdateOrganizationChatJSONRequestBody = OrgChatSettings
@@ -18275,6 +18511,15 @@ type ClientInterface interface {
 	// Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 	RejectApproval(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteConversation Delete a channel
+	//
+	// Its managers may, the org's owners a private one they can't read too.
+	// Nobody reads it afterwards; its messages are kept for legal holds and
+	// retention.
+	//
+	// Corresponds with DELETE /conversations/{conversation_id} (the `DeleteConversation` operationId).
+	DeleteConversation(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetConversation See a conversation
 	//
 	// Any kind, by id: a thread's is its issue's. How far you have read it
@@ -18282,6 +18527,108 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /conversations/{conversation_id} (the `GetConversation` operationId).
 	GetConversation(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateConversationWithBody Change a channel
+	//
+	// Its managers (its admins, its team's maintainers, the org's owners)
+	// rename it, set its topic and default repo, and archive it or bring it
+	// back; only its admins make it private or open, so managing a private
+	// channel never becomes reading it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+	UpdateConversationWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateConversation Change a channel
+	//
+	// Its managers (its admins, its team's maintainers, the org's owners)
+	// rename it, set its topic and default repo, and archive it or bring it
+	// back; only its admins make it private or open, so managing a private
+	// channel never becomes reading it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+	UpdateConversation(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListConversationInvitations List a private channel's invitations
+	//
+	// For its managers who read it: newest first, a declined or expired one
+	// only as not_accepted.
+	//
+	// Corresponds with GET /conversations/{conversation_id}/invitations (the `ListConversationInvitations` operationId).
+	ListConversationInvitations(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConversationInvitationWithBody Invite someone to a private channel
+	//
+	// Its admins invite people of its org (of its team, for a team's) who
+	// aren't in it; the invitee accepts or declines within 14 days. One
+	// already pending comes back as it is.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+	CreateConversationInvitationWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConversationInvitation Invite someone to a private channel
+	//
+	// Its admins invite people of its org (of its team, for a team's) who
+	// aren't in it; the invitee accepts or declines within 14 days. One
+	// already pending comes back as it is.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+	CreateConversationInvitation(ctx context.Context, conversationId ConversationIDParam, body CreateConversationInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WithdrawConversationInvitation Withdraw an invitation
+	//
+	// Its inviter, or an admin of its channel, while it is pending.
+	//
+	// Corresponds with DELETE /conversations/{conversation_id}/invitations/{invitation_id} (the `WithdrawConversationInvitation` operationId).
+	WithdrawConversationInvitation(ctx context.Context, conversationId ConversationIDParam, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListConversationMembers List a conversation's members
+	//
+	// Admins first. Whoever reads the conversation sees them.
+	//
+	// Corresponds with GET /conversations/{conversation_id}/members (the `ListConversationMembers` operationId).
+	ListConversationMembers(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveConversationMember Leave a channel, or take someone out of one
+	//
+	// Anyone leaves. An open channel's managers, or a private one's admins,
+	// take others out.
+	//
+	// Corresponds with DELETE /conversations/{conversation_id}/members/{login} (the `RemoveConversationMember` operationId).
+	RemoveConversationMember(ctx context.Context, conversationId ConversationIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetConversationMemberWithBody Join a channel, add someone to one, or set their role
+	//
+	// Your own login joins an open channel you read. An open channel's
+	// managers add people of the org (of the team, for a team's) and set
+	// roles; a private channel's admins set its members' roles, and add
+	// people only by inviting them (400). An archived channel takes nobody
+	// new.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+	SetConversationMemberWithBody(ctx context.Context, conversationId ConversationIDParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetConversationMember Join a channel, add someone to one, or set their role
+	//
+	// Your own login joins an open channel you read. An open channel's
+	// managers add people of the org (of the team, for a team's) and set
+	// roles; a private channel's admins set its members' roles, and add
+	// people only by inviting them (400). An archived channel takes nobody
+	// new.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+	SetConversationMember(ctx context.Context, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListConversationMessages Read a conversation
 	//
@@ -20153,6 +20500,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgChannels List an org's channels
+	//
+	// The channels of the org you read: its open ones, your teams', and the
+	// private ones you are in, with those you manage but can't read (an
+	// owner's view of private channels). By name. Nothing for those outside
+	// the org, repo collaborators included.
+	//
+	// Corresponds with GET /orgs/{org}/channels (the `ListOrgChannels` operationId).
+	ListOrgChannels(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgChannelWithBody Create a channel
+	//
+	// Open or private, of the org or of one of its teams; you become its
+	// admin. 409 name_taken when a live channel of the org has the name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+	CreateOrgChannelWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgChannel Create a channel
+	//
+	// Open or private, of the org or of one of its teams; you become its
+	// admin. 409 name_taken when a live channel of the org has the name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+	CreateOrgChannel(ctx context.Context, org OrgParam, body CreateOrgChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrganizationChat See whether an org's chat is on
 	//
@@ -25014,6 +25391,28 @@ type ClientInterface interface {
 	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 	SetAuthenticatedUserAvatarWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListChatInvitations List your invitations
+	//
+	// Pending and unexpired, newest first, with the channel's name and org,
+	// which you can't read until you accept.
+	//
+	// Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
+	ListChatInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptChatInvitation Accept an invitation
+	//
+	// You join the channel with the invitation's role, if you are still of its org (and team) and it isn't archived.
+	//
+	// Corresponds with POST /user/chat/invitations/{invitation_id}/accept (the `AcceptChatInvitation` operationId).
+	AcceptChatInvitation(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeclineChatInvitation Decline an invitation
+	//
+	// Its inviter is told only that it wasn't accepted.
+	//
+	// Corresponds with POST /user/chat/invitations/{invitation_id}/decline (the `DeclineChatInvitation` operationId).
+	DeclineChatInvitation(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetChatSettings See your chat settings
 	//
 	// Corresponds with GET /user/chat/settings (the `GetChatSettings` operationId).
@@ -25713,6 +26112,25 @@ func (c *Client) RejectApproval(ctx context.Context, approvalId ApprovalIDParam,
 	return c.Client.Do(req)
 }
 
+// DeleteConversation Delete a channel
+//
+// Its managers may, the org's owners a private one they can't read too.
+// Nobody reads it afterwards; its messages are kept for legal holds and
+// retention.
+//
+// Corresponds with DELETE /conversations/{conversation_id} (the `DeleteConversation` operationId).
+func (c *Client) DeleteConversation(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteConversationRequest(c.Server, conversationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetConversation See a conversation
 //
 // Any kind, by id: a thread's is its issue's. How far you have read it
@@ -25721,6 +26139,208 @@ func (c *Client) RejectApproval(ctx context.Context, approvalId ApprovalIDParam,
 // Corresponds with GET /conversations/{conversation_id} (the `GetConversation` operationId).
 func (c *Client) GetConversation(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetConversationRequest(c.Server, conversationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateConversationWithBody Change a channel
+//
+// Its managers (its admins, its team's maintainers, the org's owners)
+// rename it, set its topic and default repo, and archive it or bring it
+// back; only its admins make it private or open, so managing a private
+// channel never becomes reading it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+func (c *Client) UpdateConversationWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateConversationRequestWithBody(c.Server, conversationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateConversation Change a channel
+//
+// Its managers (its admins, its team's maintainers, the org's owners)
+// rename it, set its topic and default repo, and archive it or bring it
+// back; only its admins make it private or open, so managing a private
+// channel never becomes reading it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+func (c *Client) UpdateConversation(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateConversationRequest(c.Server, conversationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListConversationInvitations List a private channel's invitations
+//
+// For its managers who read it: newest first, a declined or expired one
+// only as not_accepted.
+//
+// Corresponds with GET /conversations/{conversation_id}/invitations (the `ListConversationInvitations` operationId).
+func (c *Client) ListConversationInvitations(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListConversationInvitationsRequest(c.Server, conversationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConversationInvitationWithBody Invite someone to a private channel
+//
+// Its admins invite people of its org (of its team, for a team's) who
+// aren't in it; the invitee accepts or declines within 14 days. One
+// already pending comes back as it is.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+func (c *Client) CreateConversationInvitationWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConversationInvitationRequestWithBody(c.Server, conversationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConversationInvitation Invite someone to a private channel
+//
+// Its admins invite people of its org (of its team, for a team's) who
+// aren't in it; the invitee accepts or declines within 14 days. One
+// already pending comes back as it is.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+func (c *Client) CreateConversationInvitation(ctx context.Context, conversationId ConversationIDParam, body CreateConversationInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConversationInvitationRequest(c.Server, conversationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WithdrawConversationInvitation Withdraw an invitation
+//
+// Its inviter, or an admin of its channel, while it is pending.
+//
+// Corresponds with DELETE /conversations/{conversation_id}/invitations/{invitation_id} (the `WithdrawConversationInvitation` operationId).
+func (c *Client) WithdrawConversationInvitation(ctx context.Context, conversationId ConversationIDParam, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWithdrawConversationInvitationRequest(c.Server, conversationId, invitationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListConversationMembers List a conversation's members
+//
+// Admins first. Whoever reads the conversation sees them.
+//
+// Corresponds with GET /conversations/{conversation_id}/members (the `ListConversationMembers` operationId).
+func (c *Client) ListConversationMembers(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListConversationMembersRequest(c.Server, conversationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveConversationMember Leave a channel, or take someone out of one
+//
+// Anyone leaves. An open channel's managers, or a private one's admins,
+// take others out.
+//
+// Corresponds with DELETE /conversations/{conversation_id}/members/{login} (the `RemoveConversationMember` operationId).
+func (c *Client) RemoveConversationMember(ctx context.Context, conversationId ConversationIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveConversationMemberRequest(c.Server, conversationId, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetConversationMemberWithBody Join a channel, add someone to one, or set their role
+//
+// Your own login joins an open channel you read. An open channel's
+// managers add people of the org (of the team, for a team's) and set
+// roles; a private channel's admins set its members' roles, and add
+// people only by inviting them (400). An archived channel takes nobody
+// new.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+func (c *Client) SetConversationMemberWithBody(ctx context.Context, conversationId ConversationIDParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetConversationMemberRequestWithBody(c.Server, conversationId, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetConversationMember Join a channel, add someone to one, or set their role
+//
+// Your own login joins an open channel you read. An open channel's
+// managers add people of the org (of the team, for a team's) and set
+// roles; a private channel's admins set its members' roles, and add
+// people only by inviting them (400). An archived channel takes nobody
+// new.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+func (c *Client) SetConversationMember(ctx context.Context, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetConversationMemberRequest(c.Server, conversationId, login, body)
 	if err != nil {
 		return nil, err
 	}
@@ -29732,6 +30352,66 @@ func (c *Client) CreateBotToken(ctx context.Context, org OrgParam, login LoginPa
 // Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeBotTokenRequest(c.Server, org, login, tokenId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgChannels List an org's channels
+//
+// The channels of the org you read: its open ones, your teams', and the
+// private ones you are in, with those you manage but can't read (an
+// owner's view of private channels). By name. Nothing for those outside
+// the org, repo collaborators included.
+//
+// Corresponds with GET /orgs/{org}/channels (the `ListOrgChannels` operationId).
+func (c *Client) ListOrgChannels(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgChannelsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgChannelWithBody Create a channel
+//
+// Open or private, of the org or of one of its teams; you become its
+// admin. 409 name_taken when a live channel of the org has the name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+func (c *Client) CreateOrgChannelWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgChannelRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgChannel Create a channel
+//
+// Open or private, of the org or of one of its teams; you become its
+// admin. 409 name_taken when a live channel of the org has the name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+func (c *Client) CreateOrgChannel(ctx context.Context, org OrgParam, body CreateOrgChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgChannelRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -40032,6 +40712,58 @@ func (c *Client) SetAuthenticatedUserAvatarWithBody(ctx context.Context, content
 	return c.Client.Do(req)
 }
 
+// ListChatInvitations List your invitations
+//
+// Pending and unexpired, newest first, with the channel's name and org,
+// which you can't read until you accept.
+//
+// Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
+func (c *Client) ListChatInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListChatInvitationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptChatInvitation Accept an invitation
+//
+// You join the channel with the invitation's role, if you are still of its org (and team) and it isn't archived.
+//
+// Corresponds with POST /user/chat/invitations/{invitation_id}/accept (the `AcceptChatInvitation` operationId).
+func (c *Client) AcceptChatInvitation(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptChatInvitationRequest(c.Server, invitationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeclineChatInvitation Decline an invitation
+//
+// Its inviter is told only that it wasn't accepted.
+//
+// Corresponds with POST /user/chat/invitations/{invitation_id}/decline (the `DeclineChatInvitation` operationId).
+func (c *Client) DeclineChatInvitation(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeclineChatInvitationRequest(c.Server, invitationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetChatSettings See your chat settings
 //
 // Corresponds with GET /user/chat/settings (the `GetChatSettings` operationId).
@@ -41405,6 +42137,40 @@ func NewRejectApprovalRequestWithBody(server string, approvalId ApprovalIDParam,
 	return req, nil
 }
 
+// NewDeleteConversationRequest constructs an http.Request for the DeleteConversation method
+func NewDeleteConversationRequest(server string, conversationId ConversationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetConversationRequest constructs an http.Request for the GetConversation method
 func NewGetConversationRequest(server string, conversationId ConversationIDParam) (*http.Request, error) {
 	var err error
@@ -41435,6 +42201,304 @@ func NewGetConversationRequest(server string, conversationId ConversationIDParam
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateConversationRequest calls the generic UpdateConversation builder with application/json body
+func NewUpdateConversationRequest(server string, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateConversationRequestWithBody(server, conversationId, "application/json", bodyReader)
+}
+
+// NewUpdateConversationRequestWithBody constructs an http.Request for the UpdateConversation method, with any body, and a specified content type
+func NewUpdateConversationRequestWithBody(server string, conversationId ConversationIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListConversationInvitationsRequest constructs an http.Request for the ListConversationInvitations method
+func NewListConversationInvitationsRequest(server string, conversationId ConversationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/invitations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateConversationInvitationRequest calls the generic CreateConversationInvitation builder with application/json body
+func NewCreateConversationInvitationRequest(server string, conversationId ConversationIDParam, body CreateConversationInvitationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateConversationInvitationRequestWithBody(server, conversationId, "application/json", bodyReader)
+}
+
+// NewCreateConversationInvitationRequestWithBody constructs an http.Request for the CreateConversationInvitation method, with any body, and a specified content type
+func NewCreateConversationInvitationRequestWithBody(server string, conversationId ConversationIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/invitations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewWithdrawConversationInvitationRequest constructs an http.Request for the WithdrawConversationInvitation method
+func NewWithdrawConversationInvitationRequest(server string, conversationId ConversationIDParam, invitationId ChatInvitationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/invitations/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListConversationMembersRequest constructs an http.Request for the ListConversationMembers method
+func NewListConversationMembersRequest(server string, conversationId ConversationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/members"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveConversationMemberRequest constructs an http.Request for the RemoveConversationMember method
+func NewRemoveConversationMemberRequest(server string, conversationId ConversationIDParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetConversationMemberRequest calls the generic SetConversationMember builder with application/json body
+func NewSetConversationMemberRequest(server string, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetConversationMemberRequestWithBody(server, conversationId, login, "application/json", bodyReader)
+}
+
+// NewSetConversationMemberRequestWithBody constructs an http.Request for the SetConversationMember method, with any body, and a specified content type
+func NewSetConversationMemberRequestWithBody(server string, conversationId ConversationIDParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -49574,6 +50638,87 @@ func NewRevokeBotTokenRequest(server string, org OrgParam, login LoginParam, tok
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListOrgChannelsRequest constructs an http.Request for the ListOrgChannels method
+func NewListOrgChannelsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/channels"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgChannelRequest calls the generic CreateOrgChannel builder with application/json body
+func NewCreateOrgChannelRequest(server string, org OrgParam, body CreateOrgChannelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgChannelRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgChannelRequestWithBody constructs an http.Request for the CreateOrgChannel method, with any body, and a specified content type
+func NewCreateOrgChannelRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/channels"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -76526,6 +77671,101 @@ func NewSetAuthenticatedUserAvatarRequestWithBody(server string, contentType str
 	return req, nil
 }
 
+// NewListChatInvitationsRequest constructs an http.Request for the ListChatInvitations method
+func NewListChatInvitationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/invitations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAcceptChatInvitationRequest constructs an http.Request for the AcceptChatInvitation method
+func NewAcceptChatInvitationRequest(server string, invitationId ChatInvitationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/invitations/" + pathParam0 + "/accept"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeclineChatInvitationRequest constructs an http.Request for the DeclineChatInvitation method
+func NewDeclineChatInvitationRequest(server string, invitationId ChatInvitationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/invitations/" + pathParam0 + "/decline"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetChatSettingsRequest constructs an http.Request for the GetChatSettings method
 func NewGetChatSettingsRequest(server string) (*http.Request, error) {
 	var err error
@@ -78806,6 +80046,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 	RejectApprovalWithResponse(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectApprovalResponse, error)
 
+	// DeleteConversationWithResponse Delete a channel
+	//
+	// Its managers may, the org's owners a private one they can't read too.
+	// Nobody reads it afterwards; its messages are kept for legal holds and
+	// retention.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /conversations/{conversation_id} (the `DeleteConversation` operationId).
+	DeleteConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*DeleteConversationResponse, error)
+
 	// GetConversationWithResponse See a conversation
 	//
 	// Any kind, by id: a thread's is its issue's. How far you have read it
@@ -78815,6 +80066,116 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /conversations/{conversation_id} (the `GetConversation` operationId).
 	GetConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*GetConversationResponse, error)
+
+	// UpdateConversationWithBodyWithResponse Change a channel
+	//
+	// Its managers (its admins, its team's maintainers, the org's owners)
+	// rename it, set its topic and default repo, and archive it or bring it
+	// back; only its admins make it private or open, so managing a private
+	// channel never becomes reading it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+	UpdateConversationWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateConversationResponse, error)
+
+	// UpdateConversationWithResponse Change a channel
+	//
+	// Its managers (its admins, its team's maintainers, the org's owners)
+	// rename it, set its topic and default repo, and archive it or bring it
+	// back; only its admins make it private or open, so managing a private
+	// channel never becomes reading it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+	UpdateConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateConversationResponse, error)
+
+	// ListConversationInvitationsWithResponse List a private channel's invitations
+	//
+	// For its managers who read it: newest first, a declined or expired one
+	// only as not_accepted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations/{conversation_id}/invitations (the `ListConversationInvitations` operationId).
+	ListConversationInvitationsWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*ListConversationInvitationsResponse, error)
+
+	// CreateConversationInvitationWithBodyWithResponse Invite someone to a private channel
+	//
+	// Its admins invite people of its org (of its team, for a team's) who
+	// aren't in it; the invitee accepts or declines within 14 days. One
+	// already pending comes back as it is.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+	CreateConversationInvitationWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConversationInvitationResponse, error)
+
+	// CreateConversationInvitationWithResponse Invite someone to a private channel
+	//
+	// Its admins invite people of its org (of its team, for a team's) who
+	// aren't in it; the invitee accepts or declines within 14 days. One
+	// already pending comes back as it is.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+	CreateConversationInvitationWithResponse(ctx context.Context, conversationId ConversationIDParam, body CreateConversationInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateConversationInvitationResponse, error)
+
+	// WithdrawConversationInvitationWithResponse Withdraw an invitation
+	//
+	// Its inviter, or an admin of its channel, while it is pending.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /conversations/{conversation_id}/invitations/{invitation_id} (the `WithdrawConversationInvitation` operationId).
+	WithdrawConversationInvitationWithResponse(ctx context.Context, conversationId ConversationIDParam, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*WithdrawConversationInvitationResponse, error)
+
+	// ListConversationMembersWithResponse List a conversation's members
+	//
+	// Admins first. Whoever reads the conversation sees them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations/{conversation_id}/members (the `ListConversationMembers` operationId).
+	ListConversationMembersWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*ListConversationMembersResponse, error)
+
+	// RemoveConversationMemberWithResponse Leave a channel, or take someone out of one
+	//
+	// Anyone leaves. An open channel's managers, or a private one's admins,
+	// take others out.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /conversations/{conversation_id}/members/{login} (the `RemoveConversationMember` operationId).
+	RemoveConversationMemberWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveConversationMemberResponse, error)
+
+	// SetConversationMemberWithBodyWithResponse Join a channel, add someone to one, or set their role
+	//
+	// Your own login joins an open channel you read. An open channel's
+	// managers add people of the org (of the team, for a team's) and set
+	// roles; a private channel's admins set its members' roles, and add
+	// people only by inviting them (400). An archived channel takes nobody
+	// new.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+	SetConversationMemberWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetConversationMemberResponse, error)
+
+	// SetConversationMemberWithResponse Join a channel, add someone to one, or set their role
+	//
+	// Your own login joins an open channel you read. An open channel's
+	// managers add people of the org (of the team, for a team's) and set
+	// roles; a private channel's admins set its members' roles, and add
+	// people only by inviting them (400). An archived channel takes nobody
+	// new.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+	SetConversationMemberWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetConversationMemberResponse, error)
 
 	// ListConversationMessagesWithResponse Read a conversation
 	//
@@ -80868,6 +82229,38 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeBotTokenResponse, error)
+
+	// ListOrgChannelsWithResponse List an org's channels
+	//
+	// The channels of the org you read: its open ones, your teams', and the
+	// private ones you are in, with those you manage but can't read (an
+	// owner's view of private channels). By name. Nothing for those outside
+	// the org, repo collaborators included.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/channels (the `ListOrgChannels` operationId).
+	ListOrgChannelsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgChannelsResponse, error)
+
+	// CreateOrgChannelWithBodyWithResponse Create a channel
+	//
+	// Open or private, of the org or of one of its teams; you become its
+	// admin. 409 name_taken when a live channel of the org has the name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+	CreateOrgChannelWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgChannelResponse, error)
+
+	// CreateOrgChannelWithResponse Create a channel
+	//
+	// Open or private, of the org or of one of its teams; you become its
+	// admin. 409 name_taken when a live channel of the org has the name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+	CreateOrgChannelWithResponse(ctx context.Context, org OrgParam, body CreateOrgChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgChannelResponse, error)
 
 	// GetOrganizationChatWithResponse See whether an org's chat is on
 	//
@@ -86287,6 +87680,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 	SetAuthenticatedUserAvatarWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAuthenticatedUserAvatarResponse, error)
 
+	// ListChatInvitationsWithResponse List your invitations
+	//
+	// Pending and unexpired, newest first, with the channel's name and org,
+	// which you can't read until you accept.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
+	ListChatInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListChatInvitationsResponse, error)
+
+	// AcceptChatInvitationWithResponse Accept an invitation
+	//
+	// You join the channel with the invitation's role, if you are still of its org (and team) and it isn't archived.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/chat/invitations/{invitation_id}/accept (the `AcceptChatInvitation` operationId).
+	AcceptChatInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*AcceptChatInvitationResponse, error)
+
+	// DeclineChatInvitationWithResponse Decline an invitation
+	//
+	// Its inviter is told only that it wasn't accepted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/chat/invitations/{invitation_id}/decline (the `DeclineChatInvitation` operationId).
+	DeclineChatInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*DeclineChatInvitationResponse, error)
+
 	// GetChatSettingsWithResponse See your chat settings
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -87136,6 +88557,61 @@ func (r RejectApprovalResponse) ContentType() string {
 	return ""
 }
 
+type DeleteConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteConversationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteConversationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteConversationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetConversationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -87185,6 +88661,461 @@ func (r GetConversationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Conversation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateConversationResponse) GetJSON200() *Conversation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateConversationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UpdateConversationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateConversationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateConversationResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateConversationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListConversationInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatInvitationList
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListConversationInvitationsResponse) GetJSON200() *ChatInvitationList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListConversationInvitationsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListConversationInvitationsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListConversationInvitationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListConversationInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListConversationInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListConversationInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListConversationInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateConversationInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ChatInvitation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateConversationInvitationResponse) GetJSON201() *ChatInvitation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateConversationInvitationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateConversationInvitationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateConversationInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateConversationInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateConversationInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateConversationInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateConversationInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateConversationInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WithdrawConversationInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r WithdrawConversationInvitationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r WithdrawConversationInvitationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r WithdrawConversationInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WithdrawConversationInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WithdrawConversationInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WithdrawConversationInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WithdrawConversationInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WithdrawConversationInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListConversationMembersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConversationMemberList
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListConversationMembersResponse) GetJSON200() *ConversationMemberList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListConversationMembersResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListConversationMembersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListConversationMembersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListConversationMembersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListConversationMembersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListConversationMembersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListConversationMembersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveConversationMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RemoveConversationMemberResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveConversationMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveConversationMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveConversationMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveConversationMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveConversationMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveConversationMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetConversationMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConversationMember
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetConversationMemberResponse) GetJSON200() *ConversationMember {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetConversationMemberResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetConversationMemberResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetConversationMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetConversationMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetConversationMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetConversationMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetConversationMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetConversationMemberResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -96462,6 +98393,137 @@ func (r RevokeBotTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeBotTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgChannelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConversationPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgChannelsResponse) GetJSON200() *ConversationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgChannelsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgChannelsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgChannelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgChannelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgChannelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgChannelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgChannelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Conversation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgChannelResponse) GetJSON201() *Conversation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgChannelResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateOrgChannelResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgChannelResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgChannelResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgChannelResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgChannelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgChannelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgChannelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgChannelResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -122149,6 +124211,199 @@ func (r SetAuthenticatedUserAvatarResponse) ContentType() string {
 	return ""
 }
 
+type ListChatInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatInvitationList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListChatInvitationsResponse) GetJSON200() *ChatInvitationList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListChatInvitationsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListChatInvitationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListChatInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListChatInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListChatInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListChatInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AcceptChatInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatInvitation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AcceptChatInvitationResponse) GetJSON200() *ChatInvitation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AcceptChatInvitationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AcceptChatInvitationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AcceptChatInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AcceptChatInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AcceptChatInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AcceptChatInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AcceptChatInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AcceptChatInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeclineChatInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatInvitation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeclineChatInvitationResponse) GetJSON200() *ChatInvitation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeclineChatInvitationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeclineChatInvitationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeclineChatInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeclineChatInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeclineChatInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeclineChatInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeclineChatInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeclineChatInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetChatSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -125110,6 +127365,23 @@ func (c *ClientWithResponses) RejectApprovalWithResponse(ctx context.Context, ap
 	return ParseRejectApprovalResponse(rsp)
 }
 
+// DeleteConversationWithResponse Delete a channel
+//
+// Its managers may, the org's owners a private one they can't read too.
+// Nobody reads it afterwards; its messages are kept for legal holds and
+// retention.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /conversations/{conversation_id} (the `DeleteConversation` operationId).
+func (c *ClientWithResponses) DeleteConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*DeleteConversationResponse, error) {
+	rsp, err := c.DeleteConversation(ctx, conversationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteConversationResponse(rsp)
+}
+
 // GetConversationWithResponse See a conversation
 //
 // Any kind, by id: a thread's is its issue's. How far you have read it
@@ -125124,6 +127396,176 @@ func (c *ClientWithResponses) GetConversationWithResponse(ctx context.Context, c
 		return nil, err
 	}
 	return ParseGetConversationResponse(rsp)
+}
+
+// UpdateConversationWithBodyWithResponse Change a channel
+//
+// Its managers (its admins, its team's maintainers, the org's owners)
+// rename it, set its topic and default repo, and archive it or bring it
+// back; only its admins make it private or open, so managing a private
+// channel never becomes reading it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+func (c *ClientWithResponses) UpdateConversationWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateConversationResponse, error) {
+	rsp, err := c.UpdateConversationWithBody(ctx, conversationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateConversationResponse(rsp)
+}
+
+// UpdateConversationWithResponse Change a channel
+//
+// Its managers (its admins, its team's maintainers, the org's owners)
+// rename it, set its topic and default repo, and archive it or bring it
+// back; only its admins make it private or open, so managing a private
+// channel never becomes reading it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
+func (c *ClientWithResponses) UpdateConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateConversationResponse, error) {
+	rsp, err := c.UpdateConversation(ctx, conversationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateConversationResponse(rsp)
+}
+
+// ListConversationInvitationsWithResponse List a private channel's invitations
+//
+// For its managers who read it: newest first, a declined or expired one
+// only as not_accepted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations/{conversation_id}/invitations (the `ListConversationInvitations` operationId).
+func (c *ClientWithResponses) ListConversationInvitationsWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*ListConversationInvitationsResponse, error) {
+	rsp, err := c.ListConversationInvitations(ctx, conversationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListConversationInvitationsResponse(rsp)
+}
+
+// CreateConversationInvitationWithBodyWithResponse Invite someone to a private channel
+//
+// Its admins invite people of its org (of its team, for a team's) who
+// aren't in it; the invitee accepts or declines within 14 days. One
+// already pending comes back as it is.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+func (c *ClientWithResponses) CreateConversationInvitationWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConversationInvitationResponse, error) {
+	rsp, err := c.CreateConversationInvitationWithBody(ctx, conversationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConversationInvitationResponse(rsp)
+}
+
+// CreateConversationInvitationWithResponse Invite someone to a private channel
+//
+// Its admins invite people of its org (of its team, for a team's) who
+// aren't in it; the invitee accepts or declines within 14 days. One
+// already pending comes back as it is.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/invitations (the `CreateConversationInvitation` operationId).
+func (c *ClientWithResponses) CreateConversationInvitationWithResponse(ctx context.Context, conversationId ConversationIDParam, body CreateConversationInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateConversationInvitationResponse, error) {
+	rsp, err := c.CreateConversationInvitation(ctx, conversationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConversationInvitationResponse(rsp)
+}
+
+// WithdrawConversationInvitationWithResponse Withdraw an invitation
+//
+// Its inviter, or an admin of its channel, while it is pending.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /conversations/{conversation_id}/invitations/{invitation_id} (the `WithdrawConversationInvitation` operationId).
+func (c *ClientWithResponses) WithdrawConversationInvitationWithResponse(ctx context.Context, conversationId ConversationIDParam, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*WithdrawConversationInvitationResponse, error) {
+	rsp, err := c.WithdrawConversationInvitation(ctx, conversationId, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWithdrawConversationInvitationResponse(rsp)
+}
+
+// ListConversationMembersWithResponse List a conversation's members
+//
+// Admins first. Whoever reads the conversation sees them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations/{conversation_id}/members (the `ListConversationMembers` operationId).
+func (c *ClientWithResponses) ListConversationMembersWithResponse(ctx context.Context, conversationId ConversationIDParam, reqEditors ...RequestEditorFn) (*ListConversationMembersResponse, error) {
+	rsp, err := c.ListConversationMembers(ctx, conversationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListConversationMembersResponse(rsp)
+}
+
+// RemoveConversationMemberWithResponse Leave a channel, or take someone out of one
+//
+// Anyone leaves. An open channel's managers, or a private one's admins,
+// take others out.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /conversations/{conversation_id}/members/{login} (the `RemoveConversationMember` operationId).
+func (c *ClientWithResponses) RemoveConversationMemberWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveConversationMemberResponse, error) {
+	rsp, err := c.RemoveConversationMember(ctx, conversationId, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveConversationMemberResponse(rsp)
+}
+
+// SetConversationMemberWithBodyWithResponse Join a channel, add someone to one, or set their role
+//
+// Your own login joins an open channel you read. An open channel's
+// managers add people of the org (of the team, for a team's) and set
+// roles; a private channel's admins set its members' roles, and add
+// people only by inviting them (400). An archived channel takes nobody
+// new.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+func (c *ClientWithResponses) SetConversationMemberWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetConversationMemberResponse, error) {
+	rsp, err := c.SetConversationMemberWithBody(ctx, conversationId, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetConversationMemberResponse(rsp)
+}
+
+// SetConversationMemberWithResponse Join a channel, add someone to one, or set their role
+//
+// Your own login joins an open channel you read. An open channel's
+// managers add people of the org (of the team, for a team's) and set
+// roles; a private channel's admins set its members' roles, and add
+// people only by inviting them (400). An archived channel takes nobody
+// new.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
+func (c *ClientWithResponses) SetConversationMemberWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetConversationMemberResponse, error) {
+	rsp, err := c.SetConversationMember(ctx, conversationId, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetConversationMemberResponse(rsp)
 }
 
 // ListConversationMessagesWithResponse Read a conversation
@@ -128461,6 +130903,56 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 		return nil, err
 	}
 	return ParseRevokeBotTokenResponse(rsp)
+}
+
+// ListOrgChannelsWithResponse List an org's channels
+//
+// The channels of the org you read: its open ones, your teams', and the
+// private ones you are in, with those you manage but can't read (an
+// owner's view of private channels). By name. Nothing for those outside
+// the org, repo collaborators included.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/channels (the `ListOrgChannels` operationId).
+func (c *ClientWithResponses) ListOrgChannelsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgChannelsResponse, error) {
+	rsp, err := c.ListOrgChannels(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgChannelsResponse(rsp)
+}
+
+// CreateOrgChannelWithBodyWithResponse Create a channel
+//
+// Open or private, of the org or of one of its teams; you become its
+// admin. 409 name_taken when a live channel of the org has the name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+func (c *ClientWithResponses) CreateOrgChannelWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgChannelResponse, error) {
+	rsp, err := c.CreateOrgChannelWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgChannelResponse(rsp)
+}
+
+// CreateOrgChannelWithResponse Create a channel
+//
+// Open or private, of the org or of one of its teams; you become its
+// admin. 409 name_taken when a live channel of the org has the name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/channels (the `CreateOrgChannel` operationId).
+func (c *ClientWithResponses) CreateOrgChannelWithResponse(ctx context.Context, org OrgParam, body CreateOrgChannelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgChannelResponse, error) {
+	rsp, err := c.CreateOrgChannel(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgChannelResponse(rsp)
 }
 
 // GetOrganizationChatWithResponse See whether an org's chat is on
@@ -137139,6 +139631,52 @@ func (c *ClientWithResponses) SetAuthenticatedUserAvatarWithBodyWithResponse(ctx
 	return ParseSetAuthenticatedUserAvatarResponse(rsp)
 }
 
+// ListChatInvitationsWithResponse List your invitations
+//
+// Pending and unexpired, newest first, with the channel's name and org,
+// which you can't read until you accept.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/chat/invitations (the `ListChatInvitations` operationId).
+func (c *ClientWithResponses) ListChatInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListChatInvitationsResponse, error) {
+	rsp, err := c.ListChatInvitations(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListChatInvitationsResponse(rsp)
+}
+
+// AcceptChatInvitationWithResponse Accept an invitation
+//
+// You join the channel with the invitation's role, if you are still of its org (and team) and it isn't archived.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/chat/invitations/{invitation_id}/accept (the `AcceptChatInvitation` operationId).
+func (c *ClientWithResponses) AcceptChatInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*AcceptChatInvitationResponse, error) {
+	rsp, err := c.AcceptChatInvitation(ctx, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptChatInvitationResponse(rsp)
+}
+
+// DeclineChatInvitationWithResponse Decline an invitation
+//
+// Its inviter is told only that it wasn't accepted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/chat/invitations/{invitation_id}/decline (the `DeclineChatInvitation` operationId).
+func (c *ClientWithResponses) DeclineChatInvitationWithResponse(ctx context.Context, invitationId ChatInvitationIDParam, reqEditors ...RequestEditorFn) (*DeclineChatInvitationResponse, error) {
+	rsp, err := c.DeclineChatInvitation(ctx, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeclineChatInvitationResponse(rsp)
+}
+
 // GetChatSettingsWithResponse See your chat settings
 //
 // Returns a wrapper object for the known response body format(s).
@@ -138326,6 +140864,49 @@ func ParseRejectApprovalResponse(rsp *http.Response) (*RejectApprovalResponse, e
 	return response, nil
 }
 
+// ParseDeleteConversationResponse parses an HTTP response from a DeleteConversationWithResponse call
+func ParseDeleteConversationResponse(rsp *http.Response) (*DeleteConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetConversationResponse parses an HTTP response from a GetConversationWithResponse call
 func ParseGetConversationResponse(rsp *http.Response) (*GetConversationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -138346,6 +140927,362 @@ func ParseGetConversationResponse(rsp *http.Response) (*GetConversationResponse,
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateConversationResponse parses an HTTP response from a UpdateConversationWithResponse call
+func ParseUpdateConversationResponse(rsp *http.Response) (*UpdateConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Conversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListConversationInvitationsResponse parses an HTTP response from a ListConversationInvitationsWithResponse call
+func ParseListConversationInvitationsResponse(rsp *http.Response) (*ListConversationInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListConversationInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatInvitationList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateConversationInvitationResponse parses an HTTP response from a CreateConversationInvitationWithResponse call
+func ParseCreateConversationInvitationResponse(rsp *http.Response) (*CreateConversationInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateConversationInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ChatInvitation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseWithdrawConversationInvitationResponse parses an HTTP response from a WithdrawConversationInvitationWithResponse call
+func ParseWithdrawConversationInvitationResponse(rsp *http.Response) (*WithdrawConversationInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WithdrawConversationInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListConversationMembersResponse parses an HTTP response from a ListConversationMembersWithResponse call
+func ParseListConversationMembersResponse(rsp *http.Response) (*ListConversationMembersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListConversationMembersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConversationMemberList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveConversationMemberResponse parses an HTTP response from a RemoveConversationMemberWithResponse call
+func ParseRemoveConversationMemberResponse(rsp *http.Response) (*RemoveConversationMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveConversationMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetConversationMemberResponse parses an HTTP response from a SetConversationMemberWithResponse call
+func ParseSetConversationMemberResponse(rsp *http.Response) (*SetConversationMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetConversationMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConversationMember
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -145473,6 +148410,107 @@ func ParseRevokeBotTokenResponse(rsp *http.Response) (*RevokeBotTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgChannelsResponse parses an HTTP response from a ListOrgChannelsWithResponse call
+func ParseListOrgChannelsResponse(rsp *http.Response) (*ListOrgChannelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgChannelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConversationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgChannelResponse parses an HTTP response from a CreateOrgChannelWithResponse call
+func ParseCreateOrgChannelResponse(rsp *http.Response) (*CreateOrgChannelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgChannelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Conversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -166048,6 +169086,154 @@ func ParseSetAuthenticatedUserAvatarResponse(rsp *http.Response) (*SetAuthentica
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListChatInvitationsResponse parses an HTTP response from a ListChatInvitationsWithResponse call
+func ParseListChatInvitationsResponse(rsp *http.Response) (*ListChatInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListChatInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatInvitationList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAcceptChatInvitationResponse parses an HTTP response from a AcceptChatInvitationWithResponse call
+func ParseAcceptChatInvitationResponse(rsp *http.Response) (*AcceptChatInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AcceptChatInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatInvitation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeclineChatInvitationResponse parses an HTTP response from a DeclineChatInvitationWithResponse call
+func ParseDeclineChatInvitationResponse(rsp *http.Response) (*DeclineChatInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeclineChatInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatInvitation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
