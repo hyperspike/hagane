@@ -341,7 +341,7 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   gap: var(--space-3);
   align-items: stretch;
   overflow-x: auto;
-  height: max(420px, calc(100vh - 250px));
+  height: max(420px, calc(100vh - 310px));
   padding-bottom: var(--space-2);
 }
 

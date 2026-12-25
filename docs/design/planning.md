@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141), PL3 (projects' backend and API, 00156), PL4 (the projects SPA), PL7 (importers, 00157) and PL5 (issues and projects in the code graph, 00158 and the code graph's 00069) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141), PL3 (projects' backend and API, 00156), PL4 (the projects SPA), PL7 (importers, 00157) PL5 (issues and projects in the code graph, 00158 and the code graph's 00069) and PL8 (projects linked to repos, and a board's columns edited on it, 00173) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -151,7 +151,7 @@ Nothing is open.
 
 ## 11. Build order
 
-Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and PL3 00156.
+Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141, PL3 00156 and PL8 00173.
 
 | Slice | What | Exit | Needs |
 |---|---|---|---|
@@ -161,6 +161,7 @@ Migration numbers are claimed when a slice starts. PL1 has 00140, PL2 00141 and 
 | **PL4** (built) | The projects SPA: table, board and roadmap | Two people see the same board with different items. A drag is one write | PL3 |
 | **PL5** | The code graph: `.hagane/planning`, updates from the change log, `resolved_by`, queries and tools | `issues_touching` finds the issue whose pull request changed a function, and never a confidential one. A repo reader without access to a private project sees none of it | PL1, PL3 |
 | **PL6** | GitHub-compatible projects in `/compat` | Only if a tool asks for it. GitHub's Projects API is GraphQL, which Hagane won't serve (decided 2026-12-24) | – |
+| **PL8** (built) | Projects linked to repos, many to many, with a repo's Projects tab; a board's columns edited on the board, with limits and hidden columns per view | A repo reader doesn't learn of a private project linked to it. A column renamed on the board keeps its items | PL4 |
 | **PL7** | Importers: records, GitHub, then GitLab, and the report's counts | A GitHub project arrives with its views and iterations, and a GitLab epic as a parent issue | PL3, importers M5 |
 
 PL1 and PL2 can be built in parallel. PL6 is likely to stay unbuilt.
@@ -277,6 +278,24 @@ What it hasn't:
 - Editing an issue's title, assignees, labels or milestone in a cell: those link to the issue. Issue fields are edited in a cell when the owner's are readable (an org's, or your own).
 - Counts on table groups other than by a select or iteration field, until every row is loaded.
 - Grouping a roadmap or a board's swimlanes.
+
+**PL8 as built** (migration 00173, 4 operations). Dan asked for it on 2026-12-24: projects reached from repos, many to many, and a proper left-to-right board with editable columns.
+- `project_repos` links a project to repos of its own owner, as GitHub's `linkProjectV2ToRepository`: at most 100 a project. `linkProjectRepo` (PUT, idempotent: only a new link emits) and `unlinkProjectRepo` need `project.admin`, and `repo.settings.write` on the repo, in the handler and again in RLS; agents may not. `listProjectRepos` (`project.read`) lists the linked repos you can read; `listRepoProjects` (`repo.metadata.read`, open, closed or all) lists the linked projects you can read, so a repo reader learns of no private project, by name or by count. No permission is new and no role gains one.
+- A trigger refuses a link to another owner's repo (`project_repos_owner`). Deleting a project, or deleting or transferring a repo, removes its links.
+- `createOrgProject` and `createUserProject` take `repository`: it is checked before the project is made and linked after, so a refusal makes nothing. Adding an issue to a project doesn't link its repo.
+- Events `project.repo_linked` and `project.repo_unlinked`, with the repo's id, so a repo's webhooks and feed see them (event perm `repo.metadata.read`, plus `project.read`). GitHub has no such webhook, so its format leaves them out.
+- The code graph: a repo's linked projects are project nodes of it, with `linked: true`, even with none of its issues on them (a private one only for the repo's own owner, as before); a link or an unlink, and every change to a linked project, queues the repo.
+- The GitHub importer links a project to the repos the source links it to, when the repo is the import's owner's and live, through `hagane_import_project_link`.
+- A new project starts with a view named Board, by Status, and then Table.
+- A view has `column_limits` (option or iteration id, or `none` for "No <field>", to a limit 1..10000) and `hidden_columns`. Keys not of the board's field are refused (400 `invalid_column`), and those of a field changed later are pruned on the next save; a trigger takes out the ids of options and iterations that are gone, and deleting the column field clears them.
+- The SPA: the board's columns are 320px, side by side and scrolling across, as tall as the window, each scrolling down under its header. Over a limit the count reads "5 / 4" in the attention colour; nothing is refused. A writer's header has a menu (rename, colour and description; limit; move left or right; hide from this view; delete, which asks and gives the count), a "+" column at the right adds an option, and a header drags onto another to take its place. "No Status" doesn't move. Every change to the options is one `updateProjectField` with the whole list, ids kept, so items keep their values. An iteration field's columns have limit and hide, and a link to iteration settings. Hidden columns are shown again from the view's settings.
+- A repo has a Projects tab: open and closed, Link a project (one of the owner's you administer) and New project (linked as made) for those who change the repo's settings. Project settings have Linked repositories, and the project's header shows the linked repos.
+- Tried in headless Chrome at 1440 and 900 wide: adding, renaming, moving and hiding columns, and a column over its limit.
+
+What it hasn't:
+- Deleting or transferring a repo removes its links without an unlink event, and a deleted project's graph node stays until the repo's next rewrite.
+- An import adds links but never takes one away on a later sync.
+- Moving a column header with the keyboard: the menu's Move left and Move right do it instead.
 
 ## 12. Later
 
