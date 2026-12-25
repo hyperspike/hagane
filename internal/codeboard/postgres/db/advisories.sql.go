@@ -238,6 +238,40 @@ func (q *Queries) CodeImportsOfDependencies(ctx context.Context, arg CodeImports
 	return items, nil
 }
 
+const graphDependencyEdges = `-- name: GraphDependencyEdges :many
+SELECT DISTINCT s.key AS src, d.key AS dst
+FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+WHERE e.graph_id = $1 AND s.kind = 'dependency' AND d.kind = 'dependency' AND s.id <> d.id
+ORDER BY 1, 2
+`
+
+type GraphDependencyEdgesRow struct {
+	Src string
+	Dst string
+}
+
+// The edges between a graph's dependencies (a lockfile's "this one
+// depends on that one"), by key: an SBOM's dependency graph.
+func (q *Queries) GraphDependencyEdges(ctx context.Context, graphID uuid.UUID) ([]GraphDependencyEdgesRow, error) {
+	rows, err := q.db.Query(ctx, graphDependencyEdges, graphID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GraphDependencyEdgesRow
+	for rows.Next() {
+		var i GraphDependencyEdgesRow
+		if err := rows.Scan(&i.Src, &i.Dst); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const graphDependencyNodes = `-- name: GraphDependencyNodes :many
 
 SELECT id, key, name, attrs FROM code_nodes WHERE graph_id = $1 AND kind = 'dependency' ORDER BY key

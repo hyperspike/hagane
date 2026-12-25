@@ -110,3 +110,11 @@ LEFT JOIN code_nodes r ON r.id = x.resolved_node
 WHERE x.graph_id = @graph_id AND x.ecosystem = @ecosystem AND x.package = @package
 ORDER BY s.file_path, x.line, s.key
 LIMIT @max_rows;
+
+-- The edges between a graph's dependencies (a lockfile's "this one
+-- depends on that one"), by key: an SBOM's dependency graph.
+-- name: GraphDependencyEdges :many
+SELECT DISTINCT s.key AS src, d.key AS dst
+FROM code_edges e JOIN code_nodes s ON s.id = e.src JOIN code_nodes d ON d.id = e.dst
+WHERE e.graph_id = @graph_id AND s.kind = 'dependency' AND d.kind = 'dependency' AND s.id <> d.id
+ORDER BY 1, 2;

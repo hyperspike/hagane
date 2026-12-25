@@ -33,7 +33,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
 | 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
 | 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144) |
-| 14 | SBOM export | Dependencies and advisories are there already | S | Missing |
+| 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration; licences and vulnerabilities (VEX) next |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | SP-initiated only (00120); certificates refused |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
 | 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | Designed ([caching](design/caching.md)), decided 2026-12-25: C1 (the replica fixes) first, then a shared cache keyed by commit and blob ids, pollers woken by `NOTIFY`, and credentials cached once revoking one sends a notice (C8). C1 done with signals slice 3; C2 (the cache), C3 (compare views, highlighting), C4 (trees, blame, languages, per-commit caches), C5 (settings version, SIEM backoff shared, 00163) and C6 (graph reads, Markdown, verifications) built |
@@ -108,7 +108,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| SBOM export | S | Before a first customer (#14) |
+| SBOM export | S | Done; licences and VEX next (#14) |
 | Private vulnerability reports, repo advisories | M | Later; confidential issues cover part of it |
 | Licence compliance | M | Later |
 | A security overview across an org | M | Later |
@@ -190,6 +190,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Agent tasks: assignment, mention and label triggers; budgets and concurrency limits; the SPA | 00161, 00162 |
 | Test and coverage reports on check runs: JUnit's counts and failures; Cobertura, LCOV and Go coverage by line; a pull request's changed lines' coverage | 00166 |
 | Emergency override: a person with enterprise.overrides.write bypasses a repo's rulesets for up to 4 hours, for a reason on a thread; audited, on the timeline, org owners told | 00167 |
+| SBOM export: CycloneDX and SPDX of a branch's dependencies | none |
 
 Earlier closures are in the git history of this file.
 

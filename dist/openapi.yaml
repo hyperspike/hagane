@@ -18262,6 +18262,66 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/graph/sbom:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getGraphSBOM
+      summary: Download a branch's software bill of materials
+      description: |
+        The dependencies the branch's manifests and lockfiles declare, as its
+        code graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,
+        the default) or `spdx` (SPDX 2.3 JSON). One component per dependency
+        version, with its package URL, its lockfile's checksum where that's a
+        file hash, and whether it's direct or only for development; the
+        repository, at the graph's commit, is the root, depending on its
+        direct dependencies, and dependencies on what their lockfiles say
+        they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
+
+        Licences aren't known yet (`NOASSERTION`), and it lists no
+        vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+        the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
+        `.spdx.json`.
+      tags:
+        - graph
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/GraphBranchParam'
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum:
+              - cyclonedx
+              - spdx
+            default: cyclonedx
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The SBOM.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/vnd.cyclonedx+json:
+              schema:
+                type: object
+                additionalProperties: true
+            application/spdx+json:
+              schema:
+                type: object
+                additionalProperties: true
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/graph/grep:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'

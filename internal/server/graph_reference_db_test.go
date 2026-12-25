@@ -368,6 +368,17 @@ func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Wo
 		t.Errorf("read-only advisories: %d %v", adv.StatusCode(), err)
 	}
 
+	// The SBOM reads the same dependency nodes, for any reader of the code.
+	sb, err := h.as(fixture.TokenBobReadOnly).GetGraphSBOMWithResponse(ctx, "acme", "widgets", nil)
+	if err != nil || sb.StatusCode() != 200 {
+		t.Fatalf("sbom: %v %d %s", err, sb.StatusCode(), sb.Body)
+	}
+	for _, purl := range []string{`"pkg:golang/example.com/dep@v1.0.0"`, `"pkg:golang/example.com/acme/secret@v1.0.0"`} {
+		if !strings.Contains(string(sb.Body), purl) {
+			t.Errorf("the sbom lacks %s: %s", purl, sb.Body)
+		}
+	}
+
 	// Fetching off: no request, so nothing is fetched, and the note says why.
 	off := false
 	u, err := alice.UpdateGraphSettingsWithResponse(ctx, "acme", "widgets", client.UpdateGraphSettings{FetchDependencies: &off})

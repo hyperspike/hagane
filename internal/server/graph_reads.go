@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/sbom"
 )
 
 // GraphReads are the graph's navigation reads, one per MCP tool agents
@@ -39,6 +40,8 @@ type GraphReads interface {
 	// UpgradeImpact and Advisories read the dependency graphs too.
 	UpgradeImpact(ctx context.Context, repo GraphRepo, p api.GetGraphUpgradeImpactParams) (api.GraphUpgradeImpact, error)
 	Advisories(ctx context.Context, repo GraphRepo, p api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error)
+	// SBOM is the branch's dependencies, for getGraphSBOM to render.
+	SBOM(ctx context.Context, repo GraphRepo, ref string) (sbom.Doc, error)
 	// Layout and CommunityLinks are for drawing the whole graph.
 	Layout(ctx context.Context, repo GraphRepo, p api.GetGraphLayoutParams) (api.GraphLayout, error)
 	CommunityLinks(ctx context.Context, repo GraphRepo, p api.GetGraphCommunityLinksParams) (api.GraphCommunityLinks, error)
@@ -152,6 +155,10 @@ func (GraphReadsUnimplemented) CommunityLinks(context.Context, GraphRepo, api.Ge
 
 func (GraphReadsUnimplemented) Advisories(context.Context, GraphRepo, api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error) {
 	return api.GraphAdvisories{}, ErrNoGraph
+}
+
+func (GraphReadsUnimplemented) SBOM(context.Context, GraphRepo, string) (sbom.Doc, error) {
+	return sbom.Doc{}, ErrNoGraph
 }
 
 // graphRead is a graph read's common part: it resolves ref to a branch,

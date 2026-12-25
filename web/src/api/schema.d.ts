@@ -10267,6 +10267,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/sbom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a branch's software bill of materials
+         * @description The dependencies the branch's manifests and lockfiles declare, as its
+         *     code graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,
+         *     the default) or `spdx` (SPDX 2.3 JSON). One component per dependency
+         *     version, with its package URL, its lockfile's checksum where that's a
+         *     file hash, and whether it's direct or only for development; the
+         *     repository, at the graph's commit, is the root, depending on its
+         *     direct dependencies, and dependencies on what their lockfiles say
+         *     they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
+         *
+         *     Licences aren't known yet (`NOASSERTION`), and it lists no
+         *     vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+         *     the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
+         *     `.spdx.json`.
+         */
+        get: operations["getGraphSBOM"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/graph/grep": {
         parameters: {
             query?: never;
@@ -34831,6 +34867,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphAdvisories"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getGraphSBOM: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                format?: "cyclonedx" | "spdx";
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SBOM. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.cyclonedx+json": {
+                        [key: string]: unknown;
+                    };
+                    "application/spdx+json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             304: components["responses"]["NotModifiedResponse"];

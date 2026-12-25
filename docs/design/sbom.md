@@ -1,0 +1,27 @@
+# SBOM export (roadmap #14)
+
+A buyer asks for an SBOM of what they build, and the CRA will ask for one of what's shipped (see `research/enterprise.md`). Hagane already knows a repository's dependencies: the code graph turns every manifest and lockfile into `dependency` nodes, with the versions they pin, their checksums and which depends on which (`codeboard/decisions/package-manifests.md`). The advisories read them already (`codeboard/decisions/dependency-advisories.md`). An SBOM is the same nodes in a standard format.
+
+## Decisions
+
+1. **One read, two formats.** `GET /repos/{owner}/{repo}/graph/sbom?ref=&format=` returns CycloneDX 1.6 JSON (`cyclonedx`, the default) or SPDX 2.3 JSON (`spdx`). These are the two formats the CRA's guidance, GitHub and GitLab use. It's an attachment, `<repo>-<commit>.cdx.json` or `.spdx.json`, of type `application/vnd.cyclonedx+json` or `application/spdx+json`, with an ETag.
+2. **Who.** Anyone who reads the code (`repo.contents.read`), agents included: the SBOM says no more than the manifests do. It's a read, so not audited.
+3. **What's in it.** One component per dependency version the graph knows: a Go module's required versions, otherwise the versions lockfiles pin, otherwise versions the code's uses name, otherwise an exact declared version, as the advisories choose them. A dependency with no version known is listed without one. Each has:
+   - its package URL (`pkg:golang`, `pkg:cargo`, `pkg:npm`, `pkg:pypi`, `pkg:maven`, `pkg:nuget`);
+   - its lockfile's checksum, where that is a file hash: Cargo's SHA-256, pip's and uv's `sha256:`, npm's SRI, NuGet's SHA-512. Go's `h1:` hashes a module's tree, not a file, so it's left out;
+   - a scope: `excluded` when only BOMs and Maven parents name it (they ship no code), `optional` when it's only for development or the build, else `required`; SPDX says `DEV_DEPENDENCY_OF` for the optional ones;
+   - Hagane's own facts as CycloneDX properties (`hagane:direct`, `hagane:scope`, `hagane:registry`, `hagane:version-source`), and as a comment in SPDX.
+4. **The graph of dependencies.** The repository, at the graph's commit, is the root and depends on its direct dependencies. A dependency depends on what the lockfile says it does. The graph knows that per dependency, not per version, so when one is at two versions, each version depends on each version of the other. That over-states, and never misses an edge.
+5. **Deterministic.** The same graph gives the same bytes: components are sorted by package URL, the timestamp is the graph's build time, and the document's id is a UUID derived from the repo, commit and format.
+6. **Not yet.**
+   - **Licences:** the graph doesn't store them yet, so both formats say `NOASSERTION`. The advisories decision describes how to add them.
+   - **Vulnerabilities (VEX):** an SBOM with the advisories' matches, and reachability as the analysis, would need `repo.findings.read`, as the advisories do. It's a second slice, an option on this read.
+   - **An org's SBOMs in one go** belongs to the org export (#12).
+   - **Container images:** the registry already stores SBOMs pushed as referrers. Generating them from images is the job of the build tool that made the image.
+
+## Where it lives
+
+- `internal/codeboard/codegraph/sbom.go`: `Dependencies` reads the branch's dependency nodes and the edges between them.
+- `internal/sbom`: package URLs, checksums and the two formats, with no database.
+- `internal/graphsvc/sbom.go` and `internal/server/sbom.go`: the read.
+- The SPA: the graph's overview page has a "Software bill of materials" box with both downloads.

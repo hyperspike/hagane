@@ -9,6 +9,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import GraphCommunities from "@/components/graph/GraphCommunities.vue";
 import GraphCycles from "@/components/graph/GraphCycles.vue";
 import GraphEmpty from "@/components/graph/GraphEmpty.vue";
+import GraphSBOM from "@/components/graph/GraphSBOM.vue";
 import GraphHubs from "@/components/graph/GraphHubs.vue";
 import GraphNav from "@/components/graph/GraphNav.vue";
 import GraphSummary from "@/components/graph/GraphSummary.vue";
@@ -64,6 +65,7 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
       </div>
       <GraphSurprises v-if="report.data.surprises.length" :repo="repoRef" :git-ref="gitRef" :surprises="report.data.surprises" />
       <GraphCycles v-if="report.data.cycles.length" :repo="repoRef" :git-ref="gitRef" :cycles="report.data.cycles" :total="report.data.import_cycles" :more="report.data.import_cycles > report.data.cycles.length ? graphListLink(repoRef, 'cycles', gitRef) : undefined" />
+      <GraphSBOM :repo="repoRef" :git-ref="gitRef" />
     </template>
   </div>
 </template>

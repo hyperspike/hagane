@@ -6461,6 +6461,80 @@
     }
   },
   {
+    "name": "get_graph_s_b_o_m",
+    "title": "Download a branch's software bill of materials",
+    "description": "Download a branch's software bill of materials. The dependencies the branch's manifests and lockfiles declare, as its\ncode graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,\nthe default) or `spdx` (SPDX 2.3 JSON). One component per dependency\nversion, with its package URL, its lockfile's checksum where that's a\nfile hash, and whether it's direct or only for development; the\nrepository, at the graph's commit, is the root, depending on its\ndirect dependencies, and dependencies on what their lockfiles say\nthey depend on. Go, Cargo, npm, PyPI, Maven and NuGet.\n\nLicences aren't known yet (`NOASSERTION`), and it lists no\nvulnerabilities: `listGraphAdvisories` has those. The same graph gives\nthe same document. It's an attachment, `\u003crepo\u003e-\u003ccommit\u003e.cdx.json` or\n`.spdx.json`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "default": "cyclonedx",
+          "enum": [
+            "cyclonedx",
+            "spdx"
+          ],
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "format": {
+          "in": "query",
+          "name": "format"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphSBOM",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/sbom"
+    }
+  },
+  {
     "name": "get_graph_settings",
     "title": "Get a repo's code graph settings",
     "description": "Get a repo's code graph settings. Whether Hagane fetches the public dependencies the repo's code uses\ninto the dependency graphs, so its graphs reach into them, and whether\nuploaded style findings are kept.",

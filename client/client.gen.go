@@ -4464,6 +4464,24 @@ func (e QueryGraphParamsMode) Valid() bool {
 	}
 }
 
+// Defines values for GetGraphSBOMParamsFormat.
+const (
+	Cyclonedx GetGraphSBOMParamsFormat = "cyclonedx"
+	Spdx      GetGraphSBOMParamsFormat = "spdx"
+)
+
+// Valid indicates whether the value is a known member of the GetGraphSBOMParamsFormat enum.
+func (e GetGraphSBOMParamsFormat) Valid() bool {
+	switch e {
+	case Cyclonedx:
+		return true
+	case Spdx:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListIssuesParamsRender.
 const (
 	ListIssuesParamsRenderRenderHTML ListIssuesParamsRender = "html"
@@ -15396,6 +15414,19 @@ type CheckGraphRulesParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// GetGraphSBOMParams defines parameters for GetGraphSBOM.
+type GetGraphSBOMParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref    *GraphBranchParam         `form:"ref,omitempty" json:"ref,omitempty"`
+	Format *GetGraphSBOMParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// GetGraphSBOMParamsFormat defines parameters for GetGraphSBOM.
+type GetGraphSBOMParamsFormat string
+
 // SearchGraphSemanticParams defines parameters for SearchGraphSemantic.
 type SearchGraphSemanticParams struct {
 	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
@@ -21256,6 +21287,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/rules (the `CheckGraphRules` operationId).
 	CheckGraphRules(ctx context.Context, owner OwnerParam, repo RepoParam, params *CheckGraphRulesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGraphSBOM Download a branch's software bill of materials
+	//
+	// The dependencies the branch's manifests and lockfiles declare, as its
+	// code graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,
+	// the default) or `spdx` (SPDX 2.3 JSON). One component per dependency
+	// version, with its package URL, its lockfile's checksum where that's a
+	// file hash, and whether it's direct or only for development; the
+	// repository, at the graph's commit, is the root, depending on its
+	// direct dependencies, and dependencies on what their lockfiles say
+	// they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
+	//
+	// Licences aren't known yet (`NOASSERTION`), and it lists no
+	// vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+	// the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
+	// `.spdx.json`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/sbom (the `GetGraphSBOM` operationId).
+	GetGraphSBOM(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphSBOMParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchGraphSemantic Search a branch's code by meaning
 	//
@@ -32892,6 +32942,35 @@ func (c *Client) GetGraphReport(ctx context.Context, owner OwnerParam, repo Repo
 // Corresponds with GET /repos/{owner}/{repo}/graph/rules (the `CheckGraphRules` operationId).
 func (c *Client) CheckGraphRules(ctx context.Context, owner OwnerParam, repo RepoParam, params *CheckGraphRulesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCheckGraphRulesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGraphSBOM Download a branch's software bill of materials
+//
+// The dependencies the branch's manifests and lockfiles declare, as its
+// code graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,
+// the default) or `spdx` (SPDX 2.3 JSON). One component per dependency
+// version, with its package URL, its lockfile's checksum where that's a
+// file hash, and whether it's direct or only for development; the
+// repository, at the graph's commit, is the root, depending on its
+// direct dependencies, and dependencies on what their lockfiles say
+// they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
+//
+// Licences aren't known yet (`NOASSERTION`), and it lists no
+// vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+// the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
+// `.spdx.json`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/sbom (the `GetGraphSBOM` operationId).
+func (c *Client) GetGraphSBOM(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphSBOMParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphSBOMRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -60323,6 +60402,101 @@ func NewCheckGraphRulesRequest(server string, owner OwnerParam, repo RepoParam, 
 	return req, nil
 }
 
+// NewGetGraphSBOMRequest constructs an http.Request for the GetGraphSBOM method
+func NewGetGraphSBOMRequest(server string, owner OwnerParam, repo RepoParam, params *GetGraphSBOMParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/sbom"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewSearchGraphSemanticRequest constructs an http.Request for the SearchGraphSemantic method
 func NewSearchGraphSemanticRequest(server string, owner OwnerParam, repo RepoParam, params *SearchGraphSemanticParams) (*http.Request, error) {
 	var err error
@@ -77340,6 +77514,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/graph/rules (the `CheckGraphRules` operationId).
 	CheckGraphRulesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *CheckGraphRulesParams, reqEditors ...RequestEditorFn) (*CheckGraphRulesResponse, error)
+
+	// GetGraphSBOMWithResponse Download a branch's software bill of materials
+	//
+	// The dependencies the branch's manifests and lockfiles declare, as its
+	// code graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,
+	// the default) or `spdx` (SPDX 2.3 JSON). One component per dependency
+	// version, with its package URL, its lockfile's checksum where that's a
+	// file hash, and whether it's direct or only for development; the
+	// repository, at the graph's commit, is the root, depending on its
+	// direct dependencies, and dependencies on what their lockfiles say
+	// they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
+	//
+	// Licences aren't known yet (`NOASSERTION`), and it lists no
+	// vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+	// the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
+	// `.spdx.json`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/sbom (the `GetGraphSBOM` operationId).
+	GetGraphSBOMWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphSBOMParams, reqEditors ...RequestEditorFn) (*GetGraphSBOMResponse, error)
 
 	// SearchGraphSemanticWithResponse Search a branch's code by meaning
 	//
@@ -102315,6 +102510,89 @@ func (r CheckGraphRulesResponse) ContentType() string {
 	return ""
 }
 
+// GetGraphSBOMResponse200Headers the declared response headers of an HTTP 200 response for GetGraphSBOM
+type GetGraphSBOMResponse200Headers struct {
+	ETag *string
+}
+
+// GetGraphSBOMResponse304Headers the declared response headers of an HTTP 304 response for GetGraphSBOM
+type GetGraphSBOMResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphSBOMResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationspdxJSON200 the response for an HTTP 200 `application/spdx+json` response
+	ApplicationspdxJSON200 *map[string]any
+	// ApplicationvndCyclonedxJSON200 the response for an HTTP 200 `application/vnd.cyclonedx+json` response
+	ApplicationvndCyclonedxJSON200 *map[string]any
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphSBOMResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphSBOMResponse304Headers
+}
+
+// GetApplicationspdxJSON200 returns the response for an HTTP 200 `application/spdx+json` response
+func (r GetGraphSBOMResponse) GetApplicationspdxJSON200() *map[string]any {
+	return r.ApplicationspdxJSON200
+}
+
+// GetApplicationvndCyclonedxJSON200 returns the response for an HTTP 200 `application/vnd.cyclonedx+json` response
+func (r GetGraphSBOMResponse) GetApplicationvndCyclonedxJSON200() *map[string]any {
+	return r.ApplicationvndCyclonedxJSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetGraphSBOMResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphSBOMResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphSBOMResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphSBOMResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphSBOMResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphSBOMResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphSBOMResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // SearchGraphSemanticResponse200Headers the declared response headers of an HTTP 200 response for SearchGraphSemantic
 type SearchGraphSemanticResponse200Headers struct {
 	CacheControl *string
@@ -122460,6 +122738,33 @@ func (c *ClientWithResponses) CheckGraphRulesWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseCheckGraphRulesResponse(rsp)
+}
+
+// GetGraphSBOMWithResponse Download a branch's software bill of materials
+//
+// The dependencies the branch's manifests and lockfiles declare, as its
+// code graph found them, as an SBOM: `cyclonedx` (CycloneDX 1.6 JSON,
+// the default) or `spdx` (SPDX 2.3 JSON). One component per dependency
+// version, with its package URL, its lockfile's checksum where that's a
+// file hash, and whether it's direct or only for development; the
+// repository, at the graph's commit, is the root, depending on its
+// direct dependencies, and dependencies on what their lockfiles say
+// they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
+//
+// Licences aren't known yet (`NOASSERTION`), and it lists no
+// vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+// the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
+// `.spdx.json`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/sbom (the `GetGraphSBOM` operationId).
+func (c *ClientWithResponses) GetGraphSBOMWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphSBOMParams, reqEditors ...RequestEditorFn) (*GetGraphSBOMResponse, error) {
+	rsp, err := c.GetGraphSBOM(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphSBOMResponse(rsp)
 }
 
 // SearchGraphSemanticWithResponse Search a branch's code by meaning
@@ -144422,6 +144727,86 @@ func ParseCheckGraphRulesResponse(rsp *http.Response) (*CheckGraphRulesResponse,
 		response.Headers200 = &headers
 	case rsp.StatusCode == 304:
 		var headers CheckGraphRulesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetGraphSBOMResponse parses an HTTP response from a GetGraphSBOMWithResponse call
+func ParseGetGraphSBOMResponse(rsp *http.Response) (*GetGraphSBOMResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphSBOMResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/spdx+json" && rsp.StatusCode == 200:
+		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationspdxJSON200 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/vnd.cyclonedx+json" && rsp.StatusCode == 200:
+		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationvndCyclonedxJSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphSBOMResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphSBOMResponse304Headers
 		if values := rsp.Header.Values("ETag"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {

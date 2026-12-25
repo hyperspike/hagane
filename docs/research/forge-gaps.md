@@ -142,7 +142,7 @@ Hagane also lacks pinned issues, saved replies and bulk edit. Each is in at leas
 
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
-| SBOM export | – | – | ✓ CycloneDX (U) | ✓ | – |
+| SBOM export | – | – | ✓ CycloneDX (U) | ✓ | ✓ CycloneDX and SPDX, from the code graph |
 | Scanners of its own (SAST, containers) | – | – | ✓ (U) | ✓ CodeQL, AI scans | – (SARIF upload only) |
 | Licence compliance | – | – | ✓ (U) | ✓ (GA 2026-10-16) | – |
 | Dependency-update pull requests | – | – | pre: auto-remediation | ✓ Dependabot | – (Renovate through `/compat/gitea`) |

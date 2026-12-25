@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/sbom"
 )
 
 // FakeGraph stands in for the code graph until G4 serves it
@@ -31,6 +32,9 @@ type FakeGraphData struct {
 	Hotspots []string // keys
 	// ChangesWith are pairs of files that usually change together.
 	ChangesWith []api.GraphChangePartner
+	// SBOM is what the SBOM read answers: its deps, edges, commit and
+	// time (the server fills in the rest).
+	SBOM sbom.Doc
 }
 
 // FakeEdge is an edge between two nodes, by key.
@@ -76,6 +80,14 @@ func (g *FakeGraph) get(repo GraphRepo, branch string) (FakeGraphData, error) {
 		return FakeGraphData{}, ErrNoGraph
 	}
 	return d, nil
+}
+
+// SBOM is the SBOM Put for the branch.
+func (g *FakeGraph) SBOM(_ context.Context, repo GraphRepo, branch string) (sbom.Doc, error) {
+	d, err := g.get(repo, branch)
+	out := d.SBOM
+	out.Ref = branch
+	return out, err
 }
 
 // Report is the report Put for the branch.
