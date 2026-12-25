@@ -174,6 +174,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/chat-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See how long an org keeps chat messages
+         * @description For the org's owners. Null keeps messages for ever, the default.
+         */
+        get: operations["getOrganizationChatRetention"];
+        /**
+         * Set how long an org keeps chat messages
+         * @description Separately for the org's channels and its threads: null keeps
+         *     messages for ever, or 1 to 3650 days deletes them, deleted ones
+         *     included, with their edits and attachments. It applies to what exists
+         *     already, at the expiry worker's next round. A legal hold on the
+         *     enterprise, the org, the repo or anyone who wrote in a conversation
+         *     keeps all of it.
+         */
+        put: operations["updateOrganizationChatRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/avatar": {
         parameters: {
             query?: never;
@@ -2490,6 +2521,37 @@ export interface paths {
          *     (updateAuditSettings).
          */
         put: operations["updateRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/chat-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See how long direct conversations keep messages
+         * @description Direct conversations have no org, so their retention is the
+         *     enterprise's. Null keeps messages for ever, the default.
+         */
+        get: operations["getEnterpriseChatRetention"];
+        /**
+         * Set how long direct conversations keep messages
+         * @description Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+         *     ones included, with their edits and attachments. It applies to what
+         *     exists already, at the expiry worker's next round. A legal hold on the
+         *     enterprise or anyone in a conversation keeps all of it.
+         */
+        put: operations["updateEnterpriseChatRetention"];
         post?: never;
         delete?: never;
         options?: never;
@@ -13494,6 +13556,29 @@ export interface components {
              */
             outside_collaborators_direct?: boolean;
         };
+        /**
+         * @description How long an org keeps its chat messages, separately for its channels
+         *     and its threads. Null keeps them for ever, the default. A number of
+         *     days deletes messages (deleted ones included), their edits and their
+         *     attachments that many days after they were written, unless a legal
+         *     hold keeps their conversation. A change applies to what exists already.
+         */
+        OrgChatRetention: {
+            /** @description Days the org's channels keep messages, or null for ever. */
+            channel_days: number | null;
+            /** @description Days threads on the org's issues and pull requests keep messages, or null for ever. */
+            thread_days: number | null;
+        };
+        /**
+         * @description How long an enterprise keeps direct conversations' messages, which no
+         *     org owns. Null keeps them for ever, the default; a number of days
+         *     deletes them as an org's retention does, unless a legal hold keeps
+         *     their conversation.
+         */
+        EnterpriseChatRetention: {
+            /** @description Days direct conversations keep messages, or null for ever. */
+            direct_days: number | null;
+        };
         ChatSettings: {
             /** @description Enter sends a message, or else Ctrl+Enter does. */
             enter_sends: boolean;
@@ -20348,6 +20433,59 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getOrganizationChatRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChatRetention"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrganizationChatRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgChatRetention"];
+            };
+        };
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChatRetention"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getOrganizationAvatar: {
         parameters: {
             query?: {
@@ -24302,6 +24440,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Retention"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseChatRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseChatRetention"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateEnterpriseChatRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterpriseChatRetention"];
+            };
+        };
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseChatRetention"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

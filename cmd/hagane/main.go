@@ -1100,6 +1100,8 @@ func serve(ctx context.Context, args []string) error {
 	// gone runners, expired artifacts, runs past retention.
 	go runs.RunHousekeeping(ctx, time.Minute)
 	go srv.RunAttachments(ctx, 10*time.Minute)
+	// Chat: messages past their org's or enterprise's retention, unless held (00186).
+	go srv.RunChatExpiry(ctx, 10*time.Minute)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
 	go srv.RunProjectArchives(ctx, time.Hour)
 

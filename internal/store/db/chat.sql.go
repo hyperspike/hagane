@@ -660,6 +660,50 @@ func (q *Queries) ChatUserSettings(ctx context.Context) (ChatUserSettingsRow, er
 	return i, err
 }
 
+const enterpriseChatRetention = `-- name: EnterpriseChatRetention :one
+SELECT chat_retention_direct_days FROM enterprises WHERE id = $1::uuid
+`
+
+func (q *Queries) EnterpriseChatRetention(ctx context.Context, enterpriseID uuid.UUID) (*int32, error) {
+	row := q.db.QueryRow(ctx, enterpriseChatRetention, enterpriseID)
+	var chat_retention_direct_days *int32
+	err := row.Scan(&chat_retention_direct_days)
+	return chat_retention_direct_days, err
+}
+
+const expireChat = `-- name: ExpireChat :one
+SELECT hagane_chat_expire($1::timestamptz, $2::int)::bigint AS n
+`
+
+type ExpireChatParams struct {
+	At  time.Time
+	Lim int32
+}
+
+// For the expiry worker (no principal): deletes up to lim expired messages.
+func (q *Queries) ExpireChat(ctx context.Context, arg ExpireChatParams) (int64, error) {
+	row := q.db.QueryRow(ctx, expireChat, arg.At, arg.Lim)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
+const orgChatRetention = `-- name: OrgChatRetention :one
+SELECT chat_retention_channel_days, chat_retention_thread_days FROM orgs WHERE id = $1::uuid
+`
+
+type OrgChatRetentionRow struct {
+	ChatRetentionChannelDays *int32
+	ChatRetentionThreadDays  *int32
+}
+
+func (q *Queries) OrgChatRetention(ctx context.Context, org uuid.UUID) (OrgChatRetentionRow, error) {
+	row := q.db.QueryRow(ctx, orgChatRetention, org)
+	var i OrgChatRetentionRow
+	err := row.Scan(&i.ChatRetentionChannelDays, &i.ChatRetentionThreadDays)
+	return i, err
+}
+
 const setChatAttachments = `-- name: SetChatAttachments :exec
 SELECT hagane_set_chat_attachments($1::uuid, $2::uuid[], $3::uuid[])
 `
@@ -700,6 +744,27 @@ func (q *Queries) SetChatUserSettings(ctx context.Context, arg SetChatUserSettin
 	return err
 }
 
+const setEnterpriseChatRetention = `-- name: SetEnterpriseChatRetention :one
+SELECT ok::boolean AS ok, was FROM hagane_set_enterprise_chat_retention($1::uuid, $2::int)
+`
+
+type SetEnterpriseChatRetentionParams struct {
+	EnterpriseID uuid.UUID
+	Days         *int32
+}
+
+type SetEnterpriseChatRetentionRow struct {
+	Ok  bool
+	Was *int32
+}
+
+func (q *Queries) SetEnterpriseChatRetention(ctx context.Context, arg SetEnterpriseChatRetentionParams) (SetEnterpriseChatRetentionRow, error) {
+	row := q.db.QueryRow(ctx, setEnterpriseChatRetention, arg.EnterpriseID, arg.Days)
+	var i SetEnterpriseChatRetentionRow
+	err := row.Scan(&i.Ok, &i.Was)
+	return i, err
+}
+
 const setOrgChat = `-- name: SetOrgChat :one
 SELECT hagane_set_org_chat($1::uuid, $2::boolean)::boolean AS was
 `
@@ -714,4 +779,27 @@ func (q *Queries) SetOrgChat(ctx context.Context, arg SetOrgChatParams) (bool, e
 	var was bool
 	err := row.Scan(&was)
 	return was, err
+}
+
+const setOrgChatRetention = `-- name: SetOrgChatRetention :one
+SELECT channel_was, thread_was FROM hagane_set_org_chat_retention($1::uuid,
+  $2::int, $3::int)
+`
+
+type SetOrgChatRetentionParams struct {
+	OrgID       uuid.UUID
+	ChannelDays *int32
+	ThreadDays  *int32
+}
+
+type SetOrgChatRetentionRow struct {
+	ChannelWas *int32
+	ThreadWas  *int32
+}
+
+func (q *Queries) SetOrgChatRetention(ctx context.Context, arg SetOrgChatRetentionParams) (SetOrgChatRetentionRow, error) {
+	row := q.db.QueryRow(ctx, setOrgChatRetention, arg.OrgID, arg.ChannelDays, arg.ThreadDays)
+	var i SetOrgChatRetentionRow
+	err := row.Scan(&i.ChannelWas, &i.ThreadWas)
+	return i, err
 }

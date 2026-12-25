@@ -2,11 +2,13 @@
 // Enterprise settings › Retention and legal holds: how long deleted
 // repositories and branches stay restorable, and holds that keep anything
 // they cover from being purged (and the audit log from being pruned)
-// until they're released. Holds can't be changed or deleted.
+// until they're released. Holds can't be changed or deleted. Also how
+// long direct conversations keep chat messages, since no org owns them.
 import { computed, reactive, ref } from "vue";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import ErrorState from "@/components/ErrorState.vue";
+import ChatRetentionChoice from "@/components/settings/ChatRetentionChoice.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
@@ -34,6 +36,28 @@ async function saveRetention() {
     editing.value = false;
   } catch (e) {
     retError.value = failure(e);
+  }
+}
+
+// Direct conversations' chat retention.
+const chatRetention = useLoad(slug, async () => {
+  if (!can("enterprise.retention.read")) return null;
+  const r = await call(api.GET("/enterprises/{enterprise}/chat-retention", { params: { path: path.value } }));
+  directDays.value = r.direct_days ?? null;
+  return r;
+});
+const directDays = ref<number | null>(null);
+const chatForm = ref({ busy: false, error: "", done: false });
+async function saveChatRetention() {
+  if (directDays.value != null && !confirm("Direct messages older than this are deleted for good at the next round, deleted ones included, unless a legal hold keeps them. Save?")) return;
+  chatForm.value = { busy: true, error: "", done: false };
+  try {
+    chatRetention.data = await call(api.PUT("/enterprises/{enterprise}/chat-retention", { params: { path: path.value }, body: { direct_days: directDays.value } }));
+    chatForm.value.done = true;
+  } catch (e) {
+    chatForm.value.error = failure(e);
+  } finally {
+    chatForm.value.busy = false;
   }
 }
 
@@ -122,6 +146,27 @@ async function release(h: Hold) {
         </form>
         <p v-if="retError" class="text-danger" role="alert">{{ retError }}</p>
       </div>
+    </section>
+
+    <section v-if="can('enterprise.retention.read')" class="box" aria-labelledby="eh-chat-h">
+      <h3 id="eh-chat-h" class="box-header hh">Direct messages</h3>
+      <ErrorState v-if="chatRetention.error" :error="chatRetention.error" />
+      <Loading v-else-if="!chatRetention.data" />
+      <form v-else class="pad stack-sm" aria-label="Direct messages' retention" @submit.prevent="saveChatRetention">
+        <fieldset class="plain stack-sm" :disabled="chatForm.busy || !can('enterprise.retention.write')">
+          <ChatRetentionChoice
+            id="eh-direct"
+            v-model="directDays"
+            label="Chat messages in direct conversations"
+            help="No organization owns a direct conversation, so the enterprise sets how long its messages are kept. Organizations set their channels' and threads' own. Deleting takes a message's edits, reactions and attachments with it, deleted messages included. A legal hold on the enterprise or anyone in a conversation keeps all of it."
+          />
+          <div v-if="can('enterprise.retention.write')" class="form-actions">
+            <button type="submit" class="btn btn-primary" :disabled="directDays === (chatRetention.data.direct_days ?? null)">Save</button>
+            <span v-if="chatForm.done" class="small text-success" role="status">Saved.</span>
+          </div>
+          <p v-if="chatForm.error" class="text-danger" role="alert">{{ chatForm.error }}</p>
+        </fieldset>
+      </form>
     </section>
 
     <section v-if="can('enterprise.holds.read')" class="box" aria-labelledby="eh-holds-h">
@@ -217,6 +262,13 @@ async function release(h: Hold) {
 
 .stack-sm p {
   margin: 0;
+}
+
+.plain {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
 }
 
 .add {

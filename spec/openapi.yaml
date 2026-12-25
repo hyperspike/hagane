@@ -159,6 +159,8 @@ paths:
     $ref: paths/org-chat.yaml
   /orgs/{org}/channels:
     $ref: paths/org-channels.yaml
+  /orgs/{org}/chat-retention:
+    $ref: paths/org-chat-retention.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/packages:
@@ -345,6 +347,8 @@ paths:
     $ref: paths/enterprise-override-end.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
+  /enterprises/{enterprise}/chat-retention:
+    $ref: paths/enterprise-chat-retention.yaml
   /enterprises/{enterprise}/identity-providers:
     $ref: paths/enterprise-idps.yaml
   /enterprises/{enterprise}/identity-providers/{idp}:
@@ -2009,6 +2013,10 @@ components:
       $ref: components/chat.yaml#/CopyChatToComment
     OrgChatSettings:
       $ref: components/chat.yaml#/OrgChatSettings
+    OrgChatRetention:
+      $ref: components/chat.yaml#/OrgChatRetention
+    EnterpriseChatRetention:
+      $ref: components/chat.yaml#/EnterpriseChatRetention
     ChatSettings:
       $ref: components/chat.yaml#/ChatSettings
     ChatEvent:

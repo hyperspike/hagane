@@ -121,3 +121,20 @@ VALUES (hagane_current_principal(), sqlc.arg(enter_sends)::boolean, sqlc.arg(inl
   sqlc.arg(at)::timestamptz)
 ON CONFLICT (principal_id) DO UPDATE SET enter_sends = EXCLUDED.enter_sends, inline_images = EXCLUDED.inline_images,
   chat_off = EXCLUDED.chat_off, updated_at = EXCLUDED.updated_at;
+
+-- name: OrgChatRetention :one
+SELECT chat_retention_channel_days, chat_retention_thread_days FROM orgs WHERE id = sqlc.arg(org)::uuid;
+
+-- name: SetOrgChatRetention :one
+SELECT channel_was, thread_was FROM hagane_set_org_chat_retention(sqlc.arg(org_id)::uuid,
+  sqlc.narg(channel_days)::int, sqlc.narg(thread_days)::int);
+
+-- name: EnterpriseChatRetention :one
+SELECT chat_retention_direct_days FROM enterprises WHERE id = sqlc.arg(enterprise_id)::uuid;
+
+-- name: SetEnterpriseChatRetention :one
+SELECT ok::boolean AS ok, was FROM hagane_set_enterprise_chat_retention(sqlc.arg(enterprise_id)::uuid, sqlc.narg(days)::int);
+
+-- name: ExpireChat :one
+-- For the expiry worker (no principal): deletes up to lim expired messages.
+SELECT hagane_chat_expire(sqlc.arg(at)::timestamptz, sqlc.arg(lim)::int)::bigint AS n;

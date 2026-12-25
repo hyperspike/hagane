@@ -240,6 +240,20 @@ CH1 is the core. CH2 and CH3 can be built side by side. CH5 is what makes chat H
 - **The SPA:** `/chat` lists your conversations (direct ones named by their people), your invitations, and starting one; a profile has Message and Block; your chat settings have who may message you and the people you blocked; an org's chat settings have the outside collaborators' switch. They are folded into CH2's chat list and conversation page.
 - **Not yet:** attachments in direct conversations (uploads are still per repo, so a direct conversation's messages link none), the `membership` stream event, and the enterprise's sign-in policy for people who are of no org.
 
+## CH6 as built
+
+Retention, the expiry worker, legal holds and purges (00186). The export half waits: see the last point.
+
+- **The org's retention** is `GET`/`PUT /orgs/{org}/chat-retention`, a number of days or null (for ever, the default) for its channels and for its threads, 1 to 3,650. It needs `org.channels.admin`, the owners', as the org's switch does. Changing it is audited (`org.chat.retention.updated`, with what it was).
+- **The enterprise's retention for direct conversations** is `GET`/`PUT /enterprises/{enterprise}/chat-retention`, under `enterprise.retention.read` and `enterprise.retention.write`, the permissions of the enterprise's other retention. No new permission. Audited as `enterprise.chat.retention.updated`.
+- **Counted from when a message was written**, not from its deletion or its last edit. Deleted messages are deleted with the rest; their text is never kept longer than the conversation's setting.
+- **The expiry worker** (`RunChatExpiry`, every 10 minutes; `ExpireChat` for tests) deletes rows, not text: a message goes with its edits, reactions and attachment links. An attachment nothing else links to is then unlinked, and expires after its 24 hours as any does. It works an enterprise at a time under the enterprise's hold lock, so a hold placed meanwhile waits for it and then counts, in batches of 500, and audits each conversation's batch as `chat.expired` by Hagane (`system`, operation `retention`) with the count, how many had been deleted, the setting and the cut-off. A setting applies to what exists already at the next round.
+- **A hold keeps a whole conversation:** one on its enterprise, its org or its repo (`hagane_hold_covers`, which also follows a repo transferred away from a held org), or on anyone who is or was of it: its members, those who left, those invited, its authors and those an agent wrote for (CH3's `hagane_chat_people`, each through `hagane_principal_held`, which also covers a held org's bots and agents). That is `hagane_chat_conversation_held(c)`, so a hold on a member who never wrote keeps the conversation too.
+- **A deleted message's attachments stay linked while its conversation is held,** hidden with it, so the hold keeps them; CH1 unlinked them at once. Once the hold is released the worker unlinks them, and they expire as usual.
+- **A user's purge** (00024's `hagane_purge_principal`, replaced) deletes their messages and reactions, except in conversations a hold keeps, and their read markers and chat settings. The purge's audit record counts the messages deleted and those kept.
+- **Followers aren't told** of expired messages: they are older than the retention, and a reload no longer shows them.
+- **Still to do:** the enterprise's export of direct conversations for a legal hold, with a reason and audited, and chat in the org export (#12).
+
 ## Decided after review (Dan, 2026-12-25)
 
 1. **Enterprise owners and direct conversations:** export only, for a legal hold, with a reason, audited. Nobody reads direct conversations in the app who isn't in them.

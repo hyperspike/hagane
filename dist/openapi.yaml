@@ -485,6 +485,66 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/chat-retention:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrganizationChatRetention
+      summary: See how long an org keeps chat messages
+      description: |
+        For the org's owners. Null keeps messages for ever, the default.
+      tags:
+        - chat
+      x-permission: org.channels.admin
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgChatRetention'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateOrganizationChatRetention
+      summary: Set how long an org keeps chat messages
+      description: |
+        Separately for the org's channels and its threads: null keeps
+        messages for ever, or 1 to 3650 days deletes them, deleted ones
+        included, with their edits and attachments. It applies to what exists
+        already, at the expiry worker's next round. A legal hold on the
+        enterprise, the org, the repo or anyone who wrote in a conversation
+        keeps all of it.
+      tags:
+        - chat
+      x-permission: org.channels.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.chat.retention.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgChatRetention'
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgChatRetention'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/avatar:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -4754,6 +4814,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Retention'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/chat-retention:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseChatRetention
+      summary: See how long direct conversations keep messages
+      description: |
+        Direct conversations have no org, so their retention is the
+        enterprise's. Null keeps messages for ever, the default.
+      tags:
+        - chat
+      x-permission: enterprise.retention.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseChatRetention'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateEnterpriseChatRetention
+      summary: Set how long direct conversations keep messages
+      description: |
+        Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+        ones included, with their edits and attachments. It applies to what
+        exists already, at the expiry worker's next round. A legal hold on the
+        enterprise or anyone in a conversation keeps all of it.
+      tags:
+        - chat
+      x-permission: enterprise.retention.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: enterprise.chat.retention.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnterpriseChatRetention'
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseChatRetention'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
         '404':
@@ -25583,6 +25702,49 @@ components:
             Whether collaborators on the org's repos who aren't in the org may
             take part in direct conversations. Off by default. Left out of an
             update, it stays as it is.
+    OrgChatRetention:
+      type: object
+      description: |
+        How long an org keeps its chat messages, separately for its channels
+        and its threads. Null keeps them for ever, the default. A number of
+        days deletes messages (deleted ones included), their edits and their
+        attachments that many days after they were written, unless a legal
+        hold keeps their conversation. A change applies to what exists already.
+      required:
+        - channel_days
+        - thread_days
+      properties:
+        channel_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: Days the org's channels keep messages, or null for ever.
+        thread_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: Days threads on the org's issues and pull requests keep messages, or null for ever.
+    EnterpriseChatRetention:
+      type: object
+      description: |
+        How long an enterprise keeps direct conversations' messages, which no
+        org owns. Null keeps them for ever, the default; a number of days
+        deletes them as an org's retention does, unless a legal hold keeps
+        their conversation.
+      required:
+        - direct_days
+      properties:
+        direct_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: Days direct conversations keep messages, or null for ever.
     ChatSettings:
       type: object
       required:

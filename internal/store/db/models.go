@@ -584,23 +584,24 @@ type EmergencyOverride struct {
 }
 
 type Enterprise struct {
-	ID                    uuid.UUID
-	Slug                  string
-	Name                  string
-	CreatedAt             time.Time
-	AuditRetentionDays    *int32
-	DeletedRetentionDays  int32
-	ActionsBot            *uuid.UUID
-	IpAllowlist           bool
-	RateLimits            []byte
-	SignalsRetentionDays  int32
-	TokenMaxLifetimeDays  *int32
-	TokenAllowedScopes    []string
-	TokenPolicyWorkloads  bool
-	TokenRequireApproval  bool
-	SignalsGeo            string
-	SignalsOrgAddresses   bool
-	SignalsPerPersonViews bool
+	ID                      uuid.UUID
+	Slug                    string
+	Name                    string
+	CreatedAt               time.Time
+	AuditRetentionDays      *int32
+	DeletedRetentionDays    int32
+	ActionsBot              *uuid.UUID
+	IpAllowlist             bool
+	RateLimits              []byte
+	SignalsRetentionDays    int32
+	TokenMaxLifetimeDays    *int32
+	TokenAllowedScopes      []string
+	TokenPolicyWorkloads    bool
+	TokenRequireApproval    bool
+	SignalsGeo              string
+	SignalsOrgAddresses     bool
+	SignalsPerPersonViews   bool
+	ChatRetentionDirectDays *int32
 }
 
 type EnterpriseMember struct {
@@ -1266,25 +1267,27 @@ type NotificationCursor struct {
 }
 
 type Org struct {
-	ID                   uuid.UUID
-	EnterpriseID         uuid.UUID
-	Login                string
-	Name                 string
-	CreatedAt            time.Time
-	DeletedAt            *time.Time
-	GitdbOrg             string
-	PurgedAt             *time.Time
-	SsoProviderID        *uuid.UUID
-	ActionsPolicyRepo    *uuid.UUID
-	PersonalPrincipalID  *uuid.UUID
-	EmailContent         string
-	IpAllowlist          bool
-	TokenMaxLifetimeDays *int32
-	TokenAllowedScopes   []string
-	TokenPolicyWorkloads bool
-	TokenRequireApproval bool
-	ChatEnabled          bool
-	ChatOutsideDirect    bool
+	ID                       uuid.UUID
+	EnterpriseID             uuid.UUID
+	Login                    string
+	Name                     string
+	CreatedAt                time.Time
+	DeletedAt                *time.Time
+	GitdbOrg                 string
+	PurgedAt                 *time.Time
+	SsoProviderID            *uuid.UUID
+	ActionsPolicyRepo        *uuid.UUID
+	PersonalPrincipalID      *uuid.UUID
+	EmailContent             string
+	IpAllowlist              bool
+	TokenMaxLifetimeDays     *int32
+	TokenAllowedScopes       []string
+	TokenPolicyWorkloads     bool
+	TokenRequireApproval     bool
+	ChatEnabled              bool
+	ChatOutsideDirect        bool
+	ChatRetentionChannelDays *int32
+	ChatRetentionThreadDays  *int32
 }
 
 type OrgFreeze struct {

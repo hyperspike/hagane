@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrganizationChatRetention
+  summary: See how long an org keeps chat messages
+  description: |
+    For the org's owners. Null keeps messages for ever, the default.
+  tags: [chat]
+  x-permission: org.channels.admin
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgChatRetention'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateOrganizationChatRetention
+  summary: Set how long an org keeps chat messages
+  description: |
+    Separately for the org's channels and its threads: null keeps
+    messages for ever, or 1 to 3650 days deletes them, deleted ones
+    included, with their edits and attachments. It applies to what exists
+    already, at the expiry worker's next round. A legal hold on the
+    enterprise, the org, the repo or anyone who wrote in a conversation
+    keeps all of it.
+  tags: [chat]
+  x-permission: org.channels.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.chat.retention.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/OrgChatRetention'}
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgChatRetention'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

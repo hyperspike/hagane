@@ -8066,6 +8066,15 @@ type EnableAutoMerge struct {
 	Method      *MergeMethod `json:"method,omitempty"`
 }
 
+// EnterpriseChatRetention How long an enterprise keeps direct conversations' messages, which no
+// org owns. Null keeps them for ever, the default; a number of days
+// deletes them as an org's retention does, unless a legal hold keeps
+// their conversation.
+type EnterpriseChatRetention struct {
+	// DirectDays Days direct conversations keep messages, or null for ever.
+	DirectDays *int `json:"direct_days"`
+}
+
 // EnterpriseIdentityProvider defines model for EnterpriseIdentityProvider.
 type EnterpriseIdentityProvider struct {
 	// AutoProvision An unknown subject's first sign-in creates a user.
@@ -11126,6 +11135,19 @@ type NotificationReason string
 
 // NotificationState defines model for NotificationState.
 type NotificationState string
+
+// OrgChatRetention How long an org keeps its chat messages, separately for its channels
+// and its threads. Null keeps them for ever, the default. A number of
+// days deletes messages (deleted ones included), their edits and their
+// attachments that many days after they were written, unless a legal
+// hold keeps their conversation. A change applies to what exists already.
+type OrgChatRetention struct {
+	// ChannelDays Days the org's channels keep messages, or null for ever.
+	ChannelDays *int `json:"channel_days"`
+
+	// ThreadDays Days threads on the org's issues and pull requests keep messages, or null for ever.
+	ThreadDays *int `json:"thread_days"`
+}
 
 // OrgChatSettings defines model for OrgChatSettings.
 type OrgChatSettings struct {
@@ -17765,6 +17787,9 @@ type UpdateEnterpriseBotJSONRequestBody = UpdateBot
 // CreateEnterpriseBotTokenJSONRequestBody defines body for CreateEnterpriseBotToken for application/json ContentType.
 type CreateEnterpriseBotTokenJSONRequestBody = CreateWorkloadToken
 
+// UpdateEnterpriseChatRetentionJSONRequestBody defines body for UpdateEnterpriseChatRetention for application/json ContentType.
+type UpdateEnterpriseChatRetentionJSONRequestBody = EnterpriseChatRetention
+
 // CreateEnterpriseIdentityProviderJSONRequestBody defines body for CreateEnterpriseIdentityProvider for application/json ContentType.
 type CreateEnterpriseIdentityProviderJSONRequestBody = CreateEnterpriseIdentityProvider
 
@@ -17923,6 +17948,9 @@ type CreateOrgChannelJSONRequestBody = CreateChannel
 
 // UpdateOrganizationChatJSONRequestBody defines body for UpdateOrganizationChat for application/json ContentType.
 type UpdateOrganizationChatJSONRequestBody = OrgChatSettings
+
+// UpdateOrganizationChatRetentionJSONRequestBody defines body for UpdateOrganizationChatRetention for application/json ContentType.
+type UpdateOrganizationChatRetentionJSONRequestBody = OrgChatRetention
 
 // UpdateOrganizationEmailJSONRequestBody defines body for UpdateOrganizationEmail for application/json ContentType.
 type UpdateOrganizationEmailJSONRequestBody = OrgEmailSettings
@@ -19070,6 +19098,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/bots/{login}/tokens/{token_id} (the `RevokeEnterpriseBotToken` operationId).
 	RevokeEnterpriseBotToken(ctx context.Context, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseChatRetention See how long direct conversations keep messages
+	//
+	// Direct conversations have no org, so their retention is the
+	// enterprise's. Null keeps messages for ever, the default.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/chat-retention (the `GetEnterpriseChatRetention` operationId).
+	GetEnterpriseChatRetention(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseChatRetentionWithBody Set how long direct conversations keep messages
+	//
+	// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+	// ones included, with their edits and attachments. It applies to what
+	// exists already, at the expiry worker's next round. A legal hold on the
+	// enterprise or anyone in a conversation keeps all of it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+	UpdateEnterpriseChatRetentionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseChatRetention Set how long direct conversations keep messages
+	//
+	// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+	// ones included, with their edits and attachments. It applies to what
+	// exists already, at the expiry worker's next round. A legal hold on the
+	// enterprise or anyone in a conversation keeps all of it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+	UpdateEnterpriseChatRetention(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDeletedOrgs List the enterprise's deleted orgs
 	//
@@ -20687,6 +20747,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
 	UpdateOrganizationChat(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrganizationChatRetention See how long an org keeps chat messages
+	//
+	// For the org's owners. Null keeps messages for ever, the default.
+	//
+	// Corresponds with GET /orgs/{org}/chat-retention (the `GetOrganizationChatRetention` operationId).
+	GetOrganizationChatRetention(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationChatRetentionWithBody Set how long an org keeps chat messages
+	//
+	// Separately for the org's channels and its threads: null keeps
+	// messages for ever, or 1 to 3650 days deletes them, deleted ones
+	// included, with their edits and attachments. It applies to what exists
+	// already, at the expiry worker's next round. A legal hold on the
+	// enterprise, the org, the repo or anyone who wrote in a conversation
+	// keeps all of it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+	UpdateOrganizationChatRetentionWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationChatRetention Set how long an org keeps chat messages
+	//
+	// Separately for the org's channels and its threads: null keeps
+	// messages for ever, or 1 to 3650 days deletes them, deleted ones
+	// included, with their edits and attachments. It applies to what exists
+	// already, at the expiry worker's next round. A legal hold on the
+	// enterprise, the org, the repo or anyone who wrote in a conversation
+	// keeps all of it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+	UpdateOrganizationChatRetention(ctx context.Context, org OrgParam, body UpdateOrganizationChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrganizationEmail See what an org's notification emails say
 	//
@@ -27298,6 +27393,68 @@ func (c *Client) RevokeEnterpriseBotToken(ctx context.Context, enterprise Enterp
 	return c.Client.Do(req)
 }
 
+// GetEnterpriseChatRetention See how long direct conversations keep messages
+//
+// Direct conversations have no org, so their retention is the
+// enterprise's. Null keeps messages for ever, the default.
+//
+// Corresponds with GET /enterprises/{enterprise}/chat-retention (the `GetEnterpriseChatRetention` operationId).
+func (c *Client) GetEnterpriseChatRetention(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseChatRetentionRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseChatRetentionWithBody Set how long direct conversations keep messages
+//
+// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+// ones included, with their edits and attachments. It applies to what
+// exists already, at the expiry worker's next round. A legal hold on the
+// enterprise or anyone in a conversation keeps all of it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+func (c *Client) UpdateEnterpriseChatRetentionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseChatRetentionRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseChatRetention Set how long direct conversations keep messages
+//
+// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+// ones included, with their edits and attachments. It applies to what
+// exists already, at the expiry worker's next round. A legal hold on the
+// enterprise or anyone in a conversation keeps all of it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+func (c *Client) UpdateEnterpriseChatRetention(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseChatRetentionRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListDeletedOrgs List the enterprise's deleted orgs
 //
 // Deleted orgs not yet purged, newest first, with when each will be.
@@ -30735,6 +30892,71 @@ func (c *Client) UpdateOrganizationChatWithBody(ctx context.Context, org OrgPara
 // Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
 func (c *Client) UpdateOrganizationChat(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrganizationChatRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrganizationChatRetention See how long an org keeps chat messages
+//
+// For the org's owners. Null keeps messages for ever, the default.
+//
+// Corresponds with GET /orgs/{org}/chat-retention (the `GetOrganizationChatRetention` operationId).
+func (c *Client) GetOrganizationChatRetention(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrganizationChatRetentionRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationChatRetentionWithBody Set how long an org keeps chat messages
+//
+// Separately for the org's channels and its threads: null keeps
+// messages for ever, or 1 to 3650 days deletes them, deleted ones
+// included, with their edits and attachments. It applies to what exists
+// already, at the expiry worker's next round. A legal hold on the
+// enterprise, the org, the repo or anyone who wrote in a conversation
+// keeps all of it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+func (c *Client) UpdateOrganizationChatRetentionWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationChatRetentionRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationChatRetention Set how long an org keeps chat messages
+//
+// Separately for the org's channels and its threads: null keeps
+// messages for ever, or 1 to 3650 days deletes them, deleted ones
+// included, with their edits and attachments. It applies to what exists
+// already, at the expiry worker's next round. A legal hold on the
+// enterprise, the org, the repo or anyone who wrote in a conversation
+// keeps all of it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+func (c *Client) UpdateOrganizationChatRetention(ctx context.Context, org OrgParam, body UpdateOrganizationChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationChatRetentionRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -44665,6 +44887,87 @@ func NewRevokeEnterpriseBotTokenRequest(server string, enterprise EnterprisePara
 	return req, nil
 }
 
+// NewGetEnterpriseChatRetentionRequest constructs an http.Request for the GetEnterpriseChatRetention method
+func NewGetEnterpriseChatRetentionRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/chat-retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEnterpriseChatRetentionRequest calls the generic UpdateEnterpriseChatRetention builder with application/json body
+func NewUpdateEnterpriseChatRetentionRequest(server string, enterprise EnterpriseParam, body UpdateEnterpriseChatRetentionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEnterpriseChatRetentionRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateEnterpriseChatRetentionRequestWithBody constructs an http.Request for the UpdateEnterpriseChatRetention method, with any body, and a specified content type
+func NewUpdateEnterpriseChatRetentionRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/chat-retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListDeletedOrgsRequest constructs an http.Request for the ListDeletedOrgs method
 func NewListDeletedOrgsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -51307,6 +51610,87 @@ func NewUpdateOrganizationChatRequestWithBody(server string, org OrgParam, conte
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/chat"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrganizationChatRetentionRequest constructs an http.Request for the GetOrganizationChatRetention method
+func NewGetOrganizationChatRetentionRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/chat-retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrganizationChatRetentionRequest calls the generic UpdateOrganizationChatRetention builder with application/json body
+func NewUpdateOrganizationChatRetentionRequest(server string, org OrgParam, body UpdateOrganizationChatRetentionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrganizationChatRetentionRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewUpdateOrganizationChatRetentionRequestWithBody constructs an http.Request for the UpdateOrganizationChatRetention method, with any body, and a specified content type
+func NewUpdateOrganizationChatRetentionRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/chat-retention"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -81368,6 +81752,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /enterprises/{enterprise}/bots/{login}/tokens/{token_id} (the `RevokeEnterpriseBotToken` operationId).
 	RevokeEnterpriseBotTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeEnterpriseBotTokenResponse, error)
 
+	// GetEnterpriseChatRetentionWithResponse See how long direct conversations keep messages
+	//
+	// Direct conversations have no org, so their retention is the
+	// enterprise's. Null keeps messages for ever, the default.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/chat-retention (the `GetEnterpriseChatRetention` operationId).
+	GetEnterpriseChatRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseChatRetentionResponse, error)
+
+	// UpdateEnterpriseChatRetentionWithBodyWithResponse Set how long direct conversations keep messages
+	//
+	// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+	// ones included, with their edits and attachments. It applies to what
+	// exists already, at the expiry worker's next round. A legal hold on the
+	// enterprise or anyone in a conversation keeps all of it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+	UpdateEnterpriseChatRetentionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseChatRetentionResponse, error)
+
+	// UpdateEnterpriseChatRetentionWithResponse Set how long direct conversations keep messages
+	//
+	// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+	// ones included, with their edits and attachments. It applies to what
+	// exists already, at the expiry worker's next round. A legal hold on the
+	// enterprise or anyone in a conversation keeps all of it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+	UpdateEnterpriseChatRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseChatRetentionResponse, error)
+
 	// ListDeletedOrgsWithResponse List the enterprise's deleted orgs
 	//
 	// Deleted orgs not yet purged, newest first, with when each will be.
@@ -83136,6 +83554,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
 	UpdateOrganizationChatWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatResponse, error)
+
+	// GetOrganizationChatRetentionWithResponse See how long an org keeps chat messages
+	//
+	// For the org's owners. Null keeps messages for ever, the default.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/chat-retention (the `GetOrganizationChatRetention` operationId).
+	GetOrganizationChatRetentionWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationChatRetentionResponse, error)
+
+	// UpdateOrganizationChatRetentionWithBodyWithResponse Set how long an org keeps chat messages
+	//
+	// Separately for the org's channels and its threads: null keeps
+	// messages for ever, or 1 to 3650 days deletes them, deleted ones
+	// included, with their edits and attachments. It applies to what exists
+	// already, at the expiry worker's next round. A legal hold on the
+	// enterprise, the org, the repo or anyone who wrote in a conversation
+	// keeps all of it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+	UpdateOrganizationChatRetentionWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatRetentionResponse, error)
+
+	// UpdateOrganizationChatRetentionWithResponse Set how long an org keeps chat messages
+	//
+	// Separately for the org's channels and its threads: null keeps
+	// messages for ever, or 1 to 3650 days deletes them, deleted ones
+	// included, with their edits and attachments. It applies to what exists
+	// already, at the expiry worker's next round. A legal hold on the
+	// enterprise, the org, the repo or anyone who wrote in a conversation
+	// keeps all of it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+	UpdateOrganizationChatRetentionWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatRetentionResponse, error)
 
 	// GetOrganizationEmailWithResponse See what an org's notification emails say
 	//
@@ -91818,6 +92273,123 @@ func (r RevokeEnterpriseBotTokenResponse) ContentType() string {
 	return ""
 }
 
+type GetEnterpriseChatRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseChatRetention
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseChatRetentionResponse) GetJSON200() *EnterpriseChatRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseChatRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseChatRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseChatRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseChatRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseChatRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseChatRetentionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateEnterpriseChatRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseChatRetention
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateEnterpriseChatRetentionResponse) GetJSON200() *EnterpriseChatRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateEnterpriseChatRetentionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateEnterpriseChatRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateEnterpriseChatRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateEnterpriseChatRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEnterpriseChatRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEnterpriseChatRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateEnterpriseChatRetentionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListDeletedOrgsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -99635,6 +100207,123 @@ func (r UpdateOrganizationChatResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrganizationChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrganizationChatRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgChatRetention
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrganizationChatRetentionResponse) GetJSON200() *OrgChatRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrganizationChatRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrganizationChatRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrganizationChatRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrganizationChatRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrganizationChatRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrganizationChatRetentionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrganizationChatRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgChatRetention
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrganizationChatRetentionResponse) GetJSON200() *OrgChatRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrganizationChatRetentionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrganizationChatRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrganizationChatRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrganizationChatRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrganizationChatRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrganizationChatRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrganizationChatRetentionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -129687,6 +130376,58 @@ func (c *ClientWithResponses) RevokeEnterpriseBotTokenWithResponse(ctx context.C
 	return ParseRevokeEnterpriseBotTokenResponse(rsp)
 }
 
+// GetEnterpriseChatRetentionWithResponse See how long direct conversations keep messages
+//
+// Direct conversations have no org, so their retention is the
+// enterprise's. Null keeps messages for ever, the default.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/chat-retention (the `GetEnterpriseChatRetention` operationId).
+func (c *ClientWithResponses) GetEnterpriseChatRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseChatRetentionResponse, error) {
+	rsp, err := c.GetEnterpriseChatRetention(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseChatRetentionResponse(rsp)
+}
+
+// UpdateEnterpriseChatRetentionWithBodyWithResponse Set how long direct conversations keep messages
+//
+// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+// ones included, with their edits and attachments. It applies to what
+// exists already, at the expiry worker's next round. A legal hold on the
+// enterprise or anyone in a conversation keeps all of it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseChatRetentionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseChatRetentionResponse, error) {
+	rsp, err := c.UpdateEnterpriseChatRetentionWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseChatRetentionResponse(rsp)
+}
+
+// UpdateEnterpriseChatRetentionWithResponse Set how long direct conversations keep messages
+//
+// Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+// ones included, with their edits and attachments. It applies to what
+// exists already, at the expiry worker's next round. A legal hold on the
+// enterprise or anyone in a conversation keeps all of it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/chat-retention (the `UpdateEnterpriseChatRetention` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseChatRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseChatRetentionResponse, error) {
+	rsp, err := c.UpdateEnterpriseChatRetention(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseChatRetentionResponse(rsp)
+}
+
 // ListDeletedOrgsWithResponse List the enterprise's deleted orgs
 //
 // Deleted orgs not yet purged, newest first, with when each will be.
@@ -132552,6 +133293,61 @@ func (c *ClientWithResponses) UpdateOrganizationChatWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseUpdateOrganizationChatResponse(rsp)
+}
+
+// GetOrganizationChatRetentionWithResponse See how long an org keeps chat messages
+//
+// For the org's owners. Null keeps messages for ever, the default.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/chat-retention (the `GetOrganizationChatRetention` operationId).
+func (c *ClientWithResponses) GetOrganizationChatRetentionWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationChatRetentionResponse, error) {
+	rsp, err := c.GetOrganizationChatRetention(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrganizationChatRetentionResponse(rsp)
+}
+
+// UpdateOrganizationChatRetentionWithBodyWithResponse Set how long an org keeps chat messages
+//
+// Separately for the org's channels and its threads: null keeps
+// messages for ever, or 1 to 3650 days deletes them, deleted ones
+// included, with their edits and attachments. It applies to what exists
+// already, at the expiry worker's next round. A legal hold on the
+// enterprise, the org, the repo or anyone who wrote in a conversation
+// keeps all of it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+func (c *ClientWithResponses) UpdateOrganizationChatRetentionWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatRetentionResponse, error) {
+	rsp, err := c.UpdateOrganizationChatRetentionWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationChatRetentionResponse(rsp)
+}
+
+// UpdateOrganizationChatRetentionWithResponse Set how long an org keeps chat messages
+//
+// Separately for the org's channels and its threads: null keeps
+// messages for ever, or 1 to 3650 days deletes them, deleted ones
+// included, with their edits and attachments. It applies to what exists
+// already, at the expiry worker's next round. A legal hold on the
+// enterprise, the org, the repo or anyone who wrote in a conversation
+// keeps all of it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/chat-retention (the `UpdateOrganizationChatRetention` operationId).
+func (c *ClientWithResponses) UpdateOrganizationChatRetentionWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationChatRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatRetentionResponse, error) {
+	rsp, err := c.UpdateOrganizationChatRetention(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationChatRetentionResponse(rsp)
 }
 
 // GetOrganizationEmailWithResponse See what an org's notification emails say
@@ -144390,6 +145186,93 @@ func ParseRevokeEnterpriseBotTokenResponse(rsp *http.Response) (*RevokeEnterpris
 	return response, nil
 }
 
+// ParseGetEnterpriseChatRetentionResponse parses an HTTP response from a GetEnterpriseChatRetentionWithResponse call
+func ParseGetEnterpriseChatRetentionResponse(rsp *http.Response) (*GetEnterpriseChatRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseChatRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseChatRetention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEnterpriseChatRetentionResponse parses an HTTP response from a UpdateEnterpriseChatRetentionWithResponse call
+func ParseUpdateEnterpriseChatRetentionResponse(rsp *http.Response) (*UpdateEnterpriseChatRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEnterpriseChatRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseChatRetention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListDeletedOrgsResponse parses an HTTP response from a ListDeletedOrgsWithResponse call
 func ParseListDeletedOrgsResponse(rsp *http.Response) (*ListDeletedOrgsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -150352,6 +151235,93 @@ func ParseUpdateOrganizationChatResponse(rsp *http.Response) (*UpdateOrganizatio
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest OrgChatSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrganizationChatRetentionResponse parses an HTTP response from a GetOrganizationChatRetentionWithResponse call
+func ParseGetOrganizationChatRetentionResponse(rsp *http.Response) (*GetOrganizationChatRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrganizationChatRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgChatRetention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrganizationChatRetentionResponse parses an HTTP response from a UpdateOrganizationChatRetentionWithResponse call
+func ParseUpdateOrganizationChatRetentionResponse(rsp *http.Response) (*UpdateOrganizationChatRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrganizationChatRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgChatRetention
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

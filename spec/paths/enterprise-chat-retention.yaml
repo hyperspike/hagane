@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getEnterpriseChatRetention
+  summary: See how long direct conversations keep messages
+  description: |
+    Direct conversations have no org, so their retention is the
+    enterprise's. Null keeps messages for ever, the default.
+  tags: [chat]
+  x-permission: enterprise.retention.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseChatRetention'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateEnterpriseChatRetention
+  summary: Set how long direct conversations keep messages
+  description: |
+    Null keeps messages for ever, or 1 to 3650 days deletes them, deleted
+    ones included, with their edits and attachments. It applies to what
+    exists already, at the expiry worker's next round. A legal hold on the
+    enterprise or anyone in a conversation keeps all of it.
+  tags: [chat]
+  x-permission: enterprise.retention.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: enterprise.chat.retention.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseChatRetention'}
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseChatRetention'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -107,6 +107,28 @@ OrgChatSettings:
         Whether collaborators on the org's repos who aren't in the org may
         take part in direct conversations. Off by default. Left out of an
         update, it stays as it is.
+OrgChatRetention:
+  type: object
+  description: |
+    How long an org keeps its chat messages, separately for its channels
+    and its threads. Null keeps them for ever, the default. A number of
+    days deletes messages (deleted ones included), their edits and their
+    attachments that many days after they were written, unless a legal
+    hold keeps their conversation. A change applies to what exists already.
+  required: [channel_days, thread_days]
+  properties:
+    channel_days: {type: integer, minimum: 1, maximum: 3650, nullable: true, x-go-type-skip-optional-pointer: false, description: "Days the org's channels keep messages, or null for ever."}
+    thread_days: {type: integer, minimum: 1, maximum: 3650, nullable: true, x-go-type-skip-optional-pointer: false, description: "Days threads on the org's issues and pull requests keep messages, or null for ever."}
+EnterpriseChatRetention:
+  type: object
+  description: |
+    How long an enterprise keeps direct conversations' messages, which no
+    org owns. Null keeps them for ever, the default; a number of days
+    deletes them as an org's retention does, unless a legal hold keeps
+    their conversation.
+  required: [direct_days]
+  properties:
+    direct_days: {type: integer, minimum: 1, maximum: 3650, nullable: true, x-go-type-skip-optional-pointer: false, description: 'Days direct conversations keep messages, or null for ever.'}
 ChatSettings:
   type: object
   required: [enter_sends, inline_images, chat_off]
