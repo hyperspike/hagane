@@ -1,0 +1,19 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseSecurityRules
+  summary: List the enterprise's detection rules
+  description: |
+    The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+  tags: [security]
+  x-permission: enterprise.security.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The rules.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRuleList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

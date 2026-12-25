@@ -1506,6 +1506,27 @@ func (e MarkNotificationState) Valid() bool {
 	}
 }
 
+// Defines values for MemberCredentialKind.
+const (
+	MemberCredentialKindSession MemberCredentialKind = "session"
+	MemberCredentialKindSshKey  MemberCredentialKind = "ssh_key"
+	MemberCredentialKindToken   MemberCredentialKind = "token"
+)
+
+// Valid indicates whether the value is a known member of the MemberCredentialKind enum.
+func (e MemberCredentialKind) Valid() bool {
+	switch e {
+	case MemberCredentialKindSession:
+		return true
+	case MemberCredentialKindSshKey:
+		return true
+	case MemberCredentialKindToken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MentionableKind.
 const (
 	MentionAgent MentionableKind = "agent"
@@ -2712,6 +2733,213 @@ func (e SecretScanningProtectionLevel) Valid() bool {
 	}
 }
 
+// Defines values for SecurityFindingMode.
+const (
+	SecurityFindingModeEnforce SecurityFindingMode = "enforce"
+	SecurityFindingModeNotify  SecurityFindingMode = "notify"
+)
+
+// Valid indicates whether the value is a known member of the SecurityFindingMode enum.
+func (e SecurityFindingMode) Valid() bool {
+	switch e {
+	case SecurityFindingModeEnforce:
+		return true
+	case SecurityFindingModeNotify:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityFindingSeverity.
+const (
+	SecurityFindingSeverityCritical SecurityFindingSeverity = "critical"
+	SecurityFindingSeverityHigh     SecurityFindingSeverity = "high"
+	SecurityFindingSeverityLow      SecurityFindingSeverity = "low"
+	SecurityFindingSeverityMedium   SecurityFindingSeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the SecurityFindingSeverity enum.
+func (e SecurityFindingSeverity) Valid() bool {
+	switch e {
+	case SecurityFindingSeverityCritical:
+		return true
+	case SecurityFindingSeverityHigh:
+		return true
+	case SecurityFindingSeverityLow:
+		return true
+	case SecurityFindingSeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityFindingState.
+const (
+	SecurityFindingConfirmed SecurityFindingState = "confirmed"
+	SecurityFindingDismissed SecurityFindingState = "dismissed"
+	SecurityFindingOpen      SecurityFindingState = "open"
+	SecurityFindingResolved  SecurityFindingState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the SecurityFindingState enum.
+func (e SecurityFindingState) Valid() bool {
+	switch e {
+	case SecurityFindingConfirmed:
+		return true
+	case SecurityFindingDismissed:
+		return true
+	case SecurityFindingOpen:
+		return true
+	case SecurityFindingResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityNoticeReason.
+const (
+	Appeal  SecurityNoticeReason = "appeal"
+	Human   SecurityNoticeReason = "human"
+	Owner   SecurityNoticeReason = "owner"
+	Subject SecurityNoticeReason = "subject"
+)
+
+// Valid indicates whether the value is a known member of the SecurityNoticeReason enum.
+func (e SecurityNoticeReason) Valid() bool {
+	switch e {
+	case Appeal:
+		return true
+	case Human:
+		return true
+	case Owner:
+		return true
+	case Subject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleKind.
+const (
+	Distinct  SecurityRuleKind = "distinct"
+	FirstSeen SecurityRuleKind = "first_seen"
+	Sequence  SecurityRuleKind = "sequence"
+	Threshold SecurityRuleKind = "threshold"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleKind enum.
+func (e SecurityRuleKind) Valid() bool {
+	switch e {
+	case Distinct:
+		return true
+	case FirstSeen:
+		return true
+	case Sequence:
+		return true
+	case Threshold:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleResponse.
+const (
+	SecurityRuleResponseFreezeCredential SecurityRuleResponse = "freeze_credential"
+	SecurityRuleResponseFreezePrincipal  SecurityRuleResponse = "freeze_principal"
+	SecurityRuleResponseNotify           SecurityRuleResponse = "notify"
+	SecurityRuleResponseThrottle         SecurityRuleResponse = "throttle"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleResponse enum.
+func (e SecurityRuleResponse) Valid() bool {
+	switch e {
+	case SecurityRuleResponseFreezeCredential:
+		return true
+	case SecurityRuleResponseFreezePrincipal:
+		return true
+	case SecurityRuleResponseNotify:
+		return true
+	case SecurityRuleResponseThrottle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleSeverity.
+const (
+	SecurityRuleSeverityCritical SecurityRuleSeverity = "critical"
+	SecurityRuleSeverityHigh     SecurityRuleSeverity = "high"
+	SecurityRuleSeverityLow      SecurityRuleSeverity = "low"
+	SecurityRuleSeverityMedium   SecurityRuleSeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleSeverity enum.
+func (e SecurityRuleSeverity) Valid() bool {
+	switch e {
+	case SecurityRuleSeverityCritical:
+		return true
+	case SecurityRuleSeverityHigh:
+		return true
+	case SecurityRuleSeverityLow:
+		return true
+	case SecurityRuleSeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleLimitGroup.
+const (
+	SecurityRuleLimitGroupAddress    SecurityRuleLimitGroup = "address"
+	SecurityRuleLimitGroupCredential SecurityRuleLimitGroup = "credential"
+	SecurityRuleLimitGroupPrincipal  SecurityRuleLimitGroup = "principal"
+	SecurityRuleLimitGroupRepo       SecurityRuleLimitGroup = "repo"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleLimitGroup enum.
+func (e SecurityRuleLimitGroup) Valid() bool {
+	switch e {
+	case SecurityRuleLimitGroupAddress:
+		return true
+	case SecurityRuleLimitGroupCredential:
+		return true
+	case SecurityRuleLimitGroupPrincipal:
+		return true
+	case SecurityRuleLimitGroupRepo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleMode.
+const (
+	SecurityRuleEnforce SecurityRuleMode = "enforce"
+	SecurityRuleNotify  SecurityRuleMode = "notify"
+	SecurityRuleOff     SecurityRuleMode = "off"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleMode enum.
+func (e SecurityRuleMode) Valid() bool {
+	switch e {
+	case SecurityRuleEnforce:
+		return true
+	case SecurityRuleNotify:
+		return true
+	case SecurityRuleOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SignalOutcome.
 const (
 	SignalOutcomeAllowed SignalOutcome = "allowed"
@@ -3258,6 +3486,24 @@ func (e TreeEntryType) Valid() bool {
 	case Symlink:
 		return true
 	case Tree:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UnfreezeRequestFindingState.
+const (
+	UnfreezeDismissed UnfreezeRequestFindingState = "dismissed"
+	UnfreezeResolved  UnfreezeRequestFindingState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the UnfreezeRequestFindingState enum.
+func (e UnfreezeRequestFindingState) Valid() bool {
+	switch e {
+	case UnfreezeDismissed:
+		return true
+	case UnfreezeResolved:
 		return true
 	default:
 		return false
@@ -6833,6 +7079,18 @@ type FinishGithubApp struct {
 	State string `json:"state"`
 }
 
+// FreezeRequest defines model for FreezeRequest.
+type FreezeRequest struct {
+	// Reason Shown to the person, on their security page.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// FreezeResult defines model for FreezeResult.
+type FreezeResult struct {
+	// Changed False when it already was.
+	Changed bool `json:"changed"`
+}
+
 // GitCommit defines model for GitCommit.
 type GitCommit struct {
 	Author Signature `json:"author"`
@@ -9295,6 +9553,42 @@ type Marked struct {
 	Marked int64 `json:"marked"`
 }
 
+// MemberCredential defines model for MemberCredential.
+type MemberCredential struct {
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Frozen Frozen in the whole enterprise.
+	Frozen       bool                 `json:"frozen"`
+	FrozenAt     *time.Time           `json:"frozen_at,omitempty"`
+	FrozenReason string               `json:"frozen_reason"`
+	Id           openapi_types.UUID   `json:"id"`
+	Kind         MemberCredentialKind `json:"kind"`
+	LastUsedAt   *time.Time           `json:"last_used_at,omitempty"`
+
+	// Name A token's name, an SSH key's title.
+	Name string `json:"name"`
+
+	// OrgFrozen Frozen in this org (org endpoints only).
+	OrgFrozen bool `json:"org_frozen"`
+}
+
+// MemberCredentialKind defines model for MemberCredential.Kind.
+type MemberCredentialKind string
+
+// MemberCredentialList defines model for MemberCredentialList.
+type MemberCredentialList struct {
+	// Frozen The member is frozen in the whole enterprise.
+	Frozen       bool               `json:"frozen"`
+	FrozenAt     *time.Time         `json:"frozen_at,omitempty"`
+	FrozenReason string             `json:"frozen_reason"`
+	Items        []MemberCredential `json:"items"`
+	Login        string             `json:"login"`
+
+	// OrgFrozen The member is frozen in this org (org endpoints only).
+	OrgFrozen bool `json:"org_frozen"`
+}
+
 // Mentionable defines model for Mentionable.
 type Mentionable struct {
 	Kind MentionableKind `json:"kind"`
@@ -9424,6 +9718,28 @@ type Milestone struct {
 type MilestonePage struct {
 	Items      []Milestone `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
+}
+
+// MyFreeze defines model for MyFreeze.
+type MyFreeze struct {
+	Appealed bool `json:"appealed"`
+
+	// CredentialId The credential frozen, a uuid; empty for you.
+	CredentialId string    `json:"credential_id"`
+	FrozenAt     time.Time `json:"frozen_at"`
+
+	// Org The org it's in; empty for the whole enterprise.
+	Org    string `json:"org"`
+	Reason string `json:"reason"`
+}
+
+// MySecurity Your freezes, and what security findings and appeals have told you.
+type MySecurity struct {
+	Freezes []MyFreeze `json:"freezes"`
+
+	// Frozen You, or a credential of yours, are frozen somewhere.
+	Frozen  bool             `json:"frozen"`
+	Notices []SecurityNotice `json:"notices"`
 }
 
 // NewCheckAnnotation defines model for NewCheckAnnotation.
@@ -11449,6 +11765,153 @@ type SecretScanning struct {
 // approval, a scan too big is refused, and the repo can't be public.
 type SecretScanningProtectionLevel string
 
+// SecurityAppeal defines model for SecurityAppeal.
+type SecurityAppeal struct {
+	Message string `json:"message"`
+}
+
+// SecurityDecision defines model for SecurityDecision.
+type SecurityDecision struct {
+	Note *string `json:"note,omitempty"`
+}
+
+// SecurityEvidence defines model for SecurityEvidence.
+type SecurityEvidence struct {
+	// Signals The signals' ids, at most 100, oldest first.
+	Signals []int64 `json:"signals"`
+
+	// Summary By kind: count, window, threshold, and for distinct rules field and
+	// up to 20 values; for first_seen rules field and value (which
+	// dismissing makes known), with network, asn_name and network_tags.
+	Summary map[string]any `json:"summary"`
+}
+
+// SecurityFinding What a detection rule raised (security-signals.md §5.1). A finding is
+// added to, not raised again, while its rule keeps matching for the same
+// group within the rule's window.
+type SecurityFinding struct {
+	// Actor The login of whom it's about, now; empty for an address.
+	Actor     string `json:"actor"`
+	ActorKind string `json:"actor_kind"`
+	Count     int64  `json:"count"`
+
+	// CredentialId The credential, a uuid; empty for none.
+	CredentialId string     `json:"credential_id"`
+	DecidedAt    *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy Who decided it; empty while open.
+	DecidedBy string           `json:"decided_by"`
+	Evidence  SecurityEvidence `json:"evidence"`
+	FirstAt   time.Time        `json:"first_at"`
+
+	// Group What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>.
+	Group  string             `json:"group"`
+	Id     openapi_types.UUID `json:"id"`
+	LastAt time.Time          `json:"last_at"`
+
+	// Mode The rule's mode when it was raised.
+	Mode SecurityFindingMode `json:"mode"`
+	Note string              `json:"note"`
+
+	// Org The org every signal was in; empty for none.
+	Org string `json:"org"`
+
+	// Response What was done: notified, froze_credential, froze_principal or throttled.
+	Response string `json:"response"`
+
+	// Rule The rule's id: repo-fan-out, new-network...
+	Rule     string                  `json:"rule"`
+	Run      string                  `json:"run"`
+	Severity SecurityFindingSeverity `json:"severity"`
+	SourceIp string                  `json:"source_ip"`
+	State    SecurityFindingState    `json:"state"`
+}
+
+// SecurityFindingMode The rule's mode when it was raised.
+type SecurityFindingMode string
+
+// SecurityFindingSeverity defines model for SecurityFinding.Severity.
+type SecurityFindingSeverity string
+
+// SecurityFindingPage defines model for SecurityFindingPage.
+type SecurityFindingPage struct {
+	Items      []SecurityFinding `json:"items"`
+	NextCursor *string           `json:"next_cursor,omitempty"`
+}
+
+// SecurityFindingState defines model for SecurityFindingState.
+type SecurityFindingState string
+
+// SecurityNotice defines model for SecurityNotice.
+type SecurityNotice struct {
+	AppealFrom    string             `json:"appeal_from"`
+	AppealMessage string             `json:"appeal_message"`
+	At            time.Time          `json:"at"`
+	FindingId     string             `json:"finding_id"`
+	Id            openapi_types.UUID `json:"id"`
+	Read          bool               `json:"read"`
+
+	// Reason Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+	Reason   SecurityNoticeReason `json:"reason"`
+	Rule     string               `json:"rule"`
+	Severity string               `json:"severity"`
+}
+
+// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+type SecurityNoticeReason string
+
+// SecurityRule A built-in detection rule and the enterprise's settings for it
+// (security-signals.md §4.3). Built-ins run in notify until they're tuned:
+// recommended_mode is where each goes after.
+type SecurityRule struct {
+	Description string `json:"description"`
+
+	// Exclusions Logins of the principals it never fires for.
+	Exclusions      []string             `json:"exclusions"`
+	Id              string               `json:"id"`
+	Kind            SecurityRuleKind     `json:"kind"`
+	Limits          []SecurityRuleLimit  `json:"limits"`
+	Mode            SecurityRuleMode     `json:"mode"`
+	Name            string               `json:"name"`
+	RecommendedMode SecurityRuleMode     `json:"recommended_mode"`
+	Response        SecurityRuleResponse `json:"response"`
+	Severity        SecurityRuleSeverity `json:"severity"`
+	UpdatedAt       *time.Time           `json:"updated_at,omitempty"`
+}
+
+// SecurityRuleKind defines model for SecurityRule.Kind.
+type SecurityRuleKind string
+
+// SecurityRuleResponse defines model for SecurityRule.Response.
+type SecurityRuleResponse string
+
+// SecurityRuleSeverity defines model for SecurityRule.Severity.
+type SecurityRuleSeverity string
+
+// SecurityRuleLimit defines model for SecurityRuleLimit.
+type SecurityRuleLimit struct {
+	// Anonymous Only callers with no credential.
+	Anonymous        bool                   `json:"anonymous"`
+	DefaultThreshold int                    `json:"default_threshold"`
+	Group            SecurityRuleLimitGroup `json:"group"`
+
+	// Response This limit's response, when it isn't the rule's.
+	Response      string `json:"response"`
+	Threshold     int    `json:"threshold"`
+	WindowSeconds int64  `json:"window_seconds"`
+}
+
+// SecurityRuleLimitGroup defines model for SecurityRuleLimit.Group.
+type SecurityRuleLimitGroup string
+
+// SecurityRuleList defines model for SecurityRuleList.
+type SecurityRuleList struct {
+	Items []SecurityRule `json:"items"`
+}
+
+// SecurityRuleMode defines model for SecurityRuleMode.
+type SecurityRuleMode string
+
 // SetActionsPolicy defines model for SetActionsPolicy.
 type SetActionsPolicy struct {
 	// Repository A repo of the org, by name; empty for none.
@@ -12359,6 +12822,15 @@ type TrustDomainPage struct {
 	Items []TrustDomain `json:"items"`
 }
 
+// UnfreezeRequest defines model for UnfreezeRequest.
+type UnfreezeRequest struct {
+	// FindingState What the finding that froze it becomes, if one did: resolved by default.
+	FindingState *UnfreezeRequestFindingState `json:"finding_state,omitempty"`
+}
+
+// UnfreezeRequestFindingState What the finding that froze it becomes, if one did: resolved by default.
+type UnfreezeRequestFindingState string
+
 // UpdateAgent defines model for UpdateAgent.
 type UpdateAgent struct {
 	Description *string `json:"description,omitempty"`
@@ -12639,6 +13111,16 @@ type UpdateRuleset struct {
 	Name         *string             `json:"name,omitempty"`
 	Rules        *[]RulesetRule      `json:"rules,omitempty"`
 	Target       *RulesetTarget      `json:"target,omitempty"`
+}
+
+// UpdateSecurityRule defines model for UpdateSecurityRule.
+type UpdateSecurityRule struct {
+	// Exclusions Logins of the enterprise's principals; replaces the list.
+	Exclusions *[]string         `json:"exclusions,omitempty"`
+	Mode       *SecurityRuleMode `json:"mode,omitempty"`
+
+	// Thresholds One per limit, in the rule's order; 0 keeps a limit's default. An empty list resets them all.
+	Thresholds *[]int `json:"thresholds,omitempty"`
 }
 
 // UpdateSignalSettings defines model for UpdateSignalSettings.
@@ -13192,6 +13674,9 @@ type LinkedIssueIDParam = openapi_types.UUID
 // LoginParam defines model for LoginParam.
 type LoginParam = string
 
+// MemberCredentialParam defines model for MemberCredentialParam.
+type MemberCredentialParam = openapi_types.UUID
+
 // MilestoneIDParam defines model for MilestoneIDParam.
 type MilestoneIDParam = openapi_types.UUID
 
@@ -13283,6 +13768,21 @@ type RunnerIDParam = int64
 
 // SearchQueryParam defines model for SearchQueryParam.
 type SearchQueryParam = string
+
+// SecurityActorParam defines model for SecurityActorParam.
+type SecurityActorParam = string
+
+// SecurityFindingParam defines model for SecurityFindingParam.
+type SecurityFindingParam = openapi_types.UUID
+
+// SecurityFindingStateParam defines model for SecurityFindingStateParam.
+type SecurityFindingStateParam = SecurityFindingState
+
+// SecurityRuleFilterParam defines model for SecurityRuleFilterParam.
+type SecurityRuleFilterParam = string
+
+// SecurityRuleParam defines model for SecurityRuleParam.
+type SecurityRuleParam = string
 
 // SessionIDParam defines model for SessionIDParam.
 type SessionIDParam = openapi_types.UUID
@@ -13438,6 +13938,26 @@ type ListEnterpriseRulesetsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEnterpriseSecurityFindingsParams defines parameters for ListEnterpriseSecurityFindings.
+type ListEnterpriseSecurityFindingsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam               `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam                `form:"limit,omitempty" json:"limit,omitempty"`
+	State  *SecurityFindingStateParam `form:"state,omitempty" json:"state,omitempty"`
+
+	// Rule Only this rule's.
+	Rule *SecurityRuleFilterParam `form:"rule,omitempty" json:"rule,omitempty"`
+
+	// Actor Only those about this login.
+	Actor *SecurityActorParam `form:"actor,omitempty" json:"actor,omitempty"`
+}
+
+// UpdateEnterpriseSecurityRuleParams defines parameters for UpdateEnterpriseSecurityRule.
+type UpdateEnterpriseSecurityRuleParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
 
 // ListEnterpriseSightingsParams defines parameters for ListEnterpriseSightings.
@@ -13662,6 +14182,20 @@ type ListOrgRulesetsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgSecurityFindingsParams defines parameters for ListOrgSecurityFindings.
+type ListOrgSecurityFindingsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam               `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam                `form:"limit,omitempty" json:"limit,omitempty"`
+	State  *SecurityFindingStateParam `form:"state,omitempty" json:"state,omitempty"`
+
+	// Rule Only this rule's.
+	Rule *SecurityRuleFilterParam `form:"rule,omitempty" json:"rule,omitempty"`
+
+	// Actor Only those about this login.
+	Actor *SecurityActorParam `form:"actor,omitempty" json:"actor,omitempty"`
 }
 
 // ListOrgSignalsParams defines parameters for ListOrgSignals.
@@ -15284,6 +15818,13 @@ type CreateUserRepositoryParams struct {
 	IdempotencyKey *IdempotencyKeyParam `json:"Idempotency-Key,omitempty"`
 }
 
+// ListMySecurityFindingsParams defines parameters for ListMySecurityFindings.
+type ListMySecurityFindingsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListMySightingsParams defines parameters for ListMySightings.
 type ListMySightingsParams struct {
 	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
@@ -15398,6 +15939,18 @@ type SetEnterpriseIPAllowlistJSONRequestBody = IPAllowlist
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
 
+// FreezeEnterpriseMemberCredentialJSONRequestBody defines body for FreezeEnterpriseMemberCredential for application/json ContentType.
+type FreezeEnterpriseMemberCredentialJSONRequestBody = FreezeRequest
+
+// UnfreezeEnterpriseMemberCredentialJSONRequestBody defines body for UnfreezeEnterpriseMemberCredential for application/json ContentType.
+type UnfreezeEnterpriseMemberCredentialJSONRequestBody = UnfreezeRequest
+
+// FreezeEnterpriseMemberJSONRequestBody defines body for FreezeEnterpriseMember for application/json ContentType.
+type FreezeEnterpriseMemberJSONRequestBody = FreezeRequest
+
+// UnfreezeEnterpriseMemberJSONRequestBody defines body for UnfreezeEnterpriseMember for application/json ContentType.
+type UnfreezeEnterpriseMemberJSONRequestBody = UnfreezeRequest
+
 // CreateOrganizationJSONRequestBody defines body for CreateOrganization for application/json ContentType.
 type CreateOrganizationJSONRequestBody = CreateOrganization
 
@@ -15430,6 +15983,18 @@ type CreateEnterpriseRulesetJSONRequestBody = CreateRuleset
 
 // UpdateEnterpriseRulesetJSONRequestBody defines body for UpdateEnterpriseRuleset for application/json ContentType.
 type UpdateEnterpriseRulesetJSONRequestBody = UpdateRuleset
+
+// ConfirmEnterpriseSecurityFindingJSONRequestBody defines body for ConfirmEnterpriseSecurityFinding for application/json ContentType.
+type ConfirmEnterpriseSecurityFindingJSONRequestBody = SecurityDecision
+
+// DismissEnterpriseSecurityFindingJSONRequestBody defines body for DismissEnterpriseSecurityFinding for application/json ContentType.
+type DismissEnterpriseSecurityFindingJSONRequestBody = SecurityDecision
+
+// ResolveEnterpriseSecurityFindingJSONRequestBody defines body for ResolveEnterpriseSecurityFinding for application/json ContentType.
+type ResolveEnterpriseSecurityFindingJSONRequestBody = SecurityDecision
+
+// UpdateEnterpriseSecurityRuleJSONRequestBody defines body for UpdateEnterpriseSecurityRule for application/json ContentType.
+type UpdateEnterpriseSecurityRuleJSONRequestBody = UpdateSecurityRule
 
 // UpdateSignalSettingsJSONRequestBody defines body for UpdateSignalSettings for application/json ContentType.
 type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
@@ -15515,6 +16080,18 @@ type UpdateOrgIssueTypeJSONRequestBody = UpdateIssueType
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
 
+// FreezeOrgMemberCredentialJSONRequestBody defines body for FreezeOrgMemberCredential for application/json ContentType.
+type FreezeOrgMemberCredentialJSONRequestBody = FreezeRequest
+
+// UnfreezeOrgMemberCredentialJSONRequestBody defines body for UnfreezeOrgMemberCredential for application/json ContentType.
+type UnfreezeOrgMemberCredentialJSONRequestBody = UnfreezeRequest
+
+// FreezeOrgMemberJSONRequestBody defines body for FreezeOrgMember for application/json ContentType.
+type FreezeOrgMemberJSONRequestBody = FreezeRequest
+
+// UnfreezeOrgMemberJSONRequestBody defines body for UnfreezeOrgMember for application/json ContentType.
+type UnfreezeOrgMemberJSONRequestBody = UnfreezeRequest
+
 // CreateOrgProjectJSONRequestBody defines body for CreateOrgProject for application/json ContentType.
 type CreateOrgProjectJSONRequestBody = CreateProject
 
@@ -15526,6 +16103,15 @@ type CreateOrgRulesetJSONRequestBody = CreateRuleset
 
 // UpdateOrgRulesetJSONRequestBody defines body for UpdateOrgRuleset for application/json ContentType.
 type UpdateOrgRulesetJSONRequestBody = UpdateRuleset
+
+// ConfirmOrgSecurityFindingJSONRequestBody defines body for ConfirmOrgSecurityFinding for application/json ContentType.
+type ConfirmOrgSecurityFindingJSONRequestBody = SecurityDecision
+
+// DismissOrgSecurityFindingJSONRequestBody defines body for DismissOrgSecurityFinding for application/json ContentType.
+type DismissOrgSecurityFindingJSONRequestBody = SecurityDecision
+
+// ResolveOrgSecurityFindingJSONRequestBody defines body for ResolveOrgSecurityFinding for application/json ContentType.
+type ResolveOrgSecurityFindingJSONRequestBody = SecurityDecision
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = CreateTeam
@@ -15844,6 +16430,9 @@ type CreateUserProjectJSONRequestBody = CreateProject
 
 // CreateUserRepositoryJSONRequestBody defines body for CreateUserRepository for application/json ContentType.
 type CreateUserRepositoryJSONRequestBody = CreateRepository
+
+// CreateSecurityAppealJSONRequestBody defines body for CreateSecurityAppeal for application/json ContentType.
+type CreateSecurityAppealJSONRequestBody = SecurityAppeal
 
 // AddSigningKeyJSONRequestBody defines body for AddSigningKey for application/json ContentType.
 type AddSigningKeyJSONRequestBody = AddSigningKey
@@ -16645,6 +17234,92 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseMemberCredentials List a member's credentials
+	//
+	// Their sessions, tokens and SSH keys, and whether they or any is frozen.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/members/{login}/credentials (the `ListEnterpriseMemberCredentials` operationId).
+	ListEnterpriseMemberCredentials(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeEnterpriseMemberCredential Revoke a member's credential
+	//
+	// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/credentials/{credential_id} (the `RevokeEnterpriseMemberCredential` operationId).
+	RevokeEnterpriseMemberCredential(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeEnterpriseMemberCredentialWithBody Freeze a member's credential
+	//
+	// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+	FreezeEnterpriseMemberCredentialWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeEnterpriseMemberCredential Freeze a member's credential
+	//
+	// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+	FreezeEnterpriseMemberCredential(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body FreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeEnterpriseMemberCredentialWithBody Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+	UnfreezeEnterpriseMemberCredentialWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeEnterpriseMemberCredential Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+	UnfreezeEnterpriseMemberCredential(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeEnterpriseMemberWithBody Freeze a member
+	//
+	// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+	FreezeEnterpriseMemberWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeEnterpriseMember Freeze a member
+	//
+	// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+	FreezeEnterpriseMember(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeEnterpriseMemberWithBody Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+	UnfreezeEnterpriseMemberWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeEnterpriseMember Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+	UnfreezeEnterpriseMember(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateOrganizationWithBody Create an org
 	//
 	// In the enterprise, with you as its owner; Hagane creates it in gitdb
@@ -16938,6 +17613,97 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseSecurityFindings List the enterprise's security findings
+	//
+	// Findings the detection rules raised, newest first. All of the enterprise's.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/findings (the `ListEnterpriseSecurityFindings` operationId).
+	ListEnterpriseSecurityFindings(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseSecurityFinding Get a security finding
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
+	GetEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmEnterpriseSecurityFindingWithBody Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+	ConfirmEnterpriseSecurityFindingWithBody(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmEnterpriseSecurityFinding Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+	ConfirmEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ConfirmEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissEnterpriseSecurityFindingWithBody Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+	DismissEnterpriseSecurityFindingWithBody(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissEnterpriseSecurityFinding Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+	DismissEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body DismissEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolveEnterpriseSecurityFindingWithBody Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+	ResolveEnterpriseSecurityFindingWithBody(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolveEnterpriseSecurityFinding Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+	ResolveEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ResolveEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseSecurityRules List the enterprise's detection rules
+	//
+	// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
+	ListEnterpriseSecurityRules(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseSecurityRuleWithBody Tune a detection rule
+	//
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+	UpdateEnterpriseSecurityRuleWithBody(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseSecurityRule Tune a detection rule
+	//
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+	UpdateEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseSightings List where the enterprise's credentials were used from
 	//
@@ -17916,6 +18682,92 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
 	SetOrgMember(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgMemberCredentials List a member's credentials
+	//
+	// Their sessions, tokens and SSH keys that reach the org (not tokens confined to other orgs' repos), and whether they or any is frozen, in the enterprise or the org.
+	//
+	// Corresponds with GET /orgs/{org}/members/{login}/credentials (the `ListOrgMemberCredentials` operationId).
+	ListOrgMemberCredentials(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeOrgMemberCredential Revoke a member's credential
+	//
+	// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+	//
+	// Corresponds with DELETE /orgs/{org}/members/{login}/credentials/{credential_id} (the `RevokeOrgMemberCredential` operationId).
+	RevokeOrgMemberCredential(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeOrgMemberCredentialWithBody Freeze a member's credential
+	//
+	// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+	FreezeOrgMemberCredentialWithBody(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeOrgMemberCredential Freeze a member's credential
+	//
+	// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+	FreezeOrgMemberCredential(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body FreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeOrgMemberCredentialWithBody Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+	UnfreezeOrgMemberCredentialWithBody(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeOrgMemberCredential Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+	UnfreezeOrgMemberCredential(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeOrgMemberWithBody Freeze a member
+	//
+	// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+	FreezeOrgMemberWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FreezeOrgMember Freeze a member
+	//
+	// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+	FreezeOrgMember(ctx context.Context, org OrgParam, login LoginParam, body FreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeOrgMemberWithBody Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+	UnfreezeOrgMemberWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfreezeOrgMember Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+	UnfreezeOrgMember(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgPackages List an org's packages
 	//
 	// Those of the repos whose packages the caller may read, the last changed first. A token
@@ -18020,6 +18872,72 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
 	UpdateOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgSecurityFindings List the org's security findings
+	//
+	// Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+	//
+	// Corresponds with GET /orgs/{org}/security/findings (the `ListOrgSecurityFindings` operationId).
+	ListOrgSecurityFindings(ctx context.Context, org OrgParam, params *ListOrgSecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgSecurityFinding Get a security finding
+	//
+	// Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
+	GetOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmOrgSecurityFindingWithBody Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+	ConfirmOrgSecurityFindingWithBody(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmOrgSecurityFinding Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+	ConfirmOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ConfirmOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissOrgSecurityFindingWithBody Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+	DismissOrgSecurityFindingWithBody(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissOrgSecurityFinding Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+	DismissOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body DismissOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolveOrgSecurityFindingWithBody Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+	ResolveOrgSecurityFindingWithBody(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolveOrgSecurityFinding Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+	ResolveOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgSignals Read an org's security signals
 	//
@@ -22072,6 +22990,38 @@ type ClientInterface interface {
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMySecurity Get your security state
+	//
+	// Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+	//
+	// Corresponds with GET /user/security (the `GetMySecurity` operationId).
+	GetMySecurity(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSecurityAppealWithBody Appeal a freeze
+	//
+	// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+	CreateSecurityAppealWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSecurityAppeal Appeal a freeze
+	//
+	// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+	CreateSecurityAppeal(ctx context.Context, body CreateSecurityAppealJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMySecurityFindings List the security findings about you
+	//
+	// Findings about you or your agents, newest first, with what was done. It answers while you're frozen.
+	//
+	// Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
+	ListMySecurityFindings(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RevokeOtherUserSessions Sign out everywhere else
 	//
 	// Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
@@ -23512,6 +24462,192 @@ func (c *Client) ReleaseLegalHold(ctx context.Context, enterprise EnterprisePara
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseMemberCredentials List a member's credentials
+//
+// Their sessions, tokens and SSH keys, and whether they or any is frozen.
+//
+// Corresponds with GET /enterprises/{enterprise}/members/{login}/credentials (the `ListEnterpriseMemberCredentials` operationId).
+func (c *Client) ListEnterpriseMemberCredentials(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseMemberCredentialsRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeEnterpriseMemberCredential Revoke a member's credential
+//
+// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/credentials/{credential_id} (the `RevokeEnterpriseMemberCredential` operationId).
+func (c *Client) RevokeEnterpriseMemberCredential(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeEnterpriseMemberCredentialRequest(c.Server, enterprise, login, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeEnterpriseMemberCredentialWithBody Freeze a member's credential
+//
+// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+func (c *Client) FreezeEnterpriseMemberCredentialWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeEnterpriseMemberCredentialRequestWithBody(c.Server, enterprise, login, credentialId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeEnterpriseMemberCredential Freeze a member's credential
+//
+// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+func (c *Client) FreezeEnterpriseMemberCredential(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body FreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeEnterpriseMemberCredentialRequest(c.Server, enterprise, login, credentialId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeEnterpriseMemberCredentialWithBody Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+func (c *Client) UnfreezeEnterpriseMemberCredentialWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeEnterpriseMemberCredentialRequestWithBody(c.Server, enterprise, login, credentialId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeEnterpriseMemberCredential Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+func (c *Client) UnfreezeEnterpriseMemberCredential(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeEnterpriseMemberCredentialRequest(c.Server, enterprise, login, credentialId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeEnterpriseMemberWithBody Freeze a member
+//
+// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+func (c *Client) FreezeEnterpriseMemberWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeEnterpriseMemberRequestWithBody(c.Server, enterprise, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeEnterpriseMember Freeze a member
+//
+// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+func (c *Client) FreezeEnterpriseMember(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeEnterpriseMemberRequest(c.Server, enterprise, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeEnterpriseMemberWithBody Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+func (c *Client) UnfreezeEnterpriseMemberWithBody(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeEnterpriseMemberRequestWithBody(c.Server, enterprise, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeEnterpriseMember Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+func (c *Client) UnfreezeEnterpriseMember(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeEnterpriseMemberRequest(c.Server, enterprise, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateOrganizationWithBody Create an org
 //
 // In the enterprise, with you as its owner; Hagane creates it in gitdb
@@ -24136,6 +25272,207 @@ func (c *Client) UpdateEnterpriseRulesetWithBody(ctx context.Context, enterprise
 // Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 func (c *Client) UpdateEnterpriseRuleset(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateEnterpriseRulesetRequest(c.Server, enterprise, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseSecurityFindings List the enterprise's security findings
+//
+// Findings the detection rules raised, newest first. All of the enterprise's.
+//
+// Corresponds with GET /enterprises/{enterprise}/security/findings (the `ListEnterpriseSecurityFindings` operationId).
+func (c *Client) ListEnterpriseSecurityFindings(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseSecurityFindingsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseSecurityFinding Get a security finding
+//
+// Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
+func (c *Client) GetEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseSecurityFindingRequest(c.Server, enterprise, findingId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmEnterpriseSecurityFindingWithBody Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+func (c *Client) ConfirmEnterpriseSecurityFindingWithBody(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmEnterpriseSecurityFindingRequestWithBody(c.Server, enterprise, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmEnterpriseSecurityFinding Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+func (c *Client) ConfirmEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ConfirmEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmEnterpriseSecurityFindingRequest(c.Server, enterprise, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissEnterpriseSecurityFindingWithBody Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+func (c *Client) DismissEnterpriseSecurityFindingWithBody(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissEnterpriseSecurityFindingRequestWithBody(c.Server, enterprise, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissEnterpriseSecurityFinding Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+func (c *Client) DismissEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body DismissEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissEnterpriseSecurityFindingRequest(c.Server, enterprise, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolveEnterpriseSecurityFindingWithBody Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+func (c *Client) ResolveEnterpriseSecurityFindingWithBody(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolveEnterpriseSecurityFindingRequestWithBody(c.Server, enterprise, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolveEnterpriseSecurityFinding Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+func (c *Client) ResolveEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ResolveEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolveEnterpriseSecurityFindingRequest(c.Server, enterprise, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseSecurityRules List the enterprise's detection rules
+//
+// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+//
+// Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
+func (c *Client) ListEnterpriseSecurityRules(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseSecurityRulesRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseSecurityRuleWithBody Tune a detection rule
+//
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+func (c *Client) UpdateEnterpriseSecurityRuleWithBody(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseSecurityRuleRequestWithBody(c.Server, enterprise, ruleId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseSecurityRule Tune a detection rule
+//
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+func (c *Client) UpdateEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseSecurityRuleRequest(c.Server, enterprise, ruleId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -26273,6 +27610,192 @@ func (c *Client) SetOrgMember(ctx context.Context, org OrgParam, login LoginPara
 	return c.Client.Do(req)
 }
 
+// ListOrgMemberCredentials List a member's credentials
+//
+// Their sessions, tokens and SSH keys that reach the org (not tokens confined to other orgs' repos), and whether they or any is frozen, in the enterprise or the org.
+//
+// Corresponds with GET /orgs/{org}/members/{login}/credentials (the `ListOrgMemberCredentials` operationId).
+func (c *Client) ListOrgMemberCredentials(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgMemberCredentialsRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeOrgMemberCredential Revoke a member's credential
+//
+// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+//
+// Corresponds with DELETE /orgs/{org}/members/{login}/credentials/{credential_id} (the `RevokeOrgMemberCredential` operationId).
+func (c *Client) RevokeOrgMemberCredential(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeOrgMemberCredentialRequest(c.Server, org, login, credentialId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeOrgMemberCredentialWithBody Freeze a member's credential
+//
+// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+func (c *Client) FreezeOrgMemberCredentialWithBody(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeOrgMemberCredentialRequestWithBody(c.Server, org, login, credentialId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeOrgMemberCredential Freeze a member's credential
+//
+// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+func (c *Client) FreezeOrgMemberCredential(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body FreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeOrgMemberCredentialRequest(c.Server, org, login, credentialId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeOrgMemberCredentialWithBody Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+func (c *Client) UnfreezeOrgMemberCredentialWithBody(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeOrgMemberCredentialRequestWithBody(c.Server, org, login, credentialId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeOrgMemberCredential Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+func (c *Client) UnfreezeOrgMemberCredential(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeOrgMemberCredentialRequest(c.Server, org, login, credentialId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeOrgMemberWithBody Freeze a member
+//
+// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+func (c *Client) FreezeOrgMemberWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeOrgMemberRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FreezeOrgMember Freeze a member
+//
+// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+func (c *Client) FreezeOrgMember(ctx context.Context, org OrgParam, login LoginParam, body FreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFreezeOrgMemberRequest(c.Server, org, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeOrgMemberWithBody Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+func (c *Client) UnfreezeOrgMemberWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeOrgMemberRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfreezeOrgMember Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+func (c *Client) UnfreezeOrgMember(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfreezeOrgMemberRequest(c.Server, org, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgPackages List an org's packages
 //
 // Those of the repos whose packages the caller may read, the last changed first. A token
@@ -26508,6 +28031,152 @@ func (c *Client) UpdateOrgRulesetWithBody(ctx context.Context, org OrgParam, rul
 // Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
 func (c *Client) UpdateOrgRuleset(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrgRulesetRequest(c.Server, org, rulesetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgSecurityFindings List the org's security findings
+//
+// Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+//
+// Corresponds with GET /orgs/{org}/security/findings (the `ListOrgSecurityFindings` operationId).
+func (c *Client) ListOrgSecurityFindings(ctx context.Context, org OrgParam, params *ListOrgSecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgSecurityFindingsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgSecurityFinding Get a security finding
+//
+// Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
+func (c *Client) GetOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgSecurityFindingRequest(c.Server, org, findingId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmOrgSecurityFindingWithBody Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+func (c *Client) ConfirmOrgSecurityFindingWithBody(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmOrgSecurityFindingRequestWithBody(c.Server, org, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmOrgSecurityFinding Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+func (c *Client) ConfirmOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ConfirmOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmOrgSecurityFindingRequest(c.Server, org, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissOrgSecurityFindingWithBody Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+func (c *Client) DismissOrgSecurityFindingWithBody(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissOrgSecurityFindingRequestWithBody(c.Server, org, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissOrgSecurityFinding Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+func (c *Client) DismissOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body DismissOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissOrgSecurityFindingRequest(c.Server, org, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolveOrgSecurityFindingWithBody Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+func (c *Client) ResolveOrgSecurityFindingWithBody(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolveOrgSecurityFindingRequestWithBody(c.Server, org, findingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolveOrgSecurityFinding Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+func (c *Client) ResolveOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolveOrgSecurityFindingRequest(c.Server, org, findingId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -35049,6 +36718,78 @@ func (c *Client) CreateUserRepository(ctx context.Context, params *CreateUserRep
 	return c.Client.Do(req)
 }
 
+// GetMySecurity Get your security state
+//
+// Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+//
+// Corresponds with GET /user/security (the `GetMySecurity` operationId).
+func (c *Client) GetMySecurity(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMySecurityRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSecurityAppealWithBody Appeal a freeze
+//
+// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+func (c *Client) CreateSecurityAppealWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSecurityAppealRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSecurityAppeal Appeal a freeze
+//
+// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+func (c *Client) CreateSecurityAppeal(ctx context.Context, body CreateSecurityAppealJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSecurityAppealRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMySecurityFindings List the security findings about you
+//
+// Findings about you or your agents, newest first, with what was done. It answers while you're frozen.
+//
+// Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
+func (c *Client) ListMySecurityFindings(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMySecurityFindingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RevokeOtherUserSessions Sign out everywhere else
 //
 // Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
@@ -37912,6 +39653,325 @@ func NewReleaseLegalHoldRequest(server string, enterprise EnterpriseParam, holdI
 	return req, nil
 }
 
+// NewListEnterpriseMemberCredentialsRequest constructs an http.Request for the ListEnterpriseMemberCredentials method
+func NewListEnterpriseMemberCredentialsRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/credentials"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeEnterpriseMemberCredentialRequest constructs an http.Request for the RevokeEnterpriseMemberCredential method
+func NewRevokeEnterpriseMemberCredentialRequest(server string, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "credential_id", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/credentials/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFreezeEnterpriseMemberCredentialRequest calls the generic FreezeEnterpriseMemberCredential builder with application/json body
+func NewFreezeEnterpriseMemberCredentialRequest(server string, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body FreezeEnterpriseMemberCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFreezeEnterpriseMemberCredentialRequestWithBody(server, enterprise, login, credentialId, "application/json", bodyReader)
+}
+
+// NewFreezeEnterpriseMemberCredentialRequestWithBody constructs an http.Request for the FreezeEnterpriseMemberCredential method, with any body, and a specified content type
+func NewFreezeEnterpriseMemberCredentialRequestWithBody(server string, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "credential_id", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/credentials/" + pathParam2 + "/freeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUnfreezeEnterpriseMemberCredentialRequest calls the generic UnfreezeEnterpriseMemberCredential builder with application/json body
+func NewUnfreezeEnterpriseMemberCredentialRequest(server string, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeEnterpriseMemberCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUnfreezeEnterpriseMemberCredentialRequestWithBody(server, enterprise, login, credentialId, "application/json", bodyReader)
+}
+
+// NewUnfreezeEnterpriseMemberCredentialRequestWithBody constructs an http.Request for the UnfreezeEnterpriseMemberCredential method, with any body, and a specified content type
+func NewUnfreezeEnterpriseMemberCredentialRequestWithBody(server string, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "credential_id", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/credentials/" + pathParam2 + "/unfreeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFreezeEnterpriseMemberRequest calls the generic FreezeEnterpriseMember builder with application/json body
+func NewFreezeEnterpriseMemberRequest(server string, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFreezeEnterpriseMemberRequestWithBody(server, enterprise, login, "application/json", bodyReader)
+}
+
+// NewFreezeEnterpriseMemberRequestWithBody constructs an http.Request for the FreezeEnterpriseMember method, with any body, and a specified content type
+func NewFreezeEnterpriseMemberRequestWithBody(server string, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/freeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUnfreezeEnterpriseMemberRequest calls the generic UnfreezeEnterpriseMember builder with application/json body
+func NewUnfreezeEnterpriseMemberRequest(server string, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUnfreezeEnterpriseMemberRequestWithBody(server, enterprise, login, "application/json", bodyReader)
+}
+
+// NewUnfreezeEnterpriseMemberRequestWithBody constructs an http.Request for the UnfreezeEnterpriseMember method, with any body, and a specified content type
+func NewUnfreezeEnterpriseMemberRequestWithBody(server string, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/unfreeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateOrganizationRequest calls the generic CreateOrganization builder with application/json body
 func NewCreateOrganizationRequest(server string, enterprise EnterpriseParam, body CreateOrganizationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -39021,6 +41081,421 @@ func NewUpdateEnterpriseRulesetRequestWithBody(server string, enterprise Enterpr
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEnterpriseSecurityFindingsRequest constructs an http.Request for the ListEnterpriseSecurityFindings method
+func NewListEnterpriseSecurityFindingsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseSecurityFindingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Rule != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rule", *params.Rule, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseSecurityFindingRequest constructs an http.Request for the GetEnterpriseSecurityFinding method
+func NewGetEnterpriseSecurityFindingRequest(server string, enterprise EnterpriseParam, findingId SecurityFindingParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/findings/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfirmEnterpriseSecurityFindingRequest calls the generic ConfirmEnterpriseSecurityFinding builder with application/json body
+func NewConfirmEnterpriseSecurityFindingRequest(server string, enterprise EnterpriseParam, findingId SecurityFindingParam, body ConfirmEnterpriseSecurityFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfirmEnterpriseSecurityFindingRequestWithBody(server, enterprise, findingId, "application/json", bodyReader)
+}
+
+// NewConfirmEnterpriseSecurityFindingRequestWithBody constructs an http.Request for the ConfirmEnterpriseSecurityFinding method, with any body, and a specified content type
+func NewConfirmEnterpriseSecurityFindingRequestWithBody(server string, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/findings/" + pathParam1 + "/confirm"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDismissEnterpriseSecurityFindingRequest calls the generic DismissEnterpriseSecurityFinding builder with application/json body
+func NewDismissEnterpriseSecurityFindingRequest(server string, enterprise EnterpriseParam, findingId SecurityFindingParam, body DismissEnterpriseSecurityFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDismissEnterpriseSecurityFindingRequestWithBody(server, enterprise, findingId, "application/json", bodyReader)
+}
+
+// NewDismissEnterpriseSecurityFindingRequestWithBody constructs an http.Request for the DismissEnterpriseSecurityFinding method, with any body, and a specified content type
+func NewDismissEnterpriseSecurityFindingRequestWithBody(server string, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/findings/" + pathParam1 + "/dismiss"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewResolveEnterpriseSecurityFindingRequest calls the generic ResolveEnterpriseSecurityFinding builder with application/json body
+func NewResolveEnterpriseSecurityFindingRequest(server string, enterprise EnterpriseParam, findingId SecurityFindingParam, body ResolveEnterpriseSecurityFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResolveEnterpriseSecurityFindingRequestWithBody(server, enterprise, findingId, "application/json", bodyReader)
+}
+
+// NewResolveEnterpriseSecurityFindingRequestWithBody constructs an http.Request for the ResolveEnterpriseSecurityFinding method, with any body, and a specified content type
+func NewResolveEnterpriseSecurityFindingRequestWithBody(server string, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/findings/" + pathParam1 + "/resolve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEnterpriseSecurityRulesRequest constructs an http.Request for the ListEnterpriseSecurityRules method
+func NewListEnterpriseSecurityRulesRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEnterpriseSecurityRuleRequest calls the generic UpdateEnterpriseSecurityRule builder with application/json body
+func NewUpdateEnterpriseSecurityRuleRequest(server string, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEnterpriseSecurityRuleRequestWithBody(server, enterprise, ruleId, params, "application/json", bodyReader)
+}
+
+// NewUpdateEnterpriseSecurityRuleRequestWithBody constructs an http.Request for the UpdateEnterpriseSecurityRule method, with any body, and a specified content type
+func NewUpdateEnterpriseSecurityRuleRequestWithBody(server string, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -43555,6 +46030,325 @@ func NewSetOrgMemberRequestWithBody(server string, org OrgParam, login LoginPara
 	return req, nil
 }
 
+// NewListOrgMemberCredentialsRequest constructs an http.Request for the ListOrgMemberCredentials method
+func NewListOrgMemberCredentialsRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1 + "/credentials"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeOrgMemberCredentialRequest constructs an http.Request for the RevokeOrgMemberCredential method
+func NewRevokeOrgMemberCredentialRequest(server string, org OrgParam, login LoginParam, credentialId MemberCredentialParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "credential_id", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1 + "/credentials/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFreezeOrgMemberCredentialRequest calls the generic FreezeOrgMemberCredential builder with application/json body
+func NewFreezeOrgMemberCredentialRequest(server string, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body FreezeOrgMemberCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFreezeOrgMemberCredentialRequestWithBody(server, org, login, credentialId, "application/json", bodyReader)
+}
+
+// NewFreezeOrgMemberCredentialRequestWithBody constructs an http.Request for the FreezeOrgMemberCredential method, with any body, and a specified content type
+func NewFreezeOrgMemberCredentialRequestWithBody(server string, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "credential_id", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1 + "/credentials/" + pathParam2 + "/freeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUnfreezeOrgMemberCredentialRequest calls the generic UnfreezeOrgMemberCredential builder with application/json body
+func NewUnfreezeOrgMemberCredentialRequest(server string, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeOrgMemberCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUnfreezeOrgMemberCredentialRequestWithBody(server, org, login, credentialId, "application/json", bodyReader)
+}
+
+// NewUnfreezeOrgMemberCredentialRequestWithBody constructs an http.Request for the UnfreezeOrgMemberCredential method, with any body, and a specified content type
+func NewUnfreezeOrgMemberCredentialRequestWithBody(server string, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "credential_id", credentialId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1 + "/credentials/" + pathParam2 + "/unfreeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFreezeOrgMemberRequest calls the generic FreezeOrgMember builder with application/json body
+func NewFreezeOrgMemberRequest(server string, org OrgParam, login LoginParam, body FreezeOrgMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFreezeOrgMemberRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewFreezeOrgMemberRequestWithBody constructs an http.Request for the FreezeOrgMember method, with any body, and a specified content type
+func NewFreezeOrgMemberRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1 + "/freeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUnfreezeOrgMemberRequest calls the generic UnfreezeOrgMember builder with application/json body
+func NewUnfreezeOrgMemberRequest(server string, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUnfreezeOrgMemberRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewUnfreezeOrgMemberRequestWithBody constructs an http.Request for the UnfreezeOrgMember method, with any body, and a specified content type
+func NewUnfreezeOrgMemberRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/members/" + pathParam1 + "/unfreeze"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListOrgPackagesRequest constructs an http.Request for the ListOrgPackages method
 func NewListOrgPackagesRequest(server string, org OrgParam, params *ListOrgPackagesParams) (*http.Request, error) {
 	var err error
@@ -44165,6 +46959,318 @@ func NewUpdateOrgRulesetRequestWithBody(server string, org OrgParam, rulesetId R
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgSecurityFindingsRequest constructs an http.Request for the ListOrgSecurityFindings method
+func NewListOrgSecurityFindingsRequest(server string, org OrgParam, params *ListOrgSecurityFindingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Rule != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rule", *params.Rule, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgSecurityFindingRequest constructs an http.Request for the GetOrgSecurityFinding method
+func NewGetOrgSecurityFindingRequest(server string, org OrgParam, findingId SecurityFindingParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/findings/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfirmOrgSecurityFindingRequest calls the generic ConfirmOrgSecurityFinding builder with application/json body
+func NewConfirmOrgSecurityFindingRequest(server string, org OrgParam, findingId SecurityFindingParam, body ConfirmOrgSecurityFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfirmOrgSecurityFindingRequestWithBody(server, org, findingId, "application/json", bodyReader)
+}
+
+// NewConfirmOrgSecurityFindingRequestWithBody constructs an http.Request for the ConfirmOrgSecurityFinding method, with any body, and a specified content type
+func NewConfirmOrgSecurityFindingRequestWithBody(server string, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/findings/" + pathParam1 + "/confirm"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDismissOrgSecurityFindingRequest calls the generic DismissOrgSecurityFinding builder with application/json body
+func NewDismissOrgSecurityFindingRequest(server string, org OrgParam, findingId SecurityFindingParam, body DismissOrgSecurityFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDismissOrgSecurityFindingRequestWithBody(server, org, findingId, "application/json", bodyReader)
+}
+
+// NewDismissOrgSecurityFindingRequestWithBody constructs an http.Request for the DismissOrgSecurityFinding method, with any body, and a specified content type
+func NewDismissOrgSecurityFindingRequestWithBody(server string, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/findings/" + pathParam1 + "/dismiss"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewResolveOrgSecurityFindingRequest calls the generic ResolveOrgSecurityFinding builder with application/json body
+func NewResolveOrgSecurityFindingRequest(server string, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResolveOrgSecurityFindingRequestWithBody(server, org, findingId, "application/json", bodyReader)
+}
+
+// NewResolveOrgSecurityFindingRequestWithBody constructs an http.Request for the ResolveOrgSecurityFinding method, with any body, and a specified content type
+func NewResolveOrgSecurityFindingRequestWithBody(server string, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "finding_id", findingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/findings/" + pathParam1 + "/resolve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -66973,6 +70079,139 @@ func NewCreateUserRepositoryRequestWithBody(server string, params *CreateUserRep
 	return req, nil
 }
 
+// NewGetMySecurityRequest constructs an http.Request for the GetMySecurity method
+func NewGetMySecurityRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/security"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSecurityAppealRequest calls the generic CreateSecurityAppeal builder with application/json body
+func NewCreateSecurityAppealRequest(server string, body CreateSecurityAppealJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSecurityAppealRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateSecurityAppealRequestWithBody constructs an http.Request for the CreateSecurityAppeal method, with any body, and a specified content type
+func NewCreateSecurityAppealRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/security/appeal"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListMySecurityFindingsRequest constructs an http.Request for the ListMySecurityFindings method
+func NewListMySecurityFindingsRequest(server string, params *ListMySecurityFindingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/security/findings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRevokeOtherUserSessionsRequest constructs an http.Request for the RevokeOtherUserSessions method
 func NewRevokeOtherUserSessionsRequest(server string) (*http.Request, error) {
 	var err error
@@ -68591,6 +71830,96 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*ReleaseLegalHoldResponse, error)
 
+	// ListEnterpriseMemberCredentialsWithResponse List a member's credentials
+	//
+	// Their sessions, tokens and SSH keys, and whether they or any is frozen.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/members/{login}/credentials (the `ListEnterpriseMemberCredentials` operationId).
+	ListEnterpriseMemberCredentialsWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListEnterpriseMemberCredentialsResponse, error)
+
+	// RevokeEnterpriseMemberCredentialWithResponse Revoke a member's credential
+	//
+	// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/credentials/{credential_id} (the `RevokeEnterpriseMemberCredential` operationId).
+	RevokeEnterpriseMemberCredentialWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*RevokeEnterpriseMemberCredentialResponse, error)
+
+	// FreezeEnterpriseMemberCredentialWithBodyWithResponse Freeze a member's credential
+	//
+	// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+	FreezeEnterpriseMemberCredentialWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberCredentialResponse, error)
+
+	// FreezeEnterpriseMemberCredentialWithResponse Freeze a member's credential
+	//
+	// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+	FreezeEnterpriseMemberCredentialWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body FreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberCredentialResponse, error)
+
+	// UnfreezeEnterpriseMemberCredentialWithBodyWithResponse Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+	UnfreezeEnterpriseMemberCredentialWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberCredentialResponse, error)
+
+	// UnfreezeEnterpriseMemberCredentialWithResponse Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+	UnfreezeEnterpriseMemberCredentialWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberCredentialResponse, error)
+
+	// FreezeEnterpriseMemberWithBodyWithResponse Freeze a member
+	//
+	// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+	FreezeEnterpriseMemberWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberResponse, error)
+
+	// FreezeEnterpriseMemberWithResponse Freeze a member
+	//
+	// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+	FreezeEnterpriseMemberWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberResponse, error)
+
+	// UnfreezeEnterpriseMemberWithBodyWithResponse Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+	UnfreezeEnterpriseMemberWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberResponse, error)
+
+	// UnfreezeEnterpriseMemberWithResponse Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+	UnfreezeEnterpriseMemberWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberResponse, error)
+
 	// CreateOrganizationWithBodyWithResponse Create an org
 	//
 	// In the enterprise, with you as its owner; Hagane creates it in gitdb
@@ -68908,6 +72237,103 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/rulesets/{ruleset_id} (the `UpdateEnterpriseRuleset` operationId).
 	UpdateEnterpriseRulesetWithResponse(ctx context.Context, enterprise EnterpriseParam, rulesetId RulesetIDParam, body UpdateEnterpriseRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseRulesetResponse, error)
+
+	// ListEnterpriseSecurityFindingsWithResponse List the enterprise's security findings
+	//
+	// Findings the detection rules raised, newest first. All of the enterprise's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/findings (the `ListEnterpriseSecurityFindings` operationId).
+	ListEnterpriseSecurityFindingsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSecurityFindingsResponse, error)
+
+	// GetEnterpriseSecurityFindingWithResponse Get a security finding
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
+	GetEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*GetEnterpriseSecurityFindingResponse, error)
+
+	// ConfirmEnterpriseSecurityFindingWithBodyWithResponse Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+	ConfirmEnterpriseSecurityFindingWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmEnterpriseSecurityFindingResponse, error)
+
+	// ConfirmEnterpriseSecurityFindingWithResponse Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+	ConfirmEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ConfirmEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmEnterpriseSecurityFindingResponse, error)
+
+	// DismissEnterpriseSecurityFindingWithBodyWithResponse Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+	DismissEnterpriseSecurityFindingWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DismissEnterpriseSecurityFindingResponse, error)
+
+	// DismissEnterpriseSecurityFindingWithResponse Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+	DismissEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body DismissEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*DismissEnterpriseSecurityFindingResponse, error)
+
+	// ResolveEnterpriseSecurityFindingWithBodyWithResponse Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+	ResolveEnterpriseSecurityFindingWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveEnterpriseSecurityFindingResponse, error)
+
+	// ResolveEnterpriseSecurityFindingWithResponse Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+	ResolveEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ResolveEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveEnterpriseSecurityFindingResponse, error)
+
+	// ListEnterpriseSecurityRulesWithResponse List the enterprise's detection rules
+	//
+	// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
+	ListEnterpriseSecurityRulesWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseSecurityRulesResponse, error)
+
+	// UpdateEnterpriseSecurityRuleWithBodyWithResponse Tune a detection rule
+	//
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+	UpdateEnterpriseSecurityRuleWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseSecurityRuleResponse, error)
+
+	// UpdateEnterpriseSecurityRuleWithResponse Tune a detection rule
+	//
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+	UpdateEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseSecurityRuleResponse, error)
 
 	// ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
 	//
@@ -70002,6 +73428,96 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/members/{login} (the `SetOrgMember` operationId).
 	SetOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgMemberResponse, error)
 
+	// ListOrgMemberCredentialsWithResponse List a member's credentials
+	//
+	// Their sessions, tokens and SSH keys that reach the org (not tokens confined to other orgs' repos), and whether they or any is frozen, in the enterprise or the org.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/members/{login}/credentials (the `ListOrgMemberCredentials` operationId).
+	ListOrgMemberCredentialsWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListOrgMemberCredentialsResponse, error)
+
+	// RevokeOrgMemberCredentialWithResponse Revoke a member's credential
+	//
+	// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/members/{login}/credentials/{credential_id} (the `RevokeOrgMemberCredential` operationId).
+	RevokeOrgMemberCredentialWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*RevokeOrgMemberCredentialResponse, error)
+
+	// FreezeOrgMemberCredentialWithBodyWithResponse Freeze a member's credential
+	//
+	// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+	FreezeOrgMemberCredentialWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeOrgMemberCredentialResponse, error)
+
+	// FreezeOrgMemberCredentialWithResponse Freeze a member's credential
+	//
+	// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+	FreezeOrgMemberCredentialWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body FreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeOrgMemberCredentialResponse, error)
+
+	// UnfreezeOrgMemberCredentialWithBodyWithResponse Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+	UnfreezeOrgMemberCredentialWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberCredentialResponse, error)
+
+	// UnfreezeOrgMemberCredentialWithResponse Unfreeze a member's credential
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+	UnfreezeOrgMemberCredentialWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberCredentialResponse, error)
+
+	// FreezeOrgMemberWithBodyWithResponse Freeze a member
+	//
+	// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+	FreezeOrgMemberWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeOrgMemberResponse, error)
+
+	// FreezeOrgMemberWithResponse Freeze a member
+	//
+	// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+	FreezeOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body FreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeOrgMemberResponse, error)
+
+	// UnfreezeOrgMemberWithBodyWithResponse Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+	UnfreezeOrgMemberWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberResponse, error)
+
+	// UnfreezeOrgMemberWithResponse Unfreeze a member
+	//
+	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+	UnfreezeOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberResponse, error)
+
 	// ListOrgPackagesWithResponse List an org's packages
 	//
 	// Those of the repos whose packages the caller may read, the last changed first. A token
@@ -70118,6 +73634,76 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org}/rulesets/{ruleset_id} (the `UpdateOrgRuleset` operationId).
 	UpdateOrgRulesetWithResponse(ctx context.Context, org OrgParam, rulesetId RulesetIDParam, body UpdateOrgRulesetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgRulesetResponse, error)
+
+	// ListOrgSecurityFindingsWithResponse List the org's security findings
+	//
+	// Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/security/findings (the `ListOrgSecurityFindings` operationId).
+	ListOrgSecurityFindingsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListOrgSecurityFindingsResponse, error)
+
+	// GetOrgSecurityFindingWithResponse Get a security finding
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
+	GetOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*GetOrgSecurityFindingResponse, error)
+
+	// ConfirmOrgSecurityFindingWithBodyWithResponse Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+	ConfirmOrgSecurityFindingWithBodyWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmOrgSecurityFindingResponse, error)
+
+	// ConfirmOrgSecurityFindingWithResponse Confirm a security finding
+	//
+	// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+	ConfirmOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ConfirmOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmOrgSecurityFindingResponse, error)
+
+	// DismissOrgSecurityFindingWithBodyWithResponse Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+	DismissOrgSecurityFindingWithBodyWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DismissOrgSecurityFindingResponse, error)
+
+	// DismissOrgSecurityFindingWithResponse Dismiss a security finding
+	//
+	// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+	DismissOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body DismissOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*DismissOrgSecurityFindingResponse, error)
+
+	// ResolveOrgSecurityFindingWithBodyWithResponse Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+	ResolveOrgSecurityFindingWithBodyWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveOrgSecurityFindingResponse, error)
+
+	// ResolveOrgSecurityFindingWithResponse Resolve a security finding
+	//
+	// Dealt with. A dismissed or resolved finding is decided: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+	ResolveOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveOrgSecurityFindingResponse, error)
 
 	// ListOrgSignalsWithResponse Read an org's security signals
 	//
@@ -74636,6 +78222,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepositoryWithResponse(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserRepositoryResponse, error)
 
+	// GetMySecurityWithResponse Get your security state
+	//
+	// Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/security (the `GetMySecurity` operationId).
+	GetMySecurityWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMySecurityResponse, error)
+
+	// CreateSecurityAppealWithBodyWithResponse Appeal a freeze
+	//
+	// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+	CreateSecurityAppealWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSecurityAppealResponse, error)
+
+	// CreateSecurityAppealWithResponse Appeal a freeze
+	//
+	// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+	CreateSecurityAppealWithResponse(ctx context.Context, body CreateSecurityAppealJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecurityAppealResponse, error)
+
+	// ListMySecurityFindingsWithResponse List the security findings about you
+	//
+	// Findings about you or your agents, newest first, with what was done. It answers while you're frozen.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
+	ListMySecurityFindingsWithResponse(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListMySecurityFindingsResponse, error)
+
 	// RevokeOtherUserSessionsWithResponse Sign out everywhere else
 	//
 	// Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
@@ -77684,6 +81306,336 @@ func (r ReleaseLegalHoldResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseMemberCredentialsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MemberCredentialList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseMemberCredentialsResponse) GetJSON200() *MemberCredentialList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseMemberCredentialsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseMemberCredentialsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseMemberCredentialsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseMemberCredentialsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseMemberCredentialsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseMemberCredentialsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeEnterpriseMemberCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeEnterpriseMemberCredentialResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeEnterpriseMemberCredentialResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeEnterpriseMemberCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeEnterpriseMemberCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeEnterpriseMemberCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeEnterpriseMemberCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FreezeEnterpriseMemberCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FreezeEnterpriseMemberCredentialResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FreezeEnterpriseMemberCredentialResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FreezeEnterpriseMemberCredentialResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FreezeEnterpriseMemberCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FreezeEnterpriseMemberCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FreezeEnterpriseMemberCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FreezeEnterpriseMemberCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnfreezeEnterpriseMemberCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnfreezeEnterpriseMemberCredentialResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnfreezeEnterpriseMemberCredentialResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnfreezeEnterpriseMemberCredentialResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnfreezeEnterpriseMemberCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnfreezeEnterpriseMemberCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnfreezeEnterpriseMemberCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnfreezeEnterpriseMemberCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FreezeEnterpriseMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FreezeEnterpriseMemberResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FreezeEnterpriseMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r FreezeEnterpriseMemberResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FreezeEnterpriseMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FreezeEnterpriseMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FreezeEnterpriseMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FreezeEnterpriseMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FreezeEnterpriseMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnfreezeEnterpriseMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnfreezeEnterpriseMemberResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnfreezeEnterpriseMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnfreezeEnterpriseMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnfreezeEnterpriseMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnfreezeEnterpriseMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnfreezeEnterpriseMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnfreezeEnterpriseMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateOrganizationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -79041,6 +82993,440 @@ func (r UpdateEnterpriseRulesetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateEnterpriseRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseSecurityFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFindingPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseSecurityFindingsResponse) GetJSON200() *SecurityFindingPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListEnterpriseSecurityFindingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseSecurityFindingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseSecurityFindingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseSecurityFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseSecurityFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseSecurityFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseSecurityFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmEnterpriseSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmEnterpriseSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ConfirmEnterpriseSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConfirmEnterpriseSecurityFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ConfirmEnterpriseSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmEnterpriseSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmEnterpriseSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmEnterpriseSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmEnterpriseSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissEnterpriseSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DismissEnterpriseSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DismissEnterpriseSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DismissEnterpriseSecurityFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DismissEnterpriseSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissEnterpriseSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissEnterpriseSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissEnterpriseSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissEnterpriseSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ResolveEnterpriseSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResolveEnterpriseSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResolveEnterpriseSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResolveEnterpriseSecurityFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResolveEnterpriseSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResolveEnterpriseSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResolveEnterpriseSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResolveEnterpriseSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResolveEnterpriseSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseSecurityRulesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRuleList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseSecurityRulesResponse) GetJSON200() *SecurityRuleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseSecurityRulesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseSecurityRulesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseSecurityRulesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseSecurityRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseSecurityRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseSecurityRulesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UpdateEnterpriseSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for UpdateEnterpriseSecurityRule
+type UpdateEnterpriseSecurityRuleResponse202Headers struct {
+	Location *string
+}
+
+type UpdateEnterpriseSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRule
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *UpdateEnterpriseSecurityRuleResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateEnterpriseSecurityRuleResponse) GetJSON200() *SecurityRule {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r UpdateEnterpriseSecurityRuleResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateEnterpriseSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateEnterpriseSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEnterpriseSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEnterpriseSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateEnterpriseSecurityRuleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -84176,6 +88562,336 @@ func (r SetOrgMemberResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgMemberCredentialsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MemberCredentialList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgMemberCredentialsResponse) GetJSON200() *MemberCredentialList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgMemberCredentialsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgMemberCredentialsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgMemberCredentialsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgMemberCredentialsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgMemberCredentialsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgMemberCredentialsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeOrgMemberCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeOrgMemberCredentialResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeOrgMemberCredentialResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeOrgMemberCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeOrgMemberCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeOrgMemberCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeOrgMemberCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FreezeOrgMemberCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FreezeOrgMemberCredentialResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FreezeOrgMemberCredentialResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FreezeOrgMemberCredentialResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FreezeOrgMemberCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FreezeOrgMemberCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FreezeOrgMemberCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FreezeOrgMemberCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnfreezeOrgMemberCredentialResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnfreezeOrgMemberCredentialResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnfreezeOrgMemberCredentialResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnfreezeOrgMemberCredentialResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnfreezeOrgMemberCredentialResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnfreezeOrgMemberCredentialResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnfreezeOrgMemberCredentialResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnfreezeOrgMemberCredentialResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FreezeOrgMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FreezeOrgMemberResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FreezeOrgMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r FreezeOrgMemberResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FreezeOrgMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FreezeOrgMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FreezeOrgMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FreezeOrgMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FreezeOrgMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnfreezeOrgMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FreezeResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnfreezeOrgMemberResponse) GetJSON200() *FreezeResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnfreezeOrgMemberResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnfreezeOrgMemberResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnfreezeOrgMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnfreezeOrgMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnfreezeOrgMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnfreezeOrgMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgPackagesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -84790,6 +89506,309 @@ func (r UpdateOrgRulesetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrgRulesetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgSecurityFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFindingPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgSecurityFindingsResponse) GetJSON200() *SecurityFindingPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListOrgSecurityFindingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgSecurityFindingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgSecurityFindingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgSecurityFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgSecurityFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgSecurityFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgSecurityFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmOrgSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmOrgSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ConfirmOrgSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConfirmOrgSecurityFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ConfirmOrgSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmOrgSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmOrgSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmOrgSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmOrgSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissOrgSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DismissOrgSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DismissOrgSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DismissOrgSecurityFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DismissOrgSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissOrgSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissOrgSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissOrgSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissOrgSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ResolveOrgSecurityFindingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFinding
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResolveOrgSecurityFindingResponse) GetJSON200() *SecurityFinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResolveOrgSecurityFindingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResolveOrgSecurityFindingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResolveOrgSecurityFindingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResolveOrgSecurityFindingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResolveOrgSecurityFindingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResolveOrgSecurityFindingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResolveOrgSecurityFindingResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -106082,6 +111101,199 @@ func (r CreateUserRepositoryResponse) ContentType() string {
 	return ""
 }
 
+type GetMySecurityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MySecurity
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMySecurityResponse) GetJSON200() *MySecurity {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMySecurityResponse) GetApplicationproblemJSON401() *ErrorResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMySecurityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMySecurityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMySecurityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMySecurityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMySecurityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMySecurityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSecurityAppealResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSecurityAppealResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSecurityAppealResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSecurityAppealResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSecurityAppealResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSecurityAppealResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSecurityAppealResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSecurityAppealResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSecurityAppealResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMySecurityFindingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityFindingPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMySecurityFindingsResponse) GetJSON200() *SecurityFindingPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMySecurityFindingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMySecurityFindingsResponse) GetApplicationproblemJSON401() *ErrorResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMySecurityFindingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMySecurityFindingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMySecurityFindingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMySecurityFindingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMySecurityFindingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMySecurityFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RevokeOtherUserSessionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -108284,6 +113496,156 @@ func (c *ClientWithResponses) ReleaseLegalHoldWithResponse(ctx context.Context, 
 	return ParseReleaseLegalHoldResponse(rsp)
 }
 
+// ListEnterpriseMemberCredentialsWithResponse List a member's credentials
+//
+// Their sessions, tokens and SSH keys, and whether they or any is frozen.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/members/{login}/credentials (the `ListEnterpriseMemberCredentials` operationId).
+func (c *ClientWithResponses) ListEnterpriseMemberCredentialsWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListEnterpriseMemberCredentialsResponse, error) {
+	rsp, err := c.ListEnterpriseMemberCredentials(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseMemberCredentialsResponse(rsp)
+}
+
+// RevokeEnterpriseMemberCredentialWithResponse Revoke a member's credential
+//
+// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/credentials/{credential_id} (the `RevokeEnterpriseMemberCredential` operationId).
+func (c *ClientWithResponses) RevokeEnterpriseMemberCredentialWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*RevokeEnterpriseMemberCredentialResponse, error) {
+	rsp, err := c.RevokeEnterpriseMemberCredential(ctx, enterprise, login, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeEnterpriseMemberCredentialResponse(rsp)
+}
+
+// FreezeEnterpriseMemberCredentialWithBodyWithResponse Freeze a member's credential
+//
+// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+func (c *ClientWithResponses) FreezeEnterpriseMemberCredentialWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberCredentialResponse, error) {
+	rsp, err := c.FreezeEnterpriseMemberCredentialWithBody(ctx, enterprise, login, credentialId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeEnterpriseMemberCredentialResponse(rsp)
+}
+
+// FreezeEnterpriseMemberCredentialWithResponse Freeze a member's credential
+//
+// Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze (the `FreezeEnterpriseMemberCredential` operationId).
+func (c *ClientWithResponses) FreezeEnterpriseMemberCredentialWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body FreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberCredentialResponse, error) {
+	rsp, err := c.FreezeEnterpriseMemberCredential(ctx, enterprise, login, credentialId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeEnterpriseMemberCredentialResponse(rsp)
+}
+
+// UnfreezeEnterpriseMemberCredentialWithBodyWithResponse Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+func (c *ClientWithResponses) UnfreezeEnterpriseMemberCredentialWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberCredentialResponse, error) {
+	rsp, err := c.UnfreezeEnterpriseMemberCredentialWithBody(ctx, enterprise, login, credentialId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeEnterpriseMemberCredentialResponse(rsp)
+}
+
+// UnfreezeEnterpriseMemberCredentialWithResponse Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeEnterpriseMemberCredential` operationId).
+func (c *ClientWithResponses) UnfreezeEnterpriseMemberCredentialWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeEnterpriseMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberCredentialResponse, error) {
+	rsp, err := c.UnfreezeEnterpriseMemberCredential(ctx, enterprise, login, credentialId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeEnterpriseMemberCredentialResponse(rsp)
+}
+
+// FreezeEnterpriseMemberWithBodyWithResponse Freeze a member
+//
+// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+func (c *ClientWithResponses) FreezeEnterpriseMemberWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberResponse, error) {
+	rsp, err := c.FreezeEnterpriseMemberWithBody(ctx, enterprise, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeEnterpriseMemberResponse(rsp)
+}
+
+// FreezeEnterpriseMemberWithResponse Freeze a member
+//
+// Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
+func (c *ClientWithResponses) FreezeEnterpriseMemberWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberResponse, error) {
+	rsp, err := c.FreezeEnterpriseMember(ctx, enterprise, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeEnterpriseMemberResponse(rsp)
+}
+
+// UnfreezeEnterpriseMemberWithBodyWithResponse Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+func (c *ClientWithResponses) UnfreezeEnterpriseMemberWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberResponse, error) {
+	rsp, err := c.UnfreezeEnterpriseMemberWithBody(ctx, enterprise, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeEnterpriseMemberResponse(rsp)
+}
+
+// UnfreezeEnterpriseMemberWithResponse Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/members/{login}/unfreeze (the `UnfreezeEnterpriseMember` operationId).
+func (c *ClientWithResponses) UnfreezeEnterpriseMemberWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeEnterpriseMemberResponse, error) {
+	rsp, err := c.UnfreezeEnterpriseMember(ctx, enterprise, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeEnterpriseMemberResponse(rsp)
+}
+
 // CreateOrganizationWithBodyWithResponse Create an org
 //
 // In the enterprise, with you as its owner; Hagane creates it in gitdb
@@ -108804,6 +114166,169 @@ func (c *ClientWithResponses) UpdateEnterpriseRulesetWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseUpdateEnterpriseRulesetResponse(rsp)
+}
+
+// ListEnterpriseSecurityFindingsWithResponse List the enterprise's security findings
+//
+// Findings the detection rules raised, newest first. All of the enterprise's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/security/findings (the `ListEnterpriseSecurityFindings` operationId).
+func (c *ClientWithResponses) ListEnterpriseSecurityFindingsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseSecurityFindingsResponse, error) {
+	rsp, err := c.ListEnterpriseSecurityFindings(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseSecurityFindingsResponse(rsp)
+}
+
+// GetEnterpriseSecurityFindingWithResponse Get a security finding
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) GetEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*GetEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.GetEnterpriseSecurityFinding(ctx, enterprise, findingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseSecurityFindingResponse(rsp)
+}
+
+// ConfirmEnterpriseSecurityFindingWithBodyWithResponse Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) ConfirmEnterpriseSecurityFindingWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.ConfirmEnterpriseSecurityFindingWithBody(ctx, enterprise, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmEnterpriseSecurityFindingResponse(rsp)
+}
+
+// ConfirmEnterpriseSecurityFindingWithResponse Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/confirm (the `ConfirmEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) ConfirmEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ConfirmEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.ConfirmEnterpriseSecurityFinding(ctx, enterprise, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmEnterpriseSecurityFindingResponse(rsp)
+}
+
+// DismissEnterpriseSecurityFindingWithBodyWithResponse Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) DismissEnterpriseSecurityFindingWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DismissEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.DismissEnterpriseSecurityFindingWithBody(ctx, enterprise, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissEnterpriseSecurityFindingResponse(rsp)
+}
+
+// DismissEnterpriseSecurityFindingWithResponse Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/dismiss (the `DismissEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) DismissEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body DismissEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*DismissEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.DismissEnterpriseSecurityFinding(ctx, enterprise, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissEnterpriseSecurityFindingResponse(rsp)
+}
+
+// ResolveEnterpriseSecurityFindingWithBodyWithResponse Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) ResolveEnterpriseSecurityFindingWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.ResolveEnterpriseSecurityFindingWithBody(ctx, enterprise, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolveEnterpriseSecurityFindingResponse(rsp)
+}
+
+// ResolveEnterpriseSecurityFindingWithResponse Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/findings/{finding_id}/resolve (the `ResolveEnterpriseSecurityFinding` operationId).
+func (c *ClientWithResponses) ResolveEnterpriseSecurityFindingWithResponse(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, body ResolveEnterpriseSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveEnterpriseSecurityFindingResponse, error) {
+	rsp, err := c.ResolveEnterpriseSecurityFinding(ctx, enterprise, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolveEnterpriseSecurityFindingResponse(rsp)
+}
+
+// ListEnterpriseSecurityRulesWithResponse List the enterprise's detection rules
+//
+// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
+func (c *ClientWithResponses) ListEnterpriseSecurityRulesWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseSecurityRulesResponse, error) {
+	rsp, err := c.ListEnterpriseSecurityRules(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseSecurityRulesResponse(rsp)
+}
+
+// UpdateEnterpriseSecurityRuleWithBodyWithResponse Tune a detection rule
+//
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseSecurityRuleWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.UpdateEnterpriseSecurityRuleWithBody(ctx, enterprise, ruleId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseSecurityRuleResponse(rsp)
+}
+
+// UpdateEnterpriseSecurityRuleWithResponse Tune a detection rule
+//
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.UpdateEnterpriseSecurityRule(ctx, enterprise, ruleId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseSecurityRuleResponse(rsp)
 }
 
 // ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
@@ -110589,6 +116114,156 @@ func (c *ClientWithResponses) SetOrgMemberWithResponse(ctx context.Context, org 
 	return ParseSetOrgMemberResponse(rsp)
 }
 
+// ListOrgMemberCredentialsWithResponse List a member's credentials
+//
+// Their sessions, tokens and SSH keys that reach the org (not tokens confined to other orgs' repos), and whether they or any is frozen, in the enterprise or the org.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/members/{login}/credentials (the `ListOrgMemberCredentials` operationId).
+func (c *ClientWithResponses) ListOrgMemberCredentialsWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListOrgMemberCredentialsResponse, error) {
+	rsp, err := c.ListOrgMemberCredentials(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgMemberCredentialsResponse(rsp)
+}
+
+// RevokeOrgMemberCredentialWithResponse Revoke a member's credential
+//
+// Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/members/{login}/credentials/{credential_id} (the `RevokeOrgMemberCredential` operationId).
+func (c *ClientWithResponses) RevokeOrgMemberCredentialWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, reqEditors ...RequestEditorFn) (*RevokeOrgMemberCredentialResponse, error) {
+	rsp, err := c.RevokeOrgMemberCredential(ctx, org, login, credentialId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeOrgMemberCredentialResponse(rsp)
+}
+
+// FreezeOrgMemberCredentialWithBodyWithResponse Freeze a member's credential
+//
+// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+func (c *ClientWithResponses) FreezeOrgMemberCredentialWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeOrgMemberCredentialResponse, error) {
+	rsp, err := c.FreezeOrgMemberCredentialWithBody(ctx, org, login, credentialId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeOrgMemberCredentialResponse(rsp)
+}
+
+// FreezeOrgMemberCredentialWithResponse Freeze a member's credential
+//
+// Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/freeze (the `FreezeOrgMemberCredential` operationId).
+func (c *ClientWithResponses) FreezeOrgMemberCredentialWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body FreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeOrgMemberCredentialResponse, error) {
+	rsp, err := c.FreezeOrgMemberCredential(ctx, org, login, credentialId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeOrgMemberCredentialResponse(rsp)
+}
+
+// UnfreezeOrgMemberCredentialWithBodyWithResponse Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+func (c *ClientWithResponses) UnfreezeOrgMemberCredentialWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberCredentialResponse, error) {
+	rsp, err := c.UnfreezeOrgMemberCredentialWithBody(ctx, org, login, credentialId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeOrgMemberCredentialResponse(rsp)
+}
+
+// UnfreezeOrgMemberCredentialWithResponse Unfreeze a member's credential
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze (the `UnfreezeOrgMemberCredential` operationId).
+func (c *ClientWithResponses) UnfreezeOrgMemberCredentialWithResponse(ctx context.Context, org OrgParam, login LoginParam, credentialId MemberCredentialParam, body UnfreezeOrgMemberCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberCredentialResponse, error) {
+	rsp, err := c.UnfreezeOrgMemberCredential(ctx, org, login, credentialId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeOrgMemberCredentialResponse(rsp)
+}
+
+// FreezeOrgMemberWithBodyWithResponse Freeze a member
+//
+// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+func (c *ClientWithResponses) FreezeOrgMemberWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FreezeOrgMemberResponse, error) {
+	rsp, err := c.FreezeOrgMemberWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeOrgMemberResponse(rsp)
+}
+
+// FreezeOrgMemberWithResponse Freeze a member
+//
+// Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/freeze (the `FreezeOrgMember` operationId).
+func (c *ClientWithResponses) FreezeOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body FreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeOrgMemberResponse, error) {
+	rsp, err := c.FreezeOrgMember(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFreezeOrgMemberResponse(rsp)
+}
+
+// UnfreezeOrgMemberWithBodyWithResponse Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+func (c *ClientWithResponses) UnfreezeOrgMemberWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberResponse, error) {
+	rsp, err := c.UnfreezeOrgMemberWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeOrgMemberResponse(rsp)
+}
+
+// UnfreezeOrgMemberWithResponse Unfreeze a member
+//
+// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
+func (c *ClientWithResponses) UnfreezeOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberResponse, error) {
+	rsp, err := c.UnfreezeOrgMember(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfreezeOrgMemberResponse(rsp)
+}
+
 // ListOrgPackagesWithResponse List an org's packages
 //
 // Those of the repos whose packages the caller may read, the last changed first. A token
@@ -110788,6 +116463,124 @@ func (c *ClientWithResponses) UpdateOrgRulesetWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateOrgRulesetResponse(rsp)
+}
+
+// ListOrgSecurityFindingsWithResponse List the org's security findings
+//
+// Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/security/findings (the `ListOrgSecurityFindings` operationId).
+func (c *ClientWithResponses) ListOrgSecurityFindingsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListOrgSecurityFindingsResponse, error) {
+	rsp, err := c.ListOrgSecurityFindings(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgSecurityFindingsResponse(rsp)
+}
+
+// GetOrgSecurityFindingWithResponse Get a security finding
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) GetOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*GetOrgSecurityFindingResponse, error) {
+	rsp, err := c.GetOrgSecurityFinding(ctx, org, findingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgSecurityFindingResponse(rsp)
+}
+
+// ConfirmOrgSecurityFindingWithBodyWithResponse Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) ConfirmOrgSecurityFindingWithBodyWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmOrgSecurityFindingResponse, error) {
+	rsp, err := c.ConfirmOrgSecurityFindingWithBody(ctx, org, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmOrgSecurityFindingResponse(rsp)
+}
+
+// ConfirmOrgSecurityFindingWithResponse Confirm a security finding
+//
+// A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/confirm (the `ConfirmOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) ConfirmOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ConfirmOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmOrgSecurityFindingResponse, error) {
+	rsp, err := c.ConfirmOrgSecurityFinding(ctx, org, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmOrgSecurityFindingResponse(rsp)
+}
+
+// DismissOrgSecurityFindingWithBodyWithResponse Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) DismissOrgSecurityFindingWithBodyWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DismissOrgSecurityFindingResponse, error) {
+	rsp, err := c.DismissOrgSecurityFindingWithBody(ctx, org, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissOrgSecurityFindingResponse(rsp)
+}
+
+// DismissOrgSecurityFindingWithResponse Dismiss a security finding
+//
+// A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/dismiss (the `DismissOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) DismissOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body DismissOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*DismissOrgSecurityFindingResponse, error) {
+	rsp, err := c.DismissOrgSecurityFinding(ctx, org, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissOrgSecurityFindingResponse(rsp)
+}
+
+// ResolveOrgSecurityFindingWithBodyWithResponse Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) ResolveOrgSecurityFindingWithBodyWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveOrgSecurityFindingResponse, error) {
+	rsp, err := c.ResolveOrgSecurityFindingWithBody(ctx, org, findingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolveOrgSecurityFindingResponse(rsp)
+}
+
+// ResolveOrgSecurityFindingWithResponse Resolve a security finding
+//
+// Dealt with. A dismissed or resolved finding is decided: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
+func (c *ClientWithResponses) ResolveOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveOrgSecurityFindingResponse, error) {
+	rsp, err := c.ResolveOrgSecurityFinding(ctx, org, findingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolveOrgSecurityFindingResponse(rsp)
 }
 
 // ListOrgSignalsWithResponse Read an org's security signals
@@ -117995,6 +123788,66 @@ func (c *ClientWithResponses) CreateUserRepositoryWithResponse(ctx context.Conte
 	return ParseCreateUserRepositoryResponse(rsp)
 }
 
+// GetMySecurityWithResponse Get your security state
+//
+// Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/security (the `GetMySecurity` operationId).
+func (c *ClientWithResponses) GetMySecurityWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMySecurityResponse, error) {
+	rsp, err := c.GetMySecurity(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMySecurityResponse(rsp)
+}
+
+// CreateSecurityAppealWithBodyWithResponse Appeal a freeze
+//
+// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+func (c *ClientWithResponses) CreateSecurityAppealWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSecurityAppealResponse, error) {
+	rsp, err := c.CreateSecurityAppealWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSecurityAppealResponse(rsp)
+}
+
+// CreateSecurityAppealWithResponse Appeal a freeze
+//
+// Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/security/appeal (the `CreateSecurityAppeal` operationId).
+func (c *ClientWithResponses) CreateSecurityAppealWithResponse(ctx context.Context, body CreateSecurityAppealJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecurityAppealResponse, error) {
+	rsp, err := c.CreateSecurityAppeal(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSecurityAppealResponse(rsp)
+}
+
+// ListMySecurityFindingsWithResponse List the security findings about you
+//
+// Findings about you or your agents, newest first, with what was done. It answers while you're frozen.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/security/findings (the `ListMySecurityFindings` operationId).
+func (c *ClientWithResponses) ListMySecurityFindingsWithResponse(ctx context.Context, params *ListMySecurityFindingsParams, reqEditors ...RequestEditorFn) (*ListMySecurityFindingsResponse, error) {
+	rsp, err := c.ListMySecurityFindings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMySecurityFindingsResponse(rsp)
+}
+
 // RevokeOtherUserSessionsWithResponse Sign out everywhere else
 //
 // Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
@@ -120538,6 +126391,249 @@ func ParseReleaseLegalHoldResponse(rsp *http.Response) (*ReleaseLegalHoldRespons
 	return response, nil
 }
 
+// ParseListEnterpriseMemberCredentialsResponse parses an HTTP response from a ListEnterpriseMemberCredentialsWithResponse call
+func ParseListEnterpriseMemberCredentialsResponse(rsp *http.Response) (*ListEnterpriseMemberCredentialsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseMemberCredentialsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MemberCredentialList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeEnterpriseMemberCredentialResponse parses an HTTP response from a RevokeEnterpriseMemberCredentialWithResponse call
+func ParseRevokeEnterpriseMemberCredentialResponse(rsp *http.Response) (*RevokeEnterpriseMemberCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeEnterpriseMemberCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFreezeEnterpriseMemberCredentialResponse parses an HTTP response from a FreezeEnterpriseMemberCredentialWithResponse call
+func ParseFreezeEnterpriseMemberCredentialResponse(rsp *http.Response) (*FreezeEnterpriseMemberCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FreezeEnterpriseMemberCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnfreezeEnterpriseMemberCredentialResponse parses an HTTP response from a UnfreezeEnterpriseMemberCredentialWithResponse call
+func ParseUnfreezeEnterpriseMemberCredentialResponse(rsp *http.Response) (*UnfreezeEnterpriseMemberCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnfreezeEnterpriseMemberCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFreezeEnterpriseMemberResponse parses an HTTP response from a FreezeEnterpriseMemberWithResponse call
+func ParseFreezeEnterpriseMemberResponse(rsp *http.Response) (*FreezeEnterpriseMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FreezeEnterpriseMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnfreezeEnterpriseMemberResponse parses an HTTP response from a UnfreezeEnterpriseMemberWithResponse call
+func ParseUnfreezeEnterpriseMemberResponse(rsp *http.Response) (*UnfreezeEnterpriseMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnfreezeEnterpriseMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateOrganizationResponse parses an HTTP response from a CreateOrganizationWithResponse call
 func ParseCreateOrganizationResponse(rsp *http.Response) (*CreateOrganizationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -121563,6 +127659,341 @@ func ParseUpdateEnterpriseRulesetResponse(rsp *http.Response) (*UpdateEnterprise
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseSecurityFindingsResponse parses an HTTP response from a ListEnterpriseSecurityFindingsWithResponse call
+func ParseListEnterpriseSecurityFindingsResponse(rsp *http.Response) (*ListEnterpriseSecurityFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseSecurityFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFindingPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseSecurityFindingResponse parses an HTTP response from a GetEnterpriseSecurityFindingWithResponse call
+func ParseGetEnterpriseSecurityFindingResponse(rsp *http.Response) (*GetEnterpriseSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmEnterpriseSecurityFindingResponse parses an HTTP response from a ConfirmEnterpriseSecurityFindingWithResponse call
+func ParseConfirmEnterpriseSecurityFindingResponse(rsp *http.Response) (*ConfirmEnterpriseSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmEnterpriseSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissEnterpriseSecurityFindingResponse parses an HTTP response from a DismissEnterpriseSecurityFindingWithResponse call
+func ParseDismissEnterpriseSecurityFindingResponse(rsp *http.Response) (*DismissEnterpriseSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissEnterpriseSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResolveEnterpriseSecurityFindingResponse parses an HTTP response from a ResolveEnterpriseSecurityFindingWithResponse call
+func ParseResolveEnterpriseSecurityFindingResponse(rsp *http.Response) (*ResolveEnterpriseSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResolveEnterpriseSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseSecurityRulesResponse parses an HTTP response from a ListEnterpriseSecurityRulesWithResponse call
+func ParseListEnterpriseSecurityRulesResponse(rsp *http.Response) (*ListEnterpriseSecurityRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseSecurityRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRuleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEnterpriseSecurityRuleResponse parses an HTTP response from a UpdateEnterpriseSecurityRuleWithResponse call
+func ParseUpdateEnterpriseSecurityRuleResponse(rsp *http.Response) (*UpdateEnterpriseSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEnterpriseSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers UpdateEnterpriseSecurityRuleResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
 	}
 
 	return response, nil
@@ -125473,6 +131904,249 @@ func ParseSetOrgMemberResponse(rsp *http.Response) (*SetOrgMemberResponse, error
 	return response, nil
 }
 
+// ParseListOrgMemberCredentialsResponse parses an HTTP response from a ListOrgMemberCredentialsWithResponse call
+func ParseListOrgMemberCredentialsResponse(rsp *http.Response) (*ListOrgMemberCredentialsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgMemberCredentialsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MemberCredentialList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeOrgMemberCredentialResponse parses an HTTP response from a RevokeOrgMemberCredentialWithResponse call
+func ParseRevokeOrgMemberCredentialResponse(rsp *http.Response) (*RevokeOrgMemberCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeOrgMemberCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFreezeOrgMemberCredentialResponse parses an HTTP response from a FreezeOrgMemberCredentialWithResponse call
+func ParseFreezeOrgMemberCredentialResponse(rsp *http.Response) (*FreezeOrgMemberCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FreezeOrgMemberCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnfreezeOrgMemberCredentialResponse parses an HTTP response from a UnfreezeOrgMemberCredentialWithResponse call
+func ParseUnfreezeOrgMemberCredentialResponse(rsp *http.Response) (*UnfreezeOrgMemberCredentialResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnfreezeOrgMemberCredentialResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFreezeOrgMemberResponse parses an HTTP response from a FreezeOrgMemberWithResponse call
+func ParseFreezeOrgMemberResponse(rsp *http.Response) (*FreezeOrgMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FreezeOrgMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnfreezeOrgMemberResponse parses an HTTP response from a UnfreezeOrgMemberWithResponse call
+func ParseUnfreezeOrgMemberResponse(rsp *http.Response) (*UnfreezeOrgMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnfreezeOrgMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FreezeResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgPackagesResponse parses an HTTP response from a ListOrgPackagesWithResponse call
 func ParseListOrgPackagesResponse(rsp *http.Response) (*ListOrgPackagesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -125942,6 +132616,234 @@ func ParseUpdateOrgRulesetResponse(rsp *http.Response) (*UpdateOrgRulesetRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgSecurityFindingsResponse parses an HTTP response from a ListOrgSecurityFindingsWithResponse call
+func ParseListOrgSecurityFindingsResponse(rsp *http.Response) (*ListOrgSecurityFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgSecurityFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFindingPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgSecurityFindingResponse parses an HTTP response from a GetOrgSecurityFindingWithResponse call
+func ParseGetOrgSecurityFindingResponse(rsp *http.Response) (*GetOrgSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmOrgSecurityFindingResponse parses an HTTP response from a ConfirmOrgSecurityFindingWithResponse call
+func ParseConfirmOrgSecurityFindingResponse(rsp *http.Response) (*ConfirmOrgSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmOrgSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissOrgSecurityFindingResponse parses an HTTP response from a DismissOrgSecurityFindingWithResponse call
+func ParseDismissOrgSecurityFindingResponse(rsp *http.Response) (*DismissOrgSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissOrgSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResolveOrgSecurityFindingResponse parses an HTTP response from a ResolveOrgSecurityFindingWithResponse call
+func ParseResolveOrgSecurityFindingResponse(rsp *http.Response) (*ResolveOrgSecurityFindingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResolveOrgSecurityFindingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -143132,6 +150034,157 @@ func ParseCreateUserRepositoryResponse(rsp *http.Response) (*CreateUserRepositor
 			headers.ETag = &value
 		}
 		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetMySecurityResponse parses an HTTP response from a GetMySecurityWithResponse call
+func ParseGetMySecurityResponse(rsp *http.Response) (*GetMySecurityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMySecurityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MySecurity
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSecurityAppealResponse parses an HTTP response from a CreateSecurityAppealWithResponse call
+func ParseCreateSecurityAppealResponse(rsp *http.Response) (*CreateSecurityAppealResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSecurityAppealResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMySecurityFindingsResponse parses an HTTP response from a ListMySecurityFindingsWithResponse call
+func ParseListMySecurityFindingsResponse(rsp *http.Response) (*ListMySecurityFindingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMySecurityFindingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityFindingPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

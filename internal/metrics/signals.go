@@ -1,6 +1,10 @@
 package metrics
 
-import "github.com/prometheus/client_golang/prometheus"
+import (
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+)
 
 var (
 	signalsWritten = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "signals_written_total",
@@ -27,3 +31,28 @@ func SignalsEnabled(on bool) {
 		signalsEnabled.Set(0)
 	}
 }
+
+var (
+	findingsRaised = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "findings_raised_total",
+		Help: "Security findings the detector raised, by rule and severity."}, []string{"rule", "severity"})
+	securityFreezes = prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Name: "security_freezes_total",
+		Help: "Credentials and principals an enforcing detection rule froze."})
+	securityRefused = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "security_refused_total",
+		Help: "Requests refused for security, by reason (frozen)."}, []string{"reason"})
+	detectLag = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Name: "detect_lag_seconds",
+		Help: "How long after it was recorded the detector read the last signal it read."})
+)
+
+func init() { Registry.MustRegister(findingsRaised, securityFreezes, securityRefused, detectLag) }
+
+// FindingRaised counts a finding raised by rule.
+func FindingRaised(rule, severity string) { findingsRaised.WithLabelValues(rule, severity).Inc() }
+
+// Frozen counts a freeze an enforcing rule made.
+func Frozen() { securityFreezes.Inc() }
+
+// SecurityRefused counts a request refused for reason.
+func SecurityRefused(reason string) { securityRefused.WithLabelValues(reason).Inc() }
+
+// DetectLag sets the detector's lag.
+func DetectLag(d time.Duration) { detectLag.Set(d.Seconds()) }

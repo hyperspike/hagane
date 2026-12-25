@@ -60,8 +60,10 @@ const (
 )
 
 // RunSignals runs the signal workers until ctx ends: the writer, the git
-// access consumer, and once a minute the anchors and, once a day,
-// partitions and retention. Without a signals database it returns at once.
+// access consumer, the detector, and once a minute the anchors and, once a
+// day, partitions and retention. Every replica writes its own signals;
+// the rest runs on one replica at a time (leader). Without a signals
+// database it returns at once.
 func (s *Server) RunSignals(ctx context.Context) {
 	if s.sigStore == nil {
 		return
@@ -70,28 +72,34 @@ func (s *Server) RunSignals(ctx context.Context) {
 	if gs, ok := s.git.(GitAccessStream); ok {
 		go func() {
 			for ctx.Err() == nil {
-				if err := s.ConsumeGitAccess(ctx, gs); err != nil && !errors.Is(err, context.Canceled) {
+				wait := time.Second
+				led, err := s.leader(ctx, "signals.git_access", func(ctx context.Context) error { return s.ConsumeGitAccess(ctx, gs) })
+				if err != nil && !errors.Is(err, context.Canceled) {
 					slog.Warn("signals: the git access stream stopped", "err", err)
+				}
+				if !led && err == nil {
+					wait = 15 * time.Second // another replica's
 				}
 				select {
 				case <-ctx.Done():
-				case <-time.After(time.Second):
+				case <-time.After(wait):
 				}
 			}
 		}()
 	}
+	go s.RunDetect(ctx)
 	var maintained time.Time
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
 		if now := s.now(); now.Sub(maintained) >= 24*time.Hour || now.YearDay() != maintained.YearDay() {
-			if err := s.MaintainSignals(ctx); err != nil {
+			if led, err := s.leader(ctx, "signals.maintain", s.MaintainSignals); err != nil {
 				slog.Warn("signals: maintenance", "err", err)
-			} else {
+			} else if led {
 				maintained = now
 			}
 		}
-		if err := s.AnchorSignals(ctx); err != nil && ctx.Err() == nil {
+		if _, err := s.leader(ctx, "signals.anchor", s.AnchorSignals); err != nil && ctx.Err() == nil {
 			slog.Warn("signals: anchoring", "err", err)
 		}
 		select {

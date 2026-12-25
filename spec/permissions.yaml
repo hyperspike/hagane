@@ -235,6 +235,12 @@ permissions:
   org.tokenapprovals.write:
     resource: org
     description: Approve, deny and revoke people's API tokens for the org.
+  org.security.read:
+    resource: org
+    description: See the security findings about the org, and the members' credentials that reach it.
+  org.security.write:
+    resource: org
+    description: Decide the org's security findings, and freeze, lift and revoke its members' credentials, in the org.
   org.tokenpolicy.write:
     resource: org
     description: Limit which API tokens may reach the org, by lifetime and scopes. A policy change, for every token at once.
@@ -328,6 +334,12 @@ permissions:
   enterprise.tokenpolicy.write:
     resource: enterprise
     description: Limit which API tokens may reach every org of the enterprise, by lifetime and scopes.
+  enterprise.security.read:
+    resource: enterprise
+    description: See the enterprise's security findings and detection rules, and its members' credentials.
+  enterprise.security.write:
+    resource: enterprise
+    description: Decide security findings, tune the detection rules, and freeze, lift and revoke members' credentials, in the whole enterprise.
   enterprise.ratelimits.read:
     resource: enterprise
     description: See the enterprise's rate limits and who is exempt from them.
@@ -507,7 +519,9 @@ scopes:
                   enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
   org:security:
     permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write,
-                  org.tokenapprovals.read, org.tokenapprovals.write]
+                  org.tokenapprovals.read, org.tokenapprovals.write, org.security.read, org.security.write]
+  enterprise:security:
+    permissions: [enterprise.security.read, enterprise.security.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
@@ -598,7 +612,7 @@ roles:
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write,
-                    org.projects.admin]
+                    org.projects.admin, org.security.read, org.security.write]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.
@@ -627,4 +641,5 @@ roles:
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
-                    enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
+                    enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
+                    enterprise.security.read, enterprise.security.write]

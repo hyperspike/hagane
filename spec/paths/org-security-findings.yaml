@@ -1,0 +1,26 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgSecurityFindings
+  summary: List the org's security findings
+  description: |
+    Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+  tags: [security]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+    - $ref: '../openapi.yaml#/components/parameters/SecurityFindingStateParam'
+    - $ref: '../openapi.yaml#/components/parameters/SecurityRuleFilterParam'
+    - $ref: '../openapi.yaml#/components/parameters/SecurityActorParam'
+  responses:
+    '200':
+      description: The findings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityFindingPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

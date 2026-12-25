@@ -49,9 +49,16 @@ func (s *Server) RunEmails(ctx context.Context, every time.Duration) {
 func (s *Server) Emails(ctx context.Context) error {
 	qs := s.store.Queries()
 	if s.mail == nil {
+		if _, err := s.leader(ctx, "email.security", func(ctx context.Context) error { return s.securityEmails(ctx, qs) }); err != nil {
+			return err
+		}
 		return qs.EmailDiscard(ctx)
 	}
 	defer s.mail.Close()
+	// One replica at a time, so that none is mailed twice.
+	if _, err := s.leader(ctx, "email.security", func(ctx context.Context) error { return s.securityEmails(ctx, qs) }); err != nil {
+		return err
+	}
 	for ctx.Err() == nil {
 		rows, err := qs.EmailTake(ctx, s.now())
 		if err != nil {
@@ -341,4 +348,67 @@ func (s *Server) UpdateOrganizationEmail(ctx context.Context, req api.UpdateOrga
 	st.resource = "org:" + req.Org
 	st.detail = map[string]any{"org": req.Org, "content": c, "was": was}
 	return api.UpdateOrganizationEmail200JSONResponse{Content: c}, nil
+}
+
+// --- security notices ---
+
+// securityEmails mails the security notices that are due (high and
+// critical findings, and appeals: security-signals.md §5.3), one message
+// each, saying only what happened and where to look: what was seen stays
+// on the forge. Without a mail server they're marked sent unsent.
+func (s *Server) securityEmails(ctx context.Context, qs *db.Queries) error {
+	for ctx.Err() == nil {
+		rows, err := qs.SecurityNoticesDue(ctx, 50)
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(rows))
+		for _, r := range rows {
+			if s.mail != nil && r.Address != "" {
+				err := s.mail.Send(ctx, s.securityMessage(r))
+				if errors.Is(err, mail.ErrRejected) {
+					slog.Warn("email: a security notice was refused, and is dropped", "err", err)
+				} else if err != nil {
+					if len(ids) > 0 {
+						_ = qs.SecurityNoticesSent(context.WithoutCancel(ctx), ids)
+					}
+					return err
+				}
+			}
+			ids = append(ids, r.ID)
+		}
+		if err := qs.SecurityNoticesSent(context.WithoutCancel(ctx), ids); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+func (s *Server) securityMessage(r db.SecurityNoticesDueRow) mail.Message {
+	link := s.baseURL + "/settings/security"
+	var subject, what string
+	switch r.Reason {
+	case "appeal":
+		subject = "[Hagane] " + r.AppealLogin + " appealed a freeze"
+		what = r.AppealLogin + " is frozen, and has appealed. Their message and the findings are on the forge."
+	case "subject":
+		subject = "[Hagane] Security: a " + r.Severity + " finding about you"
+		what = "Hagane's detector raised a " + r.Severity + " finding (" + r.RuleID + ") about your account. If it wasn't you, revoke what you don't recognise."
+	case "human":
+		subject = "[Hagane] Security: a " + r.Severity + " finding about your agent"
+		what = "Hagane's detector raised a " + r.Severity + " finding (" + r.RuleID + ") about an agent acting for you."
+	default:
+		subject = "[Hagane] Security: a " + r.Severity + " finding"
+		what = "Hagane's detector raised a " + r.Severity + " finding (" + r.RuleID + ") where you're responsible for security."
+	}
+	host := "hagane.invalid"
+	if u, err := url.Parse(s.baseURL); err == nil && u.Hostname() != "" {
+		host = u.Hostname()
+	}
+	text := fmt.Sprintf("%s\n\nSee it: %s\n\n-- \nSecurity notices are always mailed when they're high or critical.\n", what, link)
+	return mail.Message{To: r.Address, Subject: subject, Date: s.now(), Text: text, Header: [][2]string{
+		{"Message-ID", fmt.Sprintf("<security.%s@%s>", r.ID, host)},
+		{"Auto-Submitted", "auto-generated"},
+		{"X-Hagane-Reason", "security-" + r.Reason},
+	}}
 }

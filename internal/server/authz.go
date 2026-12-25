@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -29,6 +30,10 @@ type Principal struct {
 	// principal's own, or an agent's human's. "" until that account is
 	// synced to gitdb, and then the calls are the service account's alone.
 	GitdbUser string
+	// Frozen is what of the caller is frozen in the enterprise
+	// (credential, principal, or human for an agent whose person is), and
+	// FrozenReason why; "" when nothing is (security-signals.md §5.2).
+	Frozen, FrozenReason string
 }
 
 // Credential is how the caller authenticated. A credential narrows what its
@@ -41,6 +46,9 @@ type Credential struct {
 	Perms []string
 	// Repos limits a fine-grained token to these repo ids.
 	Repos []string
+	// DormantDays is how long it had gone unused, when that was 30 days or
+	// more before this use.
+	DormantDays int
 }
 
 type ctxKey int
@@ -158,6 +166,10 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			return nil, problem(http.StatusInternalServerError, "internal", "operation has no metadata")
 		}
 		p, cred := principalFrom(ctx), credentialFrom(ctx)
+		if p != nil && p.Frozen != "" && !(cred != nil && cred.Kind == "session" && frozenAllowed[operationID]) {
+			metrics.SecurityRefused("frozen")
+			return nil, frozenProblem(p)
+		}
 		switch meta.Resource {
 		case "repo":
 			arg := db.AuthorizeRepoParams{Owner: r.PathValue("owner"), Name: r.PathValue("repo")}
@@ -373,6 +385,7 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 		if err := s.record(ctx, rec, approvedBy); err != nil {
 			return nil, internalError(err)
 		}
+		s.auditSignals(ctx, r, meta.AuditEvent, st)
 		// After the audit record: the audit lock, then the outbox's.
 		if err := s.writeEvents(ctx, st.events); err != nil {
 			return nil, internalError(err)

@@ -105,6 +105,9 @@ func (l *Limiter) Take(ctx context.Context, class Class, id string, cost int) Re
 
 // TakeBudget is Take with budget b in place of class's: an enterprise's.
 func (l *Limiter) TakeBudget(ctx context.Context, class Class, id string, cost int, b Budget) Result {
+	if l.throttled(ctx, id) {
+		b = Budget{PerHour: b.PerHour / ThrottleFactor, Burst: math.Max(1, b.Burst/ThrottleFactor)}
+	}
 	rate := b.PerHour / float64(time.Hour/time.Millisecond) // tokens a millisecond
 	key := "hagane:rl:" + string(class) + ":" + id
 	var tokens float64
@@ -175,10 +178,11 @@ func (s *valkeyStore) take(ctx context.Context, key string, rate, burst, cost fl
 
 // memoryStore is buckets in this process, swept of full ones.
 type memoryStore struct {
-	mu       sync.Mutex
-	buckets  map[string]*bucket
-	refusals map[string]*window
-	swept    time.Time
+	mu        sync.Mutex
+	buckets   map[string]*bucket
+	refusals  map[string]*window
+	throttles map[string]throttle
+	swept     time.Time
 }
 
 type bucket struct {
@@ -188,7 +192,7 @@ type bucket struct {
 }
 
 func newMemoryStore() *memoryStore {
-	return &memoryStore{buckets: map[string]*bucket{}, refusals: map[string]*window{}}
+	return &memoryStore{buckets: map[string]*bucket{}, refusals: map[string]*window{}, throttles: map[string]throttle{}}
 }
 
 func (s *memoryStore) take(key string, rate, burst, cost float64, now time.Time) (float64, bool) {
@@ -220,6 +224,71 @@ func (s *memoryStore) take(key string, rate, burst, cost float64, now time.Time)
 	}
 	b.full = now.Add(time.Duration(math.Ceil((burst-b.tokens)/rate)) * time.Millisecond)
 	return b.tokens, allowed
+}
+
+// ThrottleFactor is how much smaller a throttled caller's budget is.
+const ThrottleFactor = 10
+
+// throttleCache is how long a process takes a throttle's state as it last
+// read it from Valkey.
+const throttleCache = 10 * time.Second
+
+// Throttle cuts id's budget, in every class, to a tenth for d: the
+// detector's throttle response (security-signals.md §5.2). id is a
+// principal's id, or ip:<address> for callers with no credential.
+func (l *Limiter) Throttle(ctx context.Context, id string, d time.Duration) {
+	until := l.now().Add(d)
+	l.local.mu.Lock()
+	l.local.throttles[id] = throttle{until: until, checked: l.now()}
+	l.local.mu.Unlock()
+	if l.shared == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	cmd := l.shared.c.B().Set().Key("hagane:rl:throttle:" + id).Value("1").PxMilliseconds(d.Milliseconds()).Build()
+	if err := l.shared.c.Do(ctx, cmd).Error(); err != nil {
+		metrics.CacheError("ratelimit")
+		slog.WarnContext(ctx, "rate limits: valkey", "err", err)
+	}
+}
+
+// throttled says whether id is throttled: by this process's last look,
+// for throttleCache, then by Valkey's.
+func (l *Limiter) throttled(ctx context.Context, id string) bool {
+	now := l.now()
+	l.local.mu.Lock()
+	t, ok := l.local.throttles[id]
+	l.local.mu.Unlock()
+	if ok && now.Before(t.until) {
+		return true
+	}
+	if l.shared == nil || (ok && now.Sub(t.checked) < throttleCache) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	ms, err := l.shared.c.Do(ctx, l.shared.c.B().Pttl().Key("hagane:rl:throttle:"+id).Build()).AsInt64()
+	if err != nil {
+		metrics.CacheError("ratelimit")
+		slog.WarnContext(ctx, "rate limits: valkey", "err", err)
+		return false
+	}
+	t = throttle{checked: now}
+	if ms > 0 {
+		t.until = now.Add(time.Duration(ms) * time.Millisecond)
+	}
+	l.local.mu.Lock()
+	if len(l.local.throttles) > 100_000 {
+		l.local.throttles = map[string]throttle{}
+	}
+	l.local.throttles[id] = t
+	l.local.mu.Unlock()
+	return ms > 0
+}
+
+type throttle struct {
+	until, checked time.Time
 }
 
 // RefusalWindow is how long after a principal's first refusal its next

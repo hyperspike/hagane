@@ -1,0 +1,18 @@
+get:
+  operationId: getMySecurity
+  summary: Get your security state
+  description: |
+    Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+  tags: [security]
+  x-permission: user.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: Your security state.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/MySecurity'}
+    '401': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

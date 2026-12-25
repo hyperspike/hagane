@@ -1,0 +1,21 @@
+post:
+  operationId: createSecurityAppeal
+  summary: Appeal a freeze
+  description: |
+    Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+  tags: [security]
+  x-permission: user.read
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: security.appealed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAppeal'}
+  responses:
+    '204': {description: Sent.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

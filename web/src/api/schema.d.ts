@@ -1179,6 +1179,646 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/security/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's security findings
+         * @description Findings the detection rules raised, newest first. All of the enterprise's.
+         */
+        get: operations["listEnterpriseSecurityFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/findings/{finding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a security finding */
+        get: operations["getEnterpriseSecurityFinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/findings/{finding_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a security finding
+         * @description A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+         */
+        post: operations["dismissEnterpriseSecurityFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/findings/{finding_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a security finding
+         * @description A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+         */
+        post: operations["confirmEnterpriseSecurityFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/findings/{finding_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a security finding
+         * @description Dealt with. A dismissed or resolved finding is decided: 409.
+         */
+        post: operations["resolveEnterpriseSecurityFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a member's credentials
+         * @description Their sessions, tokens and SSH keys, and whether they or any is frozen.
+         */
+        get: operations["listEnterpriseMemberCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a member's credential
+         * @description Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+         */
+        delete: operations["revokeEnterpriseMemberCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze a member's credential
+         * @description Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+         */
+        post: operations["freezeEnterpriseMemberCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unfreeze a member's credential
+         * @description Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+         */
+        post: operations["unfreezeEnterpriseMemberCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze a member
+         * @description Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+         */
+        post: operations["freezeEnterpriseMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unfreeze a member
+         * @description Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+         */
+        post: operations["unfreezeEnterpriseMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's security findings
+         * @description Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+         */
+        get: operations["listOrgSecurityFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/findings/{finding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a security finding */
+        get: operations["getOrgSecurityFinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/findings/{finding_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a security finding
+         * @description A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+         */
+        post: operations["dismissOrgSecurityFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/findings/{finding_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a security finding
+         * @description A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+         */
+        post: operations["confirmOrgSecurityFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/findings/{finding_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a security finding
+         * @description Dealt with. A dismissed or resolved finding is decided: 409.
+         */
+        post: operations["resolveOrgSecurityFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a member's credentials
+         * @description Their sessions, tokens and SSH keys that reach the org (not tokens confined to other orgs' repos), and whether they or any is frozen, in the enterprise or the org.
+         */
+        get: operations["listOrgMemberCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}/credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a member's credential
+         * @description Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+         */
+        delete: operations["revokeOrgMemberCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}/credentials/{credential_id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze a member's credential
+         * @description Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+         */
+        post: operations["freezeOrgMemberCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unfreeze a member's credential
+         * @description Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+         */
+        post: operations["unfreezeOrgMemberCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze a member
+         * @description Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+         */
+        post: operations["freezeOrgMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/members/{login}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unfreeze a member
+         * @description Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+         */
+        post: operations["unfreezeOrgMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's detection rules
+         * @description The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+         */
+        get: operations["listEnterpriseSecurityRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Tune a detection rule
+         * @description Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+         */
+        patch: operations["updateEnterpriseSecurityRule"];
+        trace?: never;
+    };
+    "/user/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get your security state
+         * @description Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+         */
+        get: operations["getMySecurity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/security/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the security findings about you
+         * @description Findings about you or your agents, newest first, with what was done. It answers while you're frozen.
+         */
+        get: operations["listMySecurityFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/security/appeal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appeal a freeze
+         * @description Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+         */
+        post: operations["createSecurityAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/trust-domains": {
         parameters: {
             query?: never;
@@ -15474,6 +16114,202 @@ export interface components {
         SightingList: {
             items: components["schemas"]["Sighting"][];
         };
+        /**
+         * @description What a detection rule raised (security-signals.md §5.1). A finding is
+         *     added to, not raised again, while its rule keeps matching for the same
+         *     group within the rule's window.
+         */
+        SecurityFinding: {
+            /** Format: uuid */
+            id: string;
+            /** @description The rule's id: repo-fan-out, new-network... */
+            rule: string;
+            /** @enum {string} */
+            severity: "low" | "medium" | "high" | "critical";
+            state: components["schemas"]["SecurityFindingState"];
+            /**
+             * @description The rule's mode when it was raised.
+             * @enum {string}
+             */
+            mode: "notify" | "enforce";
+            /** @description What was done: notified, froze_credential, froze_principal or throttled. */
+            response: string;
+            /** @description The org every signal was in; empty for none. */
+            org: string;
+            /** @description The login of whom it's about, now; empty for an address. */
+            actor: string;
+            actor_kind: string;
+            /** @description The credential, a uuid; empty for none. */
+            credential_id: string;
+            run: string;
+            source_ip: string;
+            /** @description What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>. */
+            group: string;
+            /** Format: date-time */
+            first_at: string;
+            /** Format: date-time */
+            last_at: string;
+            /** Format: int64 */
+            count: number;
+            evidence: components["schemas"]["SecurityEvidence"];
+            /** @description Who decided it; empty while open. */
+            decided_by: string;
+            /** Format: date-time */
+            decided_at?: string;
+            note: string;
+        };
+        /** @enum {string} */
+        SecurityFindingState: "open" | "dismissed" | "confirmed" | "resolved";
+        SecurityEvidence: {
+            /** @description The signals' ids, at most 100, oldest first. */
+            signals: number[];
+            /**
+             * @description By kind: count, window, threshold, and for distinct rules field and
+             *     up to 20 values; for first_seen rules field and value (which
+             *     dismissing makes known), with network, asn_name and network_tags.
+             */
+            summary: {
+                [key: string]: unknown;
+            };
+        };
+        SecurityFindingPage: {
+            items: components["schemas"]["SecurityFinding"][];
+            next_cursor?: string;
+        };
+        SecurityDecision: {
+            note?: string;
+        };
+        /**
+         * @description A built-in detection rule and the enterprise's settings for it
+         *     (security-signals.md §4.3). Built-ins run in notify until they're tuned:
+         *     recommended_mode is where each goes after.
+         */
+        SecurityRule: {
+            id: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            kind: "threshold" | "distinct" | "first_seen" | "sequence";
+            /** @enum {string} */
+            severity: "low" | "medium" | "high" | "critical";
+            /** @enum {string} */
+            response: "notify" | "throttle" | "freeze_credential" | "freeze_principal";
+            mode: components["schemas"]["SecurityRuleMode"];
+            recommended_mode: components["schemas"]["SecurityRuleMode"];
+            limits: components["schemas"]["SecurityRuleLimit"][];
+            /** @description Logins of the principals it never fires for. */
+            exclusions: string[];
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /** @enum {string} */
+        SecurityRuleMode: "off" | "notify" | "enforce";
+        SecurityRuleLimit: {
+            /** @enum {string} */
+            group: "principal" | "credential" | "address" | "repo";
+            /** Format: int64 */
+            window_seconds: number;
+            threshold: number;
+            default_threshold: number;
+            /** @description Only callers with no credential. */
+            anonymous: boolean;
+            /** @description This limit's response, when it isn't the rule's. */
+            response: string;
+        };
+        SecurityRuleList: {
+            items: components["schemas"]["SecurityRule"][];
+        };
+        UpdateSecurityRule: {
+            mode?: components["schemas"]["SecurityRuleMode"];
+            /** @description One per limit, in the rule's order; 0 keeps a limit's default. An empty list resets them all. */
+            thresholds?: number[];
+            /** @description Logins of the enterprise's principals; replaces the list. */
+            exclusions?: string[];
+        };
+        MemberCredential: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "session" | "token" | "ssh_key";
+            /** @description A token's name, an SSH key's title. */
+            name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Frozen in the whole enterprise. */
+            frozen: boolean;
+            /** Format: date-time */
+            frozen_at?: string;
+            frozen_reason: string;
+            /** @description Frozen in this org (org endpoints only). */
+            org_frozen: boolean;
+        };
+        MemberCredentialList: {
+            login: string;
+            /** @description The member is frozen in the whole enterprise. */
+            frozen: boolean;
+            /** Format: date-time */
+            frozen_at?: string;
+            frozen_reason: string;
+            /** @description The member is frozen in this org (org endpoints only). */
+            org_frozen: boolean;
+            items: components["schemas"]["MemberCredential"][];
+        };
+        FreezeRequest: {
+            /** @description Shown to the person, on their security page. */
+            reason?: string;
+        };
+        UnfreezeRequest: {
+            /**
+             * @description What the finding that froze it becomes, if one did: resolved by default.
+             * @enum {string}
+             */
+            finding_state?: "resolved" | "dismissed";
+        };
+        FreezeResult: {
+            /** @description False when it already was. */
+            changed: boolean;
+        };
+        /** @description Your freezes, and what security findings and appeals have told you. */
+        MySecurity: {
+            /** @description You, or a credential of yours, are frozen somewhere. */
+            frozen: boolean;
+            freezes: components["schemas"]["MyFreeze"][];
+            notices: components["schemas"]["SecurityNotice"][];
+        };
+        MyFreeze: {
+            /** @description The org it's in; empty for the whole enterprise. */
+            org: string;
+            /** @description The credential frozen, a uuid; empty for you. */
+            credential_id: string;
+            /** Format: date-time */
+            frozen_at: string;
+            reason: string;
+            appealed: boolean;
+        };
+        SecurityNotice: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+             * @enum {string}
+             */
+            reason: "owner" | "subject" | "human" | "appeal";
+            /** Format: date-time */
+            at: string;
+            read: boolean;
+            finding_id: string;
+            rule: string;
+            severity: string;
+            appeal_from: string;
+            appeal_message: string;
+        };
+        SecurityAppeal: {
+            message: string;
+        };
         AuditEvent: {
             /**
              * Format: int64
@@ -16615,6 +17451,15 @@ export interface components {
         /** @description Branch name. A name containing `/` is sent with each `/` escaped as `%2F`. */
         BranchParam: string;
         CheckRunIDParam: string;
+        SecurityFindingParam: string;
+        SecurityRuleParam: string;
+        /** @description A session's, token's or SSH key's id. */
+        MemberCredentialParam: string;
+        SecurityFindingStateParam: components["schemas"]["SecurityFindingState"];
+        /** @description Only this rule's. */
+        SecurityRuleFilterParam: string;
+        /** @description Only those about this login. */
+        SecurityActorParam: string;
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         CursorParam: string;
         LimitParam: number;
@@ -19044,6 +19889,806 @@ export interface operations {
             };
             401: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseSecurityFindings: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+                state?: components["parameters"]["SecurityFindingStateParam"];
+                /** @description Only this rule's. */
+                rule?: components["parameters"]["SecurityRuleFilterParam"];
+                /** @description Only those about this login. */
+                actor?: components["parameters"]["SecurityActorParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFindingPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    dismissEnterpriseSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SecurityDecision"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    confirmEnterpriseSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SecurityDecision"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resolveEnterpriseSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SecurityDecision"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseMemberCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberCredentialList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeEnterpriseMemberCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    freezeEnterpriseMemberCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unfreezeEnterpriseMemberCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UnfreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    freezeEnterpriseMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unfreezeEnterpriseMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UnfreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgSecurityFindings: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+                state?: components["parameters"]["SecurityFindingStateParam"];
+                /** @description Only this rule's. */
+                rule?: components["parameters"]["SecurityRuleFilterParam"];
+                /** @description Only those about this login. */
+                actor?: components["parameters"]["SecurityActorParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFindingPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    dismissOrgSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SecurityDecision"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    confirmOrgSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SecurityDecision"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resolveOrgSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                finding_id: components["parameters"]["SecurityFindingParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SecurityDecision"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgMemberCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberCredentialList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeOrgMemberCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    freezeOrgMemberCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unfreezeOrgMemberCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+                /** @description A session's, token's or SSH key's id. */
+                credential_id: components["parameters"]["MemberCredentialParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UnfreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    freezeOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unfreezeOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UnfreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreezeResult"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseSecurityRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateEnterpriseSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSecurityRule"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getMySecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your security state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySecurity"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMySecurityFindings: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFindingPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createSecurityAppeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityAppeal"];
+            };
+        };
+        responses: {
+            /** @description Sent. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

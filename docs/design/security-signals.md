@@ -433,6 +433,21 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
 3. **Findings, freezing, built-in rules.**
    - The rule engine (in-line and streaming), findings, notifications, frozen state, and owners' credential management.
    - Built-ins ship in `notify` for one release on our own instance, to tune thresholds, then switch to their default modes.
+   - Built 2026-12-25 (Hagane 00159):
+     - The rule engine is `internal/detect`. It runs streaming only, in the detector, which reads the signals table by `recorded_at` on one replica at a time (an advisory lock) and rebuilds its counts from the last day when it takes over.
+     - Nine built-ins: repo-fan-out, bulk-publicise, create-then-publicise, new-network, hosting-asn, dormant-credential, credential-after-risk, refusal-burst and token-probe. `repo.created`, `repo.exposed` and `credential.created` signals now come from the audit middleware.
+     - Findings with evidence, raised once per window and added to after.
+     - Notices to the scope's security readers, to the subject, or to an agent's person. High and critical findings, and appeals, are mailed link-only.
+     - Frozen state on principals, credentials, SSH keys and org freezes. It holds over the API (403 `frozen`; a session may still reach its security page and appeal), git, LFS and the registry.
+     - Enforce responses are freezing a credential or principal, and throttling (a tenth of the budget for the rule's window).
+     - Owners list, decide, freeze, thaw and revoke members' credentials, for the enterprise and for an org. Dismissing a first_seen finding makes its value known.
+     - The rules API is `GET/PATCH /enterprises/{e}/security/rules`, covering mode, thresholds and exclusions.
+     - 27 operations. The new `org.security.*` and `enterprise.security.*` permissions are granted to the org and enterprise owner roles.
+   - Not in this slice:
+     - In-line rules at request time, which would refuse before the response.
+     - The workflow-*, release-tag-moved, leaked-token-push, enumeration and impossible-travel rules, whose signals aren't recorded yet.
+     - Findings as stream classes (OCSF 2004).
+     - Unfreezing from the CLI.
 4. **The pages.** Your security page, and the org and enterprise pages.
 5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.
 6. **Custom rules.** CRUD over the API and MCP, the test runner, Sigma import and export.

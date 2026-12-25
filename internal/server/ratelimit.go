@@ -323,7 +323,9 @@ func (s *Server) rateCaller(r *http.Request) (ratelimit.Class, string, *authResu
 	if strings.HasPrefix(secret, gitdbToken) {
 		return "none", "", nil // gitdb's own, checked there
 	}
-	p, c, err := s.authenticate(r.Context(), secret)
+	// The lookup bearerAuth reuses: a frozen caller's too, which spends its
+	// own budget on being refused.
+	p, c, err := s.lookup(r.Context(), secret)
 	if err != nil {
 		return byAddress()
 	}

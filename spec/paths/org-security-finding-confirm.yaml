@@ -1,0 +1,26 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/SecurityFindingParam'
+post:
+  operationId: confirmOrgSecurityFinding
+  summary: Confirm a security finding
+  description: |
+    A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+  tags: [security]
+  x-permission: org.security.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: security.finding.confirmed}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SecurityDecision'}
+  responses:
+    '200':
+      description: The finding.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityFinding'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

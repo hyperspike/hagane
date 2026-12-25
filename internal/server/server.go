@@ -276,8 +276,23 @@ func validator(prefix string, bodyless bool) func(http.Handler) http.Handler {
 
 // authenticate looks a secret up. A missing, revoked or expired credential
 // is nil, as is any store error (logged as a 401 to the caller, not a 500,
-// so a probe learns nothing).
+// so a probe learns nothing). So is a frozen one: only the API's own
+// authentication (lookup) tells its caller why (403 frozen), and lets a
+// frozen person's session reach their security page.
 func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *Credential, error) {
+	p, c, err := s.lookup(ctx, secret)
+	if p != nil && p.Frozen != "" {
+		return nil, nil, err
+	}
+	return p, c, err
+}
+
+// dormantAfter is how long unused a credential's next use is dormant
+// (the dormant-credential rule, security-signals.md §4.3).
+const dormantAfter = 30 * 24 * time.Hour
+
+// lookup is authenticate, frozen credentials and principals included.
+func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Credential, error) {
 	// RateLimit has looked this secret up already.
 	if a, ok := ctx.Value(authKey).(*authResult); ok && a.secret == secret {
 		return a.p, a.c, nil
@@ -304,18 +319,21 @@ func (s *Server) authenticate(ctx context.Context, secret string) (*Principal, *
 		return nil, nil, err
 	}
 	p := &Principal{ID: row.PrincipalID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String(),
-		GitdbUser: row.GitdbUser}
+		GitdbUser: row.GitdbUser, Frozen: row.Frozen, FrozenReason: row.FrozenReason}
 	if row.Kind == "agent" {
 		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
 	}
+	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions}
 	// Use keeps a session from going idle and tells admins a token is
 	// live; the function writes at most once a minute.
 	if now := s.now(); now.Sub(row.LastUsedAt) > time.Minute {
+		if !row.LastUsedAt.Equal(time.Unix(0, 0)) && now.Sub(row.LastUsedAt) >= dormantAfter {
+			c.DormantDays = int(now.Sub(row.LastUsedAt) / (24 * time.Hour))
+		}
 		if err := s.store.Queries().TouchCredential(ctx, db.TouchCredentialParams{ID: row.CredentialID, At: now}); err != nil {
 			return nil, nil, err
 		}
 	}
-	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions}
 	for _, id := range row.RepoIds {
 		c.Repos = append(c.Repos, id.String())
 	}
@@ -330,7 +348,7 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 			var c *Credential
 			var err error
 			if ok {
-				p, c, err = s.authenticate(r.Context(), tok)
+				p, c, err = s.lookup(r.Context(), tok)
 			}
 			if err != nil {
 				writeProblem(w, r, internalError(err))
@@ -354,7 +372,7 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 func (s *Server) sessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ck, err := r.Cookie("__Host-session"); err == nil {
-			p, c, err := s.authenticate(r.Context(), ck.Value)
+			p, c, err := s.lookup(r.Context(), ck.Value)
 			if err != nil {
 				writeProblem(w, r, internalError(err))
 				return
@@ -377,6 +395,17 @@ type reqTx struct {
 	q  *db.Queries
 	// caller is who the tx runs as, for work that outlives it (a stream).
 	caller store.Caller
+	// after runs once the transaction commits: what mustn't happen for a
+	// change that rolls back (afterCommit).
+	after *[]func()
+}
+
+// afterCommit runs f once the request's transaction has committed; never
+// if it rolls back.
+func afterCommit(ctx context.Context, f func()) {
+	if t, _ := ctx.Value(txKey).(*reqTx); t != nil && t.after != nil {
+		*t.after = append(*t.after, f)
+	}
 }
 
 func txFrom(ctx context.Context) *reqTx {
@@ -402,7 +431,7 @@ func savepoint(ctx context.Context, f func(ctx context.Context) error) error {
 	}
 	st := stateFrom(ctx)
 	events := len(st.events)
-	if err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: db.New(tx)})); err != nil {
+	if err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: db.New(tx), after: txFrom(ctx).after})); err != nil {
 		st.events = st.events[:events]
 		if rerr := tx.Rollback(context.WithoutCancel(ctx)); rerr != nil {
 			return internalError(errors.Join(err, rerr))
@@ -438,11 +467,15 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		}
 		// The tx outlives nothing: a streamed body (RawBlob) reads from gitdb.
 		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-		resp, err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs, caller: c}), w, r, req)
+		var after []func()
+		resp, err := f(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs, caller: c, after: &after}), w, r, req)
 		var pending *approvalPending
 		if err == nil || errors.As(err, &pending) {
 			if cerr := tx.Commit(ctx); cerr != nil {
 				return nil, internalError(cerr)
+			}
+			for _, a := range after {
+				a()
 			}
 		}
 		return resp, err

@@ -130,6 +130,8 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
 		}
 		switch {
+		case k.Kind == "frozen":
+			return p.deny("this SSH key is frozen: see your security page"), nil
 		case k.Kind == "deploy" && req.GetActingForPrincipalId() == 0:
 			resp, err := p.checkDeployKey(ctx, req, k)
 			if err != nil {
@@ -185,6 +187,12 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		if why != "" {
 			return &authzv1.CheckResponse{Allow: false, Reason: why, Ttl: durationpb.New(p.opt.TTL)}, nil
 		}
+	}
+	if from.Frozen {
+		// security-signals.md §5.2: frozen, in the enterprise or the
+		// repo's org, the principal does nothing over git.
+		return &authzv1.CheckResponse{Allow: false, Reason: "your account is frozen here: see your security page",
+			Ttl: durationpb.New(p.opt.TTL)}, nil
 	}
 	row := db.GitdbCheckRow{Known: from.Known, Kind: from.Kind, DefaultBranch: from.DefaultBranch, RepoFound: from.RepoFound, Perms: from.Perms}
 	allow, reason := Decide(req.GetOp(), req.GetRef(), row)

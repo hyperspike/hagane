@@ -303,26 +303,30 @@ type CommitStatus struct {
 }
 
 type Credential struct {
-	ID          uuid.UUID
-	PrincipalID uuid.UUID
-	Kind        string
-	SecretHash  []byte
-	Permissions []string
-	RepoIds     []uuid.UUID
-	CreatedAt   time.Time
-	ExpiresAt   *time.Time
-	RevokedAt   *time.Time
-	ProviderID  *uuid.UUID
-	IdleTimeout pgtype.Interval
-	LastUsedAt  *time.Time
-	Amr         []string
-	Acr         *string
-	Name        string
-	CreatedBy   *uuid.UUID
-	Run         string
-	TaskID      *int64
-	SourceIp    string
-	UserAgent   string
+	ID            uuid.UUID
+	PrincipalID   uuid.UUID
+	Kind          string
+	SecretHash    []byte
+	Permissions   []string
+	RepoIds       []uuid.UUID
+	CreatedAt     time.Time
+	ExpiresAt     *time.Time
+	RevokedAt     *time.Time
+	ProviderID    *uuid.UUID
+	IdleTimeout   pgtype.Interval
+	LastUsedAt    *time.Time
+	Amr           []string
+	Acr           *string
+	Name          string
+	CreatedBy     *uuid.UUID
+	Run           string
+	TaskID        *int64
+	SourceIp      string
+	UserAgent     string
+	FrozenAt      *time.Time
+	FrozenBy      *uuid.UUID
+	FrozenFinding *uuid.UUID
+	FrozenReason  string
 }
 
 type DeletedBranch struct {
@@ -1096,6 +1100,18 @@ type Org struct {
 	TokenRequireApproval bool
 }
 
+type OrgFreeze struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	PrincipalID  uuid.UUID
+	CredentialID *uuid.UUID
+	FrozenAt     time.Time
+	FrozenBy     *uuid.UUID
+	FindingID    *uuid.UUID
+	Reason       string
+}
+
 type OrgMember struct {
 	OrgID       uuid.UUID
 	PrincipalID uuid.UUID
@@ -1179,6 +1195,10 @@ type Principal struct {
 	SpiffeID       *string
 	PurgedAt       *time.Time
 	DeletedWithOrg bool
+	FrozenAt       *time.Time
+	FrozenBy       *uuid.UUID
+	FrozenFinding  *uuid.UUID
+	FrozenReason   string
 }
 
 type Project struct {
@@ -1649,6 +1669,68 @@ type SearchReplica struct {
 	Ready bool
 }
 
+type SecurityAppeal struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	FrozenAt     time.Time
+	Message      string
+	At           time.Time
+}
+
+type SecurityBaseline struct {
+	EnterpriseID uuid.UUID
+	RuleID       string
+	GroupKey     string
+	Value        string
+	FindingID    *uuid.UUID
+	AddedAt      time.Time
+}
+
+type SecurityFinding struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RuleID       string
+	Severity     string
+	GroupKey     string
+	Mode         string
+	PrincipalID  *uuid.UUID
+	CredentialID *uuid.UUID
+	Run          string
+	SourceIp     string
+	FirstAt      time.Time
+	LastAt       time.Time
+	Count        int64
+	Evidence     []byte
+	Response     string
+	State        string
+	DecidedBy    *uuid.UUID
+	DecidedAt    *time.Time
+	Note         string
+}
+
+type SecurityNotice struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	FindingID   *uuid.UUID
+	AppealID    *uuid.UUID
+	Reason      string
+	At          time.Time
+	ReadAt      *time.Time
+	Email       string
+}
+
+type SecurityRuleSetting struct {
+	EnterpriseID uuid.UUID
+	RuleID       string
+	Mode         *string
+	Thresholds   []int32
+	Exclusions   []uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    *uuid.UUID
+}
+
 type SigningKey struct {
 	Kid        string
 	PrivateKey []byte
@@ -1732,14 +1814,18 @@ type TokenScope struct {
 }
 
 type UserSshKey struct {
-	ID          uuid.UUID
-	PrincipalID uuid.UUID
-	Title       string
-	PublicKey   string
-	Fingerprint string
-	GitdbID     int64
-	CreatedAt   time.Time
-	DeletedAt   *time.Time
+	ID            uuid.UUID
+	PrincipalID   uuid.UUID
+	Title         string
+	PublicKey     string
+	Fingerprint   string
+	GitdbID       int64
+	CreatedAt     time.Time
+	DeletedAt     *time.Time
+	FrozenAt      *time.Time
+	FrozenBy      *uuid.UUID
+	FrozenFinding *uuid.UUID
+	FrozenReason  string
 }
 
 type Webhook struct {

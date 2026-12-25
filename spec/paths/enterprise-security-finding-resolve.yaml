@@ -1,0 +1,26 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/SecurityFindingParam'
+post:
+  operationId: resolveEnterpriseSecurityFinding
+  summary: Resolve a security finding
+  description: |
+    Dealt with. A dismissed or resolved finding is decided: 409.
+  tags: [security]
+  x-permission: enterprise.security.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: security.finding.resolved}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SecurityDecision'}
+  responses:
+    '200':
+      description: The finding.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityFinding'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

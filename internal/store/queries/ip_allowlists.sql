@@ -19,7 +19,7 @@ SELECT (NOT coalesce(hagane_ip_allows_enterprise(hagane_current_enterprise(), ha
 SELECT coalesce(known, false)::boolean AS known, coalesce(kind, '')::text AS kind,
   coalesce(default_branch, '')::text AS default_branch, (perms IS NOT NULL)::boolean AS repo_found,
   coalesce(perms, '{}')::text[] AS perms,
-  coalesce(ip_refused, false)::boolean AS ip_refused
+  coalesce(ip_refused, false)::boolean AS ip_refused, coalesce(frozen, false)::boolean AS frozen
 FROM hagane_gitdb_check_from(sqlc.arg(principal)::bigint, sqlc.arg(repo)::bigint, nullif(sqlc.arg(ip)::text, '')::inet);
 
 -- name: GitdbIPAllows :one

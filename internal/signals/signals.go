@@ -33,7 +33,7 @@ import (
 	"github.com/hyperspike/hagane/internal/metrics"
 )
 
-// Classes recorded in slice 1.
+// Classes.
 const (
 	GitAccess       = "git.access"       // a clone, fetch or ref advertisement (gitdb)
 	GitRefused      = "git.refused"      // refused at gitdb's door, or a pushed ref refused
@@ -42,6 +42,10 @@ const (
 	ArchiveDownload = "archive.download" // a source archive or release asset downloaded
 	APIRefused      = "api.refused"      // an API request refused: 401, 403, 429, or a hidden repo's 404
 	CredentialUse   = "credential.use"   // a credential used from a new place, or again an hour later (§3.1)
+	// From the API's audit records, once the change commits (slice 3):
+	RepoCreated       = "repo.created"       // a repo made
+	RepoExposed       = "repo.exposed"       // a repo made public (detail.how visibility), or a transfer out begun (transfer)
+	CredentialCreated = "credential.created" // a token or key added: detail.kind, and detail.created_id when it's a credential
 )
 
 // Outcomes.
@@ -237,6 +241,49 @@ func (s *Store) Recorded(ctx context.Context, eid uuid.UUID, classes []string, a
 		return err
 	})
 	return out, err
+}
+
+// Stream is every enterprise's signals recorded after (at, id), in the
+// order they were recorded, as the detector reads them: the next limit of
+// those recorded lag or longer ago by the database's clock, so that a
+// batch still committing isn't passed over.
+func (s *Store) Stream(ctx context.Context, at time.Time, id int64, lag time.Duration, limit int) ([]Signal, error) {
+	if s == nil {
+		return nil, nil
+	}
+	var out []Signal
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.signals_worker', 'on', true)`); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT id, `+strings.Join(columns, ", ")+`, recorded_at FROM signals
+			WHERE (recorded_at, id) > ($1, $2) AND recorded_at < now() - make_interval(secs => $3)
+			ORDER BY recorded_at, id LIMIT $4`, at, id, lag.Seconds(), limit)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, scanSignal)
+		return err
+	})
+	return out, err
+}
+
+// SeenBefore says whether credential was sighted before at from asn (when
+// not 0) or else network: what a first_seen rule compares (§4.3).
+func (s *Store) SeenBefore(ctx context.Context, eid, credential uuid.UUID, asn int64, network string, at time.Time) (bool, error) {
+	if s == nil {
+		return false, nil
+	}
+	var seen bool
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sightings WHERE enterprise_id = $1 AND credential_id = $2
+			AND CASE WHEN $3::bigint <> 0 THEN asn = $3 ELSE network = $4 END AND first_seen < $5)`,
+			eid, credential, asn, network, at).Scan(&seen)
+	})
+	return seen, err
 }
 
 func scanSignal(row pgx.CollectableRow) (Signal, error) {

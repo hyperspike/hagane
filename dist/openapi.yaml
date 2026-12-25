@@ -90,6 +90,11 @@ tags:
       changed. Clones and fetches, refusals, and downloads, kept in a
       database of their own for the enterprise's signal retention. An hour
       of them is anchored in the audit chain once it has passed.
+  - name: security
+    description: |
+      Detection and response: findings the rules raise from security
+      signals, the enterprise's settings for each rule, freezing a member or
+      one of their credentials, and your own security state and appeal.
   - name: compliance
     description: |
       Retention and legal hold. A deleted repo or branch stays restorable
@@ -2632,6 +2637,828 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/findings:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseSecurityFindings
+      summary: List the enterprise's security findings
+      description: |
+        Findings the detection rules raised, newest first. All of the enterprise's.
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SecurityFindingStateParam'
+        - $ref: '#/components/parameters/SecurityRuleFilterParam'
+        - $ref: '#/components/parameters/SecurityActorParam'
+      responses:
+        '200':
+          description: The findings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFindingPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/findings/{finding_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    get:
+      operationId: getEnterpriseSecurityFinding
+      summary: Get a security finding
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/findings/{finding_id}/dismiss:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    post:
+      operationId: dismissEnterpriseSecurityFinding
+      summary: Dismiss a security finding
+      description: |
+        A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.finding.dismissed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityDecision'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/findings/{finding_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    post:
+      operationId: confirmEnterpriseSecurityFinding
+      summary: Confirm a security finding
+      description: |
+        A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.finding.confirmed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityDecision'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/findings/{finding_id}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    post:
+      operationId: resolveEnterpriseSecurityFinding
+      summary: Resolve a security finding
+      description: |
+        Dealt with. A dismissed or resolved finding is decided: 409.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.finding.resolved
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityDecision'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listEnterpriseMemberCredentials
+      summary: List a member's credentials
+      description: |
+        Their sessions, tokens and SSH keys, and whether they or any is frozen.
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCredentialList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/credentials/{credential_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/MemberCredentialParam'
+    delete:
+      operationId: revokeEnterpriseMemberCredential
+      summary: Revoke a member's credential
+      description: |
+        Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.credential.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/MemberCredentialParam'
+    post:
+      operationId: freezeEnterpriseMemberCredential
+      summary: Freeze a member's credential
+      description: |
+        Stops it working in the whole enterprise until it's lifted: a request with it gets 403 frozen, saying why, and so does git with an SSH key that is.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.frozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/MemberCredentialParam'
+    post:
+      operationId: unfreezeEnterpriseMemberCredential
+      summary: Unfreeze a member's credential
+      description: |
+        Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.unfrozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnfreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/freeze:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: freezeEnterpriseMember
+      summary: Freeze a member
+      description: |
+        Stops them working in the whole enterprise until it's lifted. A frozen person can still sign in, but only to their security page and an appeal; an API token or git gets 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.frozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/unfreeze:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: unfreezeEnterpriseMember
+      summary: Unfreeze a member
+      description: |
+        Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.unfrozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnfreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/findings:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgSecurityFindings
+      summary: List the org's security findings
+      description: |
+        Findings the detection rules raised, newest first. Those whose signals were all in the org: a member's sign-ins and their other orgs aren't the org's.
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SecurityFindingStateParam'
+        - $ref: '#/components/parameters/SecurityRuleFilterParam'
+        - $ref: '#/components/parameters/SecurityActorParam'
+      responses:
+        '200':
+          description: The findings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFindingPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/findings/{finding_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    get:
+      operationId: getOrgSecurityFinding
+      summary: Get a security finding
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/findings/{finding_id}/dismiss:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    post:
+      operationId: dismissOrgSecurityFinding
+      summary: Dismiss a security finding
+      description: |
+        A false positive. Dismissing a first_seen finding (new-network, hosting-asn) makes its value known for the credential, so it doesn't fire again. A dismissed or resolved finding is decided: 409.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.finding.dismissed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityDecision'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/findings/{finding_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    post:
+      operationId: confirmOrgSecurityFinding
+      summary: Confirm a security finding
+      description: |
+        A real incident. It stays open to more signals until it's resolved. A dismissed or resolved finding is decided: 409.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.finding.confirmed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityDecision'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/findings/{finding_id}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/SecurityFindingParam'
+    post:
+      operationId: resolveOrgSecurityFinding
+      summary: Resolve a security finding
+      description: |
+        Dealt with. A dismissed or resolved finding is decided: 409.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.finding.resolved
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityDecision'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFinding'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listOrgMemberCredentials
+      summary: List a member's credentials
+      description: |
+        Their sessions, tokens and SSH keys that reach the org (not tokens confined to other orgs' repos), and whether they or any is frozen, in the enterprise or the org.
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCredentialList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}/credentials/{credential_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/MemberCredentialParam'
+    delete:
+      operationId: revokeOrgMemberCredential
+      summary: Revoke a member's credential
+      description: |
+        Signs a session out, revokes a token, or deletes an SSH key, at once. For a credential frozen as stolen, this rather than lifting the freeze.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.credential.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}/credentials/{credential_id}/freeze:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/MemberCredentialParam'
+    post:
+      operationId: freezeOrgMemberCredential
+      summary: Freeze a member's credential
+      description: |
+        Stops it working in the org until it's lifted: a request with it to the org's resources gets 403 frozen, saying why. Only a session or a token can be frozen in an org; an SSH key, in the enterprise.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.frozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+      - $ref: '#/components/parameters/MemberCredentialParam'
+    post:
+      operationId: unfreezeOrgMemberCredential
+      summary: Unfreeze a member's credential
+      description: |
+        Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.unfrozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnfreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}/freeze:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: freezeOrgMember
+      summary: Freeze a member
+      description: |
+        Stops them working in the org until it's lifted, over the API and git: they get 403 frozen, saying why. Their agents are frozen with them. You can't freeze yourself (409).
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.frozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/members/{login}/unfreeze:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: unfreezeOrgMember
+      summary: Unfreeze a member
+      description: |
+        Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: security.unfrozen
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnfreezeRequest'
+      responses:
+        '200':
+          description: Whether anything changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreezeResult'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/rules:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseSecurityRules
+      summary: List the enterprise's detection rules
+      description: |
+        The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRuleList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SecurityRuleParam'
+    patch:
+      operationId: updateEnterpriseSecurityRule
+      summary: Tune a detection rule
+      description: |
+        Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.updated
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSecurityRule'
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/security:
+    get:
+      operationId: getMySecurity
+      summary: Get your security state
+      description: |
+        Whether you, or a credential of yours, are frozen, and why; and what findings and appeals have told you. It answers while you're frozen.
+      tags:
+        - security
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: Your security state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MySecurity'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/security/findings:
+    get:
+      operationId: listMySecurityFindings
+      summary: List the security findings about you
+      description: |
+        Findings about you or your agents, newest first, with what was done. It answers while you're frozen.
+      tags:
+        - security
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The findings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityFindingPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/security/appeal:
+    post:
+      operationId: createSecurityAppeal
+      summary: Appeal a freeze
+      description: |
+        Sends one message about your newest freeze to whoever may lift it: the enterprise's security owners, and for an org freeze the org's. One per freeze: again is 409. Not frozen: 409.
+      tags:
+        - security
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: security.appealed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityAppeal'
+      responses:
+        '204':
+          description: Sent.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/trust-domains:
@@ -17674,7 +18501,8 @@ components:
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
             org:secrets: Set and remove orgs' Actions secrets and variables.
-            org:security: See and change orgs' IP allowlists.
+            org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
+            enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
     session:
       type: apiKey
       in: cookie
@@ -17839,6 +18667,47 @@ components:
       schema:
         type: string
         format: uuid
+    SecurityFindingParam:
+      name: finding_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SecurityRuleParam:
+      name: rule_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+    MemberCredentialParam:
+      name: credential_id
+      in: path
+      required: true
+      description: A session's, token's or SSH key's id.
+      schema:
+        type: string
+        format: uuid
+    SecurityFindingStateParam:
+      name: state
+      in: query
+      schema:
+        $ref: '#/components/schemas/SecurityFindingState'
+    SecurityRuleFilterParam:
+      name: rule
+      in: query
+      description: Only this rule's.
+      schema:
+        type: string
+        maxLength: 128
+    SecurityActorParam:
+      name: actor
+      in: query
+      description: Only those about this login.
+      schema:
+        type: string
+        maxLength: 100
     CursorParam:
       name: cursor
       in: query
@@ -31127,6 +31996,461 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Sighting'
+    SecurityFinding:
+      type: object
+      description: |
+        What a detection rule raised (security-signals.md §5.1). A finding is
+        added to, not raised again, while its rule keeps matching for the same
+        group within the rule's window.
+      required:
+        - id
+        - rule
+        - severity
+        - state
+        - mode
+        - response
+        - org
+        - actor
+        - actor_kind
+        - credential_id
+        - run
+        - source_ip
+        - group
+        - first_at
+        - last_at
+        - count
+        - evidence
+        - decided_by
+        - note
+      properties:
+        id:
+          type: string
+          format: uuid
+        rule:
+          type: string
+          description: 'The rule''s id: repo-fan-out, new-network...'
+        severity:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+            - critical
+        state:
+          $ref: '#/components/schemas/SecurityFindingState'
+        mode:
+          type: string
+          enum:
+            - notify
+            - enforce
+          description: The rule's mode when it was raised.
+        response:
+          type: string
+          description: 'What was done: notified, froze_credential, froze_principal or throttled.'
+        org:
+          type: string
+          description: The org every signal was in; empty for none.
+        actor:
+          type: string
+          description: The login of whom it's about, now; empty for an address.
+        actor_kind:
+          type: string
+        credential_id:
+          type: string
+          description: The credential, a uuid; empty for none.
+        run:
+          type: string
+        source_ip:
+          type: string
+        group:
+          type: string
+          description: 'What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>.'
+        first_at:
+          type: string
+          format: date-time
+        last_at:
+          type: string
+          format: date-time
+        count:
+          type: integer
+          format: int64
+        evidence:
+          $ref: '#/components/schemas/SecurityEvidence'
+        decided_by:
+          type: string
+          description: Who decided it; empty while open.
+        decided_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+    SecurityFindingState:
+      type: string
+      enum:
+        - open
+        - dismissed
+        - confirmed
+        - resolved
+      x-enum-varnames:
+        - SecurityFindingOpen
+        - SecurityFindingDismissed
+        - SecurityFindingConfirmed
+        - SecurityFindingResolved
+    SecurityEvidence:
+      type: object
+      required:
+        - signals
+        - summary
+      properties:
+        signals:
+          type: array
+          description: The signals' ids, at most 100, oldest first.
+          items:
+            type: integer
+            format: int64
+        summary:
+          type: object
+          additionalProperties: true
+          description: |
+            By kind: count, window, threshold, and for distinct rules field and
+            up to 20 values; for first_seen rules field and value (which
+            dismissing makes known), with network, asn_name and network_tags.
+    SecurityFindingPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityFinding'
+        next_cursor:
+          type: string
+    SecurityDecision:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 4096
+    SecurityRule:
+      type: object
+      description: |
+        A built-in detection rule and the enterprise's settings for it
+        (security-signals.md §4.3). Built-ins run in notify until they're tuned:
+        recommended_mode is where each goes after.
+      required:
+        - id
+        - name
+        - description
+        - kind
+        - severity
+        - response
+        - mode
+        - recommended_mode
+        - limits
+        - exclusions
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        kind:
+          type: string
+          enum:
+            - threshold
+            - distinct
+            - first_seen
+            - sequence
+        severity:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+            - critical
+        response:
+          type: string
+          enum:
+            - notify
+            - throttle
+            - freeze_credential
+            - freeze_principal
+        mode:
+          $ref: '#/components/schemas/SecurityRuleMode'
+        recommended_mode:
+          $ref: '#/components/schemas/SecurityRuleMode'
+        limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityRuleLimit'
+        exclusions:
+          type: array
+          description: Logins of the principals it never fires for.
+          items:
+            type: string
+        updated_at:
+          type: string
+          format: date-time
+    SecurityRuleMode:
+      type: string
+      enum:
+        - 'off'
+        - notify
+        - enforce
+      x-enum-varnames:
+        - SecurityRuleOff
+        - SecurityRuleNotify
+        - SecurityRuleEnforce
+    SecurityRuleLimit:
+      type: object
+      required:
+        - group
+        - window_seconds
+        - threshold
+        - default_threshold
+        - anonymous
+        - response
+      properties:
+        group:
+          type: string
+          enum:
+            - principal
+            - credential
+            - address
+            - repo
+        window_seconds:
+          type: integer
+          format: int64
+        threshold:
+          type: integer
+        default_threshold:
+          type: integer
+        anonymous:
+          type: boolean
+          description: Only callers with no credential.
+        response:
+          type: string
+          description: This limit's response, when it isn't the rule's.
+    SecurityRuleList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityRule'
+    UpdateSecurityRule:
+      type: object
+      properties:
+        mode:
+          allOf:
+            - $ref: '#/components/schemas/SecurityRuleMode'
+          x-go-type-skip-optional-pointer: false
+        thresholds:
+          type: array
+          description: One per limit, in the rule's order; 0 keeps a limit's default. An empty list resets them all.
+          maxItems: 8
+          items:
+            type: integer
+            minimum: 0
+            maximum: 1000000
+          x-go-type-skip-optional-pointer: false
+        exclusions:
+          type: array
+          description: Logins of the enterprise's principals; replaces the list.
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 100
+          x-go-type-skip-optional-pointer: false
+    MemberCredential:
+      type: object
+      required:
+        - id
+        - kind
+        - name
+        - created_at
+        - frozen
+        - frozen_reason
+        - org_frozen
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - session
+            - token
+            - ssh_key
+        name:
+          type: string
+          description: A token's name, an SSH key's title.
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        frozen:
+          type: boolean
+          description: Frozen in the whole enterprise.
+        frozen_at:
+          type: string
+          format: date-time
+        frozen_reason:
+          type: string
+        org_frozen:
+          type: boolean
+          description: Frozen in this org (org endpoints only).
+    MemberCredentialList:
+      type: object
+      required:
+        - login
+        - frozen
+        - frozen_reason
+        - org_frozen
+        - items
+      properties:
+        login:
+          type: string
+        frozen:
+          type: boolean
+          description: The member is frozen in the whole enterprise.
+        frozen_at:
+          type: string
+          format: date-time
+        frozen_reason:
+          type: string
+        org_frozen:
+          type: boolean
+          description: The member is frozen in this org (org endpoints only).
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberCredential'
+    FreezeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1024
+          description: Shown to the person, on their security page.
+    UnfreezeRequest:
+      type: object
+      properties:
+        finding_state:
+          type: string
+          enum:
+            - resolved
+            - dismissed
+          x-enum-varnames:
+            - UnfreezeResolved
+            - UnfreezeDismissed
+          description: 'What the finding that froze it becomes, if one did: resolved by default.'
+    FreezeResult:
+      type: object
+      required:
+        - changed
+      properties:
+        changed:
+          type: boolean
+          description: False when it already was.
+    MySecurity:
+      type: object
+      description: Your freezes, and what security findings and appeals have told you.
+      required:
+        - frozen
+        - freezes
+        - notices
+      properties:
+        frozen:
+          type: boolean
+          description: You, or a credential of yours, are frozen somewhere.
+        freezes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyFreeze'
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityNotice'
+    MyFreeze:
+      type: object
+      required:
+        - org
+        - credential_id
+        - frozen_at
+        - reason
+        - appealed
+      properties:
+        org:
+          type: string
+          description: The org it's in; empty for the whole enterprise.
+        credential_id:
+          type: string
+          description: The credential frozen, a uuid; empty for you.
+        frozen_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        appealed:
+          type: boolean
+    SecurityNotice:
+      type: object
+      required:
+        - id
+        - reason
+        - at
+        - read
+        - finding_id
+        - rule
+        - severity
+        - appeal_from
+        - appeal_message
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum:
+            - owner
+            - subject
+            - human
+            - appeal
+          description: 'Why you were told: you own the scope, it''s about you, about your agent, or an appeal to you.'
+        at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        finding_id:
+          type: string
+        rule:
+          type: string
+        severity:
+          type: string
+        appeal_from:
+          type: string
+        appeal_message:
+          type: string
+    SecurityAppeal:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4096
     AuditEvent:
       type: object
       required:

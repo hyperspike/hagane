@@ -210,7 +210,7 @@ func (c lfsCaller) repo(ctx context.Context, qs *db.Queries, owner, name, perm, 
 		if err != nil {
 			return nil, nil, err
 		}
-		if perms = g.Perms; !slices.Contains(perms, lfsRead) {
+		if perms = g.Perms; g.Frozen || !slices.Contains(perms, lfsRead) {
 			return nil, nil, hidden
 		}
 		if g.IpRefused && !slices.Contains(perms, perm) {

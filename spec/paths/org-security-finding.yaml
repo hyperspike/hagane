@@ -1,0 +1,18 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/SecurityFindingParam'
+get:
+  operationId: getOrgSecurityFinding
+  summary: Get a security finding
+  tags: [security]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The finding.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityFinding'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -462,6 +462,10 @@ func ssoRequired(slug string) *Problem {
 	if slug == "!ip" {
 		return problem(http.StatusForbidden, "ip_not_allowed", "Your address isn't on this organization's IP allowlist.")
 	}
+	if slug == "!frozen" {
+		return problem(http.StatusForbidden, "frozen",
+			"The organization's owners have frozen your account or this credential in it. Your security page (/settings/security) says why, and how to appeal.")
+	}
 	if why, ok := strings.CutPrefix(slug, "!token:"); ok {
 		return tokenPolicyRefused(why)
 	}

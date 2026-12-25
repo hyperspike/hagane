@@ -44,7 +44,7 @@ const gitdbCheckFrom = `-- name: GitdbCheckFrom :one
 SELECT coalesce(known, false)::boolean AS known, coalesce(kind, '')::text AS kind,
   coalesce(default_branch, '')::text AS default_branch, (perms IS NOT NULL)::boolean AS repo_found,
   coalesce(perms, '{}')::text[] AS perms,
-  coalesce(ip_refused, false)::boolean AS ip_refused
+  coalesce(ip_refused, false)::boolean AS ip_refused, coalesce(frozen, false)::boolean AS frozen
 FROM hagane_gitdb_check_from($1::bigint, $2::bigint, nullif($3::text, '')::inet)
 `
 
@@ -61,6 +61,7 @@ type GitdbCheckFromRow struct {
 	RepoFound     bool
 	Perms         []string
 	IpRefused     bool
+	Frozen        bool
 }
 
 // hagane_gitdb_check from address ip (empty: unknown).
@@ -74,6 +75,7 @@ func (q *Queries) GitdbCheckFrom(ctx context.Context, arg GitdbCheckFromParams) 
 		&i.RepoFound,
 		&i.Perms,
 		&i.IpRefused,
+		&i.Frozen,
 	)
 	return i, err
 }

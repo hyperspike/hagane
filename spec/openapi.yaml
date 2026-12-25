@@ -90,6 +90,11 @@ tags:
       changed. Clones and fetches, refusals, and downloads, kept in a
       database of their own for the enterprise's signal retention. An hour
       of them is anchored in the audit chain once it has passed.
+  - name: security
+    description: |
+      Detection and response: findings the rules raise from security
+      signals, the enterprise's settings for each rule, freezing a member or
+      one of their credentials, and your own security state and appeal.
   - name: compliance
     description: |
       Retention and legal hold. A deleted repo or branch stays restorable
@@ -229,6 +234,60 @@ paths:
     $ref: paths/enterprise-sightings.yaml
   /user/sightings:
     $ref: paths/user-sightings.yaml
+  /enterprises/{enterprise}/security/findings:
+    $ref: paths/enterprise-security-findings.yaml
+  /enterprises/{enterprise}/security/findings/{finding_id}:
+    $ref: paths/enterprise-security-finding.yaml
+  /enterprises/{enterprise}/security/findings/{finding_id}/dismiss:
+    $ref: paths/enterprise-security-finding-dismiss.yaml
+  /enterprises/{enterprise}/security/findings/{finding_id}/confirm:
+    $ref: paths/enterprise-security-finding-confirm.yaml
+  /enterprises/{enterprise}/security/findings/{finding_id}/resolve:
+    $ref: paths/enterprise-security-finding-resolve.yaml
+  /enterprises/{enterprise}/members/{login}/credentials:
+    $ref: paths/enterprise-member-credentials.yaml
+  /enterprises/{enterprise}/members/{login}/credentials/{credential_id}:
+    $ref: paths/enterprise-member-credential.yaml
+  /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/freeze:
+    $ref: paths/enterprise-member-credential-freeze.yaml
+  /enterprises/{enterprise}/members/{login}/credentials/{credential_id}/unfreeze:
+    $ref: paths/enterprise-member-credential-unfreeze.yaml
+  /enterprises/{enterprise}/members/{login}/freeze:
+    $ref: paths/enterprise-member-freeze.yaml
+  /enterprises/{enterprise}/members/{login}/unfreeze:
+    $ref: paths/enterprise-member-unfreeze.yaml
+  /orgs/{org}/security/findings:
+    $ref: paths/org-security-findings.yaml
+  /orgs/{org}/security/findings/{finding_id}:
+    $ref: paths/org-security-finding.yaml
+  /orgs/{org}/security/findings/{finding_id}/dismiss:
+    $ref: paths/org-security-finding-dismiss.yaml
+  /orgs/{org}/security/findings/{finding_id}/confirm:
+    $ref: paths/org-security-finding-confirm.yaml
+  /orgs/{org}/security/findings/{finding_id}/resolve:
+    $ref: paths/org-security-finding-resolve.yaml
+  /orgs/{org}/members/{login}/credentials:
+    $ref: paths/org-member-credentials.yaml
+  /orgs/{org}/members/{login}/credentials/{credential_id}:
+    $ref: paths/org-member-credential.yaml
+  /orgs/{org}/members/{login}/credentials/{credential_id}/freeze:
+    $ref: paths/org-member-credential-freeze.yaml
+  /orgs/{org}/members/{login}/credentials/{credential_id}/unfreeze:
+    $ref: paths/org-member-credential-unfreeze.yaml
+  /orgs/{org}/members/{login}/freeze:
+    $ref: paths/org-member-freeze.yaml
+  /orgs/{org}/members/{login}/unfreeze:
+    $ref: paths/org-member-unfreeze.yaml
+  /enterprises/{enterprise}/security/rules:
+    $ref: paths/enterprise-security-rules.yaml
+  /enterprises/{enterprise}/security/rules/{rule_id}:
+    $ref: paths/enterprise-security-rule.yaml
+  /user/security:
+    $ref: paths/user-security.yaml
+  /user/security/findings:
+    $ref: paths/user-security-findings.yaml
+  /user/security/appeal:
+    $ref: paths/user-security-appeal.yaml
   /enterprises/{enterprise}/trust-domains:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
@@ -942,7 +1001,8 @@ components:
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
             org:secrets: Set and remove orgs' Actions secrets and variables.
-            org:security: See and change orgs' IP allowlists.
+            org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
+            enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
     session:
       type: apiKey
       in: cookie
@@ -1064,6 +1124,36 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    SecurityFindingParam:
+      name: finding_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SecurityRuleParam:
+      name: rule_id
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    MemberCredentialParam:
+      name: credential_id
+      in: path
+      required: true
+      description: A session's, token's or SSH key's id.
+      schema: {type: string, format: uuid}
+    SecurityFindingStateParam:
+      name: state
+      in: query
+      schema: {$ref: '#/components/schemas/SecurityFindingState'}
+    SecurityRuleFilterParam:
+      name: rule
+      in: query
+      description: Only this rule's.
+      schema: {type: string, maxLength: 128}
+    SecurityActorParam:
+      name: actor
+      in: query
+      description: Only those about this login.
+      schema: {type: string, maxLength: 100}
     CursorParam:
       name: cursor
       in: query
@@ -2533,6 +2623,44 @@ components:
       $ref: components/signals.yaml#/Sighting
     SightingList:
       $ref: components/signals.yaml#/SightingList
+    SecurityFinding:
+      $ref: components/security.yaml#/SecurityFinding
+    SecurityFindingState:
+      $ref: components/security.yaml#/SecurityFindingState
+    SecurityEvidence:
+      $ref: components/security.yaml#/SecurityEvidence
+    SecurityFindingPage:
+      $ref: components/security.yaml#/SecurityFindingPage
+    SecurityDecision:
+      $ref: components/security.yaml#/SecurityDecision
+    SecurityRule:
+      $ref: components/security.yaml#/SecurityRule
+    SecurityRuleMode:
+      $ref: components/security.yaml#/SecurityRuleMode
+    SecurityRuleLimit:
+      $ref: components/security.yaml#/SecurityRuleLimit
+    SecurityRuleList:
+      $ref: components/security.yaml#/SecurityRuleList
+    UpdateSecurityRule:
+      $ref: components/security.yaml#/UpdateSecurityRule
+    MemberCredential:
+      $ref: components/security.yaml#/MemberCredential
+    MemberCredentialList:
+      $ref: components/security.yaml#/MemberCredentialList
+    FreezeRequest:
+      $ref: components/security.yaml#/FreezeRequest
+    UnfreezeRequest:
+      $ref: components/security.yaml#/UnfreezeRequest
+    FreezeResult:
+      $ref: components/security.yaml#/FreezeResult
+    MySecurity:
+      $ref: components/security.yaml#/MySecurity
+    MyFreeze:
+      $ref: components/security.yaml#/MyFreeze
+    SecurityNotice:
+      $ref: components/security.yaml#/SecurityNotice
+    SecurityAppeal:
+      $ref: components/security.yaml#/SecurityAppeal
     AuditEvent:
       $ref: components/audit.yaml#/AuditEvent
     AuditEventPage:
