@@ -7388,8 +7388,11 @@ export interface paths {
         post?: never;
         /**
          * Unlink a repo from a project
-         * @description Needs project.admin, and repo.settings.write on the repo. The items
-         *     stay. 404 when it wasn't linked.
+         * @description The project's admins take a repo off it, by its name or, for one they
+         *     can no longer read, its id: repo.settings.write on it isn't needed.
+         *     The repo's own admins do the same from the repo (unlinkRepoProject).
+         *     The items stay. 404 when a repo you can read wasn't linked; for one
+         *     you can't, 204 either way, so nothing is learnt of it.
          */
         delete: operations["unlinkProjectRepo"];
         options?: never;
@@ -7417,6 +7420,35 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/projects/{project_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a project off a repo
+         * @description The repo's settings writers take a project of the repo's owner off the
+         *     repo's Projects tab, by its number, without being its admins
+         *     (unlinkProjectRepo is the project's side). The items stay. 404 when a
+         *     project you can read wasn't linked; for one you can't read, 204 either
+         *     way, so nothing is learnt of it.
+         */
+        delete: operations["unlinkRepoProject"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13342,6 +13374,11 @@ export interface components {
             id: string;
             /** @example Status */
             name: string;
+            /**
+             * Format: int64
+             * @description Raised by every change of its name, options or iterations: give it back as updateProjectField's expected_version.
+             */
+            version: number;
             data_type: components["schemas"]["ProjectFieldKind"];
             /** @description A single_select's, in order. */
             options: components["schemas"]["IssueFieldOption"][];
@@ -13369,6 +13406,11 @@ export interface components {
             options?: components["schemas"]["IssueFieldOptionInput"][];
             configuration?: components["schemas"]["ProjectIterationConfigInput"];
             position?: number;
+            /**
+             * Format: int64
+             * @description The field's version as you last read it. When given and the field has changed since, nothing changes and the answer is 409 field_changed: read it again, so a whole options list doesn't undo another's change.
+             */
+            expected_version?: number;
         };
         /** @description An item's value of one of the project's fields: a string for text, date (YYYY-MM-DD), single_select (the option's name) and iteration (its title), a number for number. */
         ProjectItemValue: {
@@ -31087,6 +31129,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IssueProjectList"];
                 };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unlinkRepoProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

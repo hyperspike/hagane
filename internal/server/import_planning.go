@@ -506,13 +506,18 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string, link
 	if err != nil {
 		return err
 	}
+	linkRefused := false
 	if linked {
-		ok, err := m.q.ImportProjectLink(ctx, db.ImportProjectLinkParams{ID: m.c.ID, Lease: m.c.Lease, ProjectID: pid, Now: m.s.now()})
-		if err := held(ok, err); err != nil {
+		got, err := m.q.ImportProjectLink(ctx, db.ImportProjectLinkParams{ID: m.c.ID, Lease: m.c.Lease, ProjectID: pid, Now: m.s.now()})
+		if err := held(got != "lost", err); err != nil {
 			return err
 		}
+		linkRefused = got == "no_permission"
 	}
 	counts := map[string]int{"projects.source": 1, "projects.arrived": 1}
+	if linkRefused {
+		counts["left.project.no_link_permission"] = 1
+	}
 	if made.Made && p.Personal {
 		counts["projects.personal"] = 1
 	}
@@ -603,6 +608,7 @@ var leftOut = map[string]string{
 	"project.many":                   "An import brings at most 100 projects.",
 	"project.deleted_here":           "It was deleted here, and isn't made again.",
 	"project.no_create":              "Whoever started the import may not make projects in the org.",
+	"project.no_link_permission":     "Whoever started the import may not link the project to the repo, as the source has it: that takes the project's admin and the repo's settings.",
 	"project_item.deleted_here":      "It was deleted here, and isn't made again.",
 	"sub_issue.removed_here":         "Someone took it away here, and it isn't made again.",
 	"issue_link.removed_here":        "Someone took it away here, and it isn't made again.",

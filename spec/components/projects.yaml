@@ -100,10 +100,11 @@ ProjectIterationConfigInput:
     iterations: {type: array, maxItems: 100, items: {$ref: '#/ProjectIterationInput'}, x-go-type-skip-optional-pointer: false}
 ProjectField:
   type: object
-  required: [id, name, data_type, options, position, created_at, updated_at]
+  required: [id, name, data_type, options, position, version, created_at, updated_at]
   properties:
     id: {type: string, format: uuid}
     name: {type: string, example: Status}
+    version: {type: integer, format: int64, description: 'Raised by every change of its name, options or iterations: give it back as updateProjectField''s expected_version.'}
     data_type: {$ref: '#/ProjectFieldKind'}
     options: {type: array, items: {$ref: 'planning.yaml#/IssueFieldOption'}, description: "A single_select's, in order."}
     configuration: {$ref: '#/ProjectIterationConfig'}
@@ -134,6 +135,11 @@ UpdateProjectField:
       allOf: [{$ref: '#/ProjectIterationConfigInput'}]
       x-go-type-skip-optional-pointer: false
     position: {type: integer, x-go-type-skip-optional-pointer: false}
+    expected_version:
+      type: integer
+      format: int64
+      x-go-type-skip-optional-pointer: false
+      description: 'The field''s version as you last read it. When given and the field has changed since, nothing changes and the answer is 409 field_changed: read it again, so a whole options list doesn''t undo another''s change.'
 ProjectValueCount:
   type: object
   required: [count]

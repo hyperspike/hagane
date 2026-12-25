@@ -68,16 +68,37 @@ CREATE POLICY project_repos_insert ON project_repos FOR INSERT TO hagane_app
   WITH CHECK ('project.admin' = ANY(hagane_request_project_perms(project_id))
     AND 'repo.settings.write' = ANY(hagane_request_repo_perms(repo_id))
     AND linked_by IS NOT DISTINCT FROM hagane_current_principal());
+-- Either side may take a link away: the project's admins from the
+-- project, the repo's settings writers from the repo (Dan, 2026-12-25).
 CREATE POLICY project_repos_delete ON project_repos FOR DELETE TO hagane_app
   USING ('project.admin' = ANY(hagane_request_project_perms(project_id))
-    AND 'repo.settings.write' = ANY(hagane_request_repo_perms(repo_id)));
+    OR 'repo.settings.write' = ANY(hagane_request_repo_perms(repo_id)));
 GRANT SELECT, INSERT, DELETE ON project_repos TO hagane_app;
 
 -- A view's board columns: limits by option or iteration id ("none" for
--- the items without a value), and the columns it hides.
+-- the items without a value), and the columns it hides, both of the field
+-- columns_field. Once the board is of another field (its column_field
+-- changed, or the Status it fell back to deleted) they are read as none.
 ALTER TABLE project_views
   ADD COLUMN column_limits jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(column_limits) = 'object'),
-  ADD COLUMN hidden_columns text[] NOT NULL DEFAULT '{}' CHECK (cardinality(hidden_columns) <= 101);
+  ADD COLUMN hidden_columns text[] NOT NULL DEFAULT '{}' CHECK (cardinality(hidden_columns) <= 101),
+  ADD COLUMN columns_field uuid REFERENCES project_fields(id) ON DELETE SET NULL;
+
+-- A field's version, raised by every change of its name, options or
+-- iterations, whoever writes it: updateProjectField's expected_version
+-- refuses a whole list read before another's change.
+ALTER TABLE project_fields ADD COLUMN version bigint NOT NULL DEFAULT 1;
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_field_version() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  NEW.version := OLD.version + 1;
+  RETURN NEW;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER project_fields_version BEFORE UPDATE OF name, options, iteration ON project_fields FOR EACH ROW
+  WHEN (OLD.name IS DISTINCT FROM NEW.name OR OLD.options IS DISTINCT FROM NEW.options OR OLD.iteration IS DISTINCT FROM NEW.iteration)
+  EXECUTE FUNCTION hagane_project_field_version();
 
 -- An option or iteration taken off a field comes off the views' limits
 -- and hidden columns too.
@@ -137,27 +158,56 @@ END $$;
 -- +goose StatementEnd
 
 -- An import links the project it made or matched to its repo, when the
--- source has them linked, under its lease; only within one owner. A
--- project that already has 100 links gets no more.
+-- source has them linked, under its lease; only within one owner, and only
+-- when whoever started the import may link them, as linkProjectRepo asks:
+-- project.admin on the project (one an earlier import made may since be
+-- out of their hands) and repo.settings.write on the repo. A project that
+-- already has 100 links gets no more. 'lost' without the lease, else 'ok'
+-- or 'no_permission'.
 -- +goose StatementBegin
-CREATE FUNCTION hagane_import_project_link(irid uuid, held uuid, pid uuid, now_at timestamptz) RETURNS boolean
+CREATE FUNCTION hagane_import_project_link(irid uuid, held uuid, pid uuid, now_at timestamptz) RETURNS text
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE r import_repos := hagane_import_held(irid, held);
+DECLARE r import_repos := hagane_import_held(irid, held); starter uuid;
 BEGIN
-  IF r.id IS NULL THEN RETURN false; END IF;
+  IF r.id IS NULL THEN RETURN 'lost'; END IF;
   IF NOT EXISTS (SELECT 1 FROM import_projects y WHERE y.import_id = r.import_id AND y.project_id = pid) THEN
     RAISE EXCEPTION 'project % is no project of this import', pid USING ERRCODE = 'insufficient_privilege';
   END IF;
+  SELECT i.created_by INTO starter FROM imports i WHERE i.id = r.import_id;
+  IF starter IS NULL OR NOT 'project.admin' = ANY(hagane_effective_project_perms(starter, NULL, pid))
+     -- Their own grants on the repo: while it is importing, what they
+     -- get through it is reading only (00111), which says nothing here.
+     OR NOT 'repo.settings.write' = ANY(hagane_own_repo_perms(starter, r.repo_id)) THEN
+    RETURN 'no_permission';
+  END IF;
   BEGIN
     INSERT INTO project_repos (project_id, repo_id, linked_by, linked_at)
-    SELECT pid, x.id, (SELECT i.created_by FROM imports i WHERE i.id = r.import_id), now_at
+    SELECT pid, x.id, starter, now_at
     FROM repos x JOIN projects j ON j.id = pid AND j.org_id = x.org_id
     WHERE x.id = r.repo_id AND x.deleted_at IS NULL
     ON CONFLICT DO NOTHING;
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-  RETURN true;
+  RETURN 'ok';
+END $$;
+-- +goose StatementEnd
+
+-- Taking a link away, by either side: the project's admins, or the repo's
+-- settings writers, even when they can't read the other side, which this
+-- reads past the policies for. The repo's name when a link went, else
+-- NULL.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_project_repo_unlink(pid uuid, rid uuid) RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NOT ('project.admin' = ANY(hagane_request_project_perms(pid))
+      OR 'repo.settings.write' = ANY(hagane_request_repo_perms(rid))) THEN
+    RETURN NULL;
+  END IF;
+  DELETE FROM project_repos WHERE project_id = pid AND repo_id = rid;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  RETURN (SELECT x.name FROM repos x WHERE x.id = rid);
 END $$;
 -- +goose StatementEnd
 
@@ -374,9 +424,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
-REVOKE ALL ON FUNCTION hagane_project_repo_check(), hagane_project_repos_gone(), hagane_project_view_columns_gone(),
-  hagane_import_project_link(uuid, uuid, uuid, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION hagane_import_project_link(uuid, uuid, uuid, timestamptz) TO hagane_app;
+REVOKE ALL ON FUNCTION hagane_project_repo_check(), hagane_project_repos_gone(), hagane_project_view_columns_gone(), hagane_project_field_version(),
+  hagane_import_project_link(uuid, uuid, uuid, timestamptz), hagane_project_repo_unlink(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_import_project_link(uuid, uuid, uuid, timestamptz), hagane_project_repo_unlink(uuid, uuid) TO hagane_app;
 
 -- +goose Down
 -- 00158's.
@@ -578,6 +628,7 @@ BEGIN
   RETURN n;
 END $$;
 -- +goose StatementEnd
+DROP FUNCTION hagane_project_repo_unlink(uuid, uuid);
 DROP FUNCTION hagane_import_project_link(uuid, uuid, uuid, timestamptz);
 -- 00156's.
 -- +goose StatementBegin
@@ -610,7 +661,10 @@ END $$;
 -- +goose StatementEnd
 DROP TRIGGER project_fields_view_columns ON project_fields;
 DROP FUNCTION hagane_project_view_columns_gone();
-ALTER TABLE project_views DROP COLUMN hidden_columns, DROP COLUMN column_limits;
+DROP TRIGGER project_fields_version ON project_fields;
+DROP FUNCTION hagane_project_field_version();
+ALTER TABLE project_fields DROP COLUMN version;
+ALTER TABLE project_views DROP COLUMN columns_field, DROP COLUMN hidden_columns, DROP COLUMN column_limits;
 DROP TRIGGER repos_project_links ON repos;
 DROP TABLE project_repos;
 DROP FUNCTION hagane_project_repos_gone();

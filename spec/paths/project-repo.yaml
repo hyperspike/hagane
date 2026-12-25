@@ -30,8 +30,11 @@ delete:
   operationId: unlinkProjectRepo
   summary: 'Unlink a repo from a project'
   description: |
-    Needs project.admin, and repo.settings.write on the repo. The items
-    stay. 404 when it wasn't linked.
+    The project's admins take a repo off it, by its name or, for one they
+    can no longer read, its id: repo.settings.write on it isn't needed.
+    The repo's own admins do the same from the repo (unlinkRepoProject).
+    The items stay. 404 when a repo you can read wasn't linked; for one
+    you can't, 204 either way, so nothing is learnt of it.
   tags: [projects]
   x-permission: project.admin
   x-surface: both

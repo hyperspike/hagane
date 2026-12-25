@@ -143,6 +143,52 @@ func TestProjectRepos(t *testing.T) {
 	ul, err = alice.UnlinkProjectRepoWithResponse(ctx, "acme", 2, "site")
 	want(t, "not linked", ul, err, 404)
 
+	// Either side alone takes a link away. The repo's side: dave, made
+	// site's admin, administers no project, and can't read 1.
+	for _, n := range []int64{1, 2} {
+		lr, err = alice.LinkProjectRepoWithResponse(ctx, "acme", n, "site")
+		want(t, "link site", lr, err, 200)
+	}
+	ru, err := dave.UnlinkRepoProjectWithResponse(ctx, "acme", "site", 2)
+	want(t, "dave doesn't administer site yet", ru, err, 403)
+	sc, err := alice.SetCollaboratorWithResponse(ctx, "acme", "site", "dave", client.SetCollaborator{Role: "admin"})
+	want(t, "dave administers site", sc, err, 200)
+	ru, err = dave.UnlinkRepoProjectWithResponse(ctx, "acme", "site", 1)
+	want(t, "dave takes 1, which he can't read, off site", ru, err, 204)
+	if a := h.srv.Last(t); a.Event != "project.repo.unlinked" || a.Detail["repository"] != "site" {
+		t.Fatalf("audit %+v", a)
+	}
+	ru, err = dave.UnlinkRepoProjectWithResponse(ctx, "acme", "site", 1)
+	want(t, "and again: the same answer, so nothing is learnt", ru, err, 204)
+	ru, err = dave.UnlinkRepoProjectWithResponse(ctx, "acme", "site", 99)
+	want(t, "no such project: the same", ru, err, 204)
+	ru, err = dave.UnlinkRepoProjectWithResponse(ctx, "acme", "site", 2)
+	want(t, "dave takes 2 off site", ru, err, 204)
+	ru, err = dave.UnlinkRepoProjectWithResponse(ctx, "acme", "site", 2)
+	want(t, "2, which he reads, isn't linked", ru, err, 404)
+	if linkCount(t, h, `WHERE r.name = 'site'`) != 0 {
+		t.Fatal("site's links stay")
+	}
+	rc, err := alice.RemoveCollaboratorWithResponse(ctx, "acme", "site", "dave")
+	want(t, "dave no longer administers site", rc, err, 204)
+	// The project's side: dave administers 2 and can't read widgets, so
+	// names it by its id; the answer is the same linked or not.
+	c, err = alice.SetProjectCollaboratorWithResponse(ctx, "acme", 2, "dave", client.SetProjectRole{Role: client.ProjectRoleAdmin})
+	want(t, "dave administers 2", c, err, 200)
+	ul, err = dave.UnlinkProjectRepoWithResponse(ctx, "acme", 2, "widgets")
+	want(t, "by a name he can't see", ul, err, 404)
+	ul, err = dave.UnlinkProjectRepoWithResponse(ctx, "acme", 2, fixture.RepoWidgets)
+	want(t, "by its id", ul, err, 204)
+	if linkCount(t, h, `WHERE r.name = 'widgets' AND l.project_id = (SELECT id FROM projects WHERE title = 'Open plan')`) != 0 {
+		t.Fatal("2 is still linked to widgets")
+	}
+	ul, err = dave.UnlinkProjectRepoWithResponse(ctx, "acme", 2, fixture.RepoWidgets)
+	want(t, "again: the same", ul, err, 204)
+	d0, err := alice.RemoveProjectCollaboratorWithResponse(ctx, "acme", 2, "dave")
+	want(t, "dave no longer", d0, err, 204)
+	lr, err = alice.LinkProjectRepoWithResponse(ctx, "acme", 2, "widgets")
+	want(t, "link widgets again", lr, err, 200)
+
 	// Made from a repo: linked to it, which takes what linking takes.
 	mr, err := bob.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Bob's", Repository: ptr("widgets")})
 	want(t, "bob writes widgets, not its settings", mr, err, 403)
@@ -294,14 +340,32 @@ func TestProjectBoardColumns(t *testing.T) {
 		t.Fatalf("Done's hidden column stays: %+v", b)
 	}
 
-	// Columns of another field: Status's limits go, none's stays.
+	// A field changed from a list read before: refused, so no change of
+	// another's is undone; with the list read now, done.
+	stale := []client.IssueFieldOptionInput{{Id: &todo.Id, Name: "Todo"}, {Id: &doing.Id, Name: doing.Name}}
+	sf, err := alice.UpdateProjectFieldWithResponse(ctx, "acme", 1, status.Id, client.UpdateProjectField{Options: &stale, ExpectedVersion: &status.Version})
+	want(t, "a stale list", sf, err, 409)
+	if !strings.Contains(string(sf.Body), "field_changed") {
+		t.Fatalf("409 %s", sf.Body)
+	}
+	fs, err = alice.ListProjectFieldsWithResponse(ctx, "acme", 1)
+	want(t, "fields", fs, err, 200)
+	if fresh := fs.JSON200.Items[0]; len(fresh.Options) != 3 || fresh.Options[2].Name != "Shipped" {
+		t.Fatalf("a refused change changed it: %+v", fresh.Options)
+	} else {
+		ok := []client.IssueFieldOptionInput{{Id: &fresh.Options[0].Id, Name: "Ready"}, {Id: &fresh.Options[1].Id, Name: "Doing"}, {Id: &fresh.Options[2].Id, Name: "Shipped"}}
+		sf, err = alice.UpdateProjectFieldWithResponse(ctx, "acme", 1, status.Id, client.UpdateProjectField{Options: &ok, ExpectedVersion: &fresh.Version})
+		want(t, "a fresh list", sf, err, 200)
+	}
+
+	// Columns of another field: nothing of Status's stays, none's neither.
 	sz, err := alice.CreateProjectFieldWithResponse(ctx, "acme", 1, client.CreateProjectField{Name: "Size", DataType: client.ProjectFieldSingleSelect,
 		Options: &[]client.IssueFieldOptionInput{{Name: "S"}, {Name: "L"}}})
 	want(t, "size", sz, err, 201)
 	u, err := alice.UpdateProjectViewWithResponse(ctx, "acme", 1, 1, client.ProjectViewInput{ColumnField: ptr(sz.JSON201.Id.String())})
 	want(t, "by size", u, err, 200)
-	if len(u.JSON200.ColumnLimits) != 1 || u.JSON200.ColumnLimits[0].OptionId != "none" {
-		t.Fatalf("limits %+v", u.JSON200.ColumnLimits)
+	if len(u.JSON200.ColumnLimits) != 0 || len(u.JSON200.HiddenColumns) != 0 {
+		t.Fatalf("limits %+v, hidden %v", u.JSON200.ColumnLimits, u.JSON200.HiddenColumns)
 	}
 	small := sz.JSON201.Options[0].Id.String()
 	set("a size's limit", 200, []client.ProjectColumnLimit{{OptionId: small, Limit: 1}, {OptionId: "none", Limit: 3}}, []string{small})
@@ -311,5 +375,27 @@ func TestProjectBoardColumns(t *testing.T) {
 	want(t, "views", g, err, 200)
 	if b := g.JSON200.Items[0]; len(b.ColumnLimits) != 0 || len(b.HiddenColumns) != 0 || (b.ColumnField != nil && *b.ColumnField != "") {
 		t.Fatalf("a deleted field's columns stay: %+v", b)
+	}
+
+	// Without a column field the board is by Status (named in any case):
+	// its none's limit is Status's, and goes with it, not to the field the
+	// board falls back to next.
+	rn, err := alice.UpdateProjectFieldWithResponse(ctx, "acme", 1, status.Id, client.UpdateProjectField{Name: ptr("status")})
+	want(t, "status in lower case", rn, err, 200)
+	set("none's limit, by Status", 200, []client.ProjectColumnLimit{{OptionId: "none", Limit: 4}}, []string{"none"})
+	area, err := alice.CreateProjectFieldWithResponse(ctx, "acme", 1, client.CreateProjectField{Name: "Area", DataType: client.ProjectFieldSingleSelect,
+		Options: &[]client.IssueFieldOptionInput{{Name: "Web"}}})
+	want(t, "area", area, err, 201)
+	g, err = alice.ListProjectViewsWithResponse(ctx, "acme", 1)
+	want(t, "views", g, err, 200)
+	if b := g.JSON200.Items[0]; len(b.ColumnLimits) != 1 || len(b.HiddenColumns) != 1 {
+		t.Fatalf("Status's none (case aside) lost: %+v", b)
+	}
+	df, err = alice.DeleteProjectFieldWithResponse(ctx, "acme", 1, status.Id)
+	want(t, "delete Status", df, err, 204)
+	g, err = alice.ListProjectViewsWithResponse(ctx, "acme", 1)
+	want(t, "views", g, err, 200)
+	if b := g.JSON200.Items[0]; len(b.ColumnLimits) != 0 || len(b.HiddenColumns) != 0 {
+		t.Fatalf("Status's none went to Area: %+v", b)
 	}
 }

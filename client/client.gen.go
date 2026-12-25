@@ -10711,6 +10711,9 @@ type ProjectField struct {
 	Options   []IssueFieldOption `json:"options"`
 	Position  int                `json:"position"`
 	UpdatedAt time.Time          `json:"updated_at"`
+
+	// Version Raised by every change of its name, options or iterations: give it back as updateProjectField's expected_version.
+	Version int64 `json:"version"`
 }
 
 // ProjectFieldKind defines model for ProjectFieldKind.
@@ -13594,9 +13597,12 @@ type UpdateProject struct {
 // UpdateProjectField Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it.
 type UpdateProjectField struct {
 	Configuration *ProjectIterationConfigInput `json:"configuration,omitempty"`
-	Name          *string                      `json:"name,omitempty"`
-	Options       *[]IssueFieldOptionInput     `json:"options,omitempty"`
-	Position      *int                         `json:"position,omitempty"`
+
+	// ExpectedVersion The field's version as you last read it. When given and the field has changed since, nothing changes and the answer is 409 field_changed: read it again, so a whole options list doesn't undo another's change.
+	ExpectedVersion *int64                   `json:"expected_version,omitempty"`
+	Name            *string                  `json:"name,omitempty"`
+	Options         *[]IssueFieldOptionInput `json:"options,omitempty"`
+	Position        *int                     `json:"position,omitempty"`
 }
 
 // UpdateProjectItem defines model for UpdateProjectItem.
@@ -20296,8 +20302,11 @@ type ClientInterface interface {
 
 	// UnlinkProjectRepo Unlink a repo from a project
 	//
-	// Needs project.admin, and repo.settings.write on the repo. The items
-	// stay. 404 when it wasn't linked.
+	// The project's admins take a repo off it, by its name or, for one they
+	// can no longer read, its id: repo.settings.write on it isn't needed.
+	// The repo's own admins do the same from the repo (unlinkRepoProject).
+	// The items stay. 404 when a repo you can read wasn't linked; for one
+	// you can't, 204 either way, so nothing is learnt of it.
 	//
 	// Corresponds with DELETE /projects/{owner}/{project_number}/repos/{repo} (the `UnlinkProjectRepo` operationId).
 	UnlinkProjectRepo(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -22802,6 +22811,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
 	ListRepoProjects(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnlinkRepoProject Take a project off a repo
+	//
+	// The repo's settings writers take a project of the repo's owner off the
+	// repo's Projects tab, by its number, without being its admins
+	// (unlinkProjectRepo is the project's side). The items stay. 404 when a
+	// project you can read wasn't linked; for one you can't read, 204 either
+	// way, so nothing is learnt of it.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/projects/{project_number} (the `UnlinkRepoProject` operationId).
+	UnlinkRepoProject(ctx context.Context, owner OwnerParam, repo RepoParam, projectNumber ProjectNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetProperties Get a repository's custom properties
 	//
@@ -30640,8 +30660,11 @@ func (c *Client) ListProjectRepos(ctx context.Context, owner OwnerParam, project
 
 // UnlinkProjectRepo Unlink a repo from a project
 //
-// Needs project.admin, and repo.settings.write on the repo. The items
-// stay. 404 when it wasn't linked.
+// The project's admins take a repo off it, by its name or, for one they
+// can no longer read, its id: repo.settings.write on it isn't needed.
+// The repo's own admins do the same from the repo (unlinkRepoProject).
+// The items stay. 404 when a repo you can read wasn't linked; for one
+// you can't, 204 either way, so nothing is learnt of it.
 //
 // Corresponds with DELETE /projects/{owner}/{project_number}/repos/{repo} (the `UnlinkProjectRepo` operationId).
 func (c *Client) UnlinkProjectRepo(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -35927,6 +35950,27 @@ func (c *Client) GetPackageVersion(ctx context.Context, owner OwnerParam, repo R
 // Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
 func (c *Client) ListRepoProjects(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepoProjectsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnlinkRepoProject Take a project off a repo
+//
+// The repo's settings writers take a project of the repo's owner off the
+// repo's Projects tab, by its number, without being its admins
+// (unlinkProjectRepo is the project's side). The items stay. 404 when a
+// project you can read wasn't linked; for one you can't read, 204 either
+// way, so nothing is learnt of it.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/projects/{project_number} (the `UnlinkRepoProject` operationId).
+func (c *Client) UnlinkRepoProject(ctx context.Context, owner OwnerParam, repo RepoParam, projectNumber ProjectNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnlinkRepoProjectRequest(c.Server, owner, repo, projectNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -67797,6 +67841,54 @@ func NewListRepoProjectsRequest(server string, owner OwnerParam, repo RepoParam,
 	return req, nil
 }
 
+// NewUnlinkRepoProjectRequest constructs an http.Request for the UnlinkRepoProject method
+func NewUnlinkRepoProjectRequest(server string, owner OwnerParam, repo RepoParam, projectNumber ProjectNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "project_number", projectNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/projects/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPropertiesRequest constructs an http.Request for the GetProperties method
 func NewGetPropertiesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -78432,8 +78524,11 @@ type ClientWithResponsesInterface interface {
 
 	// UnlinkProjectRepoWithResponse Unlink a repo from a project
 	//
-	// Needs project.admin, and repo.settings.write on the repo. The items
-	// stay. 404 when it wasn't linked.
+	// The project's admins take a repo off it, by its name or, for one they
+	// can no longer read, its id: repo.settings.write on it isn't needed.
+	// The repo's own admins do the same from the repo (unlinkRepoProject).
+	// The items stay. 404 when a repo you can read wasn't linked; for one
+	// you can't, 204 either way, so nothing is learnt of it.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -81256,6 +81351,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
 	ListRepoProjectsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*ListRepoProjectsResponse, error)
+
+	// UnlinkRepoProjectWithResponse Take a project off a repo
+	//
+	// The repo's settings writers take a project of the repo's owner off the
+	// repo's Projects tab, by its number, without being its admins
+	// (unlinkProjectRepo is the project's side). The items stay. 404 when a
+	// project you can read wasn't linked; for one you can't read, 204 either
+	// way, so nothing is learnt of it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/projects/{project_number} (the `UnlinkRepoProject` operationId).
+	UnlinkRepoProjectWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, projectNumber ProjectNumberParam, reqEditors ...RequestEditorFn) (*UnlinkRepoProjectResponse, error)
 
 	// GetPropertiesWithResponse Get a repository's custom properties
 	//
@@ -111053,6 +111161,54 @@ func (r ListRepoProjectsResponse) ContentType() string {
 	return ""
 }
 
+type UnlinkRepoProjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnlinkRepoProjectResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnlinkRepoProjectResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnlinkRepoProjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnlinkRepoProjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnlinkRepoProjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnlinkRepoProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPropertiesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -124316,8 +124472,11 @@ func (c *ClientWithResponses) ListProjectReposWithResponse(ctx context.Context, 
 
 // UnlinkProjectRepoWithResponse Unlink a repo from a project
 //
-// Needs project.admin, and repo.settings.write on the repo. The items
-// stay. 404 when it wasn't linked.
+// The project's admins take a repo off it, by its name or, for one they
+// can no longer read, its id: repo.settings.write on it isn't needed.
+// The repo's own admins do the same from the repo (unlinkRepoProject).
+// The items stay. 404 when a repo you can read wasn't linked; for one
+// you can't, 204 either way, so nothing is learnt of it.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -128813,6 +128972,25 @@ func (c *ClientWithResponses) ListRepoProjectsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseListRepoProjectsResponse(rsp)
+}
+
+// UnlinkRepoProjectWithResponse Take a project off a repo
+//
+// The repo's settings writers take a project of the repo's owner off the
+// repo's Projects tab, by its number, without being its admins
+// (unlinkProjectRepo is the project's side). The items stay. 404 when a
+// project you can read wasn't linked; for one you can't read, 204 either
+// way, so nothing is learnt of it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/projects/{project_number} (the `UnlinkRepoProject` operationId).
+func (c *ClientWithResponses) UnlinkRepoProjectWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, projectNumber ProjectNumberParam, reqEditors ...RequestEditorFn) (*UnlinkRepoProjectResponse, error) {
+	rsp, err := c.UnlinkRepoProject(ctx, owner, repo, projectNumber, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnlinkRepoProjectResponse(rsp)
 }
 
 // GetPropertiesWithResponse Get a repository's custom properties
@@ -153793,6 +153971,42 @@ func ParseListRepoProjectsResponse(rsp *http.Response) (*ListRepoProjectsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnlinkRepoProjectResponse parses an HTTP response from a UnlinkRepoProjectWithResponse call
+func ParseUnlinkRepoProjectResponse(rsp *http.Response) (*UnlinkRepoProjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnlinkRepoProjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

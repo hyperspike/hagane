@@ -1375,6 +1375,7 @@ type ProjectField struct {
 	Position  int32
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	Version   int64
 }
 
 type ProjectItem struct {
@@ -1440,6 +1441,7 @@ type ProjectView struct {
 	UpdatedAt     time.Time
 	ColumnLimits  []byte
 	HiddenColumns []string
+	ColumnsField  *uuid.UUID
 }
 
 type ProjectViewRank struct {

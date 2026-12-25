@@ -717,6 +717,8 @@ paths:
     $ref: paths/project-repo.yaml
   /repos/{owner}/{repo}/issues/{number}/projects:
     $ref: paths/repo-issue-projects.yaml
+  /repos/{owner}/{repo}/projects/{project_number}:
+    $ref: paths/repo-project.yaml
   /repos/{owner}/{repo}/projects:
     $ref: paths/repo-projects.yaml
   /repos/{owner}/{repo}/rules:

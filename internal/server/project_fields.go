@@ -106,7 +106,7 @@ func iterationAPI(it iteration) api.ProjectIteration {
 
 func projectFieldAPI(f db.ProjectField, today time.Time) api.ProjectField {
 	out := api.ProjectField{Id: f.ID, Name: f.Name, DataType: api.ProjectFieldKind(f.Kind), Options: []api.IssueFieldOption{},
-		Position: int(f.Position), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt}
+		Position: int(f.Position), Version: f.Version, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt}
 	for _, o := range projectOptions(f) {
 		out.Options = append(out.Options, optionAPI(o))
 	}
@@ -278,11 +278,20 @@ func (s *Server) UpdateProjectField(ctx context.Context, req api.UpdateProjectFi
 	if err != nil {
 		return nil, err
 	}
-	f, err := fieldOf(ctx, j, req.FieldId)
+	// Held until the change is written, so two changes of the whole list
+	// take turns; and one made from a list read before another's change
+	// is refused rather than undoing it.
+	f, err := q(ctx).GetProjectFieldForUpdate(ctx, db.GetProjectFieldForUpdateParams{ProjectID: j.ID, ID: req.FieldId})
+	if store.NotFound(err) {
+		return nil, problem(http.StatusNotFound, "not_found", "The project has no field "+req.FieldId.String()+".")
+	}
 	if err != nil {
-		return nil, err
+		return nil, internalError(err)
 	}
 	b := *req.Body
+	if b.ExpectedVersion != nil && *b.ExpectedVersion != f.Version {
+		return nil, problem(http.StatusConflict, "field_changed", "The field "+f.Name+" has changed since you read it: read it again.")
+	}
 	arg := db.UpdateProjectFieldParams{ProjectID: j.ID, ID: f.ID, Name: f.Name, Options: f.Options, Iteration: f.Iteration,
 		Position: f.Position, At: s.now()}
 	if b.Name != nil {
@@ -341,7 +350,7 @@ func (s *Server) DeleteProjectField(ctx context.Context, req api.DeleteProjectFi
 
 // --- views ---
 
-func projectViewAPI(v db.ProjectView) api.ProjectView {
+func projectViewAPI(v db.ProjectView, fields []db.ProjectField) api.ProjectView {
 	out := api.ProjectView{Number: int(v.Number), Name: v.Name, Layout: api.ProjectViewLayout(v.Layout), Filter: v.Filter,
 		Fields: append([]string{}, v.Fields...), SortDirection: api.ViewSortAsc, Position: int(v.Position),
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
@@ -355,8 +364,8 @@ func projectViewAPI(v db.ProjectView) api.ProjectView {
 		return *p
 	}
 	out.GroupBy, out.ColumnField, out.SortBy, out.SliceBy = str(v.GroupBy), str(v.ColumnField), str(v.SortBy), str(v.SliceBy)
-	out.ColumnLimits, out.HiddenColumns = []api.ProjectColumnLimit{}, append([]string{}, v.HiddenColumns...)
-	lims := columnLimitsOf(v)
+	lims, hidden := liveColumns(fields, v)
+	out.ColumnLimits, out.HiddenColumns = []api.ProjectColumnLimit{}, hidden
 	for _, k := range slices.Sorted(maps.Keys(lims)) {
 		out.ColumnLimits = append(out.ColumnLimits, api.ProjectColumnLimit{OptionId: k, Limit: lims[k]})
 	}
@@ -371,6 +380,43 @@ func columnLimitsOf(v db.ProjectView) map[string]int {
 	out := map[string]int{}
 	_ = json.Unmarshal(v.ColumnLimits, &out)
 	return out
+}
+
+// columnKeys are the columns of a board of f: its options or iterations,
+// and none.
+func columnKeys(f *db.ProjectField) map[string]bool {
+	if f == nil {
+		return map[string]bool{}
+	}
+	keys := map[string]bool{noneColumn: true}
+	for _, id := range columnIDs(*f) {
+		keys[id] = true
+	}
+	return keys
+}
+
+// liveColumns are the view's limits and hidden columns that still hold:
+// kept for the field its board is of now, and naming a column it has. A
+// board that falls back to another field, or an option deleted as the
+// view was saved, leaves nothing stale to show or apply.
+func liveColumns(fields []db.ProjectField, v db.ProjectView) (map[string]int, []string) {
+	f := boardField(fields, v.ColumnField)
+	lims, hidden := map[string]int{}, []string{}
+	if f == nil || v.ColumnsField == nil || *v.ColumnsField != f.ID {
+		return lims, hidden
+	}
+	keys := columnKeys(f)
+	for k, n := range columnLimitsOf(v) {
+		if keys[k] {
+			lims[k] = n
+		}
+	}
+	for _, h := range v.HiddenColumns {
+		if keys[h] && !slices.Contains(hidden, h) {
+			hidden = append(hidden, h)
+		}
+	}
+	return lims, hidden
 }
 
 // columnIDs are a select field's option ids, or an iteration field's
@@ -398,7 +444,7 @@ func boardField(fields []db.ProjectField, col *string) *db.ProjectField {
 	}
 	for _, pick := range []func(db.ProjectField) bool{
 		func(f db.ProjectField) bool { return col != nil && f.ID.String() == *col },
-		func(f db.ProjectField) bool { return f.Name == "Status" },
+		func(f db.ProjectField) bool { return strings.EqualFold(f.Name, "Status") },
 		func(db.ProjectField) bool { return true },
 	} {
 		for i := range lanes {
@@ -414,15 +460,14 @@ func boardField(fields []db.ProjectField, col *string) *db.ProjectField {
 // be a column of its board's field (an option or iteration id, or none),
 // and those it keeps that no longer are go.
 func viewColumns(fields []db.ProjectField, v *db.ProjectView, limits *[]api.ProjectColumnLimit, hidden *[]string) error {
-	keys := map[string]bool{noneColumn: true}
-	if f := boardField(fields, v.ColumnField); f != nil {
-		for _, id := range columnIDs(*f) {
-			keys[id] = true
-		}
-	} else {
-		keys = map[string]bool{}
+	f := boardField(fields, v.ColumnField)
+	keys := columnKeys(f)
+	// What it keeps of before is only what still holds for this board.
+	lims, hid := liveColumns(fields, *v)
+	v.ColumnsField = nil
+	if f != nil {
+		v.ColumnsField = &f.ID
 	}
-	lims := columnLimitsOf(*v)
 	if limits != nil {
 		lims = map[string]int{}
 		for _, l := range *limits {
@@ -438,7 +483,6 @@ func viewColumns(fields []db.ProjectField, v *db.ProjectView, limits *[]api.Proj
 			lims[l.OptionId] = l.Limit
 		}
 	}
-	hid := v.HiddenColumns
 	if hidden != nil {
 		hid = []string{}
 		for _, h := range *hidden {
@@ -450,11 +494,7 @@ func viewColumns(fields []db.ProjectField, v *db.ProjectView, limits *[]api.Proj
 			}
 		}
 	}
-	maps.DeleteFunc(lims, func(k string, _ int) bool { return !keys[k] })
-	v.HiddenColumns = slices.DeleteFunc(slices.Clone(hid), func(h string) bool { return !keys[h] })
-	if v.HiddenColumns == nil {
-		v.HiddenColumns = []string{}
-	}
+	v.HiddenColumns = hid
 	b, err := json.Marshal(lims)
 	if err != nil {
 		return internalError(err)
@@ -468,19 +508,29 @@ func (s *Server) ListProjectViews(ctx context.Context, _ api.ListProjectViewsReq
 	if err != nil {
 		return nil, internalError(err)
 	}
+	fields, err := q(ctx).ListProjectFields(ctx, projectFrom(ctx).ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
 	out := api.ProjectViewList{Items: []api.ProjectView{}}
 	for _, v := range vs {
-		out.Items = append(out.Items, projectViewAPI(v))
+		out.Items = append(out.Items, projectViewAPI(v, fields))
 	}
 	return api.ListProjectViews200JSONResponse(out), nil
 }
 
-// viewInput applies in to v, checking each column it names.
-func (s *Server) viewInput(ctx context.Context, j project, v *db.ProjectView, in api.ProjectViewInput) error {
+// viewInput applies in to v, checking each column it names: the fields it
+// read, as the view is answered with.
+func (s *Server) viewInput(ctx context.Context, j project, v *db.ProjectView, in api.ProjectViewInput) ([]db.ProjectField, error) {
 	fields, err := q(ctx).ListProjectFields(ctx, j.ID)
 	if err != nil {
-		return internalError(err)
+		return nil, internalError(err)
 	}
+	return fields, s.viewApply(ctx, j, fields, v, in)
+}
+
+func (s *Server) viewApply(ctx context.Context, j project, fields []db.ProjectField, v *db.ProjectView, in api.ProjectViewInput) error {
+	var err error
 	if in.Name != nil {
 		if v.Name, err = blankName(*in.Name); err != nil {
 			return err
@@ -546,6 +596,21 @@ func (s *Server) viewInput(ctx context.Context, j project, v *db.ProjectView, in
 	if in.Position != nil {
 		v.Position = int32(*in.Position)
 	}
+	// The board's field, held as the columns are checked against it, so an
+	// option deleted meanwhile waits, and then comes off this view too.
+	if f := boardField(fields, v.ColumnField); f != nil {
+		locked, err := q(ctx).LockProjectField(ctx, db.LockProjectFieldParams{ProjectID: j.ID, ID: f.ID})
+		if err != nil && !store.NotFound(err) {
+			return internalError(err)
+		}
+		if err == nil {
+			for i := range fields {
+				if fields[i].ID == locked.ID {
+					fields[i] = locked
+				}
+			}
+		}
+	}
 	return viewColumns(fields, v, in.ColumnLimits, in.HiddenColumns)
 }
 
@@ -564,12 +629,13 @@ func (s *Server) CreateProjectView(ctx context.Context, req api.CreateProjectVie
 	}
 	v := db.ProjectView{Name: "View " + strconv.Itoa(int(n)+1), Layout: string(api.ViewTable), Fields: []string{"title", "assignees"},
 		Position: n}
-	if err := s.viewInput(ctx, j, &v, *req.Body); err != nil {
+	fields, err := s.viewInput(ctx, j, &v, *req.Body)
+	if err != nil {
 		return nil, err
 	}
 	out, err := q(ctx).CreateProjectView(ctx, db.CreateProjectViewParams{ProjectID: j.ID, Name: v.Name, Layout: v.Layout, Filter: v.Filter,
 		GroupBy: v.GroupBy, ColumnField: v.ColumnField, SortBy: v.SortBy, SortDesc: v.SortDesc, SliceBy: v.SliceBy, Fields: v.Fields,
-		Position: v.Position, ColumnLimits: v.ColumnLimits, HiddenColumns: v.HiddenColumns, At: s.now()})
+		Position: v.Position, ColumnLimits: v.ColumnLimits, HiddenColumns: v.HiddenColumns, ColumnsField: v.ColumnsField, At: s.now()})
 	switch {
 	case store.IsConstraint(err, "project_views_limit"):
 		return nil, problem(http.StatusConflict, "too_many", "A project has at most "+strconv.Itoa(maxProjectViews)+" views.")
@@ -579,7 +645,7 @@ func (s *Server) CreateProjectView(ctx context.Context, req api.CreateProjectVie
 		return nil, internalError(err)
 	}
 	viewAudited(ctx, j, out)
-	return api.CreateProjectView201JSONResponse(projectViewAPI(out)), nil
+	return api.CreateProjectView201JSONResponse(projectViewAPI(out, fields)), nil
 }
 
 func (s *Server) UpdateProjectView(ctx context.Context, req api.UpdateProjectViewRequestObject) (api.UpdateProjectViewResponseObject, error) {
@@ -591,12 +657,13 @@ func (s *Server) UpdateProjectView(ctx context.Context, req api.UpdateProjectVie
 	if err != nil {
 		return nil, err
 	}
-	if err := s.viewInput(ctx, j, &v, *req.Body); err != nil {
+	fields, err := s.viewInput(ctx, j, &v, *req.Body)
+	if err != nil {
 		return nil, err
 	}
 	out, err := q(ctx).UpdateProjectView(ctx, db.UpdateProjectViewParams{ID: v.ID, Name: v.Name, Layout: v.Layout, Filter: v.Filter,
 		GroupBy: v.GroupBy, ColumnField: v.ColumnField, SortBy: v.SortBy, SortDesc: v.SortDesc, SliceBy: v.SliceBy, Fields: v.Fields,
-		Position: v.Position, ColumnLimits: v.ColumnLimits, HiddenColumns: v.HiddenColumns, At: s.now()})
+		Position: v.Position, ColumnLimits: v.ColumnLimits, HiddenColumns: v.HiddenColumns, ColumnsField: v.ColumnsField, At: s.now()})
 	switch {
 	case store.NotFound(err):
 		return nil, notFound()
@@ -606,7 +673,7 @@ func (s *Server) UpdateProjectView(ctx context.Context, req api.UpdateProjectVie
 		return nil, internalError(err)
 	}
 	viewAudited(ctx, j, out)
-	return api.UpdateProjectView200JSONResponse(projectViewAPI(out)), nil
+	return api.UpdateProjectView200JSONResponse(projectViewAPI(out, fields)), nil
 }
 
 func (s *Server) DeleteProjectView(ctx context.Context, req api.DeleteProjectViewRequestObject) (api.DeleteProjectViewResponseObject, error) {

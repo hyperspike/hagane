@@ -209,7 +209,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) er
 const createProjectField = `-- name: CreateProjectField :one
 INSERT INTO project_fields (project_id, name, kind, options, iteration, position, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at
+RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at, version
 `
 
 type CreateProjectFieldParams struct {
@@ -243,17 +243,18 @@ func (q *Queries) CreateProjectField(ctx context.Context, arg CreateProjectField
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
 const createProjectView = `-- name: CreateProjectView :one
 INSERT INTO project_views (project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position,
-  column_limits, hidden_columns, created_at, updated_at)
+  column_limits, hidden_columns, columns_field, created_at, updated_at)
 VALUES ($1, NULL, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12::jsonb,
-  $13::text[], $14, $14)
-RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns
+  $13::text[], $14::uuid, $15, $15)
+RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns, columns_field
 `
 
 type CreateProjectViewParams struct {
@@ -270,6 +271,7 @@ type CreateProjectViewParams struct {
 	Position      int32
 	ColumnLimits  []byte
 	HiddenColumns []string
+	ColumnsField  *uuid.UUID
 	At            time.Time
 }
 
@@ -288,6 +290,7 @@ func (q *Queries) CreateProjectView(ctx context.Context, arg CreateProjectViewPa
 		arg.Position,
 		arg.ColumnLimits,
 		arg.HiddenColumns,
+		arg.ColumnsField,
 		arg.At,
 	)
 	var i ProjectView
@@ -309,6 +312,7 @@ func (q *Queries) CreateProjectView(ctx context.Context, arg CreateProjectViewPa
 		&i.UpdatedAt,
 		&i.ColumnLimits,
 		&i.HiddenColumns,
+		&i.ColumnsField,
 	)
 	return i, err
 }
@@ -444,7 +448,7 @@ func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (GetProjectRow, 
 }
 
 const getProjectField = `-- name: GetProjectField :one
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at FROM project_fields WHERE project_id = $1 AND id = $2
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = $2
 `
 
 type GetProjectFieldParams struct {
@@ -465,6 +469,36 @@ func (q *Queries) GetProjectField(ctx context.Context, arg GetProjectFieldParams
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const getProjectFieldForUpdate = `-- name: GetProjectFieldForUpdate :one
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = $2 FOR UPDATE
+`
+
+type GetProjectFieldForUpdateParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+// A field held while it is changed: two changes of its options can't
+// both start from the same list (PL8).
+func (q *Queries) GetProjectFieldForUpdate(ctx context.Context, arg GetProjectFieldForUpdateParams) (ProjectField, error) {
+	row := q.db.QueryRow(ctx, getProjectFieldForUpdate, arg.ProjectID, arg.ID)
+	var i ProjectField
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Kind,
+		&i.Options,
+		&i.Iteration,
+		&i.Position,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
@@ -498,7 +532,7 @@ func (q *Queries) GetProjectItem(ctx context.Context, arg GetProjectItemParams) 
 }
 
 const getProjectView = `-- name: GetProjectView :one
-SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns FROM project_views WHERE project_id = $1 AND number = $2
+SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns, columns_field FROM project_views WHERE project_id = $1 AND number = $2
 `
 
 type GetProjectViewParams struct {
@@ -527,6 +561,7 @@ func (q *Queries) GetProjectView(ctx context.Context, arg GetProjectViewParams) 
 		&i.UpdatedAt,
 		&i.ColumnLimits,
 		&i.HiddenColumns,
+		&i.ColumnsField,
 	)
 	return i, err
 }
@@ -855,7 +890,7 @@ func (q *Queries) ListProjectCollaborators(ctx context.Context, projectID uuid.U
 
 const listProjectFields = `-- name: ListProjectFields :many
 
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at FROM project_fields WHERE project_id = $1 ORDER BY position, lower(name)
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 ORDER BY position, lower(name)
 `
 
 // ---- fields ----
@@ -878,6 +913,7 @@ func (q *Queries) ListProjectFields(ctx context.Context, projectID uuid.UUID) ([
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -1087,7 +1123,7 @@ func (q *Queries) ListProjectTeams(ctx context.Context, projectID uuid.UUID) ([]
 
 const listProjectViews = `-- name: ListProjectViews :many
 
-SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns FROM project_views WHERE project_id = $1 ORDER BY position, number
+SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns, columns_field FROM project_views WHERE project_id = $1 ORDER BY position, number
 `
 
 // ---- views ----
@@ -1118,6 +1154,7 @@ func (q *Queries) ListProjectViews(ctx context.Context, projectID uuid.UUID) ([]
 			&i.UpdatedAt,
 			&i.ColumnLimits,
 			&i.HiddenColumns,
+			&i.ColumnsField,
 		); err != nil {
 			return nil, err
 		}
@@ -1170,7 +1207,7 @@ func (q *Queries) ListProjectWorkflows(ctx context.Context, projectID uuid.UUID)
 }
 
 const listProjectsFields = `-- name: ListProjectsFields :many
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at FROM project_fields WHERE project_id = ANY($1::uuid[]) ORDER BY project_id, position, lower(name)
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = ANY($1::uuid[]) ORDER BY project_id, position, lower(name)
 `
 
 // The fields of many projects.
@@ -1193,6 +1230,7 @@ func (q *Queries) ListProjectsFields(ctx context.Context, projectIds []uuid.UUID
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -1322,7 +1360,7 @@ func (q *Queries) LockIssue(ctx context.Context, id uuid.UUID) (Issue, error) {
 }
 
 const lockProjectField = `-- name: LockProjectField :one
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at FROM project_fields WHERE project_id = $1 AND id = $2 FOR SHARE
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = $2 FOR SHARE
 `
 
 type LockProjectFieldParams struct {
@@ -1345,12 +1383,13 @@ func (q *Queries) LockProjectField(ctx context.Context, arg LockProjectFieldPara
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
 const lockProjectFields = `-- name: LockProjectFields :many
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at FROM project_fields WHERE project_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR SHARE
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR SHARE
 `
 
 type LockProjectFieldsParams struct {
@@ -1377,6 +1416,7 @@ func (q *Queries) LockProjectFields(ctx context.Context, arg LockProjectFieldsPa
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -1948,8 +1988,8 @@ func (q *Queries) TeamOfOrg(ctx context.Context, arg TeamOfOrgParams) (uuid.UUID
 	return id, err
 }
 
-const unlinkProjectRepo = `-- name: UnlinkProjectRepo :execrows
-DELETE FROM project_repos WHERE project_id = $1 AND repo_id = $2
+const unlinkProjectRepo = `-- name: UnlinkProjectRepo :one
+SELECT coalesce(hagane_project_repo_unlink($1::uuid, $2::uuid), '')::text AS repo_name
 `
 
 type UnlinkProjectRepoParams struct {
@@ -1957,12 +1997,13 @@ type UnlinkProjectRepoParams struct {
 	RepoID    uuid.UUID
 }
 
-func (q *Queries) UnlinkProjectRepo(ctx context.Context, arg UnlinkProjectRepoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, unlinkProjectRepo, arg.ProjectID, arg.RepoID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// By either side, past the policies (00173): the repo's name, or ” when
+// nothing went or the request may not.
+func (q *Queries) UnlinkProjectRepo(ctx context.Context, arg UnlinkProjectRepoParams) (string, error) {
+	row := q.db.QueryRow(ctx, unlinkProjectRepo, arg.ProjectID, arg.RepoID)
+	var repo_name string
+	err := row.Scan(&repo_name)
+	return repo_name, err
 }
 
 const updateProject = `-- name: UpdateProject :execrows
@@ -2001,7 +2042,7 @@ const updateProjectField = `-- name: UpdateProjectField :one
 UPDATE project_fields SET name = $1, options = $2, iteration = $3,
   position = $4, updated_at = $5
 WHERE project_id = $6 AND id = $7
-RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at
+RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at, version
 `
 
 type UpdateProjectFieldParams struct {
@@ -2035,6 +2076,7 @@ func (q *Queries) UpdateProjectField(ctx context.Context, arg UpdateProjectField
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
@@ -2087,9 +2129,9 @@ const updateProjectView = `-- name: UpdateProjectView :one
 UPDATE project_views SET name = $1, layout = $2, filter = $3, group_by = $4,
   column_field = $5, sort_by = $6, sort_desc = $7, slice_by = $8,
   fields = $9, position = $10, column_limits = $11::jsonb,
-  hidden_columns = $12::text[], updated_at = $13
-WHERE id = $14
-RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns
+  hidden_columns = $12::text[], columns_field = $13::uuid, updated_at = $14
+WHERE id = $15
+RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns, columns_field
 `
 
 type UpdateProjectViewParams struct {
@@ -2105,6 +2147,7 @@ type UpdateProjectViewParams struct {
 	Position      int32
 	ColumnLimits  []byte
 	HiddenColumns []string
+	ColumnsField  *uuid.UUID
 	At            time.Time
 	ID            uuid.UUID
 }
@@ -2123,6 +2166,7 @@ func (q *Queries) UpdateProjectView(ctx context.Context, arg UpdateProjectViewPa
 		arg.Position,
 		arg.ColumnLimits,
 		arg.HiddenColumns,
+		arg.ColumnsField,
 		arg.At,
 		arg.ID,
 	)
@@ -2145,6 +2189,7 @@ func (q *Queries) UpdateProjectView(ctx context.Context, arg UpdateProjectViewPa
 		&i.UpdatedAt,
 		&i.ColumnLimits,
 		&i.HiddenColumns,
+		&i.ColumnsField,
 	)
 	return i, err
 }

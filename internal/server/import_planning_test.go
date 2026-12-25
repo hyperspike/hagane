@@ -525,6 +525,7 @@ func TestImportPlanningConfidential(t *testing.T) {
 		"issue_field 1 Whoever started the import may not make the owner's issue fields.",
 		"issue_link 1 The other issue isn't here, or whoever started the import can't read it, or can't triage its repo.",
 		"issue_type 1 An issue's type didn't come, so it has none here.", "issue_type 1 Whoever started the import may not make the owner's issue types.",
+		"project 1 Whoever started the import may not link the project to the repo, as the source has it: that takes the project's admin and the repo's settings.",
 		"project_item 2 Its issue isn't here, or whoever started the import can't read it. Nothing of it is kept.",
 		"sub_issue 1 The other issue isn't here, or whoever started the import can't read it, or can't triage its repo."}; !slices.Equal(left, want) {
 		t.Errorf("left out %q", left)
@@ -796,5 +797,67 @@ func TestImportPlanningShared(t *testing.T) {
 	}
 	if projects != 1 || items != 2 {
 		t.Errorf("%d projects with %d items", projects, items)
+	}
+}
+
+// TestImportPlanningSharedNoLink: a later import whose starter (dave, who
+// may import but administers neither the project an earlier import made
+// nor the repo) doesn't link it, as linkProjectRepo wouldn't let him; the
+// report says so.
+func TestImportPlanningSharedNoLink(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
+	super := h.srv.DB.Super
+	for _, sql := range []string{
+		`INSERT INTO roles (id, enterprise_id, level, name, repo_role_id) SELECT '99999999-9999-4999-8999-999999999999', $1, 'org', 'importer', r.id
+		FROM roles r WHERE r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = 'read'`,
+		`INSERT INTO role_permissions (role_id, permission) SELECT '99999999-9999-4999-8999-999999999999'::uuid, p.permission FROM role_permissions p
+		JOIN roles r ON r.id = p.role_id WHERE r.enterprise_id IS NULL AND r.level = 'org' AND r.name = 'member' AND $1::uuid IS NOT NULL
+		UNION SELECT '99999999-9999-4999-8999-999999999999'::uuid, x FROM unnest(ARRAY['org.imports.read', 'org.imports.write']) x`,
+		`UPDATE org_members SET role_id = '99999999-9999-4999-8999-999999999999' WHERE org_id = (SELECT org_id FROM repos WHERE enterprise_id = $1 LIMIT 1)
+		AND principal_id = '` + fixture.Dave + `'`,
+	} {
+		if _, err := super.Exec(ctx, sql, fixture.EnterpriseAcme); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kit := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"}, Issues: []*githubtest.Issue{{ID: 1, Number: 1, Title: "In kit", At: at, Updated: at}}}
+	lib := &githubtest.Repo{ID: 8, FullName: "old-acme/lib", Branches: []string{"main"}, Issues: []*githubtest.Issue{{ID: 2, Number: 1, Title: "In lib", At: at, Updated: at}}}
+	gh := h.github(kit, lib)
+	gh.With(func() {
+		gh.Projects = []*githubtest.Project{{ID: 1, Owner: "old-acme", Number: 1, Title: "Roadmap", Linked: []string{"old-acme/kit", "old-acme/lib"},
+			Items: []*githubtest.Item{{ID: "I1", Repo: "old-acme/kit", Number: 1}, {ID: "I2", Repo: "old-acme/lib", Number: 1}}}}
+	})
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"},
+		gh.URL + "/old-acme/lib.git": {"refs/heads/main": "# lib\n"}}
+	conn := h.connect(gh, "acme")
+	first, _ := planningRun(t, h, fixture.TokenAlice, conn, "old-acme/kit")
+	f, err := alice.FinishImportWithResponse(ctx, "acme", first)
+	want(t, "finish", f, err, 200)
+	linked := func(repo string) int {
+		t.Helper()
+		var n int
+		if err := super.QueryRow(ctx, `SELECT count(*) FROM project_repos l JOIN repos r ON r.id = l.repo_id JOIN projects p ON p.id = l.project_id
+			WHERE r.name = $1 AND p.title = 'Roadmap'`, repo).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if linked("kit") != 1 {
+		t.Fatal("alice's import didn't link kit")
+	}
+	_, repos := planningRun(t, h, fixture.TokenDave, conn, "old-acme/lib")
+	r := repos()["old-acme/lib"]
+	if r.State != client.ImportRepoStateImported {
+		t.Fatalf("%s in %s: %s", r.State, r.Phase, r.Problem)
+	}
+	if linked("lib") != 0 {
+		t.Error("dave's import linked a project he doesn't administer")
+	}
+	if r.Report.LeftOut == nil || !slices.ContainsFunc(*r.Report.LeftOut, func(l client.ImportLeftOut) bool {
+		return l.Kind == "project" && strings.Contains(l.Why, "may not link")
+	}) {
+		t.Errorf("left out %+v", r.Report.LeftOut)
 	}
 }

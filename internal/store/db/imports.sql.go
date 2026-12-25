@@ -1340,7 +1340,7 @@ func (q *Queries) ImportProjectItems(ctx context.Context, arg ImportProjectItems
 }
 
 const importProjectLink = `-- name: ImportProjectLink :one
-SELECT hagane_import_project_link($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS ok
+SELECT hagane_import_project_link($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::text AS outcome
 `
 
 type ImportProjectLinkParams struct {
@@ -1350,17 +1350,18 @@ type ImportProjectLinkParams struct {
 	Now       time.Time
 }
 
-// The source links the project to the repo: so does Hagane, within one owner (00173).
-func (q *Queries) ImportProjectLink(ctx context.Context, arg ImportProjectLinkParams) (bool, error) {
+// The source links the project to the repo: so does Hagane, within one owner,
+// when the import's starter may (00173): lost, ok or no_permission.
+func (q *Queries) ImportProjectLink(ctx context.Context, arg ImportProjectLinkParams) (string, error) {
 	row := q.db.QueryRow(ctx, importProjectLink,
 		arg.ID,
 		arg.Lease,
 		arg.ProjectID,
 		arg.Now,
 	)
-	var ok bool
-	err := row.Scan(&ok)
-	return ok, err
+	var outcome string
+	err := row.Scan(&outcome)
+	return outcome, err
 }
 
 const importPulls = `-- name: ImportPulls :one

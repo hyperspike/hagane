@@ -1,0 +1,22 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+delete:
+  operationId: unlinkRepoProject
+  summary: 'Take a project off a repo'
+  description: |
+    The repo's settings writers take a project of the repo's owner off the
+    repo's Projects tab, by its number, without being its admins
+    (unlinkProjectRepo is the project's side). The items stay. 404 when a
+    project you can read wasn't linked; for one you can't read, 204 either
+    way, so nothing is learnt of it.
+  tags: [projects]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.repo.unlinked}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -54,8 +54,10 @@ INSERT INTO project_repos (project_id, repo_id, linked_by, linked_at)
 VALUES (sqlc.arg(project_id), sqlc.arg(repo_id), sqlc.arg(linked_by), sqlc.arg(at))
 ON CONFLICT (project_id, repo_id) DO NOTHING;
 
--- name: UnlinkProjectRepo :execrows
-DELETE FROM project_repos WHERE project_id = sqlc.arg(project_id) AND repo_id = sqlc.arg(repo_id);
+-- name: UnlinkProjectRepo :one
+-- By either side, past the policies (00173): the repo's name, or '' when
+-- nothing went or the request may not.
+SELECT coalesce(hagane_project_repo_unlink(sqlc.arg(project_id)::uuid, sqlc.arg(repo_id)::uuid), '')::text AS repo_name;
 
 -- name: CreateProject :exec
 -- Without RETURNING: the policy that reads it back can't see it yet.
@@ -85,6 +87,11 @@ SELECT * FROM project_fields WHERE project_id = ANY(sqlc.arg(project_ids)::uuid[
 
 -- name: GetProjectField :one
 SELECT * FROM project_fields WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id);
+
+-- name: GetProjectFieldForUpdate :one
+-- A field held while it is changed: two changes of its options can't
+-- both start from the same list (PL8).
+SELECT * FROM project_fields WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id) FOR UPDATE;
 
 -- name: LockProjectField :one
 -- A field's row, held while a value of it is written: always before the
@@ -239,17 +246,17 @@ SELECT * FROM project_views WHERE project_id = sqlc.arg(project_id) AND number =
 
 -- name: CreateProjectView :one
 INSERT INTO project_views (project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position,
-  column_limits, hidden_columns, created_at, updated_at)
+  column_limits, hidden_columns, columns_field, created_at, updated_at)
 VALUES (sqlc.arg(project_id), NULL, sqlc.arg(name), sqlc.arg(layout), sqlc.arg(filter), sqlc.narg(group_by), sqlc.narg(column_field),
   sqlc.narg(sort_by), sqlc.arg(sort_desc), sqlc.narg(slice_by), sqlc.arg(fields), sqlc.arg(position), sqlc.arg(column_limits)::jsonb,
-  sqlc.arg(hidden_columns)::text[], sqlc.arg(at), sqlc.arg(at))
+  sqlc.arg(hidden_columns)::text[], sqlc.narg(columns_field)::uuid, sqlc.arg(at), sqlc.arg(at))
 RETURNING *;
 
 -- name: UpdateProjectView :one
 UPDATE project_views SET name = sqlc.arg(name), layout = sqlc.arg(layout), filter = sqlc.arg(filter), group_by = sqlc.narg(group_by),
   column_field = sqlc.narg(column_field), sort_by = sqlc.narg(sort_by), sort_desc = sqlc.arg(sort_desc), slice_by = sqlc.narg(slice_by),
   fields = sqlc.arg(fields), position = sqlc.arg(position), column_limits = sqlc.arg(column_limits)::jsonb,
-  hidden_columns = sqlc.arg(hidden_columns)::text[], updated_at = sqlc.arg(at)
+  hidden_columns = sqlc.arg(hidden_columns)::text[], columns_field = sqlc.narg(columns_field)::uuid, updated_at = sqlc.arg(at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 

@@ -12966,8 +12966,11 @@ paths:
       operationId: unlinkProjectRepo
       summary: Unlink a repo from a project
       description: |
-        Needs project.admin, and repo.settings.write on the repo. The items
-        stay. 404 when it wasn't linked.
+        The project's admins take a repo off it, by its name or, for one they
+        can no longer read, its id: repo.settings.write on it isn't needed.
+        The repo's own admins do the same from the repo (unlinkRepoProject).
+        The items stay. 404 when a repo you can read wasn't linked; for one
+        you can't, 204 either way, so nothing is learnt of it.
       tags:
         - projects
       x-permission: project.admin
@@ -13004,6 +13007,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IssueProjectList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/projects/{project_number}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    delete:
+      operationId: unlinkRepoProject
+      summary: Take a project off a repo
+      description: |
+        The repo's settings writers take a project of the repo's owner off the
+        repo's Projects tab, by its number, without being its admins
+        (unlinkProjectRepo is the project's side). The items stay. 404 when a
+        project you can read wasn't linked; for one you can't read, 204 either
+        way, so nothing is learnt of it.
+      tags:
+        - projects
+      x-permission: repo.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.repo.unlinked
+      responses:
+        '204':
+          description: Done.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -25534,6 +25565,7 @@ components:
         - data_type
         - options
         - position
+        - version
         - created_at
         - updated_at
       properties:
@@ -25543,6 +25575,10 @@ components:
         name:
           type: string
           example: Status
+        version:
+          type: integer
+          format: int64
+          description: 'Raised by every change of its name, options or iterations: give it back as updateProjectField''s expected_version.'
         data_type:
           $ref: '#/components/schemas/ProjectFieldKind'
         options:
@@ -25614,6 +25650,11 @@ components:
         position:
           type: integer
           x-go-type-skip-optional-pointer: false
+        expected_version:
+          type: integer
+          format: int64
+          x-go-type-skip-optional-pointer: false
+          description: 'The field''s version as you last read it. When given and the field has changed since, nothing changes and the answer is 409 field_changed: read it again, so a whole options list doesn''t undo another''s change.'
     ProjectItemValue:
       type: object
       description: 'An item''s value of one of the project''s fields: a string for text, date (YYYY-MM-DD), single_select (the option''s name) and iteration (its title), a number for number.'
