@@ -61,6 +61,17 @@ func (q *Queries) AgentRefused(ctx context.Context, arg AgentRefusedParams) (uui
 	return approval_id, err
 }
 
+const credentialRun = `-- name: CredentialRun :one
+SELECT hagane_credential_run($1::uuid)::text AS run
+`
+
+func (q *Queries) CredentialRun(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, credentialRun, id)
+	var run string
+	err := row.Scan(&run)
+	return run, err
+}
+
 const decideFinding = `-- name: DecideFinding :one
 SELECT d.result::text AS result, d.rule_id::text AS rule_id, d.was::text AS was
 FROM hagane_decide_finding($1::uuid, $2::uuid, $3::text, $4::text,

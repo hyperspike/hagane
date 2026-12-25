@@ -47,6 +47,40 @@ type boundaryRules struct {
 	mu   sync.Mutex
 	at   time.Time
 	sets map[uuid.UUID]map[string]detect.Settings
+	// runs are credentials' runs, which never change once minted.
+	runs map[string]string
+}
+
+// runKey is the run an agent's call belongs to: its credential's run
+// when it was minted for one (credentials.run: Hagane's agents' runs, and
+// an outside agent's wag:<agent>, which keeps its run across its renewed
+// credentials); else the credential; else the agent.
+func (s *Server) runKey(ctx context.Context, p *Principal, cred *Credential) string {
+	if cred == nil {
+		return "principal:" + p.ID
+	}
+	b := &s.boundaries
+	b.mu.Lock()
+	run, ok := b.runs[cred.ID]
+	b.mu.Unlock()
+	if !ok {
+		var err error
+		run, err = s.store.Queries().CredentialRun(ctx, uuid.MustParse(cred.ID))
+		if err != nil {
+			slog.WarnContext(ctx, "trust boundary: read the credential's run", "err", err)
+			return "credential:" + cred.ID
+		}
+		b.mu.Lock()
+		if b.runs == nil || len(b.runs) > 100_000 {
+			b.runs = map[string]string{}
+		}
+		b.runs[cred.ID] = run
+		b.mu.Unlock()
+	}
+	if run == "" {
+		return "credential:" + cred.ID
+	}
+	return "run:" + p.ID + ":" + run
 }
 
 func (s *Server) boundarySettings(ctx context.Context, eid uuid.UUID, rule string) detect.Settings {
@@ -99,10 +133,7 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 		return next(ctx)
 	}
 	cred := credentialFrom(ctx)
-	run := "principal:" + p.ID
-	if cred != nil {
-		run = "credential:" + cred.ID
-	}
+	run := s.runKey(ctx, p, cred)
 	eid, agent := uuid.MustParse(p.Enterprise), uuid.MustParse(p.ID)
 	repo, _ := ctx.Value(repoKey).(*repoRow)
 	repoID := ""
@@ -142,7 +173,7 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 	if fanned {
 		detail := map[string]any{"operation": meta.ID, "target": repo.Owner + "/" + repo.Name, "repos": st.Repos, "threshold": limit}
 		if foMode == detect.Enforce {
-			return nil, s.refuseAgent(ctx, r, meta, p, foRule, "security.refused.fan_out", "agent_fan_out", digest, body, detail,
+			return nil, s.refuseAgent(ctx, r, meta, p, run, foRule, "security.refused.fan_out", "agent_fan_out", digest, body, detail,
 				"This run has called "+itoa(st.Repos)+" repos, the most a run that didn't name its repos may; "+
 					"its person can approve this call (approval_id), and the agent repeats it.")
 		}
@@ -159,7 +190,7 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 			sort.Strings(read)
 			detail := map[string]any{"operation": meta.ID, "target": target, "untrusted": st.Untrusted, "private": read}
 			if tbMode == detect.Enforce {
-				return nil, s.refuseAgent(ctx, r, meta, p, tbRule, "security.refused.trust_boundary", "trust_boundary", digest, body, detail,
+				return nil, s.refuseAgent(ctx, r, meta, p, run, tbRule, "security.refused.trust_boundary", "trust_boundary", digest, body, detail,
 					"This run read untrusted content ("+st.Untrusted+") and non-public data ("+strings.Join(read, ", ")+
 						"), so it may not write to "+target+", where more people would see it. Its person can approve this call "+
 						"(approval_id), and the agent repeats it.")
@@ -229,7 +260,7 @@ func audience(ctx context.Context, r *http.Request, meta specmeta.Operation, rep
 // refuseAgent records a refused call apart from its request, which rolls
 // back: the approval for it, the audit record and the finding (which
 // tells the agent's person). It returns the 403.
-func (s *Server) refuseAgent(ctx context.Context, r *http.Request, meta specmeta.Operation, p *Principal, rule *detect.Rule,
+func (s *Server) refuseAgent(ctx context.Context, r *http.Request, meta specmeta.Operation, p *Principal, run string, rule *detect.Rule,
 	event, code, digest string, body, detail map[string]any, msg string) error {
 	metrics.SecurityRefused(code)
 	prob := problem(http.StatusForbidden, code, msg)
@@ -266,7 +297,7 @@ func (s *Server) refuseAgent(ctx context.Context, r *http.Request, meta specmeta
 		prob.ApprovalID = aid.String()
 		detail["approval_id"] = prob.ApprovalID
 	}
-	s.raiseBoundary(ctx, r, p, rule, detect.Enforce, cid, oid, detail)
+	s.raiseBoundary(ctx, r, p, rule, detect.Enforce, run, cid, oid, detail)
 	return prob
 }
 
@@ -284,16 +315,13 @@ func (s *Server) noticeAgent(ctx context.Context, r *http.Request, p *Principal,
 		id := uuid.MustParse(repo.OrgID)
 		oid = &id
 	}
-	s.raiseBoundary(context.WithoutCancel(ctx), r, p, rule, detect.Notify, cid, oid, detail)
+	s.raiseBoundary(context.WithoutCancel(ctx), r, p, rule, detect.Notify, run, cid, oid, detail)
 }
 
 func (s *Server) raiseBoundary(ctx context.Context, r *http.Request, p *Principal, rule *detect.Rule, mode detect.Mode,
-	cid, oid *uuid.UUID, detail map[string]any) {
+	run string, cid, oid *uuid.UUID, detail map[string]any) {
 	agent := uuid.MustParse(p.ID)
-	group := "principal:" + p.ID
-	if cid != nil {
-		group = "credential:" + cid.String()
-	}
+	group := run // one finding a run, across its credentials
 	summary, _ := json.Marshal(detail)
 	row, err := s.store.Queries().RaiseFinding(ctx, db.RaiseFindingParams{EnterpriseID: uuid.MustParse(p.Enterprise), OrgID: oid,
 		Rule: rule.ID, Severity: rule.Severity, GroupKey: group, Mode: string(mode), PrincipalID: &agent, CredentialID: cid,

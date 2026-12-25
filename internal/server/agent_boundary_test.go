@@ -103,6 +103,29 @@ func TestTrustBoundary(t *testing.T) {
 		t.Fatalf("spent: %d %s", r.StatusCode(), r.Body)
 	}
 
+	// A run outlives its credential: renewed under the same run (as an
+	// outside agent's is), the new token is as tainted as the old.
+	sql(`INSERT INTO credentials (principal_id, kind, secret_hash, run, expires_at)
+		VALUES ($1, 'token', $2, 'wag:agent-bob', now() + interval '1 hour')`, fixture.AgentBob, fixture.Hash("tok-agent-bob-first"))
+	first := h.as("tok-agent-bob-first")
+	if r, err := first.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "a new run"}); err != nil || r.StatusCode() != 201 {
+		t.Fatalf("a new run's write: %v %d", err, r.StatusCode())
+	}
+	if _, err := first.ListIssuesWithResponse(ctx, "outside", "lib", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.GetRepositoryWithResponse(ctx, "acme", "widgets"); err != nil {
+		t.Fatal(err)
+	}
+	// Renewal: the run moves to a new credential (runs are unique to one).
+	sql(`UPDATE credentials SET run = '', revoked_at = now() WHERE secret_hash = $1`, fixture.Hash("tok-agent-bob-first"))
+	sql(`INSERT INTO credentials (principal_id, kind, secret_hash, run, expires_at)
+		VALUES ($1, 'token', $2, 'wag:agent-bob', now() + interval '1 hour')`, fixture.AgentBob, fixture.Hash("tok-agent-bob-renewed"))
+	rn, err := h.as("tok-agent-bob-renewed").CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "renewed"})
+	if err != nil || rn.StatusCode() != 403 || code(t, rn.Body) != "trust_boundary" {
+		t.Fatalf("the renewed credential: %v %d %s", err, rn.StatusCode(), rn.Body)
+	}
+
 	// Notify: the call is made, and the finding stays one.
 	notify := client.SecurityRuleNotify
 	u, err := alice.UpdateEnterpriseSecurityRuleWithResponse(ctx, "acme", "agent-trust-boundary", nil, client.UpdateSecurityRule{Mode: &notify})

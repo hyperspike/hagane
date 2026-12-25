@@ -43,11 +43,27 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+-- The run credential cid was minted for ('' for none). The trust boundary
+-- keeps a run's state by it, so a run whose credential is renewed (an
+-- outside agent's, every 15 minutes) stays the same run.
+CREATE FUNCTION hagane_credential_run(cid uuid) RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_worker_only();
+  RETURN coalesce((SELECT c.run FROM credentials c WHERE c.id = cid), '');
+END $$;
+-- +goose StatementEnd
+
+REVOKE ALL ON FUNCTION hagane_credential_run(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_credential_run(uuid) TO hagane_app;
+
 REVOKE ALL ON FUNCTION hagane_agent_refused(uuid, uuid, uuid, text, text, text, text, jsonb, text, boolean, jsonb, text, text,
   timestamptz, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_agent_refused(uuid, uuid, uuid, text, text, text, text, jsonb, text, boolean, jsonb, text, text,
   timestamptz, timestamptz) TO hagane_app;
 
 -- +goose Down
+DROP FUNCTION hagane_credential_run(uuid);
 DROP FUNCTION hagane_agent_refused(uuid, uuid, uuid, text, text, text, text, jsonb, text, boolean, jsonb, text, text,
   timestamptz, timestamptz);
