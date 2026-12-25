@@ -49,8 +49,8 @@ func statusOfRun(status, conclusion, title string) (string, string) {
 // runFields are a run's fields as a create or update leaves them.
 type runFields struct {
 	status, conclusion, title, summary, text, details, external string
-	started, completed                                         *time.Time
-	annotations                                                []api.NewCheckAnnotation
+	started, completed                                          *time.Time
+	annotations                                                 []api.NewCheckAnnotation
 }
 
 // check validates what the caller sent: a conclusion completes, and
@@ -310,7 +310,7 @@ func (s *Server) GetCheckRun(ctx context.Context, req api.GetCheckRunRequestObje
 			if x.src == "" {
 				continue
 			}
-			if *x.into, err = markup.Render([]byte(x.src), base); err != nil {
+			if *x.into, err = s.render(ctx, x.src, base); err != nil {
 				return nil, internalError(err)
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -48,6 +49,10 @@ type Results struct {
 type store interface {
 	get(ctx context.Context, key string) ([]byte, bool, error)
 	set(ctx context.Context, key string, v []byte, ttl time.Duration) error
+	// getMany is keys' values, nil for each one missing, in one round
+	// trip; setMany stores them likewise.
+	getMany(ctx context.Context, keys []string) ([][]byte, error)
+	setMany(ctx context.Context, keys []string, vs [][]byte, ttl time.Duration) error
 }
 
 // NewResults is a results cache in c, storing values of at most max bytes
@@ -113,8 +118,19 @@ func Key[T any](k Kind[T], key string) string {
 // each caller gets its own decoded copy, so a caller may change what it
 // gets without changing another's.
 func Get[T any](ctx context.Context, r *Results, k Kind[T], key string, compute func(context.Context) (T, error)) (T, error) {
+	return GetIf(ctx, r, k, key, func(ctx context.Context) (T, bool, error) {
+		v, err := compute(ctx)
+		return v, true, err
+	})
+}
+
+// GetIf is Get with a compute that may say its value isn't to be stored:
+// one read across a change the key was taken before, say. It is returned,
+// and a caller waiting on it computes its own.
+func GetIf[T any](ctx context.Context, r *Results, k Kind[T], key string, compute func(context.Context) (T, bool, error)) (T, error) {
 	if r == nil || r.s == nil {
-		return compute(ctx)
+		v, _, err := compute(ctx)
+		return v, err
 	}
 	full := Key(k, key)
 	var (
@@ -132,11 +148,15 @@ func Get[T any](ctx context.Context, r *Results, k Kind[T], key string, compute 
 			}
 			// Unreadable: computed again and overwritten.
 		}
-		v, err := compute(ctx)
+		v, keep, err := compute(ctx)
 		if err != nil {
 			return nil, err
 		}
 		mine = v
+		if !keep {
+			metrics.CacheRequest(k.Name, "skipped")
+			return nil, nil
+		}
 		enc, err := k.Encode(v)
 		if err != nil || len(enc) > r.max {
 			metrics.CacheRequest(k.Name, "skipped")
@@ -155,22 +175,91 @@ func Get[T any](ctx context.Context, r *Results, k Kind[T], key string, compute 
 	// Another caller led. Its compute's error is its own when it was its
 	// context that ended, and it left nothing to share when the value
 	// wasn't stored: compute here then.
+	again := func() (T, error) {
+		v, _, err := compute(ctx)
+		return v, err
+	}
 	if err != nil {
 		if (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && ctx.Err() == nil {
-			return compute(ctx)
+			return again()
 		}
 		var zero T
 		return zero, err
 	}
 	enc, _ := b.([]byte)
 	if enc == nil {
-		return compute(ctx)
+		return again()
 	}
 	v, derr := k.Decode(enc)
 	if derr != nil {
-		return compute(ctx)
+		return again()
 	}
 	return v, nil
+}
+
+// GetMany is the values of keys in kind k, in order: those the cache has,
+// and the rest computed together by compute, which is given the indexes
+// of the missing keys and returns their values in that order, with
+// whether each is to be stored. The cache is read in one round trip and
+// written in another, which is what makes it worth asking for many small
+// values at once; misses aren't shared between callers.
+func GetMany[T any](ctx context.Context, r *Results, k Kind[T], keys []string,
+	compute func(ctx context.Context, missing []int) ([]T, []bool, error)) ([]T, error) {
+	out := make([]T, len(keys))
+	missing := make([]int, 0, len(keys))
+	full := make([]string, len(keys))
+	for i, key := range keys {
+		full[i] = Key(k, key)
+	}
+	if r != nil && r.s != nil && len(keys) > 0 {
+		bs := r.readMany(ctx, k.Name, full)
+		for i, b := range bs {
+			if b != nil {
+				if v, err := k.Decode(b); err == nil {
+					metrics.CacheRequest(k.Name, "hit")
+					out[i] = v
+					continue
+				}
+			}
+			missing = append(missing, i)
+		}
+	} else {
+		for i := range keys {
+			missing = append(missing, i)
+		}
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	vs, keep, err := compute(ctx, missing)
+	if err != nil {
+		return nil, err
+	}
+	if len(vs) != len(missing) || len(keep) != len(missing) {
+		return nil, fmt.Errorf("cache: %s computed %d values for %d keys", k.Name, len(vs), len(missing))
+	}
+	var wk []string
+	var wv [][]byte
+	for j, i := range missing {
+		out[i] = vs[j]
+		if r == nil || r.s == nil {
+			continue
+		}
+		enc, err := k.Encode(vs[j])
+		if !keep[j] || err != nil || len(enc) > r.max {
+			metrics.CacheRequest(k.Name, "skipped")
+			continue
+		}
+		wk, wv = append(wk, full[i]), append(wv, enc)
+	}
+	if len(wk) > 0 {
+		ttl := k.TTL
+		if ttl <= 0 {
+			ttl = time.Hour
+		}
+		r.writeMany(ctx, k.Name, wk, wv, ttl)
+	}
+	return out, nil
 }
 
 // read is key's stored value, if Valkey has one and answers in time; a
@@ -193,6 +282,51 @@ func (r *Results) read(ctx context.Context, kind, key string) ([]byte, bool) {
 		return nil, false
 	}
 	return b, true
+}
+
+// readMany is keys' values, nil for each miss; all nil when Valkey
+// is down or fails.
+func (r *Results) readMany(ctx context.Context, kind string, keys []string) [][]byte {
+	out := make([][]byte, len(keys))
+	if r.now().UnixNano() < r.down.Load() {
+		for range keys {
+			metrics.CacheRequest(kind, "down")
+		}
+		return out
+	}
+	rctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	bs, err := r.s.getMany(rctx, keys)
+	if err != nil {
+		r.failed(ctx, err)
+		for range keys {
+			metrics.CacheRequest(kind, "error")
+		}
+		return out
+	}
+	for i, b := range bs {
+		if b == nil {
+			metrics.CacheRequest(kind, "miss")
+		}
+		out[i] = b
+	}
+	return out
+}
+
+// writeMany is write for many keys, in one round trip.
+func (r *Results) writeMany(ctx context.Context, kind string, keys []string, vs [][]byte, ttl time.Duration) {
+	if r.now().UnixNano() < r.down.Load() {
+		return
+	}
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
+	defer cancel()
+	if err := r.s.setMany(wctx, keys, vs, ttl); err != nil {
+		r.failed(ctx, err)
+		return
+	}
+	for _, v := range vs {
+		metrics.CacheStored(kind, len(v))
+	}
 }
 
 // write stores v at key for ttl, without letting the request's end cancel
@@ -233,6 +367,40 @@ func (s valkeyStore) get(ctx context.Context, key string) ([]byte, bool, error) 
 
 func (s valkeyStore) set(ctx context.Context, key string, v []byte, ttl time.Duration) error {
 	return s.c.Do(ctx, s.c.B().Set().Key(key).Value(valkey.BinaryString(v)).Px(ttl).Build()).Error()
+}
+
+// getMany sends one GET a key, pipelined: in a cluster, keys of different
+// slots can't share an MGET.
+func (s valkeyStore) getMany(ctx context.Context, keys []string) ([][]byte, error) {
+	cmds := make(valkey.Commands, len(keys))
+	for i, k := range keys {
+		cmds[i] = s.c.B().Get().Key(k).Build()
+	}
+	out := make([][]byte, len(keys))
+	for i, res := range s.c.DoMulti(ctx, cmds...) {
+		b, err := res.AsBytes()
+		switch {
+		case valkey.IsValkeyNil(err):
+		case err != nil:
+			return nil, err
+		default:
+			out[i] = b
+		}
+	}
+	return out, nil
+}
+
+func (s valkeyStore) setMany(ctx context.Context, keys []string, vs [][]byte, ttl time.Duration) error {
+	cmds := make(valkey.Commands, len(keys))
+	for i, k := range keys {
+		cmds[i] = s.c.B().Set().Key(k).Value(valkey.BinaryString(vs[i])).Px(ttl).Build()
+	}
+	for _, res := range s.c.DoMulti(ctx, cmds...) {
+		if err := res.Error(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // NewMemoryResults is a results cache in this process's memory, holding at
@@ -292,5 +460,22 @@ func (s *memoryStore) set(_ context.Context, key string, v []byte, ttl time.Dura
 		clear(s.m)
 	}
 	s.m[key] = memoryValue{v: slices.Clone(v), until: s.now().Add(ttl)}
+	return nil
+}
+
+func (s *memoryStore) getMany(ctx context.Context, keys []string) ([][]byte, error) {
+	out := make([][]byte, len(keys))
+	for i, k := range keys {
+		if b, ok, _ := s.get(ctx, k); ok {
+			out[i] = b
+		}
+	}
+	return out, nil
+}
+
+func (s *memoryStore) setMany(ctx context.Context, keys []string, vs [][]byte, ttl time.Duration) error {
+	for i, k := range keys {
+		_ = s.set(ctx, k, vs[i], ttl)
+	}
 	return nil
 }

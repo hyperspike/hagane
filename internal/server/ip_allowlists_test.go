@@ -24,7 +24,9 @@ func TestIPAllowlists(t *testing.T) {
 	b, err := bob.GetOrgIPAllowlistWithResponse(ctx, "acme")
 	want(t, "a member reads it", b, err, 403)
 
-	entry := func(c string) client.IPAllowlistEntry { return client.IPAllowlistEntry{Cidr: c, Description: ptr("office")} }
+	entry := func(c string) client.IPAllowlistEntry {
+		return client.IPAllowlistEntry{Cidr: c, Description: ptr("office")}
+	}
 	s, err := alice.SetOrgIPAllowlistWithResponse(ctx, "acme", client.IPAllowlist{Enabled: true, Entries: []client.IPAllowlistEntry{entry("10.0.0.0/8")}})
 	want(t, "a list without her address", s, err, 409)
 	if code(t, s.Body) != "lockout" {

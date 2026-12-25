@@ -75,11 +75,17 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		if err != nil {
 			return nil, internalError(err)
 		}
+		xs := make([]markupSource, len(bodies))
 		for i, b := range bodies {
 			base.Links = links[i]
-			if *into[i], err = markup.Render([]byte(b), base); err != nil {
-				return nil, internalError(err)
-			}
+			xs[i] = markupSource{b, base}
+		}
+		html, err := s.renderAll(ctx, xs)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		for i := range into {
+			*into[i] = html[i]
 		}
 		if issue != nil {
 			return api.GetIssue200JSONResponse(*issue), nil

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +48,29 @@ func (s *mapStore) set(_ context.Context, key string, v []byte, ttl time.Duratio
 	}
 	s.m[key], s.ttl[key] = append([]byte(nil), v...), ttl
 	s.sets++
+	return nil
+}
+
+func (s *mapStore) getMany(ctx context.Context, keys []string) ([][]byte, error) {
+	out := make([][]byte, len(keys))
+	for i, k := range keys {
+		b, ok, err := s.get(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[i] = b
+		}
+	}
+	return out, nil
+}
+
+func (s *mapStore) setMany(ctx context.Context, keys []string, vs [][]byte, ttl time.Duration) error {
+	for i, k := range keys {
+		if err := s.set(ctx, k, vs[i], ttl); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -275,6 +300,107 @@ func TestResultsValkey(t *testing.T) {
 	// A miss in Valkey is a miss, not a failure.
 	if _, err := Get(ctx, r, words, "other", counter(&n, []string{"b"})); err != nil || r.down.Load() != 0 {
 		t.Fatalf("a miss marked Valkey down (%v)", err)
+	}
+	// GetMany reads and writes in one pipeline each, hits and misses mixed.
+	var asked [][]int
+	many := func(_ context.Context, missing []int) ([][]string, []bool, error) {
+		asked = append(asked, missing)
+		vs := make([][]string, len(missing))
+		for j, i := range missing {
+			vs[j] = []string{strconv.Itoa(i)}
+		}
+		return vs, make([]bool, len(missing)), nil
+	}
+	keep := func(_ context.Context, missing []int) ([][]string, []bool, error) {
+		vs, ok, err := many(ctx, missing)
+		for j := range ok {
+			ok[j] = true
+		}
+		return vs, ok, err
+	}
+	for _, f := range []func(context.Context, []int) ([][]string, []bool, error){keep, keep} {
+		vs, err := GetMany(ctx, r, words, []string{"valkey", "m1", "m2"}, f)
+		if err != nil || len(vs) != 3 || vs[0][0] != "a" || vs[1][0] != "1" || vs[2][0] != "2" {
+			t.Fatalf("GetMany: %v, %v", vs, err)
+		}
+	}
+	if len(asked) != 1 || !slices.Equal(asked[0], []int{1, 2}) {
+		t.Fatalf("GetMany computed %v, want [[1 2]] once", asked)
+	}
+	if r.down.Load() != 0 {
+		t.Fatal("GetMany marked Valkey down")
+	}
+}
+
+// GetIf returns a value it is told not to keep, stores nothing, and a
+// later call computes again.
+func TestGetIf(t *testing.T) {
+	ctx := context.Background()
+	s := newMapStore()
+	r := newResults(s, 0)
+	var n atomic.Int32
+	for range 2 {
+		v, err := GetIf(ctx, r, words, "k", func(context.Context) ([]string, bool, error) {
+			n.Add(1)
+			return []string{"x"}, false, nil
+		})
+		if err != nil || v[0] != "x" {
+			t.Fatalf("got %v, %v", v, err)
+		}
+	}
+	if n.Load() != 2 || s.sets != 0 {
+		t.Fatalf("computed %d times and stored %d, want 2 and 0", n.Load(), s.sets)
+	}
+	if _, err := GetIf(ctx, (*Results)(nil), words, "k", func(context.Context) ([]string, bool, error) { return nil, true, nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// GetMany computes only what's missing, keeps only what it is told to,
+// and works with no cache and with Valkey down.
+func TestGetMany(t *testing.T) {
+	ctx := context.Background()
+	s := newMapStore()
+	r := newResults(s, 0)
+	var asked [][]int
+	compute := func(_ context.Context, missing []int) ([][]string, []bool, error) {
+		asked = append(asked, slices.Clone(missing))
+		vs := make([][]string, len(missing))
+		keep := make([]bool, len(missing))
+		for j, i := range missing {
+			vs[j], keep[j] = []string{strconv.Itoa(i)}, i != 2
+		}
+		return vs, keep, nil
+	}
+	keys := []string{"a", "b", "c"}
+	for range 2 {
+		vs, err := GetMany(ctx, r, words, keys, compute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, v := range vs {
+			if v[0] != strconv.Itoa(i) {
+				t.Fatalf("value %d is %v", i, v)
+			}
+		}
+	}
+	if len(asked) != 2 || !slices.Equal(asked[0], []int{0, 1, 2}) || !slices.Equal(asked[1], []int{2}) {
+		t.Fatalf("computed %v, want [[0 1 2] [2]]", asked)
+	}
+	if vs, err := GetMany(ctx, nil, words, keys, compute); err != nil || len(vs) != 3 {
+		t.Fatalf("without a cache: %v, %v", vs, err)
+	}
+	s.fail = true
+	if vs, err := GetMany(ctx, r, words, keys, compute); err != nil || len(vs) != 3 || vs[2][0] != "2" {
+		t.Fatalf("Valkey down: %v, %v", vs, err)
+	}
+	if r.down.Load() == 0 {
+		t.Fatal("a failed read didn't mark Valkey down")
+	}
+	// A compute that answers for the wrong number of keys is an error.
+	bad := func(context.Context, []int) ([][]string, []bool, error) { return nil, nil, nil }
+	if _, err := GetMany(ctx, nil, words, keys, bad); err == nil {
+		t.Fatal("a short compute wasn't an error")
 	}
 }
 

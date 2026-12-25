@@ -505,7 +505,7 @@ func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) 
 		s.highlightDiffs(ctx, view.Files)
 	}
 	one := []api.GitCommit{view.Commit}
-	s.verifyCommits(ctx, r, one)
+	s.verifyCommits(ctx, r, one, kp)
 	view.Commit = one[0]
 	etag, cache := etagFor(0, true, "commit", parts...)
 	cache = signedCache(cache, one)
@@ -527,7 +527,7 @@ func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsReque
 	if err != nil {
 		return nil, gitError(err)
 	}
-	s.verifyCommits(ctx, r, view.Commits)
+	s.verifyCommits(ctx, r, view.Commits, kp)
 	etag, cache := etagFor(pin.Generation, fixed, "compare", parts...)
 	cache = signedCache(cache, view.Commits)
 	return api.CompareCommits200JSONResponse{Body: view, Headers: api.CompareCommits200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
@@ -616,7 +616,7 @@ func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObje
 	if page.Items == nil {
 		page.Items = []api.GitCommit{}
 	}
-	s.verifyCommits(ctx, r, page.Items)
+	s.verifyCommits(ctx, r, page.Items, kp)
 	if next != "" {
 		page.NextCursor = encodeCursor(next)
 	}
@@ -692,7 +692,7 @@ func (s *Server) GetRenderedFile(ctx context.Context, req api.GetRenderedFileReq
 	if dir == "." {
 		dir = ""
 	}
-	html, err := markup.Render([]byte(view.File.Content), markup.Base{Owner: r.Owner, Repo: r.Name, Ref: ref, Dir: dir,
+	html, err := s.render(ctx, view.File.Content, markup.Base{Owner: r.Owner, Repo: r.Name, Ref: ref, Dir: dir,
 		Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(r.Owner) + "/" + url.PathEscape(r.Name) + "/raw"})
 	if err != nil {
 		return nil, internalError(err)

@@ -423,7 +423,7 @@ func migrateGraph(ctx context.Context) error {
 // unset. Its transactions read with the caller's grant; only the graph
 // builder's carry a write grant, for the repo it builds. The graph's
 // background workers start beside it (graphWorkers).
-func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (server.Graph, server.IssueSemantic, func(), error) {
+func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool, results *cache.Results) (server.Graph, server.IssueSemantic, func(), error) {
 	dsn := os.Getenv("HAGANE_GRAPH_DATABASE_URL")
 	if dsn == "" {
 		return nil, nil, func() {}, nil
@@ -473,6 +473,7 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool) (serve
 	}
 	svc := graphsvc.New(cg, findings.New(pool, cg), git)
 	svc.Analysis = analysis
+	svc.Results = results
 	return svc, issues, func() { stop(); pool.Close() }, nil
 }
 
@@ -841,7 +842,7 @@ func serve(ctx context.Context, args []string) error {
 		graph, graphName = fg, "fake (a sample for widgets)"
 	}
 	var issueSem server.IssueSemantic
-	if g, is, closeGraph, err := openGraph(ctx, git, pool); err != nil {
+	if g, is, closeGraph, err := openGraph(ctx, git, pool, results); err != nil {
 		return err
 	} else if g != nil {
 		defer closeGraph()

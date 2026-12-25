@@ -151,6 +151,14 @@ The process caches above stay, in front of Valkey, as its first level for the ho
    - Two viewers who see the same links share an entry. Nothing one of them may not see can reach the other, because what differs is part of the key.
    - `refLinks`'s own result is never shared.
 7. **Commit signature checks.** These depend on the commit, the signer's keys and the forge's keys, and on the time (a key's expiry). Key on the commit and both keys' versions, with a TTL of minutes.
+8. As built (C6):
+   - Graph reads: `graphsvc.Service.Results`, kinds `graph-hubs`, `graph-communities`, `graph-cycles` and `graph-layout`. Keys are the graph's id, `state_version` and analytics mark, from `codegraph.Service.Version` (one small query first), and the read's parameters.
+     - The ingest raises `state_version` and sets the mark. The worker's analytics clear it, rewriting degrees, communities, hub scores and layouts only then.
+     - A planning rewrite changes neither, by design. The reads see none of it either: the worker leaves the planning file out of all those columns (codeboard 00069), and hubs leave it out by path. So one entry serves every reader of the repo, whatever their planning grants. If planning nodes ever get any of those columns, the key needs a planning version.
+     - A read that answers from another version than its key's (an ingest between them) is returned and not kept (`cache.GetIf`).
+   - Markdown: kind `markup`, stored as the HTML's own bytes. The key is sha256 of the build's VCS revision, the whole `Base` with its links, and the source. Two viewers who may see different issues get different keys. The revision is there because the sanitiser's policy is Hagane's own code: a build that changes it never serves another build's HTML. A build without a revision, or with local changes, keys by process.
+     - Rendering takes ten to twenty times as long as reading back, at 512 bytes to 32 KiB, so every body is cached. A list's bodies go through `cache.GetMany`: one pipelined read and one write per request, however many comments.
+   - Verifications: kind `verification`, ten minutes, keyed by repo, commit, `keysPart` (which the commit's ETag already uses) and a digest of gitdb's signing keys. A hit spares reading the signatures from gitdb, looking each signer's keys up and checking them. One that fails or has no signature isn't kept.
 
 ### Not cached
 
@@ -212,7 +220,7 @@ These are the largest cost per request, and the riskiest to cache.
 | C3 | Compare views, highlighting | Built |
 | C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | Built |
 | C5 | Rate-limit settings version; SIEM backoff in its row | Built (00163) |
-| C6 | Code graph reads, rendered Markdown, signature checks | C2 |
+| C6 | Code graph reads, rendered Markdown, signature checks | Built |
 | C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | – |
 | C8 | Credentials: the revoke notice, then `authenticate`; repo metadata | A migration, and its own review |
 

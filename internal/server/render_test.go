@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -95,5 +96,53 @@ func TestRenderReviewBodies(t *testing.T) {
 	want(t, "line comments rendered", lc, err, 200)
 	if len(lc.JSON200.Items) != 1 || !strings.Contains(val(lc.JSON200.Items[0].BodyHtml), "<code>name</code>") {
 		t.Errorf("line comments: %s", lc.Body)
+	}
+}
+
+// TestRenderCached: a rendered body comes from the results cache the
+// second time, and two viewers share it only when they see the same
+// links: one who can't see a confidential issue never gets the HTML made
+// for one who can, though the body is the same.
+func TestRenderCached(t *testing.T) {
+	h := newHarness(t)
+	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
+	r, err := carol.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "A hole: " + secretWord, Confidential: ptr(true)})
+	want(t, "carol reports", r, err, 201)
+	pub, err := dave.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Ordinary",
+		Body: ptr("Like #" + strconv.FormatInt(r.JSON201.Number, 10) + "?")})
+	want(t, "dave opens another", pub, err, 201)
+	markupKeys := func() int {
+		n := 0
+		for _, k := range h.srv.Results.Keys() {
+			if strings.HasPrefix(k, "hagane:c:markup:") {
+				n++
+			}
+		}
+		return n
+	}
+	html := client.GetIssueParamsRenderRenderHTML
+	get := func(c *client.ClientWithResponses) string {
+		t.Helper()
+		g, err := c.GetIssueWithResponse(ctx, "acme", "site", pub.JSON201.Number, &client.GetIssueParams{Render: &html})
+		want(t, "get rendered", g, err, 200)
+		return val(g.JSON200.BodyHtml)
+	}
+	before := markupKeys()
+	var seen, unseen string
+	for i := range 2 {
+		a, d := get(alice), get(dave)
+		if !strings.Contains(a, secretWord) {
+			t.Fatalf("read %d: alice's HTML lacks the issue she sees: %s", i, a)
+		}
+		if strings.Contains(d, secretWord) {
+			t.Fatalf("read %d: dave's HTML names an issue he can't see: %s", i, d)
+		}
+		if i == 1 && (a != seen || d != unseen) {
+			t.Fatal("a second read rendered differently")
+		}
+		seen, unseen = a, d
+	}
+	if n := markupKeys() - before; n != 2 {
+		t.Fatalf("%d bodies stored, want 2: one for each set of links", n)
 	}
 }

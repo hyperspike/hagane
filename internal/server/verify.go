@@ -2,11 +2,15 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/signing"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -47,42 +51,76 @@ func commitKeys(ctx context.Context, repo uuid.UUID) func(ids []string) ([]signi
 	}
 }
 
+// verificationKind is a signed commit's verification, by the repo, the
+// commit, the enterprise's keys' version (keysPart) and gitdb's keys. A
+// key's expiry or revocation date passes without a change to either, so
+// a value is kept for ten minutes: a commit read's ETag doesn't see one
+// either (signedCache).
+var verificationKind = cache.JSON[api.CommitVerification]("verification", 1, 10*time.Minute)
+
 // verifyCommits fills in the verification of cs's signed commits (the
 // others are left without one). A failure to read signatures leaves
-// them without one too, logged: the read still answers.
-func (s *Server) verifyCommits(ctx context.Context, r *repoRow, cs []api.GitCommit) {
-	var ids []string
-	for _, c := range cs {
+// them without one too, logged: the read still answers. keys is the
+// read's keysPart. Verifications come from the results cache when they
+// can, which spares reading the signatures, looking up their keys and
+// checking them; one that fails isn't kept.
+func (s *Server) verifyCommits(ctx context.Context, r *repoRow, cs []api.GitCommit, keys string) {
+	var signed []int
+	for i, c := range cs {
 		if c.Signed {
-			ids = append(ids, c.Id)
+			signed = append(signed, i)
 		}
 	}
-	if len(ids) == 0 {
-		return
-	}
-	sigs, err := s.git.CommitSignatures(ctx, r.key(), ids)
-	if err != nil {
-		slog.WarnContext(ctx, "server: commit signatures", "repo", r.ID, "err", err)
+	if len(signed) == 0 {
 		return
 	}
 	forge := s.forgeKeys(ctx)
-	lookup := commitKeys(ctx, uuid.MustParse(r.ID))
-	for i := range cs {
-		sp, ok := sigs[cs[i].Id]
-		if !cs[i].Signed || !ok {
-			continue
+	h := sha256.New()
+	for _, k := range forge {
+		h.Write([]byte(k.Kind + ":" + k.Fingerprint + "\x00"))
+	}
+	forgeDigest := hex.EncodeToString(h.Sum(nil))[:16]
+	cacheKeys := make([]string, len(signed))
+	for j, i := range signed {
+		cacheKeys[j] = r.ID + ":" + cs[i].Id + ":" + keys + ":" + forgeDigest
+	}
+	vs, err := cache.GetMany(ctx, s.results, verificationKind, cacheKeys, func(ctx context.Context, missing []int) ([]api.CommitVerification, []bool, error) {
+		out := make([]api.CommitVerification, len(missing))
+		keep := make([]bool, len(missing))
+		ids := make([]string, len(missing))
+		for j, m := range missing {
+			ids[j] = cs[signed[m]].Id
 		}
-		res, err := signing.Check(sp.Signature, sp.Payload, forge, lookup, s.now())
+		sigs, err := s.git.CommitSignatures(ctx, r.key(), ids)
 		if err != nil {
-			slog.WarnContext(ctx, "server: verifying a commit", "commit", cs[i].Id, "err", err)
-			continue
+			slog.WarnContext(ctx, "server: commit signatures", "repo", r.ID, "err", err)
+			return out, keep, nil
 		}
-		v := api.CommitVerification{Verified: res.Verified, Reason: api.CommitVerificationReason(res.Reason),
-			Signer: res.Signer, KeyFingerprint: res.Key}
-		if res.Kind != "" {
-			v.Kind = api.CommitVerificationKind(res.Kind)
+		lookup := commitKeys(ctx, uuid.MustParse(r.ID))
+		for j, id := range ids {
+			sp, ok := sigs[id]
+			if !ok {
+				continue
+			}
+			res, err := signing.Check(sp.Signature, sp.Payload, forge, lookup, s.now())
+			if err != nil {
+				slog.WarnContext(ctx, "server: verifying a commit", "commit", id, "err", err)
+				continue
+			}
+			v := api.CommitVerification{Verified: res.Verified, Reason: api.CommitVerificationReason(res.Reason),
+				Signer: res.Signer, KeyFingerprint: res.Key}
+			if res.Kind != "" {
+				v.Kind = api.CommitVerificationKind(res.Kind)
+			}
+			out[j], keep[j] = v, true
 		}
-		cs[i].Verification = v
+		return out, keep, nil
+	})
+	if err != nil {
+		return
+	}
+	for j, i := range signed {
+		cs[i].Verification = vs[j]
 	}
 }
 

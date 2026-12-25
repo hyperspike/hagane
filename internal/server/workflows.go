@@ -155,12 +155,16 @@ func (s *Server) ListRunSummaries(ctx context.Context, req api.ListRunSummariesR
 	base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: r.Sha,
 		Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/raw"}
 	page := api.StepSummaryPage{Items: []api.StepSummary{}}
-	for _, x := range rows {
-		html, err := markup.Render([]byte(x.Content), base)
-		if err != nil {
-			return nil, internalError(err)
-		}
-		page.Items = append(page.Items, api.StepSummary{JobId: x.JobID, JobName: x.JobName, Step: int(x.Step), BodyHtml: html})
+	xs := make([]markupSource, len(rows))
+	for i, x := range rows {
+		xs[i] = markupSource{x.Content, base}
+	}
+	html, err := s.renderAll(ctx, xs)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	for i, x := range rows {
+		page.Items = append(page.Items, api.StepSummary{JobId: x.JobID, JobName: x.JobName, Step: int(x.Step), BodyHtml: html[i]})
 	}
 	return api.ListRunSummaries200JSONResponse(page), nil
 }

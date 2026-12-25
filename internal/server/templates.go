@@ -102,7 +102,7 @@ func (s *Server) GetRepoTemplates(ctx context.Context, req api.GetRepoTemplatesR
 		if req.Params.Render != "html" || strings.TrimSpace(src) == "" {
 			return "", nil
 		}
-		h, err := markup.Render([]byte(src), markup.Base{Owner: r.Owner, Repo: r.Name, Ref: r.DefaultBranch,
+		h, err := s.render(ctx, src, markup.Base{Owner: r.Owner, Repo: r.Name, Ref: r.DefaultBranch,
 			Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(r.Owner) + "/" + url.PathEscape(r.Name) + "/raw"})
 		if err != nil {
 			return "", internalError(err)

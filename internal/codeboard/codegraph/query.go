@@ -209,6 +209,17 @@ func (s *Service) read(ctx context.Context, p access.Caller, ref GraphRef, fn fu
 	return g, err
 }
 
+// Version is ref's graph, resolved as a read would, and nothing more:
+// what a cached read is keyed by. The node and edge columns the heavy
+// reads use (degrees, communities, hub scores, layouts, imports) change
+// only with an ingest, which raises StateVersion and sets
+// AnalyticsPending, and with the analytics the ingest asked for, which
+// clear it. A planning rewrite leaves them be: the worker computes none
+// of them for the planning file (migration 00069).
+func (s *Service) Version(ctx context.Context, p access.Caller, ref GraphRef) (Graph, error) {
+	return s.read(ctx, p, ref, func(*db.Queries, pgx.Tx, Graph) error { return nil })
+}
+
 // DefaultQueryTimeout bounds one graph read when Service.QueryTimeout is
 // zero. On 2026-12-01 a graph_path that found no path and a graph_affected
 // on a hub each kept a database backend busy for about 30 minutes after

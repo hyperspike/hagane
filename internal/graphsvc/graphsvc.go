@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/codeboard/access"
 	"github.com/hyperspike/hagane/internal/codeboard/codegraph"
 	"github.com/hyperspike/hagane/internal/codeboard/findings"
@@ -33,6 +34,9 @@ type Service struct {
 	// graph rules), as if the branch's writers uploaded them. It needs
 	// findings.
 	Analysis bool
+	// Results, when set, keeps the heavy whole-graph reads (hubs,
+	// communities, cycles, layout) by the graph's version (cache.go).
+	Results *cache.Results
 }
 
 // New serves graph's reads, and its findings with fs (nil: none). Source

@@ -185,11 +185,13 @@ func (s *Service) Hubs(ctx context.Context, r server.GraphRepo, p api.ListGraphH
 	if err != nil {
 		return api.GraphNodeList{}, err
 	}
-	g, ns, err := s.graph.Hubs(ctx, c.Caller, c.ref, p.Limit, p.IncludeFiles, p.IncludePlumbing, p.ByDegree)
-	if err != nil {
-		return api.GraphNodeList{}, mapErr(err)
-	}
-	return api.GraphNodeList{Ref: g.Ref, CommitId: g.HeadCommit, Nodes: nodes(ns)}, nil
+	return cached(ctx, s, hubsKind, c, params(p), func(ctx context.Context) (api.GraphNodeList, codegraph.Graph, error) {
+		g, ns, err := s.graph.Hubs(ctx, c.Caller, c.ref, p.Limit, p.IncludeFiles, p.IncludePlumbing, p.ByDegree)
+		if err != nil {
+			return api.GraphNodeList{}, g, mapErr(err)
+		}
+		return api.GraphNodeList{Ref: g.Ref, CommitId: g.HeadCommit, Nodes: nodes(ns)}, g, nil
+	})
 }
 
 // Communities are the graph's communities, largest first.
@@ -198,17 +200,19 @@ func (s *Service) Communities(ctx context.Context, r server.GraphRepo, p api.Lis
 	if err != nil {
 		return api.GraphCommunityList{}, err
 	}
-	g, cs, err := s.graph.Communities(ctx, c.Caller, c.ref, p.Limit)
-	if err != nil {
-		return api.GraphCommunityList{}, mapErr(err)
-	}
-	out := api.GraphCommunityList{Ref: g.Ref, CommitId: g.HeadCommit, Communities: make([]api.GraphCommunity, 0, len(cs))}
-	for _, cm := range cs {
-		x := community(cm)
-		x.Top = cm.Top
-		out.Communities = append(out.Communities, x)
-	}
-	return out, nil
+	return cached(ctx, s, communitiesKind, c, params(p), func(ctx context.Context) (api.GraphCommunityList, codegraph.Graph, error) {
+		g, cs, err := s.graph.Communities(ctx, c.Caller, c.ref, p.Limit)
+		if err != nil {
+			return api.GraphCommunityList{}, g, mapErr(err)
+		}
+		out := api.GraphCommunityList{Ref: g.Ref, CommitId: g.HeadCommit, Communities: make([]api.GraphCommunity, 0, len(cs))}
+		for _, cm := range cs {
+			x := community(cm)
+			x.Top = cm.Top
+			out.Communities = append(out.Communities, x)
+		}
+		return out, g, nil
+	})
 }
 
 // Community is one community's members and the communities it links to.
@@ -238,15 +242,17 @@ func (s *Service) Cycles(ctx context.Context, r server.GraphRepo, p api.ListGrap
 	if err != nil {
 		return api.GraphCycleList{}, err
 	}
-	g, cs, total, err := s.graph.Cycles(ctx, c.Caller, c.ref, p.Limit)
-	if err != nil {
-		return api.GraphCycleList{}, mapErr(err)
-	}
-	out := api.GraphCycleList{Ref: g.Ref, CommitId: g.HeadCommit, Total: total, Cycles: make([]api.GraphCycle, 0, len(cs))}
-	for _, cy := range cs {
-		out.Cycles = append(out.Cycles, cycle(cy))
-	}
-	return out, nil
+	return cached(ctx, s, cyclesKind, c, params(p), func(ctx context.Context) (api.GraphCycleList, codegraph.Graph, error) {
+		g, cs, total, err := s.graph.Cycles(ctx, c.Caller, c.ref, p.Limit)
+		if err != nil {
+			return api.GraphCycleList{}, g, mapErr(err)
+		}
+		out := api.GraphCycleList{Ref: g.Ref, CommitId: g.HeadCommit, Total: total, Cycles: make([]api.GraphCycle, 0, len(cs))}
+		for _, cy := range cs {
+			out.Cycles = append(out.Cycles, cycle(cy))
+		}
+		return out, g, nil
+	})
 }
 
 // Query answers a question with the relevant part of the graph.

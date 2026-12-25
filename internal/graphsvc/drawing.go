@@ -17,27 +17,29 @@ func (s *Service) Layout(ctx context.Context, r server.GraphRepo, p api.GetGraph
 	if err != nil {
 		return api.GraphLayout{}, err
 	}
-	g, l, err := s.graph.Layout(ctx, c.Caller, c.ref, p.Limit)
-	if err != nil {
-		return api.GraphLayout{}, mapErr(err)
-	}
-	out := api.GraphLayout{Ref: g.Ref, CommitId: g.HeadCommit, AnalyticsPending: g.AnalyticsPending, Total: l.Total,
-		Truncated: l.Truncated, Kinds: l.Kinds, Nodes: make([]api.GraphLayoutNode, 0, len(l.Nodes)),
-		Edges: make([]api.GraphLayoutEdge, 0, len(l.Edges)), Communities: make([]api.GraphCommunity, 0, len(l.Communities))}
-	if out.Kinds == nil {
-		out.Kinds = []string{}
-	}
-	for _, n := range l.Nodes {
-		out.Nodes = append(out.Nodes, api.GraphLayoutNode{Key: n.Key, Kind: n.Kind, Name: n.Name, File: n.File,
-			Community: n.Community, Degree: n.Degree, HubScore: n.HubScore, X: n.X, Y: n.Y})
-	}
-	for _, e := range l.Edges {
-		out.Edges = append(out.Edges, api.GraphLayoutEdge{S: e.S, T: e.T, K: e.K})
-	}
-	for _, cm := range l.Communities {
-		out.Communities = append(out.Communities, community(cm))
-	}
-	return out, nil
+	return cached(ctx, s, layoutKind, c, params(p), func(ctx context.Context) (api.GraphLayout, codegraph.Graph, error) {
+		g, l, err := s.graph.Layout(ctx, c.Caller, c.ref, p.Limit)
+		if err != nil {
+			return api.GraphLayout{}, g, mapErr(err)
+		}
+		out := api.GraphLayout{Ref: g.Ref, CommitId: g.HeadCommit, AnalyticsPending: g.AnalyticsPending, Total: l.Total,
+			Truncated: l.Truncated, Kinds: l.Kinds, Nodes: make([]api.GraphLayoutNode, 0, len(l.Nodes)),
+			Edges: make([]api.GraphLayoutEdge, 0, len(l.Edges)), Communities: make([]api.GraphCommunity, 0, len(l.Communities))}
+		if out.Kinds == nil {
+			out.Kinds = []string{}
+		}
+		for _, n := range l.Nodes {
+			out.Nodes = append(out.Nodes, api.GraphLayoutNode{Key: n.Key, Kind: n.Kind, Name: n.Name, File: n.File,
+				Community: n.Community, Degree: n.Degree, HubScore: n.HubScore, X: n.X, Y: n.Y})
+		}
+		for _, e := range l.Edges {
+			out.Edges = append(out.Edges, api.GraphLayoutEdge{S: e.S, T: e.T, K: e.K})
+		}
+		for _, cm := range l.Communities {
+			out.Communities = append(out.Communities, community(cm))
+		}
+		return out, g, nil
+	})
 }
 
 // CommunityLinks is the branch's largest communities and the edges

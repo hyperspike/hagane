@@ -129,6 +129,19 @@ func TestSigningKeys(t *testing.T) {
 	if v := lc.JSON200.Items[0].Verification; v == nil || !v.Verified {
 		t.Fatalf("listed: %+v", v)
 	}
+	// The verifications were kept, and are read back the same.
+	stored := 0
+	for _, key := range h.srv.Results.Keys() {
+		if strings.HasPrefix(key, "hagane:c:verification:") {
+			stored++
+		}
+	}
+	if stored == 0 {
+		t.Fatal("no verification was kept")
+	}
+	if v := verified(tip); !v.Verified || *v.Signer != "alice" {
+		t.Fatalf("main, again: %+v", v)
+	}
 	// An unchanged ETag would serve the old verification.
 	first, _ := alice.GetCommitWithResponse(ctx, "acme", "widgets", tip, nil)
 	del, err := alice.DeleteSigningKeyWithResponse(ctx, add.JSON201.Id)
