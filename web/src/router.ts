@@ -104,7 +104,7 @@ export const router = createRouter({
     { path: "/:owner/-/projects/:number(\\d+)", name: "project", component: () => import("@/pages/ProjectPage.vue") },
     { path: "/:owner/-/projects/:number(\\d+)/views/:view(\\d+)", name: "project-view", component: () => import("@/pages/ProjectPage.vue") },
     {
-      path: "/:owner/-/projects/:number(\\d+)/settings/:section(fields|workflows|access)?",
+      path: "/:owner/-/projects/:number(\\d+)/settings/:section(fields|workflows|access|repositories)?",
       name: "project-settings",
       component: () => import("@/pages/ProjectSettingsPage.vue"),
     },
@@ -149,6 +149,7 @@ export const router = createRouter({
         { path: "issues/new", name: "new-issue", component: () => import("@/pages/NewIssuePage.vue") },
         { path: "issues/:number(\\d+)", name: "issue", component: () => import("@/pages/IssuePage.vue") },
         { path: "pulls", name: "pulls", component: () => import("@/pages/PullsPage.vue") },
+        { path: "projects", name: "repo-projects", component: () => import("@/pages/RepoProjectsPage.vue") },
         { path: "pulls/:number(\\d+)", name: "pull", component: () => import("@/pages/PullPage.vue") },
         { path: "pulls/:number(\\d+)/commits", name: "pull-commits", component: () => import("@/pages/PullPage.vue") },
         { path: "pulls/:number(\\d+)/conflicts", name: "pull-conflicts", component: () => import("@/pages/ConflictsPage.vue") },

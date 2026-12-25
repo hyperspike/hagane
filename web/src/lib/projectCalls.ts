@@ -119,6 +119,16 @@ export async function ownerProjects(owner: string, state: ProjectState, cursor?:
   return call(api.GET("/users/{login}/projects", { params: { path: { login: owner }, query } }));
 }
 
+/** A repo's linked projects that you can read. */
+export async function repoProjects(r: { owner: string; repo: string }, state: ProjectState, cursor?: string): Promise<{ items: Project[]; next_cursor?: string | null }> {
+  const query = { state, limit: 30, ...(cursor ? { cursor } : {}) };
+  return call(api.GET("/repos/{owner}/{repo}/projects", { params: { path: r, query } }));
+}
+/** A project's linked repos that you can read. */
+export const projectRepos = async (at: ProjectAt) => (await call(api.GET("/projects/{owner}/{project_number}/repos", { params: { path: at, query: { limit: 100 } } }))).items;
+export const linkRepo = (at: ProjectAt, repo: string) => call(api.PUT("/projects/{owner}/{project_number}/repos/{repo}", { params: { path: { ...at, repo } } }));
+export const unlinkRepo = (at: ProjectAt, repo: string) => done(api.DELETE("/projects/{owner}/{project_number}/repos/{repo}", { params: { path: { ...at, repo } } }));
+
 export const createOrgProject = (org: string, body: S["CreateProject"]) => call(api.POST("/orgs/{org}/projects", { params: { path: { org } }, body }));
 export const createUserProject = (body: S["CreateProject"]) => call(api.POST("/user/projects", { body }));
 

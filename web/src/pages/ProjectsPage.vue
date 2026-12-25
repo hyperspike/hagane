@@ -75,7 +75,7 @@ async function create() {
           <span class="help small">Anyone may read the project. Its items still show only to those who can read their issues.</span>
         </span>
       </label>
-      <p class="small muted">It starts with a Status field (Todo, In progress, Done), a table view, and GitHub's workflows on.</p>
+      <p class="small muted">It starts with a Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's workflows on.</p>
       <p v-if="error" class="text-danger small" role="alert">{{ error }}</p>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" :disabled="busy || !title.trim()">Make the project</button>

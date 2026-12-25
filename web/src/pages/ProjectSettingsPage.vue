@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // A project's settings: its title and description, closing and deleting
 // it (admins); its fields (writers); its workflows (admins change them,
-// readers see them); and who has access (admins).
+// readers see them); the repos it is linked to (admins link and unlink);
+// and who has access (admins).
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { Project, ProjectField } from "@/api/types";
@@ -10,6 +11,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import ProjectAccess from "@/components/projects/ProjectAccess.vue";
 import ProjectFields from "@/components/projects/ProjectFields.vue";
+import ProjectRepos from "@/components/projects/ProjectRepos.vue";
 import ProjectWorkflows from "@/components/projects/ProjectWorkflows.vue";
 import { param, projectLink, projectSettingsLink, projectsLink, type ProjectSection } from "@/lib/links";
 import { useLoad } from "@/lib/load";
@@ -70,6 +72,7 @@ const nav: { section: ProjectSection; name: string }[] = [
   { section: "", name: "General" },
   { section: "fields", name: "Fields" },
   { section: "workflows", name: "Workflows" },
+  { section: "repositories", name: "Linked repositories" },
   { section: "access", name: "Access" },
 ];
 </script>
@@ -138,6 +141,7 @@ const nav: { section: ProjectSection; name: string }[] = [
           </template>
           <ProjectFields v-else-if="section === 'fields'" :at="at" :fields="page.data.fields" :can-write="canWrite && !page.data.project.closed" @changed="setFields" />
           <ProjectWorkflows v-else-if="section === 'workflows'" :at="at" :fields="page.data.fields" :can-admin="canAdmin" />
+          <ProjectRepos v-else-if="section === 'repositories'" :at="at" :project="page.data.project" :can-admin="canAdmin" />
           <template v-else-if="section === 'access'">
             <ProjectAccess v-if="canAdmin" :at="at" :project="page.data.project" @changed="setProject" />
             <p v-else class="box box-empty">Only the project's admins see and change who has access.</p>

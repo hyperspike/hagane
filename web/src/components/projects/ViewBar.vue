@@ -12,7 +12,8 @@ import Icon from "@/components/Icon.vue";
 import type { IconName } from "@/icons.gen";
 import { projectLink } from "@/lib/links";
 import { createView, deleteView, refusal, updateView, type ProjectAt } from "@/lib/projectCalls";
-import { allColumns, laneFields, roadmapSource, type IssueFieldRef } from "@/lib/projects";
+import { boardFieldOf, columnKey, hiddenLanes, withHidden } from "@/lib/columns";
+import { allColumns, laneFields, lanesOf, roadmapSource, type IssueFieldRef } from "@/lib/projects";
 
 const props = defineProps<{
   at: ProjectAt;
@@ -93,6 +94,10 @@ async function remove() {
 }
 
 const lanes = computed(() => laneFields(props.fields));
+// A board's hidden columns, to show again.
+const boardField = computed(() => boardFieldOf(props.fields, props.view.column_field));
+const hidden = computed(() => (boardField.value ? hiddenLanes(lanesOf(boardField.value), props.view.hidden_columns ?? []) : []));
+const unhide = (key: string) => save({ hidden_columns: withHidden(props.view.hidden_columns ?? [], key, false) });
 const columns = computed(() => allColumns(props.fields, props.issueRefs));
 const groupable = computed(() => columns.value.filter((c) => c.key !== "title" && (c.kind !== "field" || c.field.data_type !== "text")));
 // The API sorts by neither links nor progress.
@@ -233,6 +238,15 @@ const val = (e: Event) => (e.target as HTMLSelectElement).value;
             </select>
           </div>
         </template>
+      </fieldset>
+      <fieldset v-if="view.layout === 'board' && hidden.length" class="field cols" :disabled="!canWrite || busy">
+        <legend class="label">Hidden columns</legend>
+        <ul class="col-list">
+          <li v-for="l in hidden" :key="l.key">
+            <span>{{ l.name }}</span>
+            <button type="button" class="btn btn-small" @click="unhide(columnKey(l))"><Icon name="eye" />Show</button>
+          </li>
+        </ul>
       </fieldset>
       <fieldset v-if="view.layout !== 'roadmap'" class="field cols" :disabled="!canWrite || busy">
         <legend class="label">{{ view.layout === "board" ? "Shown on cards" : "Columns" }}</legend>

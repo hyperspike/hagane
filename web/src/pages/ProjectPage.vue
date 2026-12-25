@@ -6,7 +6,7 @@
 // URL. An item's details open beside the layout.
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import type { ProjectItem, ProjectView } from "@/api/types";
+import type { ProjectField, ProjectItem, ProjectView } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
@@ -15,9 +15,9 @@ import ProjectBoard from "@/components/projects/ProjectBoard.vue";
 import ProjectRoadmap from "@/components/projects/ProjectRoadmap.vue";
 import ProjectTable from "@/components/projects/ProjectTable.vue";
 import ViewBar from "@/components/projects/ViewBar.vue";
-import { param, projectLink, projectSettingsLink, projectsLink } from "@/lib/links";
+import { param, projectLink, projectSettingsLink, projectsLink, repoLink } from "@/lib/links";
 import { useLoad } from "@/lib/load";
-import { getProject, listFields, listItems, listViews, may, ownerIssueFields, type ProjectAt } from "@/lib/projectCalls";
+import { getProject, listFields, listItems, listViews, may, ownerIssueFields, projectRepos, type ProjectAt } from "@/lib/projectCalls";
 import type { ProjectCtx } from "@/lib/projectPage";
 import { countFor, issueFieldsSeen, laneFields, laneQuery, lanesOf, type IssueFieldDef } from "@/lib/projects";
 import { session } from "@/lib/session";
@@ -29,8 +29,14 @@ const viewNumber = computed(() => Number(param(route.params.view)) || 0);
 const page = useLoad(
   () => `${at.value.owner}/${at.value.project_number}`,
   async () => {
-    const [project, fields, views] = await Promise.all([getProject(at.value), listFields(at.value), listViews(at.value)]);
-    return { project, fields, views };
+    const [project, fields, views, repos] = await Promise.all([
+      getProject(at.value),
+      listFields(at.value),
+      listViews(at.value),
+      // The repos it is linked to that you can read: shown, never needed.
+      projectRepos(at.value).catch(() => []),
+    ]);
+    return { project, fields, views, linked: repos };
   },
 );
 
@@ -113,6 +119,13 @@ function changed(v: ProjectView) {
   const k = vs.findIndex((x) => x.number === v.number);
   if (k >= 0) vs[k] = v;
 }
+// The board edited a column: its field, or the view's limits and hidden columns.
+function fieldChanged(f: ProjectField) {
+  const fs = page.data?.fields;
+  if (!fs) return;
+  const k = fs.findIndex((x) => x.id === f.id);
+  if (k >= 0) fs[k] = f;
+}
 function added(v: ProjectView) {
   page.data?.views.push(v);
 }
@@ -175,6 +188,12 @@ const archivedLink = computed(() => ({ query: { ...route.query, archived: archiv
           <RouterLink v-if="canWrite" :to="projectSettingsLink(at.owner, at.project_number)" class="btn btn-small"><Icon name="gear" />Settings</RouterLink>
         </div>
         <p v-if="page.data.project.short_description" class="secondary small desc">{{ page.data.project.short_description }}</p>
+        <p v-if="page.data.linked.length" class="small linked">
+          <span class="muted">Linked to</span>
+          <RouterLink v-for="r in page.data.linked" :key="r.id" :to="repoLink({ owner: r.owner.login, repo: r.name })" class="tag tag-outline link-plain">
+            <Icon name="repo" :size="12" />{{ r.name }}
+          </RouterLink>
+        </p>
         <p v-if="page.data.project.closed" class="small muted">This project is closed: its items can't be changed until it is reopened.</p>
       </header>
       <ViewBar
@@ -209,7 +228,15 @@ const archivedLink = computed(() => ({ query: { ...route.query, archived: archiv
         <div class="layout">
           <p v-if="archived" class="small muted">Archived items: open one's details to restore it.</p>
           <ProjectTable v-if="archived || ctx.view.layout === 'table'" ref="layout" :key="`t${ctx.view.number}`" :ctx="ctx" @open="(it) => (open = it)" />
-          <ProjectBoard v-else-if="ctx.view.layout === 'board'" ref="layout" :key="`b${ctx.view.number}`" :ctx="ctx" @open="(it) => (open = it)" />
+          <ProjectBoard
+            v-else-if="ctx.view.layout === 'board'"
+            ref="layout"
+            :key="`b${ctx.view.number}`"
+            :ctx="ctx"
+            @open="(it) => (open = it)"
+            @field="fieldChanged"
+            @view="changed"
+          />
           <ProjectRoadmap v-else ref="layout" :key="`r${ctx.view.number}`" :ctx="ctx" @open="(it) => (open = it)" />
         </div>
       </div>
@@ -247,6 +274,14 @@ const archivedLink = computed(() => ({ query: { ...route.query, archived: archiv
 }
 
 .desc {
+  margin: 0;
+}
+
+.linked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
   margin: 0;
 }
 

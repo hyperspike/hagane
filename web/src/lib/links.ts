@@ -181,7 +181,9 @@ export const searchLink = (q: string, type: SearchType = "issues", meaning = fal
 export const projectsLink = (owner: string, closed = false): RouteLocationRaw => ({ name: "projects", params: { owner }, query: closed ? { state: "closed" } : {} });
 export const projectLink = (owner: string, number: number, view?: number): RouteLocationRaw =>
   view ? { name: "project-view", params: { owner, number: String(number), view: String(view) } } : { name: "project", params: { owner, number: String(number) } };
-export type ProjectSection = "" | "fields" | "workflows" | "access";
+export type ProjectSection = "" | "fields" | "workflows" | "access" | "repositories";
+/** A repo's Projects tab: the projects linked to it. */
+export const repoProjectsLink = (r: RepoRef): RouteLocationRaw => ({ name: "repo-projects", params: { owner: r.owner, repo: r.repo } });
 export const projectSettingsLink = (owner: string, number: number, section: ProjectSection = ""): RouteLocationRaw => ({
   name: "project-settings",
   params: { owner, number: String(number), section },

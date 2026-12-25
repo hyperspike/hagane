@@ -5,31 +5,38 @@
 // items they can read. A card moves by dragging, or by its handle with Space and the
 // arrow keys; either way the drop is one write, of the column's value and
 // the card's place in the view's order.
-import { computed } from "vue";
-import type { ProjectItem } from "@/api/types";
+//
+// Those who may write edit the columns here (PL8): a "+" column adds an
+// option, each header's menu renames, recolours, describes, moves, limits,
+// hides and deletes, and a header drags to reorder. Every change to the
+// options is one updateProjectField with the whole list (ids kept);
+// limits and hidden columns are the view's own.
+import { computed, ref } from "vue";
+import type { IssueFieldOptionInput, IssueTypeColor, ProjectField, ProjectItem, ProjectView } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LabelChip from "@/components/LabelChip.vue";
 import { useLanes } from "@/lib/lanes";
 import { useMover } from "@/lib/mover";
-import { COLORS } from "@/lib/planning";
-import { refusal, updateItem } from "@/lib/projectCalls";
+import { boardFieldOf, columnKey, countLabel, editsOptions, limitOf, nameTaken, optionAt, reordered, shownLanes, withChange, withHidden, withLimit, withOption, withoutOption } from "@/lib/columns";
+import { COLOR_NAMES, COLORS } from "@/lib/planning";
+import { refusal, updateField, updateItem, updateView } from "@/lib/projectCalls";
 import type { ProjectCtx } from "@/lib/projectPage";
-import { afterFor, canReorder, cellText, columnsOf, issueFieldsSeen, itemTitle, laneFields, lanesOf, moveWrite, valueOf } from "@/lib/projects";
+import { afterFor, canReorder, cellText, columnsOf, issueFieldsSeen, itemTitle, lanesOf, moveWrite, valueOf, type LaneSpec } from "@/lib/projects";
 import AddItem from "./AddItem.vue";
+import ColumnMenu from "./ColumnMenu.vue";
 import ItemTitle from "./ItemTitle.vue";
 
 const props = defineProps<{ ctx: ProjectCtx }>();
-const emit = defineEmits<{ open: [it: ProjectItem] }>();
+const emit = defineEmits<{ open: [it: ProjectItem]; field: [f: ProjectField]; view: [v: ProjectView] }>();
 const v = computed(() => props.ctx.view);
 
 /** The view's column field, else Status, else the first select or iteration field. */
-const field = computed(() => {
-  const fs = laneFields(props.ctx.fields);
-  return fs.find((f) => f.id === v.value.column_field) ?? fs.find((f) => f.name === "Status") ?? fs[0];
-});
-const specs = computed(() => (field.value ? lanesOf(field.value) : []));
+const field = computed(() => boardFieldOf(props.ctx.fields, v.value.column_field));
+// The columns shown: the field's, less those this view hides.
+const specs = computed(() => (field.value ? shownLanes(lanesOf(field.value), v.value.hidden_columns ?? []) : []));
+const hiddenCount = computed(() => (field.value ? lanesOf(field.value).length - specs.value.length : 0));
 const lanes = useLanes(() =>
   field.value
     ? {
@@ -85,6 +92,98 @@ function laneOf(it: ProjectItem): number {
   return k >= 0 ? k : 0;
 }
 const added = (it: ProjectItem) => lanes.add(it, laneOf(it));
+
+// ---- editing the columns --------------------------------------------------
+
+const canEdit = computed(() => props.ctx.canWrite);
+const options = computed(() => field.value?.options ?? []);
+const isOption = (l: LaneSpec) => editsOptions(field.value) && l.value !== null;
+const optionIndexOf = (l: LaneSpec) => options.value.findIndex((o) => o.id === l.value);
+const busy = ref(false);
+const menu = ref<string | null>(null);
+
+async function saveOptions(list: IssueFieldOptionInput[], said: string) {
+  const f = field.value;
+  if (!f) return;
+  busy.value = true;
+  try {
+    emit("field", await updateField(props.ctx.at, f.id, { options: list }));
+    menu.value = null;
+    props.ctx.say.status = said;
+  } catch (e) {
+    props.ctx.say.error = refusal(e);
+  } finally {
+    busy.value = false;
+  }
+}
+async function saveView(body: { column_limits?: typeof v.value.column_limits; hidden_columns?: string[] }, said: string) {
+  busy.value = true;
+  try {
+    emit("view", await updateView(props.ctx.at, v.value.number, body));
+    menu.value = null;
+    props.ctx.say.status = said;
+  } catch (e) {
+    props.ctx.say.error = refusal(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const change = (l: LaneSpec, c: { name: string; color: IssueTypeColor; description: string }) =>
+  saveOptions(withChange(options.value, l.value!, c), `Saved the ${c.name} column.`);
+const setLimit = (l: LaneSpec, n: number | null) =>
+  saveView({ column_limits: withLimit(v.value.column_limits ?? [], columnKey(l), n) }, n ? `${l.name} is limited to ${n}.` : `${l.name} has no limit.`);
+const hide = (l: LaneSpec) => saveView({ hidden_columns: withHidden(v.value.hidden_columns ?? [], columnKey(l), true) }, `${l.name} is hidden from this view.`);
+const remove = (l: LaneSpec) => saveOptions(withoutOption(options.value, l.value!), `Deleted ${l.name}.`);
+function shift(l: LaneSpec, by: -1 | 1) {
+  const i = optionIndexOf(l);
+  if (i < 0) return;
+  void saveOptions(reordered(options.value, i, i + by), `Moved ${l.name} ${by < 0 ? "left" : "right"}.`);
+}
+
+// The "+" column: a new option at the end.
+const adding = ref(false);
+const newName = ref("");
+const newColor = ref<IssueTypeColor>("gray");
+async function addColumn() {
+  const n = newName.value.trim();
+  if (!n || nameTaken(options.value, n)) return;
+  await saveOptions(withOption(options.value, { name: n, color: newColor.value }), `Added the ${n} column.`);
+  if (!props.ctx.say.error) {
+    adding.value = false;
+    newName.value = "";
+    newColor.value = "gray";
+  }
+}
+
+// Dragging a header: it takes the place of the header it is dropped on.
+// "No <field>" doesn't move, and nothing drops on it.
+const dragged = ref<number | null>(null);
+const over = ref<number | null>(null);
+function headStart(e: DragEvent, k: number) {
+  const l = specs.value[k]!;
+  if (!canEdit.value || !isOption(l) || busy.value) return;
+  dragged.value = k;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", l.name);
+  }
+}
+function headOver(e: DragEvent, k: number) {
+  if (dragged.value === null || !isOption(specs.value[k]!)) return;
+  e.preventDefault();
+  over.value = k;
+}
+function headDrop(e: DragEvent, k: number) {
+  const from = dragged.value;
+  dragged.value = over.value = null;
+  if (from === null || from === k || !isOption(specs.value[k]!)) return;
+  e.preventDefault();
+  const l = specs.value[from]!;
+  const i = optionIndexOf(l);
+  const j = optionAt(options.value, specs.value, k);
+  void saveOptions(reordered(options.value, i, j), `Moved ${l.name} to where ${specs.value[k]!.name} was.`);
+}
+const headEnd = () => (dragged.value = over.value = null);
 defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, items: () => lanes.lanes.flatMap((l) => l.items) });
 </script>
 
@@ -94,18 +193,69 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
     <p v-if="ctx.canWrite && !reorder()" class="small muted">
       {{ ctx.dirty ? "Save the filter to change the order of cards." : "This view is sorted, so cards move between columns but keep the sort's order." }}
     </p>
+    <p v-if="hiddenCount" class="small muted">
+      {{ hiddenCount === 1 ? "1 column is" : `${hiddenCount} columns are` }} hidden from this view: the view's settings show {{ hiddenCount === 1 ? "it" : "them" }} again.
+    </p>
     <div class="board" :aria-label="`Board by ${field.name}`" role="region">
       <section
         v-for="(lane, k) in lanes.lanes"
         :key="lane.key"
         class="column"
-        :class="{ target: mover.held && mover.spot?.lane === k }"
+        :class="{ target: mover.held && mover.spot?.lane === k, 'drop-col': over === k && dragged !== k, dragging: dragged === k }"
         :aria-labelledby="`col-${lane.key}`"
       >
-        <header class="column-head">
+        <header
+          class="column-head"
+          :class="{ movable: canEdit && isOption(lane) }"
+          :draggable="canEdit && isOption(lane) ? 'true' : undefined"
+          @dragstart="headStart($event, k)"
+          @dragover="headOver($event, k)"
+          @drop="headDrop($event, k)"
+          @dragend="headEnd"
+        >
           <span v-if="lane.color" class="dot" :style="{ background: COLORS[lane.color as keyof typeof COLORS] }" aria-hidden="true" />
           <h2 :id="`col-${lane.key}`" class="column-name">{{ lane.name }}</h2>
-          <span class="counter" :aria-label="`${lane.total} items`">{{ lane.total }}</span>
+          <span
+            class="counter"
+            :class="{ over: countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).over }"
+            :aria-label="countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).label"
+          >
+            {{ countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).text }}
+          </span>
+          <button
+            v-if="canEdit"
+            type="button"
+            class="handle"
+            :aria-label="`Edit the ${lane.name} column`"
+            :aria-expanded="menu === lane.key"
+            aria-haspopup="dialog"
+            @click="menu = menu === lane.key ? null : lane.key"
+          >
+            <Icon name="kebab-horizontal" />
+          </button>
+          <ColumnMenu
+            v-if="menu === lane.key && field"
+            :at="ctx.at"
+            :name="lane.name"
+            :field-name="field.name"
+            :color="lane.color"
+            :description="lane.description"
+            :option="isOption(lane)"
+            :iteration="field.data_type === 'iteration' && lane.value !== null"
+            :limit="limitOf(v.column_limits ?? [], columnKey(lane))"
+            :count="lane.total"
+            :can-left="optionIndexOf(lane) > 0"
+            :can-right="optionIndexOf(lane) >= 0 && optionIndexOf(lane) < options.length - 1"
+            :last="options.length <= 1"
+            :busy="busy"
+            :taken="(n: string) => nameTaken(options, n, lane.value ?? undefined)"
+            @close="menu = null"
+            @change="(c) => change(lane, c)"
+            @limit="(n) => setLimit(lane, n)"
+            @hide="hide(lane)"
+            @move="(by) => shift(lane, by)"
+            @remove="remove(lane)"
+          />
         </header>
         <p v-if="lane.description || lane.dates" class="column-note small muted">{{ lane.description || lane.dates }}</p>
         <ErrorState v-if="lane.error" :error="lane.error" />
@@ -158,38 +308,104 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         </button>
         <AddItem v-if="ctx.canWrite" :id="`add-${lane.key}`" :at="ctx.at" :lane="lane" :field="field" @added="added" />
       </section>
+      <section v-if="canEdit && editsOptions(field)" class="column add-column" aria-label="Add a column">
+        <button v-if="!adding" type="button" class="btn add-btn" :disabled="options.length >= 50" :title="options.length >= 50 ? 'A field has at most 50 options' : undefined" @click="adding = true">
+          <Icon name="plus" />Add a column
+        </button>
+        <form v-else class="add-form" @submit.prevent="addColumn" @keydown.esc="adding = false">
+          <label for="board-new-col" class="small">A new {{ field.name }} option</label>
+          <input id="board-new-col" v-model="newName" class="input input-small" maxlength="50" placeholder="Name" required autofocus />
+          <span v-if="newName.trim() && nameTaken(options, newName)" class="small text-danger">{{ field.name }} has an option of that name.</span>
+          <label for="board-new-color" class="small">Colour</label>
+          <span class="field-row">
+            <span class="dot" :style="{ background: COLORS[newColor] }" aria-hidden="true" />
+            <select id="board-new-color" v-model="newColor" class="input input-small">
+              <option v-for="c in COLOR_NAMES" :key="c" :value="c">{{ c }}</option>
+            </select>
+          </span>
+          <span class="field-row">
+            <button type="submit" class="btn btn-small btn-primary" :disabled="busy || !newName.trim() || nameTaken(options, newName)">Add</button>
+            <button type="button" class="btn btn-small" @click="adding = false">Cancel</button>
+          </span>
+        </form>
+      </section>
     </div>
   </template>
 </template>
 
 <style scoped>
+/* Columns of one width side by side, scrolling across; each as tall as
+   the board, its header fixed and its cards scrolling down. */
 .board {
   display: flex;
   gap: var(--space-3);
-  align-items: flex-start;
+  align-items: stretch;
   overflow-x: auto;
+  height: max(420px, calc(100vh - 250px));
   padding-bottom: var(--space-2);
 }
 
 .column {
-  flex: 0 0 300px;
+  position: relative;
+  flex: 0 0 320px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 220px);
+  min-height: 0;
   border: var(--border-width) solid var(--color-border-default);
   border-radius: var(--radius-default);
   background: var(--color-surface-inset);
 }
 
-.column.target {
+.column.target,
+.column.drop-col {
   border-color: var(--color-accent-border);
 }
 
+.column.dragging {
+  opacity: 0.6;
+}
+
 .column-head {
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
+}
+
+.column-head.movable {
+  cursor: grab;
+}
+
+.counter.over {
+  background: color-mix(in oklch, var(--color-attention-text) 16%, transparent);
+  color: var(--color-attention-text);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 0 0 1px var(--color-attention-text);
+}
+
+.add-column {
+  flex: 0 0 240px;
+  border-style: dashed;
+  background: none;
+  padding: var(--space-2);
+}
+
+.add-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.add-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.input-small {
+  height: var(--control-height-small);
+  padding: 0 8px;
 }
 
 .column-name {
@@ -205,6 +421,7 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
 }
 
 .dot {
+  flex: none;
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -213,6 +430,7 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
 .cards {
   flex: 1;
   min-height: 3rem;
+  overscroll-behavior: contain;
   margin: 0;
   padding: var(--space-2);
   list-style: none;
