@@ -461,7 +461,7 @@ var checkedFunctions = map[string]string{
 	// It refuses an issue the caller can't see (hagane_sees_issue).
 	"hagane_override_start": "checks",
 	"hagane_override_end":   "an override's own issue, seen when it started: notes its end there and returns nothing of it",
-	// Chat (00177): a thread is read by whoever reads its issue.
+	// Chat (00169): a thread is read by whoever reads its issue.
 	"hagane_chat_reads_issue":   "checks",
 	"hagane_chat_thread_access": "nothing unless hagane_chat_reads_issue, which checks",
 	"hagane_chat_post":          "writes only after hagane_chat_thread_access, which checks",

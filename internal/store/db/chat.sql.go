@@ -622,7 +622,7 @@ const chatThreadAccess = `-- name: ChatThreadAccess :one
 SELECT hagane_chat_thread_access($1::uuid)::text AS access
 `
 
-// Chat, CH1 (00177, docs/design/chat.md).
+// Chat, CH1 (00169, docs/design/chat.md).
 func (q *Queries) ChatThreadAccess(ctx context.Context, issue uuid.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, chatThreadAccess, issue)
 	var access string

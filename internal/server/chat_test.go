@@ -14,7 +14,7 @@ import (
 	"github.com/hyperspike/hagane/internal/fixture"
 )
 
-// Chat, CH1 (00177): an issue's thread. Who reads it is who reads the
+// Chat, CH1 (00169): an issue's thread. Who reads it is who reads the
 // issue; who writes is who comments; edits are kept and shown; deleting is
 // the author's or a triager's; reactions; read markers; copying to a
 // comment; the org's switch; your settings.

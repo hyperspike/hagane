@@ -1,4 +1,4 @@
--- Chat, CH1 (00177, docs/design/chat.md).
+-- Chat, CH1 (00169, docs/design/chat.md).
 
 -- name: ChatThreadAccess :one
 SELECT hagane_chat_thread_access(sqlc.arg(issue)::uuid)::text AS access;

@@ -1,6 +1,6 @@
 package server
 
-// Chat, CH1 (00177, docs/design/chat.md): an issue's or pull request's
+// Chat, CH1 (00169, docs/design/chat.md): an issue's or pull request's
 // thread, beside its comments. A thread's id is its issue's, so it exists
 // as soon as the issue does. Reading it is reading the issue, in an org
 // whose chat is on; writing it is commenting's permission, and a locked

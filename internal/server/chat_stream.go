@@ -7,7 +7,7 @@ package server
 // is, so a follower holds no connection while it waits, and a
 // conversation it can no longer read goes quiet.
 //
-// A conversation's changes hold its row's lock while they number (00177),
+// A conversation's changes hold its row's lock while they number (00169),
 // so they commit in the order of their numbers: the cursor keeps one
 // number per conversation, and nothing committed late is skipped.
 
