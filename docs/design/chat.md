@@ -81,11 +81,17 @@ No other forge has chat. GitHub has Discussions, which are asynchronous, and Git
 
 ## Following live
 
-- `GET /user/chat/stream?cursor=` holds open as `streamJobLogs` does: newline-delimited events, a keepalive every 15 seconds, and an end after 10 minutes, when the client follows again from the last cursor.
+Two ways in, one feed behind them:
+
+- **The SPA: one websocket per tab,** `GET /api/ui/sync`, served by Hagane's own Go code. It is the **sync hub**, which [live documents](live-documents.md) reuse later. Chat sends events down it; the client sends only subscriptions and acknowledgements up it, never messages.
+  - Signed in by the session cookie, with the `Origin` checked. A socket lasts at most an hour, then the client reconnects from its last cursor.
+  - A socket's subscriptions are checked when made, again on every authorization change (`NOTIFY hagane_authz`, already sent), and every event is read as the caller under row security before it is sent.
+  - Frames up are at most 4 KiB, and a socket that sends too many is closed. A replica's sockets are counted in a metric, and a drain on shutdown tells clients to reconnect elsewhere.
+- **API clients, agents and MCP:** `GET /user/chat/stream?cursor=`, held open as `streamJobLogs` does: newline-delimited events, a keepalive every 15 seconds, and an end after 10 minutes, when the client follows again from the last cursor. Plain HTTP is simpler for scripts and for an agent's job than a websocket.
 - **Events:** `message` (new, edited or deleted), `read` (your marker moved on another device), `membership` (you joined or left, or a conversation was archived). Each is read again as the caller, under row security, before it is sent.
 - **Which conversations:** the channels and direct conversations you're in, and the threads you have open. The client names its open threads (at most 20) with `thread=`.
 - **Waking:** a message write sends `NOTIFY hagane_chat, '<conversation id>'`. One listener per process wakes the streams following that conversation, and each stream reads again every 30 seconds in case a notice was missed. This is the same feed as job logs, and works across replicas. Valkey pub/sub can replace `NOTIFY` later, through the switch in the [caching design](caching.md).
-- **No websockets.** Writes are ordinary REST calls, so audit, rate limits and `x-permission` apply unchanged, and MCP gets every operation.
+- **Writes are ordinary REST calls,** over either way in, so audit, rate limits and `x-permission` apply unchanged, and MCP gets every operation. The socket carries no writes in chat; live documents add edits to it, under their own rules.
 
 ## Attachments
 
@@ -103,6 +109,36 @@ No other forge has chat. GitHub has Discussions, which are asynchronous, and Git
 - **Channel mentions:** `@here` and `@channel` notify a channel's members, and only a channel admin may use them in a channel of more than 50 people. An agent's message can't use them.
 - **Email,** through C5: mentions and direct messages after the same two-minute delay, dropped if read meanwhile. A direct message's mail is always `link`, whatever the org's setting, since no org owns it.
 - **Muting** a channel or direct conversation stops its inbox entries and mail, except direct mentions.
+
+## Notifications and invitations through chat
+
+**Chat is a third way to hear of things,** beside the inbox and email, chosen by each person in their settings. Nothing is delivered through chat unless they choose it.
+
+- **Your Hagane conversation:** each person has one direct conversation with Hagane itself, at the top of their chat list. What they route to chat appears there as messages.
+- **It is a view of the inbox, not a copy.** Each message is an inbox thread, its title and excerpt read live and checked against the reader, as the inbox is. So a thread you can no longer read vanishes from it, nothing goes stale, and it adds nothing to retention or legal hold. Marking one read or done in chat marks the inbox thread, and the other way round.
+- **Actions in place:** a review request links to the pull request, an assignment to the issue, a held agent task offers raising its cap to those who may, and an invitation offers accept and decline. Each is the same audited call as the API's.
+- **Which ones go to chat** is chosen per reason (mention, direct, review requested, assigned, participating, subscribed, watching, agent task, invitation, access), as email already is. The defaults are inbox only, plus email for mentions, direct messages and review requests, as today.
+- **An org can't push** its announcements into people's Hagane conversation. Announcements are a channel's job.
+
+**Invitations.** Hagane has no invitation system: people come to orgs through the identity provider and SCIM, and owners add collaborators directly. Chat adds invitations where they are needed:
+
+- **To a private channel:** a channel admin invites someone of the org; they accept or decline. Open channels need no invitation: anyone may join, and an admin may add people.
+- **To a direct conversation:** starting one with someone who doesn't share an org with you sends an invitation first, which they accept or decline. People who share an org can message each other at once, unless their settings say otherwise.
+- **Announcements, not invitations:** being added to an org, a team or a repo, or given an agent's management, is told to the person as an inbox thread with reason `access`, so it can go to chat or email like anything else.
+- An invitation lasts 14 days. It is audited when sent, accepted, declined or withdrawn. Declining tells the inviter only that it wasn't accepted. A blocked person's invitations are dropped unseen.
+
+## Your settings
+
+Chat's settings are a section of your own settings page (00124), and each is also in the API (`/user/chat-settings`) for MCP and scripts:
+
+- **Where each reason goes:** inbox, email and chat, any of them, per reason. The inbox can't be turned off: it is what the others are views of.
+- **Who may message you directly:** people who share an org with you (the default), anyone in your enterprise, or nobody, with invitations from the rest. Agents and bots never can.
+- **Invitations:** ask each time (the default), or accept private channels of your own orgs at once.
+- **Email for chat:** mentions and direct messages, on by default; a quiet period before mail (two minutes by default, up to an hour).
+- **Muted and blocked:** the conversations you muted and the people you blocked, to undo either.
+- **Composing:** Enter sends, or Ctrl+Enter sends; whether images show inline or as links.
+- **Chat off for you:** hides chat from your screens. Threads on work stay readable on their issues, and messages to you still arrive.
+
 
 ## Agents
 
@@ -142,6 +178,9 @@ Agents take part through [agent tasks](agent-tasks.md). They don't sit in chat b
 | Move my read marker | Read |
 | Follow (`/user/chat/stream`) | Read, per conversation |
 | Block and unblock a person | Signed in |
+| Invite to a private channel; withdraw | Channel admin |
+| Accept or decline an invitation | Its invitee |
+| Your chat settings | Signed in, your own |
 | Retention settings; turning chat off for an org | Org owner; enterprise owner for direct conversations' retention |
 
 Every write declares `x-audit` and goes through the rate limits per principal. Chat writes get their own bucket, so a busy channel doesn't spend a person's API budget.
@@ -152,10 +191,10 @@ Each slice includes its API, SPA and tests, and lands on its own. Migration numb
 
 | Slice | What | Depends on |
 |---|---|---|
-| **CH1** | Conversations, messages, edits and reactions; threads on issues and pull requests; following live; attachments owned by conversations; the org's on and off switch; the thread beside the timeline in the SPA | – |
-| **CH2** | Org and team channels: open and private, members, admins, archiving, moderation; the chat list in the SPA | CH1 |
-| **CH3** | Direct conversations and blocking | CH1 |
-| **CH4** | Inbox subjects beyond issues; chat mentions and direct messages in the inbox and email; `@here` and `@channel` | CH1; also unblocks telling a token's owner |
+| **CH1** | Conversations, messages, edits and reactions; threads on issues and pull requests; the sync hub (websocket) and the stream; attachments owned by conversations; the org's on and off switch; the chat section of your settings; the thread beside the timeline in the SPA | – |
+| **CH2** | Org and team channels: open and private, members, admins, invitations, archiving, moderation; the chat list in the SPA | CH1 |
+| **CH3** | Direct conversations, invitations to them, who may message you, and blocking | CH1 |
+| **CH4** | Inbox subjects beyond issues; chat mentions and direct messages in the inbox and email; `@here` and `@channel`; your Hagane conversation, routing each reason to inbox, email or chat, and `access` announcements | CH1; also unblocks telling a token's owner |
 | **CH5** | Agents: a task's thread, posting and steering with the task token, mentions that start tasks in threads and channels, raising a budget from the thread | CH1, CH2; agent tasks T3 and T4 |
 | **CH6** | Retention settings, the expiry worker, legal holds; chat in the org export and the enterprise's export of direct conversations | CH1–CH3; org export (#12) for the export half |
 
@@ -168,12 +207,15 @@ CH1 is the core. CH2 and CH3 can be built side by side. CH5 is what makes chat H
 3. **Repo collaborators outside the org** get no direct messages unless an org owner allows them.
 4. **Chat is on by default,** and an org's owners can turn it off (`PUT /orgs/{org}/chat`, audited). Turning it off hides the org's channels and threads and stops new messages; nothing is deleted, and retention and legal holds still apply.
 5. **`org.channels.create`** for members and **`org.channels.admin`** for owners are signed off.
+6. **Notifications and invitations can go through chat,** chosen in each person's settings, and chat's settings live in your own settings page (Dan, 2026-12-25).
+7. **The SPA follows over a Go websocket, the sync hub,** so live documents can reuse it later (Dan, 2026-12-25). API clients keep the plain stream.
 
 ## Not in v1
 
 - Search across chat. Search within a conversation is a later slice, and the search index another.
 - Calls, screen sharing and huddles.
-- Mobile push. The inbox, email and the stream cover a browser.
+- Mobile push. The inbox, email and the sync hub cover a browser.
+- Editing documents together. That is [live documents](live-documents.md), a later item that reuses the sync hub.
 - Bridges to Slack, Teams or Matrix. Sending notifications to Slack is its own roadmap row.
 - Shared channels between enterprises.
 - Scheduled messages, reminders, polls and custom emoji.

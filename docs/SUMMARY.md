@@ -26,6 +26,7 @@
 - [Token policy and rate limits](design/token-policy.md)
 - [Agent tasks](design/agent-tasks.md)
 - [Chat](design/chat.md)
+- [Live documents (exploration)](design/live-documents.md)
 - [Caching, and state shared by replicas](design/caching.md)
 - [Security signals, findings and freezes](design/security-signals.md)
 - [Workload authorization grants (WAG)](design/wag.md)

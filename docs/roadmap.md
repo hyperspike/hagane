@@ -56,7 +56,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Project boards | M | Done (#6); agents could use them as work queues |
 | Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later; chat keeps its messages' edit history (#19) |
 | Iterations, roadmaps, time tracking | M | Later |
-| Wiki | M | Later; a repo plus Markdown |
+| Wiki | M | Later; a repo plus Markdown, which live documents could edit together |
 | Pull and push mirrors | M | Later; imports already fetch through gitdb |
 | Push rules | S | Done (#9); GitLab's "author is a known user" and branch name patterns aren't, though creation rules cover names |
 | AGit (`refs/for/`) | M | Later; needs gitdb |
@@ -68,6 +68,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | A CLI for users | M | Later; `tea` is not agreed (T4) |
 | GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
 | In-app chat, with attachments | L | Next (#19), after agent tasks |
+| Editing together (CRDTs): descriptions, repo files, the wiki; planning updated live | L | Later, after chat, on its sync hub; explored in [live documents](design/live-documents.md), five questions open |
 | Slack and chat notifications; Jira links | S each | Later |
 
 ### Pull requests and Actions
