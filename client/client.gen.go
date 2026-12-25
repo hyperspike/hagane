@@ -4713,6 +4713,27 @@ func (e ListMilestonesParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListRepoProjectsParamsState.
+const (
+	RepoProjectsAll    ListRepoProjectsParamsState = "all"
+	RepoProjectsClosed ListRepoProjectsParamsState = "closed"
+	RepoProjectsOpen   ListRepoProjectsParamsState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ListRepoProjectsParamsState enum.
+func (e ListRepoProjectsParamsState) Valid() bool {
+	switch e {
+	case RepoProjectsAll:
+		return true
+	case RepoProjectsClosed:
+		return true
+	case RepoProjectsOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPullsParamsState.
 const (
 	ListPullsParamsStatePullStateAll    ListPullsParamsState = "all"
@@ -6866,7 +6887,10 @@ type CreateOrganization struct {
 
 // CreateProject defines model for CreateProject.
 type CreateProject struct {
-	Public           *bool   `json:"public,omitempty"`
+	Public *bool `json:"public,omitempty"`
+
+	// Repository A repo of the owner's, by name, to link the new project to: as linkProjectRepo, it needs repo.settings.write there. A project made from a repo's Projects tab is.
+	Repository       *string `json:"repository,omitempty"`
 	ShortDescription *string `json:"short_description,omitempty"`
 	Title            string  `json:"title"`
 }
@@ -10658,6 +10682,14 @@ type ProjectCollaboratorList struct {
 	Items []ProjectCollaborator `json:"items"`
 }
 
+// ProjectColumnLimit A board column's limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub.
+type ProjectColumnLimit struct {
+	Limit int `json:"limit"`
+
+	// OptionId The column's option or iteration id, or none for the items without a value.
+	OptionId string `json:"option_id"`
+}
+
 // ProjectDraft defines model for ProjectDraft.
 type ProjectDraft struct {
 	Body  string `json:"body"`
@@ -10864,12 +10896,19 @@ type ProjectValueCount struct {
 // sub_issues_progress, reviewers. group_by, column_field (a board's
 // columns: a single_select or iteration field), sort_by and slice_by
 // name one of those; sort_by also takes number, created and updated.
+// column_limits and hidden_columns are a board's, by the column field's
+// option or iteration ids, none being the column of the items without a
+// value.
 type ProjectView struct {
-	ColumnField   *string                  `json:"column_field,omitempty"`
-	CreatedAt     time.Time                `json:"created_at"`
-	Fields        []string                 `json:"fields"`
-	Filter        string                   `json:"filter"`
-	GroupBy       *string                  `json:"group_by,omitempty"`
+	ColumnField  *string              `json:"column_field,omitempty"`
+	ColumnLimits []ProjectColumnLimit `json:"column_limits"`
+	CreatedAt    time.Time            `json:"created_at"`
+	Fields       []string             `json:"fields"`
+	Filter       string               `json:"filter"`
+	GroupBy      *string              `json:"group_by,omitempty"`
+
+	// HiddenColumns The columns the board hides: option or iteration ids, or none.
+	HiddenColumns []string                 `json:"hidden_columns"`
 	Layout        ProjectViewLayout        `json:"layout"`
 	Name          string                   `json:"name"`
 	Number        int                      `json:"number"`
@@ -10885,10 +10924,16 @@ type ProjectViewSortDirection string
 
 // ProjectViewInput Empty clears group_by, column_field, sort_by and slice_by.
 type ProjectViewInput struct {
-	ColumnField   *string                        `json:"column_field,omitempty"`
-	Fields        *[]string                      `json:"fields,omitempty"`
-	Filter        *string                        `json:"filter,omitempty"`
-	GroupBy       *string                        `json:"group_by,omitempty"`
+	ColumnField *string `json:"column_field,omitempty"`
+
+	// ColumnLimits The whole list: a column left out has no limit. Each is a column of the board's field, or none.
+	ColumnLimits *[]ProjectColumnLimit `json:"column_limits,omitempty"`
+	Fields       *[]string             `json:"fields,omitempty"`
+	Filter       *string               `json:"filter,omitempty"`
+	GroupBy      *string               `json:"group_by,omitempty"`
+
+	// HiddenColumns The whole list of the columns hidden: option or iteration ids of the board's field, or none.
+	HiddenColumns *[]string                      `json:"hidden_columns,omitempty"`
 	Layout        *ProjectViewLayout             `json:"layout,omitempty"`
 	Name          *string                        `json:"name,omitempty"`
 	Position      *int                           `json:"position,omitempty"`
@@ -14855,6 +14900,13 @@ type ListProjectItemsParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListProjectReposParams defines parameters for ListProjectRepos.
+type ListProjectReposParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // UpdateRepositoryParams defines parameters for UpdateRepository.
 type UpdateRepositoryParams struct {
 	// ApprovalId For agents, the approved Approval that unlocks this call.
@@ -16070,6 +16122,19 @@ type GetPackageVersionParams struct {
 	// Image The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own.
 	Image *PackageImageParam `form:"image,omitempty" json:"image,omitempty"`
 }
+
+// ListRepoProjectsParams defines parameters for ListRepoProjects.
+type ListRepoProjectsParams struct {
+	// State Open (the default), closed or all.
+	State *ListRepoProjectsParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListRepoProjectsParamsState defines parameters for ListRepoProjects.
+type ListRepoProjectsParamsState string
 
 // ListPullsParams defines parameters for ListPulls.
 type ListPullsParams struct {
@@ -19586,7 +19651,7 @@ type ClientInterface interface {
 	// CreateOrgProjectWithBody Make a project
 	//
 	// Needs org.projects.create, which the org's members hold. It starts with a
-	// Status field (Todo, In progress, Done), one table view, and GitHub's
+	// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 	// workflows on. Its maker is its admin.
 	//
 	// Takes any type of body and a specified content type.
@@ -19597,7 +19662,7 @@ type ClientInterface interface {
 	// CreateOrgProject Make a project
 	//
 	// Needs org.projects.create, which the org's members hold. It starts with a
-	// Status field (Todo, In progress, Done), one table view, and GitHub's
+	// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 	// workflows on. Its maker is its admin.
 	//
 	// Takes a body of the `application/json` content type.
@@ -20220,6 +20285,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /projects/{owner}/{project_number}/items/{item_id}/convert (the `ConvertProjectItem` operationId).
 	ConvertProjectItem(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, itemId ProjectItemIDParam, body ConvertProjectItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListProjectRepos List a project's linked repos
+	//
+	// The repos of the project's owner linked to it that you can read, by
+	// name.
+	//
+	// Corresponds with GET /projects/{owner}/{project_number}/repos (the `ListProjectRepos` operationId).
+	ListProjectRepos(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, params *ListProjectReposParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnlinkProjectRepo Unlink a repo from a project
+	//
+	// Needs project.admin, and repo.settings.write on the repo. The items
+	// stay. 404 when it wasn't linked.
+	//
+	// Corresponds with DELETE /projects/{owner}/{project_number}/repos/{repo} (the `UnlinkProjectRepo` operationId).
+	UnlinkProjectRepo(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LinkProjectRepo Link a repo to a project
+	//
+	// A repo of the project's owner, named by its name: GitHub's
+	// linkProjectV2ToRepository. The project then shows on the repo's
+	// Projects tab, to those who can read both. Needs project.admin, and
+	// repo.settings.write on the repo. A project links at most 100 repos.
+	// Linking one that is linked already changes nothing. Adding an issue
+	// to a project doesn't link its repo.
+	//
+	// Corresponds with PUT /projects/{owner}/{project_number}/repos/{repo} (the `LinkProjectRepo` operationId).
+	LinkProjectRepo(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RemoveProjectTeam Take away a team's role
 	//
@@ -22700,6 +22793,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
 	GetPackageVersion(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoProjects List the repo's projects
+	//
+	// The projects linked to the repo that you can read, newest first. A
+	// project you can't read isn't listed or counted. Projects are linked to
+	// repos of their own owner (linkProjectRepo), as on GitHub.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
+	ListRepoProjects(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetProperties Get a repository's custom properties
 	//
@@ -29123,7 +29225,7 @@ func (c *Client) ListOrgProjects(ctx context.Context, org OrgParam, params *List
 // CreateOrgProjectWithBody Make a project
 //
 // Needs org.projects.create, which the org's members hold. It starts with a
-// Status field (Todo, In progress, Done), one table view, and GitHub's
+// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 // workflows on. Its maker is its admin.
 //
 // Takes any type of body and a specified content type.
@@ -29144,7 +29246,7 @@ func (c *Client) CreateOrgProjectWithBody(ctx context.Context, org OrgParam, con
 // CreateOrgProject Make a project
 //
 // Needs org.projects.create, which the org's members hold. It starts with a
-// Status field (Todo, In progress, Done), one table view, and GitHub's
+// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 // workflows on. Its maker is its admin.
 //
 // Takes a body of the `application/json` content type.
@@ -30508,6 +30610,64 @@ func (c *Client) ConvertProjectItemWithBody(ctx context.Context, owner OwnerPara
 // Corresponds with POST /projects/{owner}/{project_number}/items/{item_id}/convert (the `ConvertProjectItem` operationId).
 func (c *Client) ConvertProjectItem(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, itemId ProjectItemIDParam, body ConvertProjectItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewConvertProjectItemRequest(c.Server, owner, projectNumber, itemId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListProjectRepos List a project's linked repos
+//
+// The repos of the project's owner linked to it that you can read, by
+// name.
+//
+// Corresponds with GET /projects/{owner}/{project_number}/repos (the `ListProjectRepos` operationId).
+func (c *Client) ListProjectRepos(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, params *ListProjectReposParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListProjectReposRequest(c.Server, owner, projectNumber, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnlinkProjectRepo Unlink a repo from a project
+//
+// Needs project.admin, and repo.settings.write on the repo. The items
+// stay. 404 when it wasn't linked.
+//
+// Corresponds with DELETE /projects/{owner}/{project_number}/repos/{repo} (the `UnlinkProjectRepo` operationId).
+func (c *Client) UnlinkProjectRepo(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnlinkProjectRepoRequest(c.Server, owner, projectNumber, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LinkProjectRepo Link a repo to a project
+//
+// A repo of the project's owner, named by its name: GitHub's
+// linkProjectV2ToRepository. The project then shows on the repo's
+// Projects tab, to those who can read both. Needs project.admin, and
+// repo.settings.write on the repo. A project links at most 100 repos.
+// Linking one that is linked already changes nothing. Adding an issue
+// to a project doesn't link its repo.
+//
+// Corresponds with PUT /projects/{owner}/{project_number}/repos/{repo} (the `LinkProjectRepo` operationId).
+func (c *Client) LinkProjectRepo(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkProjectRepoRequest(c.Server, owner, projectNumber, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -35748,6 +35908,25 @@ func (c *Client) DeletePackageVersion(ctx context.Context, owner OwnerParam, rep
 // Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
 func (c *Client) GetPackageVersion(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPackageVersionRequest(c.Server, owner, repo, digest, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoProjects List the repo's projects
+//
+// The projects linked to the repo that you can read, newest first. A
+// project you can't read isn't listed or counted. Projects are linked to
+// repos of their own owner (linkProjectRepo), as on GitHub.
+//
+// Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
+func (c *Client) ListRepoProjects(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoProjectsRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -51771,6 +51950,182 @@ func NewConvertProjectItemRequestWithBody(server string, owner OwnerParam, proje
 	return req, nil
 }
 
+// NewListProjectReposRequest constructs an http.Request for the ListProjectRepos method
+func NewListProjectReposRequest(server string, owner OwnerParam, projectNumber ProjectNumberParam, params *ListProjectReposParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "project_number", projectNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/" + pathParam1 + "/repos"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnlinkProjectRepoRequest constructs an http.Request for the UnlinkProjectRepo method
+func NewUnlinkProjectRepoRequest(server string, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "project_number", projectNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/" + pathParam1 + "/repos/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewLinkProjectRepoRequest constructs an http.Request for the LinkProjectRepo method
+func NewLinkProjectRepoRequest(server string, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "project_number", projectNumber, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/projects/" + pathParam0 + "/" + pathParam1 + "/repos/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRemoveProjectTeamRequest constructs an http.Request for the RemoveProjectTeam method
 func NewRemoveProjectTeamRequest(server string, owner OwnerParam, projectNumber ProjectNumberParam, team TeamParam) (*http.Request, error) {
 	var err error
@@ -67350,6 +67705,98 @@ func NewGetPackageVersionRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewListRepoProjectsRequest constructs an http.Request for the ListRepoProjects method
+func NewListRepoProjectsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/projects"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPropertiesRequest constructs an http.Request for the GetProperties method
 func NewGetPropertiesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -77282,7 +77729,7 @@ type ClientWithResponsesInterface interface {
 	// CreateOrgProjectWithBodyWithResponse Make a project
 	//
 	// Needs org.projects.create, which the org's members hold. It starts with a
-	// Status field (Todo, In progress, Done), one table view, and GitHub's
+	// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 	// workflows on. Its maker is its admin.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -77293,7 +77740,7 @@ type ClientWithResponsesInterface interface {
 	// CreateOrgProjectWithResponse Make a project
 	//
 	// Needs org.projects.create, which the org's members hold. It starts with a
-	// Status field (Todo, In progress, Done), one table view, and GitHub's
+	// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 	// workflows on. Its maker is its admin.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -77972,6 +78419,40 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /projects/{owner}/{project_number}/items/{item_id}/convert (the `ConvertProjectItem` operationId).
 	ConvertProjectItemWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, itemId ProjectItemIDParam, body ConvertProjectItemJSONRequestBody, reqEditors ...RequestEditorFn) (*ConvertProjectItemResponse, error)
+
+	// ListProjectReposWithResponse List a project's linked repos
+	//
+	// The repos of the project's owner linked to it that you can read, by
+	// name.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{owner}/{project_number}/repos (the `ListProjectRepos` operationId).
+	ListProjectReposWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, params *ListProjectReposParams, reqEditors ...RequestEditorFn) (*ListProjectReposResponse, error)
+
+	// UnlinkProjectRepoWithResponse Unlink a repo from a project
+	//
+	// Needs project.admin, and repo.settings.write on the repo. The items
+	// stay. 404 when it wasn't linked.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /projects/{owner}/{project_number}/repos/{repo} (the `UnlinkProjectRepo` operationId).
+	UnlinkProjectRepoWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*UnlinkProjectRepoResponse, error)
+
+	// LinkProjectRepoWithResponse Link a repo to a project
+	//
+	// A repo of the project's owner, named by its name: GitHub's
+	// linkProjectV2ToRepository. The project then shows on the repo's
+	// Projects tab, to those who can read both. Needs project.admin, and
+	// repo.settings.write on the repo. A project links at most 100 repos.
+	// Linking one that is linked already changes nothing. Adding an issue
+	// to a project doesn't link its repo.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /projects/{owner}/{project_number}/repos/{repo} (the `LinkProjectRepo` operationId).
+	LinkProjectRepoWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*LinkProjectRepoResponse, error)
 
 	// RemoveProjectTeamWithResponse Take away a team's role
 	//
@@ -80764,6 +81245,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/packages/versions/{digest} (the `GetPackageVersion` operationId).
 	GetPackageVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, digest string, params *GetPackageVersionParams, reqEditors ...RequestEditorFn) (*GetPackageVersionResponse, error)
+
+	// ListRepoProjectsWithResponse List the repo's projects
+	//
+	// The projects linked to the repo that you can read, newest first. A
+	// project you can't read isn't listed or counted. Projects are linked to
+	// repos of their own owner (linkProjectRepo), as on GitHub.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
+	ListRepoProjectsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*ListRepoProjectsResponse, error)
 
 	// GetPropertiesWithResponse Get a repository's custom properties
 	//
@@ -96620,6 +97112,178 @@ func (r ConvertProjectItemResponse) ContentType() string {
 	return ""
 }
 
+type ListProjectReposResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositoryPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListProjectReposResponse) GetJSON200() *RepositoryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListProjectReposResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListProjectReposResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListProjectReposResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListProjectReposResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListProjectReposResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListProjectReposResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListProjectReposResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnlinkProjectRepoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnlinkProjectRepoResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnlinkProjectRepoResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnlinkProjectRepoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnlinkProjectRepoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnlinkProjectRepoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnlinkProjectRepoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LinkProjectRepoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Repository
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LinkProjectRepoResponse) GetJSON200() *Repository {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LinkProjectRepoResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r LinkProjectRepoResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LinkProjectRepoResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LinkProjectRepoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LinkProjectRepoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LinkProjectRepoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LinkProjectRepoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RemoveProjectTeamResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -110327,6 +110991,68 @@ func (r GetPackageVersionResponse) ContentType() string {
 	return ""
 }
 
+type ListRepoProjectsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoProjectsResponse) GetJSON200() *ProjectPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoProjectsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoProjectsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoProjectsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoProjectsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoProjectsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoProjectsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoProjectsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPropertiesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -122425,7 +123151,7 @@ func (c *ClientWithResponses) ListOrgProjectsWithResponse(ctx context.Context, o
 // CreateOrgProjectWithBodyWithResponse Make a project
 //
 // Needs org.projects.create, which the org's members hold. It starts with a
-// Status field (Todo, In progress, Done), one table view, and GitHub's
+// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 // workflows on. Its maker is its admin.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -122442,7 +123168,7 @@ func (c *ClientWithResponses) CreateOrgProjectWithBodyWithResponse(ctx context.C
 // CreateOrgProjectWithResponse Make a project
 //
 // Needs org.projects.create, which the org's members hold. It starts with a
-// Status field (Todo, In progress, Done), one table view, and GitHub's
+// Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
 // workflows on. Its maker is its admin.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -123570,6 +124296,58 @@ func (c *ClientWithResponses) ConvertProjectItemWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseConvertProjectItemResponse(rsp)
+}
+
+// ListProjectReposWithResponse List a project's linked repos
+//
+// The repos of the project's owner linked to it that you can read, by
+// name.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{owner}/{project_number}/repos (the `ListProjectRepos` operationId).
+func (c *ClientWithResponses) ListProjectReposWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, params *ListProjectReposParams, reqEditors ...RequestEditorFn) (*ListProjectReposResponse, error) {
+	rsp, err := c.ListProjectRepos(ctx, owner, projectNumber, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListProjectReposResponse(rsp)
+}
+
+// UnlinkProjectRepoWithResponse Unlink a repo from a project
+//
+// Needs project.admin, and repo.settings.write on the repo. The items
+// stay. 404 when it wasn't linked.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /projects/{owner}/{project_number}/repos/{repo} (the `UnlinkProjectRepo` operationId).
+func (c *ClientWithResponses) UnlinkProjectRepoWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*UnlinkProjectRepoResponse, error) {
+	rsp, err := c.UnlinkProjectRepo(ctx, owner, projectNumber, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnlinkProjectRepoResponse(rsp)
+}
+
+// LinkProjectRepoWithResponse Link a repo to a project
+//
+// A repo of the project's owner, named by its name: GitHub's
+// linkProjectV2ToRepository. The project then shows on the repo's
+// Projects tab, to those who can read both. Needs project.admin, and
+// repo.settings.write on the repo. A project links at most 100 repos.
+// Linking one that is linked already changes nothing. Adding an issue
+// to a project doesn't link its repo.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /projects/{owner}/{project_number}/repos/{repo} (the `LinkProjectRepo` operationId).
+func (c *ClientWithResponses) LinkProjectRepoWithResponse(ctx context.Context, owner OwnerParam, projectNumber ProjectNumberParam, repo RepoParam, reqEditors ...RequestEditorFn) (*LinkProjectRepoResponse, error) {
+	rsp, err := c.LinkProjectRepo(ctx, owner, projectNumber, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkProjectRepoResponse(rsp)
 }
 
 // RemoveProjectTeamWithResponse Take away a team's role
@@ -128018,6 +128796,23 @@ func (c *ClientWithResponses) GetPackageVersionWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetPackageVersionResponse(rsp)
+}
+
+// ListRepoProjectsWithResponse List the repo's projects
+//
+// The projects linked to the repo that you can read, newest first. A
+// project you can't read isn't listed or counted. Projects are linked to
+// repos of their own owner (linkProjectRepo), as on GitHub.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/projects (the `ListRepoProjects` operationId).
+func (c *ClientWithResponses) ListRepoProjectsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams, reqEditors ...RequestEditorFn) (*ListRepoProjectsResponse, error) {
+	rsp, err := c.ListRepoProjects(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoProjectsResponse(rsp)
 }
 
 // GetPropertiesWithResponse Get a repository's custom properties
@@ -141543,6 +142338,136 @@ func ParseConvertProjectItemResponse(rsp *http.Response) (*ConvertProjectItemRes
 	return response, nil
 }
 
+// ParseListProjectReposResponse parses an HTTP response from a ListProjectReposWithResponse call
+func ParseListProjectReposResponse(rsp *http.Response) (*ListProjectReposResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListProjectReposResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositoryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnlinkProjectRepoResponse parses an HTTP response from a UnlinkProjectRepoWithResponse call
+func ParseUnlinkProjectRepoResponse(rsp *http.Response) (*UnlinkProjectRepoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnlinkProjectRepoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLinkProjectRepoResponse parses an HTTP response from a LinkProjectRepoWithResponse call
+func ParseLinkProjectRepoResponse(rsp *http.Response) (*LinkProjectRepoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LinkProjectRepoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Repository
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseRemoveProjectTeamResponse parses an HTTP response from a RemoveProjectTeamWithResponse call
 func ParseRemoveProjectTeamResponse(rsp *http.Response) (*RemoveProjectTeamResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -152810,6 +153735,53 @@ func ParseGetPackageVersionResponse(rsp *http.Response) (*GetPackageVersionRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest PackageVersionDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoProjectsResponse parses an HTTP response from a ListRepoProjectsWithResponse call
+func ParseListRepoProjectsResponse(rsp *http.Response) (*ListRepoProjectsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoProjectsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPage
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

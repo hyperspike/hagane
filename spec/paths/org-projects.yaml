@@ -31,7 +31,7 @@ post:
   summary: 'Make a project'
   description: |
     Needs org.projects.create, which the org's members hold. It starts with a
-    Status field (Todo, In progress, Done), one table view, and GitHub's
+    Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
     workflows on. Its maker is its admin.
   tags: [projects]
   x-permission: org.projects.create

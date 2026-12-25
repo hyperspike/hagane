@@ -6905,7 +6905,7 @@ export interface paths {
         /**
          * Make a project
          * @description Needs org.projects.create, which the org's members hold. It starts with a
-         *     Status field (Todo, In progress, Done), one table view, and GitHub's
+         *     Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
          *     workflows on. Its maker is its admin.
          */
         post: operations["createOrgProject"];
@@ -7337,6 +7337,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{owner}/{project_number}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's linked repos
+         * @description The repos of the project's owner linked to it that you can read, by
+         *     name.
+         */
+        get: operations["listProjectRepos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{owner}/{project_number}/repos/{repo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link a repo to a project
+         * @description A repo of the project's owner, named by its name: GitHub's
+         *     linkProjectV2ToRepository. The project then shows on the repo's
+         *     Projects tab, to those who can read both. Needs project.admin, and
+         *     repo.settings.write on the repo. A project links at most 100 repos.
+         *     Linking one that is linked already changes nothing. Adding an issue
+         *     to a project doesn't link its repo.
+         */
+        put: operations["linkProjectRepo"];
+        post?: never;
+        /**
+         * Unlink a repo from a project
+         * @description Needs project.admin, and repo.settings.write on the repo. The items
+         *     stay. 404 when it wasn't linked.
+         */
+        delete: operations["unlinkProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/projects": {
         parameters: {
             query?: never;
@@ -7354,6 +7414,32 @@ export interface paths {
          * @description Those you can read, with the issue's values there, and its status.
          */
         get: operations["listIssueProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's projects
+         * @description The projects linked to the repo that you can read, newest first. A
+         *     project you can't read isn't listed or counted. Projects are linked to
+         *     repos of their own owner (linkProjectRepo), as on GitHub.
+         */
+        get: operations["listRepoProjects"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13199,6 +13285,8 @@ export interface components {
             title: string;
             short_description?: string;
             public?: boolean;
+            /** @description A repo of the owner's, by name, to link the new project to: as linkProjectRepo, it needs repo.settings.write there. A project made from a repo's Projects tab is. */
+            repository?: string;
         };
         UpdateProject: {
             title?: string;
@@ -13410,6 +13498,9 @@ export interface components {
          *     sub_issues_progress, reviewers. group_by, column_field (a board's
          *     columns: a single_select or iteration field), sort_by and slice_by
          *     name one of those; sort_by also takes number, created and updated.
+         *     column_limits and hidden_columns are a board's, by the column field's
+         *     option or iteration ids, none being the column of the items without a
+         *     value.
          */
         ProjectView: {
             number: number;
@@ -13423,6 +13514,9 @@ export interface components {
             sort_direction: "asc" | "desc";
             slice_by?: string;
             fields: string[];
+            column_limits: components["schemas"]["ProjectColumnLimit"][];
+            /** @description The columns the board hides: option or iteration ids, or none. */
+            hidden_columns: string[];
             position: number;
             /** Format: date-time */
             created_at: string;
@@ -13444,7 +13538,17 @@ export interface components {
             sort_direction?: "asc" | "desc";
             slice_by?: string;
             fields?: string[];
+            /** @description The whole list: a column left out has no limit. Each is a column of the board's field, or none. */
+            column_limits?: components["schemas"]["ProjectColumnLimit"][];
+            /** @description The whole list of the columns hidden: option or iteration ids of the board's field, or none. */
+            hidden_columns?: string[];
             position?: number;
+        };
+        /** @description A board column's limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub. */
+        ProjectColumnLimit: {
+            /** @description The column's option or iteration id, or none for the items without a value. */
+            option_id: string;
+            limit: number;
         };
         /**
          * @description GitHub's: item_added, item_closed, pull_merged and item_reopened set
@@ -30877,6 +30981,90 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listProjectRepos: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of repos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    linkProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repo, linked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unlinkProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                project_number: components["parameters"]["ProjectNumberParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listIssueProjects: {
         parameters: {
             query?: never;
@@ -30900,6 +31088,39 @@ export interface operations {
                     "application/json": components["schemas"]["IssueProjectList"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoProjects: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), closed or all. */
+                state?: "open" | "closed" | "all";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

@@ -34,8 +34,8 @@ type GraphPlanning struct {
 	Issues   []PlanningIssue   `json:"issues"`
 }
 
-// PlanningProject is a project with items of the repo's issues: a public
-// one, or one of the repo's own org.
+// PlanningProject is a project with items of the repo's issues, or linked
+// to the repo: a public one, or one of the repo's own org.
 type PlanningProject struct {
 	ID     string `json:"id"`
 	Owner  string `json:"owner"`
@@ -43,6 +43,8 @@ type PlanningProject struct {
 	Title  string `json:"title"`
 	Public bool   `json:"public"`
 	Closed bool   `json:"closed"`
+	// Linked to the repo (00173): such a project enters with items here or not.
+	Linked bool `json:"linked,omitempty"`
 }
 
 // PlanningIssue is an issue of the repo.

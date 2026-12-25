@@ -48,6 +48,11 @@ CreateProject:
     title: {type: string, minLength: 1, maxLength: 256}
     short_description: {type: string, maxLength: 256}
     public: {type: boolean}
+    repository:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: "A repo of the owner's, by name, to link the new project to: as linkProjectRepo, it needs repo.settings.write there. A project made from a repo's Projects tab is."
 UpdateProject:
   type: object
   properties:
@@ -255,6 +260,13 @@ ProjectViewLayout:
   type: string
   enum: [table, board, roadmap]
   x-enum-varnames: [ViewTable, ViewBoard, ViewRoadmap]
+ProjectColumnLimit:
+  type: object
+  description: 'A board column''s limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub.'
+  required: [option_id, limit]
+  properties:
+    option_id: {type: string, maxLength: 36, description: 'The column''s option or iteration id, or none for the items without a value.'}
+    limit: {type: integer, minimum: 1, maximum: 10000}
 ProjectView:
   type: object
   description: |
@@ -266,7 +278,10 @@ ProjectView:
     sub_issues_progress, reviewers. group_by, column_field (a board's
     columns: a single_select or iteration field), sort_by and slice_by
     name one of those; sort_by also takes number, created and updated.
-  required: [number, name, layout, filter, fields, sort_direction, position, created_at, updated_at]
+    column_limits and hidden_columns are a board's, by the column field's
+    option or iteration ids, none being the column of the items without a
+    value.
+  required: [number, name, layout, filter, fields, sort_direction, column_limits, hidden_columns, position, created_at, updated_at]
   properties:
     number: {type: integer}
     name: {type: string}
@@ -278,6 +293,8 @@ ProjectView:
     sort_direction: {type: string, enum: [asc, desc], x-enum-varnames: [ViewSortAsc, ViewSortDesc]}
     slice_by: {type: string}
     fields: {type: array, items: {type: string}}
+    column_limits: {type: array, items: {$ref: '#/ProjectColumnLimit'}}
+    hidden_columns: {type: array, items: {type: string}, description: 'The columns the board hides: option or iteration ids, or none.'}
     position: {type: integer}
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
@@ -301,6 +318,18 @@ ProjectViewInput:
     sort_direction: {type: string, enum: [asc, desc], x-go-type-skip-optional-pointer: false}
     slice_by: {type: string, maxLength: 64, x-go-type-skip-optional-pointer: false}
     fields: {type: array, maxItems: 100, items: {type: string, maxLength: 64}, x-go-type-skip-optional-pointer: false}
+    column_limits:
+      type: array
+      maxItems: 101
+      items: {$ref: '#/ProjectColumnLimit'}
+      description: 'The whole list: a column left out has no limit. Each is a column of the board''s field, or none.'
+      x-go-type-skip-optional-pointer: false
+    hidden_columns:
+      type: array
+      maxItems: 101
+      items: {type: string, maxLength: 36}
+      description: 'The whole list of the columns hidden: option or iteration ids of the board''s field, or none.'
+      x-go-type-skip-optional-pointer: false
     position: {type: integer, x-go-type-skip-optional-pointer: false}
 ProjectWorkflowKind:
   type: string

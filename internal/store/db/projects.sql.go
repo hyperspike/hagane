@@ -249,25 +249,28 @@ func (q *Queries) CreateProjectField(ctx context.Context, arg CreateProjectField
 
 const createProjectView = `-- name: CreateProjectView :one
 INSERT INTO project_views (project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position,
-  created_at, updated_at)
+  column_limits, hidden_columns, created_at, updated_at)
 VALUES ($1, NULL, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11, $12, $12)
-RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at
+  $7, $8, $9, $10, $11, $12::jsonb,
+  $13::text[], $14, $14)
+RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns
 `
 
 type CreateProjectViewParams struct {
-	ProjectID   uuid.UUID
-	Name        string
-	Layout      string
-	Filter      string
-	GroupBy     *string
-	ColumnField *string
-	SortBy      *string
-	SortDesc    bool
-	SliceBy     *string
-	Fields      []string
-	Position    int32
-	At          time.Time
+	ProjectID     uuid.UUID
+	Name          string
+	Layout        string
+	Filter        string
+	GroupBy       *string
+	ColumnField   *string
+	SortBy        *string
+	SortDesc      bool
+	SliceBy       *string
+	Fields        []string
+	Position      int32
+	ColumnLimits  []byte
+	HiddenColumns []string
+	At            time.Time
 }
 
 func (q *Queries) CreateProjectView(ctx context.Context, arg CreateProjectViewParams) (ProjectView, error) {
@@ -283,6 +286,8 @@ func (q *Queries) CreateProjectView(ctx context.Context, arg CreateProjectViewPa
 		arg.SliceBy,
 		arg.Fields,
 		arg.Position,
+		arg.ColumnLimits,
+		arg.HiddenColumns,
 		arg.At,
 	)
 	var i ProjectView
@@ -302,6 +307,8 @@ func (q *Queries) CreateProjectView(ctx context.Context, arg CreateProjectViewPa
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ColumnLimits,
+		&i.HiddenColumns,
 	)
 	return i, err
 }
@@ -367,19 +374,25 @@ func (q *Queries) DeleteProjectView(ctx context.Context, id uuid.UUID) (int64, e
 const forgetProjectField = `-- name: ForgetProjectField :exec
 UPDATE project_views SET fields = array_remove(fields, $1::text),
   group_by = NULLIF(group_by, $1::text), column_field = NULLIF(column_field, $1::text),
-  sort_by = NULLIF(sort_by, $1::text), slice_by = NULLIF(slice_by, $1::text)
-WHERE project_id = $2
+  sort_by = NULLIF(sort_by, $1::text), slice_by = NULLIF(slice_by, $1::text),
+  column_limits = column_limits - $2::text[]
+    - CASE WHEN column_field = $1::text THEN ARRAY['none'] ELSE '{}'::text[] END,
+  hidden_columns = ARRAY(SELECT h FROM unnest(hidden_columns) h WHERE h <> ALL($2::text[])
+    AND NOT (h = 'none' AND column_field IS NOT DISTINCT FROM $1::text))
+WHERE project_id = $3
 `
 
 type ForgetProjectFieldParams struct {
 	Key       string
+	Gone      []string
 	ProjectID uuid.UUID
 }
 
 // A field deleted: the views that showed, grouped, sorted or sliced by it
-// don't.
+// don't, and its options' and iterations' (gone) column limits and hidden
+// columns go; a view whose columns it was loses its none's too.
 func (q *Queries) ForgetProjectField(ctx context.Context, arg ForgetProjectFieldParams) error {
-	_, err := q.db.Exec(ctx, forgetProjectField, arg.Key, arg.ProjectID)
+	_, err := q.db.Exec(ctx, forgetProjectField, arg.Key, arg.Gone, arg.ProjectID)
 	return err
 }
 
@@ -485,7 +498,7 @@ func (q *Queries) GetProjectItem(ctx context.Context, arg GetProjectItemParams) 
 }
 
 const getProjectView = `-- name: GetProjectView :one
-SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at FROM project_views WHERE project_id = $1 AND number = $2
+SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns FROM project_views WHERE project_id = $1 AND number = $2
 `
 
 type GetProjectViewParams struct {
@@ -512,6 +525,8 @@ func (q *Queries) GetProjectView(ctx context.Context, arg GetProjectViewParams) 
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ColumnLimits,
+		&i.HiddenColumns,
 	)
 	return i, err
 }
@@ -701,6 +716,32 @@ func (q *Queries) IssueItems(ctx context.Context, arg IssueItemsParams) ([]Proje
 		return nil, err
 	}
 	return items, nil
+}
+
+const linkProjectRepo = `-- name: LinkProjectRepo :execrows
+INSERT INTO project_repos (project_id, repo_id, linked_by, linked_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (project_id, repo_id) DO NOTHING
+`
+
+type LinkProjectRepoParams struct {
+	ProjectID uuid.UUID
+	RepoID    uuid.UUID
+	LinkedBy  *uuid.UUID
+	At        time.Time
+}
+
+func (q *Queries) LinkProjectRepo(ctx context.Context, arg LinkProjectRepoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkProjectRepo,
+		arg.ProjectID,
+		arg.RepoID,
+		arg.LinkedBy,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listOwnerProjects = `-- name: ListOwnerProjects :many
@@ -924,6 +965,95 @@ func (q *Queries) ListProjectItems(ctx context.Context, arg ListProjectItemsPara
 	return items, nil
 }
 
+const listProjectRepos = `-- name: ListProjectRepos :many
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+FROM project_repos l JOIN repos r ON r.id = l.repo_id JOIN orgs o ON o.id = r.org_id
+WHERE l.project_id = $1 AND r.deleted_at IS NULL AND r.name COLLATE "C" > $2::text
+ORDER BY r.name COLLATE "C"
+LIMIT $3
+`
+
+type ListProjectReposParams struct {
+	ProjectID uuid.UUID
+	After     string
+	Lim       int32
+}
+
+type ListProjectReposRow struct {
+	ID               uuid.UUID
+	EnterpriseID     uuid.UUID
+	OrgID            uuid.UUID
+	Name             string
+	Description      string
+	Visibility       string
+	DefaultBranch    string
+	ObjectFormat     string
+	Archived         bool
+	Version          int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time
+	GitdbID          *int64
+	DeletedWithOrg   bool
+	Properties       []byte
+	Topics           []string
+	ForkOf           *uuid.UUID
+	ForkRoot         *uuid.UUID
+	Importing        bool
+	ImportGeneration *int64
+	IsTemplate       bool
+	OwnerLogin       string
+	GitdbOrg         string
+	OwnerUser        *uuid.UUID
+}
+
+// A project's linked repos that the request reads, by name.
+func (q *Queries) ListProjectRepos(ctx context.Context, arg ListProjectReposParams) ([]ListProjectReposRow, error) {
+	rows, err := q.db.Query(ctx, listProjectRepos, arg.ProjectID, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectReposRow{}
+	for rows.Next() {
+		var i ListProjectReposRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EnterpriseID,
+			&i.OrgID,
+			&i.Name,
+			&i.Description,
+			&i.Visibility,
+			&i.DefaultBranch,
+			&i.ObjectFormat,
+			&i.Archived,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.GitdbID,
+			&i.DeletedWithOrg,
+			&i.Properties,
+			&i.Topics,
+			&i.ForkOf,
+			&i.ForkRoot,
+			&i.Importing,
+			&i.ImportGeneration,
+			&i.IsTemplate,
+			&i.OwnerLogin,
+			&i.GitdbOrg,
+			&i.OwnerUser,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectTeams = `-- name: ListProjectTeams :many
 SELECT g.team_id, g.role, t.slug FROM project_teams g JOIN teams t ON t.id = g.team_id AND t.deleted_at IS NULL
 WHERE g.project_id = $1 ORDER BY t.slug
@@ -957,7 +1087,7 @@ func (q *Queries) ListProjectTeams(ctx context.Context, projectID uuid.UUID) ([]
 
 const listProjectViews = `-- name: ListProjectViews :many
 
-SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at FROM project_views WHERE project_id = $1 ORDER BY position, number
+SELECT id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns FROM project_views WHERE project_id = $1 ORDER BY position, number
 `
 
 // ---- views ----
@@ -986,6 +1116,8 @@ func (q *Queries) ListProjectViews(ctx context.Context, projectID uuid.UUID) ([]
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ColumnLimits,
+			&i.HiddenColumns,
 		); err != nil {
 			return nil, err
 		}
@@ -1061,6 +1193,84 @@ func (q *Queries) ListProjectsFields(ctx context.Context, projectIds []uuid.UUID
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepoProjects = `-- name: ListRepoProjects :many
+SELECT j.id, j.org_id, j.number, j.title, j.short_description, j.public, j.base_role, j.closed_at, j.creator_id, j.created_at, j.updated_at, j.item_count, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
+FROM project_repos l JOIN projects j ON j.id = l.project_id JOIN orgs o ON o.id = j.org_id
+WHERE l.repo_id = $1
+  AND ($2::text = 'all' OR (j.closed_at IS NULL) = ($2::text = 'open'))
+  AND ($3::bigint = 0 OR j.number < $3::bigint)
+ORDER BY j.number DESC
+LIMIT $4
+`
+
+type ListRepoProjectsParams struct {
+	RepoID uuid.UUID
+	State  string
+	Before int64
+	Lim    int32
+}
+
+type ListRepoProjectsRow struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	Number           int64
+	Title            string
+	ShortDescription string
+	Public           bool
+	BaseRole         string
+	ClosedAt         *time.Time
+	CreatorID        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	ItemCount        int32
+	OwnerLogin       string
+	Personal         bool
+	EnterpriseID     uuid.UUID
+}
+
+// A repo's linked projects that the request reads (00173), newest first,
+// after the number before (0 for the first page).
+func (q *Queries) ListRepoProjects(ctx context.Context, arg ListRepoProjectsParams) ([]ListRepoProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listRepoProjects,
+		arg.RepoID,
+		arg.State,
+		arg.Before,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRepoProjectsRow{}
+	for rows.Next() {
+		var i ListRepoProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Number,
+			&i.Title,
+			&i.ShortDescription,
+			&i.Public,
+			&i.BaseRole,
+			&i.ClosedAt,
+			&i.CreatorID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ItemCount,
+			&i.OwnerLogin,
+			&i.Personal,
+			&i.EnterpriseID,
 		); err != nil {
 			return nil, err
 		}
@@ -1738,6 +1948,23 @@ func (q *Queries) TeamOfOrg(ctx context.Context, arg TeamOfOrgParams) (uuid.UUID
 	return id, err
 }
 
+const unlinkProjectRepo = `-- name: UnlinkProjectRepo :execrows
+DELETE FROM project_repos WHERE project_id = $1 AND repo_id = $2
+`
+
+type UnlinkProjectRepoParams struct {
+	ProjectID uuid.UUID
+	RepoID    uuid.UUID
+}
+
+func (q *Queries) UnlinkProjectRepo(ctx context.Context, arg UnlinkProjectRepoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, unlinkProjectRepo, arg.ProjectID, arg.RepoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateProject = `-- name: UpdateProject :execrows
 UPDATE projects SET title = $1, short_description = $2, public = $3,
   closed_at = $4, base_role = $5, updated_at = $6
@@ -1859,24 +2086,27 @@ func (q *Queries) UpdateProjectItem(ctx context.Context, arg UpdateProjectItemPa
 const updateProjectView = `-- name: UpdateProjectView :one
 UPDATE project_views SET name = $1, layout = $2, filter = $3, group_by = $4,
   column_field = $5, sort_by = $6, sort_desc = $7, slice_by = $8,
-  fields = $9, position = $10, updated_at = $11
-WHERE id = $12
-RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at
+  fields = $9, position = $10, column_limits = $11::jsonb,
+  hidden_columns = $12::text[], updated_at = $13
+WHERE id = $14
+RETURNING id, project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position, created_at, updated_at, column_limits, hidden_columns
 `
 
 type UpdateProjectViewParams struct {
-	Name        string
-	Layout      string
-	Filter      string
-	GroupBy     *string
-	ColumnField *string
-	SortBy      *string
-	SortDesc    bool
-	SliceBy     *string
-	Fields      []string
-	Position    int32
-	At          time.Time
-	ID          uuid.UUID
+	Name          string
+	Layout        string
+	Filter        string
+	GroupBy       *string
+	ColumnField   *string
+	SortBy        *string
+	SortDesc      bool
+	SliceBy       *string
+	Fields        []string
+	Position      int32
+	ColumnLimits  []byte
+	HiddenColumns []string
+	At            time.Time
+	ID            uuid.UUID
 }
 
 func (q *Queries) UpdateProjectView(ctx context.Context, arg UpdateProjectViewParams) (ProjectView, error) {
@@ -1891,6 +2121,8 @@ func (q *Queries) UpdateProjectView(ctx context.Context, arg UpdateProjectViewPa
 		arg.SliceBy,
 		arg.Fields,
 		arg.Position,
+		arg.ColumnLimits,
+		arg.HiddenColumns,
 		arg.At,
 		arg.ID,
 	)
@@ -1911,6 +2143,8 @@ func (q *Queries) UpdateProjectView(ctx context.Context, arg UpdateProjectViewPa
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ColumnLimits,
+		&i.HiddenColumns,
 	)
 	return i, err
 }

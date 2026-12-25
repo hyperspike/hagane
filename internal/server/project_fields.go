@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -330,7 +332,7 @@ func (s *Server) DeleteProjectField(ctx context.Context, req api.DeleteProjectFi
 	if n == 0 {
 		return nil, notFound()
 	}
-	if err := q(ctx).ForgetProjectField(ctx, db.ForgetProjectFieldParams{ProjectID: j.ID, Key: f.ID.String()}); err != nil {
+	if err := q(ctx).ForgetProjectField(ctx, db.ForgetProjectFieldParams{ProjectID: j.ID, Key: f.ID.String(), Gone: columnIDs(f)}); err != nil {
 		return nil, internalError(err)
 	}
 	fieldAudited(ctx, j, f)
@@ -353,7 +355,112 @@ func projectViewAPI(v db.ProjectView) api.ProjectView {
 		return *p
 	}
 	out.GroupBy, out.ColumnField, out.SortBy, out.SliceBy = str(v.GroupBy), str(v.ColumnField), str(v.SortBy), str(v.SliceBy)
+	out.ColumnLimits, out.HiddenColumns = []api.ProjectColumnLimit{}, append([]string{}, v.HiddenColumns...)
+	lims := columnLimitsOf(v)
+	for _, k := range slices.Sorted(maps.Keys(lims)) {
+		out.ColumnLimits = append(out.ColumnLimits, api.ProjectColumnLimit{OptionId: k, Limit: lims[k]})
+	}
 	return out
+}
+
+// noneColumn names a board's column of the items without a value, in a
+// view's column limits and hidden columns.
+const noneColumn = "none"
+
+func columnLimitsOf(v db.ProjectView) map[string]int {
+	out := map[string]int{}
+	_ = json.Unmarshal(v.ColumnLimits, &out)
+	return out
+}
+
+// columnIDs are a select field's option ids, or an iteration field's
+// iteration ids.
+func columnIDs(f db.ProjectField) []string {
+	out := []string{}
+	for _, o := range projectOptions(f) {
+		out = append(out, o.ID.String())
+	}
+	for _, it := range iterationsOf(f) {
+		out = append(out, it.ID.String())
+	}
+	return out
+}
+
+// boardField is the field a board view's columns are of: its column_field,
+// else Status, else the first single_select or iteration field, as the
+// SPA has it. Nil when the project has none.
+func boardField(fields []db.ProjectField, col *string) *db.ProjectField {
+	var lanes []db.ProjectField
+	for _, f := range fields {
+		if f.Kind == string(api.ProjectFieldSingleSelect) || f.Kind == string(api.ProjectFieldIteration) {
+			lanes = append(lanes, f)
+		}
+	}
+	for _, pick := range []func(db.ProjectField) bool{
+		func(f db.ProjectField) bool { return col != nil && f.ID.String() == *col },
+		func(f db.ProjectField) bool { return f.Name == "Status" },
+		func(db.ProjectField) bool { return true },
+	} {
+		for i := range lanes {
+			if pick(lanes[i]) {
+				return &lanes[i]
+			}
+		}
+	}
+	return nil
+}
+
+// viewColumns applies a view's column limits and hidden columns: each must
+// be a column of its board's field (an option or iteration id, or none),
+// and those it keeps that no longer are go.
+func viewColumns(fields []db.ProjectField, v *db.ProjectView, limits *[]api.ProjectColumnLimit, hidden *[]string) error {
+	keys := map[string]bool{noneColumn: true}
+	if f := boardField(fields, v.ColumnField); f != nil {
+		for _, id := range columnIDs(*f) {
+			keys[id] = true
+		}
+	} else {
+		keys = map[string]bool{}
+	}
+	lims := columnLimitsOf(*v)
+	if limits != nil {
+		lims = map[string]int{}
+		for _, l := range *limits {
+			if !keys[l.OptionId] {
+				return problem(http.StatusBadRequest, "invalid_column", "The board has no column "+l.OptionId+".")
+			}
+			if _, dup := lims[l.OptionId]; dup {
+				return problem(http.StatusBadRequest, "invalid_column", "Column "+l.OptionId+" has two limits.")
+			}
+			if l.Limit < 1 || l.Limit > 10000 {
+				return problem(http.StatusBadRequest, "invalid_column", "A column's limit is 1 to 10000.")
+			}
+			lims[l.OptionId] = l.Limit
+		}
+	}
+	hid := v.HiddenColumns
+	if hidden != nil {
+		hid = []string{}
+		for _, h := range *hidden {
+			if !keys[h] {
+				return problem(http.StatusBadRequest, "invalid_column", "The board has no column "+h+".")
+			}
+			if !slices.Contains(hid, h) {
+				hid = append(hid, h)
+			}
+		}
+	}
+	maps.DeleteFunc(lims, func(k string, _ int) bool { return !keys[k] })
+	v.HiddenColumns = slices.DeleteFunc(slices.Clone(hid), func(h string) bool { return !keys[h] })
+	if v.HiddenColumns == nil {
+		v.HiddenColumns = []string{}
+	}
+	b, err := json.Marshal(lims)
+	if err != nil {
+		return internalError(err)
+	}
+	v.ColumnLimits = b
+	return nil
 }
 
 func (s *Server) ListProjectViews(ctx context.Context, _ api.ListProjectViewsRequestObject) (api.ListProjectViewsResponseObject, error) {
@@ -439,7 +546,7 @@ func (s *Server) viewInput(ctx context.Context, j project, v *db.ProjectView, in
 	if in.Position != nil {
 		v.Position = int32(*in.Position)
 	}
-	return nil
+	return viewColumns(fields, v, in.ColumnLimits, in.HiddenColumns)
 }
 
 func viewAudited(ctx context.Context, j project, v db.ProjectView) {
@@ -462,7 +569,7 @@ func (s *Server) CreateProjectView(ctx context.Context, req api.CreateProjectVie
 	}
 	out, err := q(ctx).CreateProjectView(ctx, db.CreateProjectViewParams{ProjectID: j.ID, Name: v.Name, Layout: v.Layout, Filter: v.Filter,
 		GroupBy: v.GroupBy, ColumnField: v.ColumnField, SortBy: v.SortBy, SortDesc: v.SortDesc, SliceBy: v.SliceBy, Fields: v.Fields,
-		Position: v.Position, At: s.now()})
+		Position: v.Position, ColumnLimits: v.ColumnLimits, HiddenColumns: v.HiddenColumns, At: s.now()})
 	switch {
 	case store.IsConstraint(err, "project_views_limit"):
 		return nil, problem(http.StatusConflict, "too_many", "A project has at most "+strconv.Itoa(maxProjectViews)+" views.")
@@ -489,7 +596,7 @@ func (s *Server) UpdateProjectView(ctx context.Context, req api.UpdateProjectVie
 	}
 	out, err := q(ctx).UpdateProjectView(ctx, db.UpdateProjectViewParams{ID: v.ID, Name: v.Name, Layout: v.Layout, Filter: v.Filter,
 		GroupBy: v.GroupBy, ColumnField: v.ColumnField, SortBy: v.SortBy, SortDesc: v.SortDesc, SliceBy: v.SliceBy, Fields: v.Fields,
-		Position: v.Position, At: s.now()})
+		Position: v.Position, ColumnLimits: v.ColumnLimits, HiddenColumns: v.HiddenColumns, At: s.now()})
 	switch {
 	case store.NotFound(err):
 		return nil, notFound()

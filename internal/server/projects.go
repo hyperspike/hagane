@@ -207,6 +207,19 @@ func ownerState(s string) string {
 }
 
 func (s *Server) listProjects(ctx context.Context, oid uuid.UUID, state string, cursor api.CursorParam, limit api.LimitParam) (api.ProjectPage, error) {
+	return pageProjects(ctx, cursor, limit, func(before int64, lim int32) ([]project, error) {
+		rows, err := q(ctx).ListOwnerProjects(ctx, db.ListOwnerProjectsParams{OrgID: oid, State: state, Before: before, Lim: lim})
+		js := make([]project, 0, len(rows))
+		for _, r := range rows {
+			js = append(js, project(r))
+		}
+		return js, err
+	})
+}
+
+// pageProjects reads a page of projects, newest first, from list: those
+// numbered below before (0 for the first page), at most lim.
+func pageProjects(ctx context.Context, cursor api.CursorParam, limit api.LimitParam, list func(before int64, lim int32) ([]project, error)) (api.ProjectPage, error) {
 	page := api.ProjectPage{Items: []api.Project{}}
 	var before int64
 	if cursor != "" {
@@ -219,13 +232,9 @@ func (s *Server) listProjects(ctx context.Context, oid uuid.UUID, state string, 
 		}
 	}
 	lim := limitOr(limit)
-	rows, err := q(ctx).ListOwnerProjects(ctx, db.ListOwnerProjectsParams{OrgID: oid, State: state, Before: before, Lim: int32(lim + 1)})
+	js, err := list(before, int32(lim+1))
 	if err != nil {
 		return page, internalError(err)
-	}
-	js := make([]project, 0, len(rows))
-	for _, r := range rows {
-		js = append(js, project(r))
 	}
 	if len(js) > lim {
 		js = js[:lim]
@@ -275,7 +284,7 @@ func (s *Server) ListUserProjects(ctx context.Context, req api.ListUserProjectsR
 	return api.ListUserProjects200JSONResponse(page), nil
 }
 
-func (s *Server) createProject(ctx context.Context, oid uuid.UUID, b api.CreateProject) (api.Project, error) {
+func (s *Server) createProject(ctx context.Context, oid uuid.UUID, owner string, b api.CreateProject) (api.Project, error) {
 	p := principalFrom(ctx)
 	if p == nil {
 		return api.Project{}, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")
@@ -283,6 +292,14 @@ func (s *Server) createProject(ctx context.Context, oid uuid.UUID, b api.CreateP
 	title := strings.TrimSpace(b.Title)
 	if title == "" {
 		return api.Project{}, problem(http.StatusBadRequest, "invalid_request", "The title is blank.")
+	}
+	// From a repo's Projects tab: linked to it, which needs what linking does.
+	var link *repoRow
+	if b.Repository != "" {
+		var err error
+		if link, err = linkableRepo(ctx, owner, b.Repository); err != nil {
+			return api.Project{}, err
+		}
 	}
 	id := uuid.New()
 	err := q(ctx).CreateProject(ctx, db.CreateProjectParams{ID: id, OrgID: oid, Title: title, ShortDescription: b.ShortDescription,
@@ -303,8 +320,18 @@ func (s *Server) createProject(ctx context.Context, oid uuid.UUID, b api.CreateP
 	if err != nil {
 		return api.Project{}, err
 	}
-	projectAudited(ctx, j, nil)
+	if link != nil {
+		if _, err := s.linkRepo(ctx, j, link); err != nil {
+			return api.Project{}, err
+		}
+		projectAudited(ctx, j, map[string]any{"repository": link.Name})
+	} else {
+		projectAudited(ctx, j, nil)
+	}
 	emitProject(ctx, j, "project.created", nil)
+	if link != nil {
+		emitRepoLink(ctx, j, link, "project.repo_linked")
+	}
 	return out, nil
 }
 
@@ -316,7 +343,7 @@ func (s *Server) CreateOrgProject(ctx context.Context, req api.CreateOrgProjectR
 	if err != nil {
 		return nil, internalError(err)
 	}
-	out, err := s.createProject(ctx, oid, *req.Body)
+	out, err := s.createProject(ctx, oid, req.Org, *req.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +355,7 @@ func (s *Server) CreateUserProject(ctx context.Context, req api.CreateUserProjec
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.createProject(ctx, oid, *req.Body)
+	out, err := s.createProject(ctx, oid, principalFrom(ctx).Login, *req.Body)
 	if err != nil {
 		return nil, err
 	}

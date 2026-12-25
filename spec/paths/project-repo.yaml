@@ -1,0 +1,43 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ProjectNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+put:
+  operationId: linkProjectRepo
+  summary: 'Link a repo to a project'
+  description: |
+    A repo of the project's owner, named by its name: GitHub's
+    linkProjectV2ToRepository. The project then shows on the repo's
+    Projects tab, to those who can read both. Needs project.admin, and
+    repo.settings.write on the repo. A project links at most 100 repos.
+    Linking one that is linked already changes nothing. Adding an issue
+    to a project doesn't link its repo.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.repo.linked}
+  responses:
+    '200':
+      description: The repo, linked.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Repository'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unlinkProjectRepo
+  summary: 'Unlink a repo from a project'
+  description: |
+    Needs project.admin, and repo.settings.write on the repo. The items
+    stay. 404 when it wasn't linked.
+  tags: [projects]
+  x-permission: project.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: project.repo.unlinked}
+  responses:
+    '204': {description: Done.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

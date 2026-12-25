@@ -711,8 +711,14 @@ paths:
     $ref: paths/project-collaborator.yaml
   /projects/{owner}/{project_number}/teams/{team}:
     $ref: paths/project-team.yaml
+  /projects/{owner}/{project_number}/repos:
+    $ref: paths/project-repos.yaml
+  /projects/{owner}/{project_number}/repos/{repo}:
+    $ref: paths/project-repo.yaml
   /repos/{owner}/{repo}/issues/{number}/projects:
     $ref: paths/repo-issue-projects.yaml
+  /repos/{owner}/{repo}/projects:
+    $ref: paths/repo-projects.yaml
   /repos/{owner}/{repo}/rules:
     $ref: paths/repo-rules.yaml
   /user:
@@ -2124,6 +2130,8 @@ components:
       $ref: components/projects.yaml#/ProjectViewList
     ProjectViewInput:
       $ref: components/projects.yaml#/ProjectViewInput
+    ProjectColumnLimit:
+      $ref: components/projects.yaml#/ProjectColumnLimit
     ProjectWorkflowKind:
       $ref: components/projects.yaml#/ProjectWorkflowKind
     ProjectWorkflow:

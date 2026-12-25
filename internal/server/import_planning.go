@@ -364,7 +364,7 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 	if !may {
 		return none()
 	}
-	found, others := map[string]bool{}, map[string]bool{}
+	found, others, isLinked := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	linked, _, err := src.ProjectsOf(ctx, nil)
 	if forbidden(err) {
 		return none()
@@ -373,7 +373,7 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 		return err
 	}
 	for _, id := range linked {
-		found[id] = true
+		found[id], isLinked[id] = true, true
 	}
 	for after := int64(0); ; {
 		rows, err := m.q.ImportNodes(ctx, db.ImportNodesParams{ID: m.c.ID, Lease: m.c.Lease, After: after, Lim: int32(github.MaxProjectNodes)})
@@ -414,7 +414,7 @@ func (m *issueJob) projects(ctx context.Context, src importForge, may bool) erro
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		if err := m.project(ctx, src, id); err != nil {
+		if err := m.project(ctx, src, id, isLinked[id]); err != nil {
 			return err
 		}
 	}
@@ -446,8 +446,10 @@ func projectsOf(ctx context.Context, src importForge, nodes []string) (ids, othe
 	return ids, others, err
 }
 
-// project brings one project, its items a page at a time.
-func (m *issueJob) project(ctx context.Context, src importForge, id string) error {
+// project brings one project, its items a page at a time. One the source
+// links to the repo is linked here too (00173), when it is of the repo's
+// own owner, as an imported project always is.
+func (m *issueJob) project(ctx context.Context, src importForge, id string, linked bool) error {
 	since := m.s.now()
 	p, err := src.Project(ctx, id)
 	if importGone(err) || forbidden(err) {
@@ -503,6 +505,12 @@ func (m *issueJob) project(ctx context.Context, src importForge, id string) erro
 	pid, err := uuid.Parse(*made.ID)
 	if err != nil {
 		return err
+	}
+	if linked {
+		ok, err := m.q.ImportProjectLink(ctx, db.ImportProjectLinkParams{ID: m.c.ID, Lease: m.c.Lease, ProjectID: pid, Now: m.s.now()})
+		if err := held(ok, err); err != nil {
+			return err
+		}
 	}
 	counts := map[string]int{"projects.source": 1, "projects.arrived": 1}
 	if made.Made && p.Personal {

@@ -1408,6 +1408,13 @@ type ProjectNumber struct {
 	Last  int64
 }
 
+type ProjectRepo struct {
+	ProjectID uuid.UUID
+	RepoID    uuid.UUID
+	LinkedBy  *uuid.UUID
+	LinkedAt  time.Time
+}
+
 type ProjectTeam struct {
 	ProjectID uuid.UUID
 	TeamID    uuid.UUID
@@ -1416,21 +1423,23 @@ type ProjectTeam struct {
 }
 
 type ProjectView struct {
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	Number      int32
-	Name        string
-	Layout      string
-	Filter      string
-	GroupBy     *string
-	ColumnField *string
-	SortBy      *string
-	SortDesc    bool
-	SliceBy     *string
-	Fields      []string
-	Position    int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	Number        int32
+	Name          string
+	Layout        string
+	Filter        string
+	GroupBy       *string
+	ColumnField   *string
+	SortBy        *string
+	SortDesc      bool
+	SliceBy       *string
+	Fields        []string
+	Position      int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ColumnLimits  []byte
+	HiddenColumns []string
 }
 
 type ProjectViewRank struct {

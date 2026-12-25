@@ -30,6 +30,33 @@ WHERE j.org_id = sqlc.arg(org_id)
 ORDER BY j.number DESC
 LIMIT sqlc.arg(lim);
 
+-- name: ListRepoProjects :many
+-- A repo's linked projects that the request reads (00173), newest first,
+-- after the number before (0 for the first page).
+SELECT j.*, o.login AS owner_login, (o.personal_principal_id IS NOT NULL)::boolean AS personal, o.enterprise_id
+FROM project_repos l JOIN projects j ON j.id = l.project_id JOIN orgs o ON o.id = j.org_id
+WHERE l.repo_id = sqlc.arg(repo_id)
+  AND (sqlc.arg(state)::text = 'all' OR (j.closed_at IS NULL) = (sqlc.arg(state)::text = 'open'))
+  AND (sqlc.arg(before)::bigint = 0 OR j.number < sqlc.arg(before)::bigint)
+ORDER BY j.number DESC
+LIMIT sqlc.arg(lim);
+
+-- name: ListProjectRepos :many
+-- A project's linked repos that the request reads, by name.
+SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+FROM project_repos l JOIN repos r ON r.id = l.repo_id JOIN orgs o ON o.id = r.org_id
+WHERE l.project_id = sqlc.arg(project_id) AND r.deleted_at IS NULL AND r.name COLLATE "C" > sqlc.arg(after)::text
+ORDER BY r.name COLLATE "C"
+LIMIT sqlc.arg(lim);
+
+-- name: LinkProjectRepo :execrows
+INSERT INTO project_repos (project_id, repo_id, linked_by, linked_at)
+VALUES (sqlc.arg(project_id), sqlc.arg(repo_id), sqlc.arg(linked_by), sqlc.arg(at))
+ON CONFLICT (project_id, repo_id) DO NOTHING;
+
+-- name: UnlinkProjectRepo :execrows
+DELETE FROM project_repos WHERE project_id = sqlc.arg(project_id) AND repo_id = sqlc.arg(repo_id);
+
 -- name: CreateProject :exec
 -- Without RETURNING: the policy that reads it back can't see it yet.
 INSERT INTO projects (id, org_id, number, title, short_description, public, creator_id, created_at, updated_at)
@@ -212,15 +239,17 @@ SELECT * FROM project_views WHERE project_id = sqlc.arg(project_id) AND number =
 
 -- name: CreateProjectView :one
 INSERT INTO project_views (project_id, number, name, layout, filter, group_by, column_field, sort_by, sort_desc, slice_by, fields, position,
-  created_at, updated_at)
+  column_limits, hidden_columns, created_at, updated_at)
 VALUES (sqlc.arg(project_id), NULL, sqlc.arg(name), sqlc.arg(layout), sqlc.arg(filter), sqlc.narg(group_by), sqlc.narg(column_field),
-  sqlc.narg(sort_by), sqlc.arg(sort_desc), sqlc.narg(slice_by), sqlc.arg(fields), sqlc.arg(position), sqlc.arg(at), sqlc.arg(at))
+  sqlc.narg(sort_by), sqlc.arg(sort_desc), sqlc.narg(slice_by), sqlc.arg(fields), sqlc.arg(position), sqlc.arg(column_limits)::jsonb,
+  sqlc.arg(hidden_columns)::text[], sqlc.arg(at), sqlc.arg(at))
 RETURNING *;
 
 -- name: UpdateProjectView :one
 UPDATE project_views SET name = sqlc.arg(name), layout = sqlc.arg(layout), filter = sqlc.arg(filter), group_by = sqlc.narg(group_by),
   column_field = sqlc.narg(column_field), sort_by = sqlc.narg(sort_by), sort_desc = sqlc.arg(sort_desc), slice_by = sqlc.narg(slice_by),
-  fields = sqlc.arg(fields), position = sqlc.arg(position), updated_at = sqlc.arg(at)
+  fields = sqlc.arg(fields), position = sqlc.arg(position), column_limits = sqlc.arg(column_limits)::jsonb,
+  hidden_columns = sqlc.arg(hidden_columns)::text[], updated_at = sqlc.arg(at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
@@ -299,8 +328,13 @@ VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.arg(kind), sqlc.narg(actor_i
 
 -- name: ForgetProjectField :exec
 -- A field deleted: the views that showed, grouped, sorted or sliced by it
--- don't.
+-- don't, and its options' and iterations' (gone) column limits and hidden
+-- columns go; a view whose columns it was loses its none's too.
 UPDATE project_views SET fields = array_remove(fields, sqlc.arg(key)::text),
   group_by = NULLIF(group_by, sqlc.arg(key)::text), column_field = NULLIF(column_field, sqlc.arg(key)::text),
-  sort_by = NULLIF(sort_by, sqlc.arg(key)::text), slice_by = NULLIF(slice_by, sqlc.arg(key)::text)
+  sort_by = NULLIF(sort_by, sqlc.arg(key)::text), slice_by = NULLIF(slice_by, sqlc.arg(key)::text),
+  column_limits = column_limits - sqlc.arg(gone)::text[]
+    - CASE WHEN column_field = sqlc.arg(key)::text THEN ARRAY['none'] ELSE '{}'::text[] END,
+  hidden_columns = ARRAY(SELECT h FROM unnest(hidden_columns) h WHERE h <> ALL(sqlc.arg(gone)::text[])
+    AND NOT (h = 'none' AND column_field IS NOT DISTINCT FROM sqlc.arg(key)::text))
 WHERE project_id = sqlc.arg(project_id);

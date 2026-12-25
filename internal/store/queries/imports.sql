@@ -276,6 +276,10 @@ SELECT hagane_import_resolve(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg
 -- name: ImportProject :one
 SELECT hagane_import_project(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(project)::jsonb, sqlc.arg(now)::timestamptz)::jsonb AS made;
 
+-- name: ImportProjectLink :one
+-- The source links the project to the repo: so does Hagane, within one owner (00173).
+SELECT hagane_import_project_link(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(now)::timestamptz)::boolean AS ok;
+
 -- name: ImportProjectItems :one
 SELECT hagane_import_project_items(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(made)::boolean,
   sqlc.arg(rows)::jsonb, sqlc.arg(now)::timestamptz)::jsonb AS counts;

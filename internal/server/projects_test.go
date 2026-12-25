@@ -87,7 +87,7 @@ func TestProjects(t *testing.T) {
 	}
 	vs, err := dave.ListProjectViewsWithResponse(ctx, "acme", 1)
 	want(t, "dave (a member) reads its views", vs, err, 200)
-	if len(vs.JSON200.Items) != 1 || vs.JSON200.Items[0].Layout != client.ViewTable {
+	if len(vs.JSON200.Items) != 2 || vs.JSON200.Items[0].Layout != client.ViewBoard || vs.JSON200.Items[1].Layout != client.ViewTable {
 		t.Fatalf("views %+v", vs.JSON200.Items)
 	}
 	ws, err := dave.ListProjectWorkflowsWithResponse(ctx, "acme", 1)
@@ -129,7 +129,7 @@ func TestProjects(t *testing.T) {
 	d, err = dave.CreateProjectViewWithResponse(ctx, "acme", 1, client.ProjectViewInput{Name: ptr("Board"), Layout: ptr(client.ViewBoard),
 		ColumnField: ptr(fs.JSON200.Items[0].Id.String()), Filter: ptr("is:open -label:wontfix")})
 	want(t, "dave makes a board", d, err, 201)
-	if d.JSON201.Number != 2 {
+	if d.JSON201.Number != 3 {
 		t.Fatalf("view %+v", d.JSON201)
 	}
 	c, err = alice.SetProjectCollaboratorWithResponse(ctx, "acme", 1, "carol", client.SetProjectRole{Role: client.ProjectRoleRead})

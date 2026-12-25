@@ -269,7 +269,7 @@ func planningFile(pl *server.GraphPlanning, rs map[int64][]*change, locate locat
 		projects[p.ID] = p
 		f.Nodes = append(f.Nodes, codegraph.Node{Key: codegraph.ProjectKey(p.Owner, p.Number), Kind: codegraph.ProjectKind,
 			Name: p.Title, QualifiedName: fmt.Sprintf("%s/%d", p.Owner, p.Number),
-			Attrs: map[string]any{"project_id": p.ID, "owner": p.Owner, "number": p.Number, "public": p.Public, "closed": p.Closed}})
+			Attrs: map[string]any{"project_id": p.ID, "owner": p.Owner, "number": p.Number, "public": p.Public, "closed": p.Closed, "linked": p.Linked}})
 	}
 	iterations := map[string]bool{}
 	for _, is := range pl.Issues {

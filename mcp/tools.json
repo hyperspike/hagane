@@ -14098,6 +14098,71 @@
     }
   },
   {
+    "name": "list_project_repos",
+    "title": "List a project's linked repos",
+    "description": "List a project's linked repos. The repos of the project's owner linked to it that you can read, by\nname.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "project_number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "owner",
+        "project_number"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "project_number": {
+          "in": "path",
+          "name": "project_number"
+        }
+      },
+      "id": "listProjectRepos",
+      "method": "GET",
+      "path": "/projects/{owner}/{project_number}/repos"
+    }
+  },
+  {
     "name": "list_project_views",
     "title": "List a project's views",
     "description": "List a project's views. In order.",
@@ -15185,6 +15250,84 @@
       "id": "listRepoIssueTypes",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/issue-types"
+    }
+  },
+  {
+    "name": "list_repo_projects",
+    "title": "List the repo's projects",
+    "description": "List the repo's projects. The projects linked to the repo that you can read, newest first. A\nproject you can't read isn't listed or counted. Projects are linked to\nrepos of their own owner (linkProjectRepo), as on GitHub.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "state": {
+          "default": "open",
+          "description": "Open (the default), closed or all.",
+          "enum": [
+            "open",
+            "closed",
+            "all"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listRepoProjects",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/projects"
     }
   },
   {

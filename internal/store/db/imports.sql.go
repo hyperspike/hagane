@@ -1339,6 +1339,30 @@ func (q *Queries) ImportProjectItems(ctx context.Context, arg ImportProjectItems
 	return counts, err
 }
 
+const importProjectLink = `-- name: ImportProjectLink :one
+SELECT hagane_import_project_link($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS ok
+`
+
+type ImportProjectLinkParams struct {
+	ID        uuid.UUID
+	Lease     uuid.UUID
+	ProjectID uuid.UUID
+	Now       time.Time
+}
+
+// The source links the project to the repo: so does Hagane, within one owner (00173).
+func (q *Queries) ImportProjectLink(ctx context.Context, arg ImportProjectLinkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importProjectLink,
+		arg.ID,
+		arg.Lease,
+		arg.ProjectID,
+		arg.Now,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const importPulls = `-- name: ImportPulls :one
 SELECT hagane_import_pulls($1::uuid, $2::uuid, $3::jsonb, $4::text, $5::timestamptz)::boolean AS held
 `

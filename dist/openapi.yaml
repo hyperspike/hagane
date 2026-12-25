@@ -12060,7 +12060,7 @@ paths:
       summary: Make a project
       description: |
         Needs org.projects.create, which the org's members hold. It starts with a
-        Status field (Todo, In progress, Done), one table view, and GitHub's
+        Status field (Todo, In progress, Done), a board by Status and a table, and GitHub's
         workflows on. Its maker is its admin.
       tags:
         - projects
@@ -12896,6 +12896,92 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/repos:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+    get:
+      operationId: listProjectRepos
+      summary: List a project's linked repos
+      description: |
+        The repos of the project's owner linked to it that you can read, by
+        name.
+      tags:
+        - projects
+      x-permission: project.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of repos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /projects/{owner}/{project_number}/repos/{repo}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/ProjectNumberParam'
+      - $ref: '#/components/parameters/RepoParam'
+    put:
+      operationId: linkProjectRepo
+      summary: Link a repo to a project
+      description: |
+        A repo of the project's owner, named by its name: GitHub's
+        linkProjectV2ToRepository. The project then shows on the repo's
+        Projects tab, to those who can read both. Needs project.admin, and
+        repo.settings.write on the repo. A project links at most 100 repos.
+        Linking one that is linked already changes nothing. Adding an issue
+        to a project doesn't link its repo.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.repo.linked
+      responses:
+        '200':
+          description: The repo, linked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Repository'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unlinkProjectRepo
+      summary: Unlink a repo from a project
+      description: |
+        Needs project.admin, and repo.settings.write on the repo. The items
+        stay. 404 when it wasn't linked.
+      tags:
+        - projects
+      x-permission: project.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: project.repo.unlinked
+      responses:
+        '204':
+          description: Done.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/projects:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -12918,6 +13004,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IssueProjectList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/projects:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoProjects
+      summary: List the repo's projects
+      description: |
+        The projects linked to the repo that you can read, newest first. A
+        project you can't read isn't listed or counted. Projects are linked to
+        repos of their own owner (linkProjectRepo), as on GitHub.
+      tags:
+        - projects
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: state
+          in: query
+          description: Open (the default), closed or all.
+          schema:
+            type: string
+            enum:
+              - open
+              - closed
+              - all
+            default: open
+            x-enum-varnames:
+              - RepoProjectsOpen
+              - RepoProjectsClosed
+              - RepoProjectsAll
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -25274,6 +25406,11 @@ components:
           maxLength: 256
         public:
           type: boolean
+        repository:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 'A repo of the owner''s, by name, to link the new project to: as linkProjectRepo, it needs repo.settings.write there. A project made from a repo''s Projects tab is.'
     UpdateProject:
       type: object
       properties:
@@ -25773,6 +25910,9 @@ components:
         sub_issues_progress, reviewers. group_by, column_field (a board's
         columns: a single_select or iteration field), sort_by and slice_by
         name one of those; sort_by also takes number, created and updated.
+        column_limits and hidden_columns are a board's, by the column field's
+        option or iteration ids, none being the column of the items without a
+        value.
       required:
         - number
         - name
@@ -25780,6 +25920,8 @@ components:
         - filter
         - fields
         - sort_direction
+        - column_limits
+        - hidden_columns
         - position
         - created_at
         - updated_at
@@ -25812,6 +25954,15 @@ components:
           type: array
           items:
             type: string
+        column_limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectColumnLimit'
+        hidden_columns:
+          type: array
+          items:
+            type: string
+          description: 'The columns the board hides: option or iteration ids, or none.'
         position:
           type: integer
         created_at:
@@ -25875,9 +26026,39 @@ components:
             type: string
             maxLength: 64
           x-go-type-skip-optional-pointer: false
+        column_limits:
+          type: array
+          maxItems: 101
+          items:
+            $ref: '#/components/schemas/ProjectColumnLimit'
+          description: 'The whole list: a column left out has no limit. Each is a column of the board''s field, or none.'
+          x-go-type-skip-optional-pointer: false
+        hidden_columns:
+          type: array
+          maxItems: 101
+          items:
+            type: string
+            maxLength: 36
+          description: 'The whole list of the columns hidden: option or iteration ids of the board''s field, or none.'
+          x-go-type-skip-optional-pointer: false
         position:
           type: integer
           x-go-type-skip-optional-pointer: false
+    ProjectColumnLimit:
+      type: object
+      description: 'A board column''s limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub.'
+      required:
+        - option_id
+        - limit
+      properties:
+        option_id:
+          type: string
+          maxLength: 36
+          description: The column's option or iteration id, or none for the items without a value.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 10000
     ProjectWorkflowKind:
       type: string
       description: |
