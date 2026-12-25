@@ -114,7 +114,45 @@ func (s *Server) findingPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID,
 	if err != nil {
 		return page, internalError(err)
 	}
-	return s.pageOfFindings(ctx, rows, lim)
+	page, err = s.pageOfFindings(ctx, rows, lim)
+	if err != nil {
+		return page, err
+	}
+	// Works-council mode: the evidence is shown when a finding is opened.
+	on, err := perPerson(ctx, eid)
+	if err != nil {
+		return page, err
+	}
+	if !on {
+		for i := range page.Items {
+			withoutEvidence(&page.Items[i])
+		}
+	}
+	return page, nil
+}
+
+// withoutEvidence leaves of a finding's evidence only how much there was.
+func withoutEvidence(f *api.SecurityFinding) {
+	f.Evidence = api.SecurityEvidence{Signals: []int64{}, Summary: map[string]any{"withheld": true}}
+}
+
+// openFinding is a finding for an owner opening it: in works-council
+// mode, the read is audited (security.evidence.viewed).
+func (s *Server) openFinding(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, id uuid.UUID) (api.SecurityFinding, error) {
+	f, err := s.finding(ctx, oid, id)
+	if err != nil {
+		return f, err
+	}
+	on, err := perPerson(ctx, eid)
+	if err != nil {
+		return f, err
+	}
+	if !on {
+		st := stateFrom(ctx)
+		st.wrote, st.resource = true, "security_finding:"+id.String()
+		st.detail = map[string]any{"rule": f.Rule, "actor": f.Actor, "signals": len(f.Evidence.Signals)}
+	}
+	return f, nil
 }
 
 func findingCursor(c api.CursorParam) (*time.Time, *uuid.UUID, error) {
@@ -186,7 +224,18 @@ func (s *Server) decideFinding(ctx context.Context, oid *uuid.UUID, id uuid.UUID
 	st := stateFrom(ctx)
 	st.resource = "security_finding:" + id.String()
 	st.detail = map[string]any{"rule": r.RuleID, "from": r.Was, "to": next}
-	return s.finding(ctx, oid, id)
+	f, err := s.finding(ctx, oid, id)
+	if err != nil {
+		return f, err
+	}
+	if p := principalFrom(ctx); p != nil {
+		if on, err := perPerson(ctx, uuid.MustParse(p.Enterprise)); err != nil {
+			return f, err
+		} else if !on {
+			withoutEvidence(&f)
+		}
+	}
+	return f, nil
 }
 
 func (s *Server) ListEnterpriseSecurityFindings(ctx context.Context, req api.ListEnterpriseSecurityFindingsRequestObject) (api.ListEnterpriseSecurityFindingsResponseObject, error) {
@@ -203,10 +252,11 @@ func (s *Server) ListEnterpriseSecurityFindings(ctx context.Context, req api.Lis
 }
 
 func (s *Server) GetEnterpriseSecurityFinding(ctx context.Context, req api.GetEnterpriseSecurityFindingRequestObject) (api.GetEnterpriseSecurityFindingResponseObject, error) {
-	if _, err := enterpriseID(ctx, req.Enterprise); err != nil {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
 		return nil, err
 	}
-	f, err := s.finding(ctx, nil, req.FindingId)
+	f, err := s.openFinding(ctx, eid, nil, req.FindingId)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +318,11 @@ func (s *Server) GetOrgSecurityFinding(ctx context.Context, req api.GetOrgSecuri
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.finding(ctx, &oid, req.FindingId)
+	eid, err := q(ctx).OrgEnterprise(ctx, oid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	f, err := s.openFinding(ctx, eid, &oid, req.FindingId)
 	if err != nil {
 		return nil, err
 	}

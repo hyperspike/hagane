@@ -7,6 +7,7 @@ get:
     What was attempted or read in the enterprise: clones and fetches,
     refusals at gitdb's door, LFS, registry and archive downloads. Newest
     first. Kept for the enterprise's signal retention (90 days by default).
+    In works-council mode (per_person_views off) owners get 403 per_person_views_off.
   tags: [signals]
   x-permission: enterprise.audit.read
   x-surface: both
@@ -46,6 +47,7 @@ get:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/SignalPage'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

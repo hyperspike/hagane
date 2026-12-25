@@ -409,6 +409,21 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
 - People still see their own page.
 - With this mode the system's purpose is detecting compromise, not observing conduct, which is what a works-council agreement can be written around.
 
+*As built (slice 4b, 2026-12-25):*
+- The pages are `/enterprises/:enterprise/settings/security` (`EnterpriseSecurity.vue`) and `/:org/settings/security` (`OrgSecurity.vue`). They share their sections (`components/security/`):
+  - **Findings:** open, confirmed, dismissed, resolved or all. A finding opens to its evidence and is decided (false alarm, confirm, resolved) with a note. Its person opens in People.
+  - **People and agents:** look up a login. Freeze or thaw them, or one credential, with a reason they'll see. Revoke a credential. Their activity shows, the org's only on the org page. Their places show on the enterprise page; org owners have no sightings endpoint, because sightings carry no org.
+  - **Rules** (enterprise only): mode, thresholds (0 keeps a default) and exclusions. A change made with an agent's session waits for approval.
+  - **Settings** (enterprise only): retention, geo, org owners' addresses, and per-person views.
+- **Works-council mode** is `per_person_views` (Hagane migration 00174, default on). Off:
+  - `listEnterpriseSignals`, `listOrgSignals` and `listEnterpriseSightings` answer 403 `per_person_views_off`;
+  - lists and decisions return findings with their evidence withheld (`summary.withheld`);
+  - `getEnterpriseSecurityFinding` and `getOrgSecurityFinding` return the evidence, audited as `security.evidence.viewed`;
+  - your own page is unchanged.
+- Not built yet:
+  - custom rules, the rule test runner and the Sigma export (§4.4), which have no API yet;
+  - stream classes;
+  - an org-scoped sightings view.
 ## 8. API, spec and metrics
 
 New operations, about 30 by count:
@@ -466,7 +481,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
      - Findings as stream classes (OCSF 2004).
      - Unfreezing from the CLI.
 4. **The pages.** Your security page, and the org and enterprise pages.
-   - 4a, your page, built 2026-12-25 (§7.1). 4b, the org and enterprise pages and works-council mode, is next.
+   - 4a, your page, and 4b, the org and enterprise pages and works-council mode (00174), built 2026-12-25 (§7.1, §7.2).
 5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.
 6. **Custom rules.** CRUD over the API and MCP, the test runner, Sigma import and export.
    Outside agents arrive through [WAG](wag.md), whose first two slices can land before this one.

@@ -12725,6 +12725,9 @@ type SignalSettings struct {
 	// OrgOwnersSeeAddresses Whether org owners see the addresses in their org's signals. Enterprise owners always do.
 	OrgOwnersSeeAddresses bool `json:"org_owners_see_addresses"`
 
+	// PerPersonViews Whether owners see people's signals and sightings. Off is works-council mode: owners see findings only, a finding's evidence when they open it (audited, security.evidence.viewed), and people still see their own.
+	PerPersonViews bool `json:"per_person_views"`
+
 	// RetentionDays Signals older than this are removed (a legal hold keeps them).
 	RetentionDays int `json:"retention_days"`
 }
@@ -13731,6 +13734,7 @@ type UpdateSecurityRule struct {
 type UpdateSignalSettings struct {
 	Geo                   *UpdateSignalSettingsGeo `json:"geo,omitempty"`
 	OrgOwnersSeeAddresses *bool                    `json:"org_owners_see_addresses,omitempty"`
+	PerPersonViews        *bool                    `json:"per_person_views,omitempty"`
 	RetentionDays         *int                     `json:"retention_days,omitempty"`
 }
 
@@ -18429,6 +18433,8 @@ type ClientInterface interface {
 
 	// GetEnterpriseSecurityFinding Get a security finding
 	//
+	// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+	//
 	// Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
 	GetEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -18515,6 +18521,7 @@ type ClientInterface interface {
 	//
 	// Sightings: one for each credential, network, ASN and user-agent family
 	// it was used with. Newest first, at most limit.
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 	//
 	// Corresponds with GET /enterprises/{enterprise}/sightings (the `ListEnterpriseSightings` operationId).
 	ListEnterpriseSightings(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -18524,6 +18531,7 @@ type ClientInterface interface {
 	// What was attempted or read in the enterprise: clones and fetches,
 	// refusals at gitdb's door, LFS, registry and archive downloads. Newest
 	// first. Kept for the enterprise's signal retention (90 days by default).
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 	//
 	// Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
 	ListEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -19751,6 +19759,8 @@ type ClientInterface interface {
 
 	// GetOrgSecurityFinding Get a security finding
 	//
+	// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+	//
 	// Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
 	GetOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -19812,6 +19822,7 @@ type ClientInterface interface {
 	//
 	// The signals about the org's repos: clones, fetches and refusals of
 	// them, and their LFS, registry and archive downloads. Newest first.
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 	//
 	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 	ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -26577,6 +26588,8 @@ func (c *Client) ListEnterpriseSecurityFindings(ctx context.Context, enterprise 
 
 // GetEnterpriseSecurityFinding Get a security finding
 //
+// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+//
 // Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
 func (c *Client) GetEnterpriseSecurityFinding(ctx context.Context, enterprise EnterpriseParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetEnterpriseSecurityFindingRequest(c.Server, enterprise, findingId)
@@ -26763,6 +26776,7 @@ func (c *Client) UpdateEnterpriseSecurityRule(ctx context.Context, enterprise En
 //
 // Sightings: one for each credential, network, ASN and user-agent family
 // it was used with. Newest first, at most limit.
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 //
 // Corresponds with GET /enterprises/{enterprise}/sightings (the `ListEnterpriseSightings` operationId).
 func (c *Client) ListEnterpriseSightings(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -26782,6 +26796,7 @@ func (c *Client) ListEnterpriseSightings(ctx context.Context, enterprise Enterpr
 // What was attempted or read in the enterprise: clones and fetches,
 // refusals at gitdb's door, LFS, registry and archive downloads. Newest
 // first. Kept for the enterprise's signal retention (90 days by default).
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 //
 // Corresponds with GET /enterprises/{enterprise}/signals (the `ListEnterpriseSignals` operationId).
 func (c *Client) ListEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -29469,6 +29484,8 @@ func (c *Client) ListOrgSecurityFindings(ctx context.Context, org OrgParam, para
 
 // GetOrgSecurityFinding Get a security finding
 //
+// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+//
 // Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
 func (c *Client) GetOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOrgSecurityFindingRequest(c.Server, org, findingId)
@@ -29600,6 +29617,7 @@ func (c *Client) ResolveOrgSecurityFinding(ctx context.Context, org OrgParam, fi
 //
 // The signals about the org's repos: clones, fetches and refusals of
 // them, and their LFS, registry and archive downloads. Newest first.
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 //
 // Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 func (c *Client) ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -76459,6 +76477,8 @@ type ClientWithResponsesInterface interface {
 
 	// GetEnterpriseSecurityFindingWithResponse Get a security finding
 	//
+	// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
@@ -76549,6 +76569,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Sightings: one for each credential, network, ASN and user-agent family
 	// it was used with. Newest first, at most limit.
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -76560,6 +76581,7 @@ type ClientWithResponsesInterface interface {
 	// What was attempted or read in the enterprise: clones and fetches,
 	// refusals at gitdb's door, LFS, registry and archive downloads. Newest
 	// first. Kept for the enterprise's signal retention (90 days by default).
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -77925,6 +77947,8 @@ type ClientWithResponsesInterface interface {
 
 	// GetOrgSecurityFindingWithResponse Get a security finding
 	//
+	// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
@@ -77988,6 +78012,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// The signals about the org's repos: clones, fetches and refusals of
 	// them, and their LFS, registry and archive downloads. Newest first.
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -88262,6 +88287,8 @@ type ListEnterpriseSightingsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *SightingList
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -88273,6 +88300,11 @@ type ListEnterpriseSightingsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListEnterpriseSightingsResponse) GetJSON200() *SightingList {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListEnterpriseSightingsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -88324,6 +88356,8 @@ type ListEnterpriseSignalsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *SignalPage
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -88335,6 +88369,11 @@ type ListEnterpriseSignalsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListEnterpriseSignalsResponse) GetJSON200() *SignalPage {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListEnterpriseSignalsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -94947,6 +94986,8 @@ type ListOrgSignalsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *SignalPage
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -94958,6 +94999,11 @@ type ListOrgSignalsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListOrgSignalsResponse) GetJSON200() *SignalPage {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListOrgSignalsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -121081,6 +121127,8 @@ func (c *ClientWithResponses) ListEnterpriseSecurityFindingsWithResponse(ctx con
 
 // GetEnterpriseSecurityFindingWithResponse Get a security finding
 //
+// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /enterprises/{enterprise}/security/findings/{finding_id} (the `GetEnterpriseSecurityFinding` operationId).
@@ -121231,6 +121279,7 @@ func (c *ClientWithResponses) UpdateEnterpriseSecurityRuleWithResponse(ctx conte
 //
 // Sightings: one for each credential, network, ASN and user-agent family
 // it was used with. Newest first, at most limit.
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -121248,6 +121297,7 @@ func (c *ClientWithResponses) ListEnterpriseSightingsWithResponse(ctx context.Co
 // What was attempted or read in the enterprise: clones and fetches,
 // refusals at gitdb's door, LFS, registry and archive downloads. Newest
 // first. Kept for the enterprise's signal retention (90 days by default).
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -123489,6 +123539,8 @@ func (c *ClientWithResponses) ListOrgSecurityFindingsWithResponse(ctx context.Co
 
 // GetOrgSecurityFindingWithResponse Get a security finding
 //
+// The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /orgs/{org}/security/findings/{finding_id} (the `GetOrgSecurityFinding` operationId).
@@ -123594,6 +123646,7 @@ func (c *ClientWithResponses) ResolveOrgSecurityFindingWithResponse(ctx context.
 //
 // The signals about the org's repos: clones, fetches and refusals of
 // them, and their LFS, registry and archive downloads. Newest first.
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -135731,6 +135784,13 @@ func ParseListEnterpriseSightingsResponse(rsp *http.Response) (*ListEnterpriseSi
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -135777,6 +135837,13 @@ func ParseListEnterpriseSignalsResponse(rsp *http.Response) (*ListEnterpriseSign
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -140816,6 +140883,13 @@ func ParseListOrgSignalsResponse(rsp *http.Response) (*ListOrgSignalsResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

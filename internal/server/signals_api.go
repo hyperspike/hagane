@@ -185,6 +185,9 @@ func (s *Server) ListEnterpriseSignals(ctx context.Context, req api.ListEnterpri
 	if err != nil {
 		return nil, err
 	}
+	if err := needPerPerson(ctx, eid); err != nil {
+		return nil, err
+	}
 	p := req.Params
 	var oid *uuid.UUID
 	if p.Org != "" {
@@ -216,6 +219,9 @@ func (s *Server) ListOrgSignals(ctx context.Context, req api.ListOrgSignalsReque
 	eid, err := q(ctx).OrgEnterprise(ctx, oid)
 	if err != nil {
 		return nil, internalError(err)
+	}
+	if err := needPerPerson(ctx, eid); err != nil {
+		return nil, err
 	}
 	p := req.Params
 	repo := ""
@@ -330,7 +336,34 @@ func (s *Server) signalSettings(ctx context.Context, eid uuid.UUID) (api.SignalS
 		return api.SignalSettings{}, internalError(err)
 	}
 	return api.SignalSettings{RetentionDays: int(row.SignalsRetentionDays), Geo: api.SignalSettingsGeo(row.SignalsGeo),
-		OrgOwnersSeeAddresses: row.SignalsOrgAddresses, AsnDatabase: s.geo.Enabled(), GeoDatabase: s.geo.HasGeo()}, nil
+		OrgOwnersSeeAddresses: row.SignalsOrgAddresses, PerPersonViews: row.SignalsPerPersonViews, AsnDatabase: s.geo.Enabled(),
+		GeoDatabase: s.geo.HasGeo()}, nil
+}
+
+// perPerson says whether eid's owners see people's signals and sightings:
+// false in works-council mode (§7.2).
+func perPerson(ctx context.Context, eid uuid.UUID) (bool, error) {
+	row, err := q(ctx).GetSignalSettings(ctx, eid)
+	if store.NotFound(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, internalError(err)
+	}
+	return row.SignalsPerPersonViews, nil
+}
+
+// needPerPerson refuses a per-person view in works-council mode.
+func needPerPerson(ctx context.Context, eid uuid.UUID) error {
+	on, err := perPerson(ctx, eid)
+	if err != nil {
+		return err
+	}
+	if !on {
+		return problem(http.StatusForbidden, "per_person_views_off",
+			"The enterprise keeps people's signals from its owners (per_person_views is off): only findings are shown.")
+	}
+	return nil
 }
 
 func (s *Server) GetSignalSettings(ctx context.Context, req api.GetSignalSettingsRequestObject) (api.GetSignalSettingsResponseObject, error) {
@@ -351,7 +384,7 @@ func (s *Server) UpdateSignalSettings(ctx context.Context, req api.UpdateSignalS
 		return nil, err
 	}
 	b := req.Body
-	arg := db.SetSignalSettingsParams{EnterpriseID: eid, OrgAddresses: b.OrgOwnersSeeAddresses}
+	arg := db.SetSignalSettingsParams{EnterpriseID: eid, OrgAddresses: b.OrgOwnersSeeAddresses, PerPerson: b.PerPersonViews}
 	detail := map[string]any{}
 	if b.RetentionDays != nil {
 		d := int32(*b.RetentionDays)
@@ -365,6 +398,9 @@ func (s *Server) UpdateSignalSettings(ctx context.Context, req api.UpdateSignalS
 	}
 	if b.OrgOwnersSeeAddresses != nil {
 		detail["org_owners_see_addresses"] = *b.OrgOwnersSeeAddresses
+	}
+	if b.PerPersonViews != nil {
+		detail["per_person_views"] = *b.PerPersonViews
 	}
 	ok, err := q(ctx).SetSignalSettings(ctx, arg)
 	if err != nil {
@@ -436,6 +472,9 @@ func (s *Server) ListEnterpriseSightings(ctx context.Context, req api.ListEnterp
 	}
 	eid, err := enterpriseID(ctx, req.Enterprise)
 	if err != nil {
+		return nil, err
+	}
+	if err := needPerPerson(ctx, eid); err != nil {
 		return nil, err
 	}
 	sq := signals.SightingQuery{EnterpriseID: eid, Limit: limitOr(req.Params.Limit)}

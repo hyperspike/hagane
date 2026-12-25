@@ -43,26 +43,33 @@ func (q *Queries) AuditRefusedIP(ctx context.Context, arg AuditRefusedIPParams) 
 }
 
 const getSignalSettings = `-- name: GetSignalSettings :one
-SELECT e.signals_retention_days, e.signals_geo, e.signals_org_addresses FROM enterprises e WHERE e.id = $1
+SELECT e.signals_retention_days, e.signals_geo, e.signals_org_addresses, e.signals_per_person_views FROM enterprises e
+WHERE e.id = $1
 `
 
 type GetSignalSettingsRow struct {
-	SignalsRetentionDays int32
-	SignalsGeo           string
-	SignalsOrgAddresses  bool
+	SignalsRetentionDays  int32
+	SignalsGeo            string
+	SignalsOrgAddresses   bool
+	SignalsPerPersonViews bool
 }
 
 // The request's enterprise's settings, as its owners may read them.
 func (q *Queries) GetSignalSettings(ctx context.Context, id uuid.UUID) (GetSignalSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getSignalSettings, id)
 	var i GetSignalSettingsRow
-	err := row.Scan(&i.SignalsRetentionDays, &i.SignalsGeo, &i.SignalsOrgAddresses)
+	err := row.Scan(
+		&i.SignalsRetentionDays,
+		&i.SignalsGeo,
+		&i.SignalsOrgAddresses,
+		&i.SignalsPerPersonViews,
+	)
 	return i, err
 }
 
 const setSignalSettings = `-- name: SetSignalSettings :one
 SELECT hagane_set_signal_settings($1::uuid, $2::int, $3::text,
-  $4::boolean)::boolean AS ok
+  $4::boolean, $5::boolean)::boolean AS ok
 `
 
 type SetSignalSettingsParams struct {
@@ -70,6 +77,7 @@ type SetSignalSettingsParams struct {
 	Days         *int32
 	Geo          *string
 	OrgAddresses *bool
+	PerPerson    *bool
 }
 
 func (q *Queries) SetSignalSettings(ctx context.Context, arg SetSignalSettingsParams) (bool, error) {
@@ -78,6 +86,7 @@ func (q *Queries) SetSignalSettings(ctx context.Context, arg SetSignalSettingsPa
 		arg.Days,
 		arg.Geo,
 		arg.OrgAddresses,
+		arg.PerPerson,
 	)
 	var ok bool
 	err := row.Scan(&ok)

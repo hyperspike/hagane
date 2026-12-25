@@ -1120,6 +1120,7 @@ export interface paths {
          * Read an org's security signals
          * @description The signals about the org's repos: clones, fetches and refusals of
          *     them, and their LFS, registry and archive downloads. Newest first.
+         *     In works-council mode (per_person_views off) owners get 403 per_person_views_off.
          */
         get: operations["listOrgSignals"];
         put?: never;
@@ -1145,6 +1146,7 @@ export interface paths {
          * @description What was attempted or read in the enterprise: clones and fetches,
          *     refusals at gitdb's door, LFS, registry and archive downloads. Newest
          *     first. Kept for the enterprise's signal retention (90 days by default).
+         *     In works-council mode (per_person_views off) owners get 403 per_person_views_off.
          */
         get: operations["listEnterpriseSignals"];
         put?: never;
@@ -1224,6 +1226,7 @@ export interface paths {
          * List where the enterprise's credentials were used from
          * @description Sightings: one for each credential, network, ASN and user-agent family
          *     it was used with. Newest first, at most limit.
+         *     In works-council mode (per_person_views off) owners get 403 per_person_views_off.
          */
         get: operations["listEnterpriseSightings"];
         put?: never;
@@ -1290,7 +1293,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get a security finding */
+        /**
+         * Get a security finding
+         * @description The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+         */
         get: operations["getEnterpriseSecurityFinding"];
         put?: never;
         post?: never;
@@ -1560,7 +1566,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get a security finding */
+        /**
+         * Get a security finding
+         * @description The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
+         */
         get: operations["getOrgSecurityFinding"];
         put?: never;
         post?: never;
@@ -17129,6 +17138,8 @@ export interface components {
             geo: "off" | "country" | "city";
             /** @description Whether org owners see the addresses in their org's signals. Enterprise owners always do. */
             org_owners_see_addresses: boolean;
+            /** @description Whether owners see people's signals and sightings. Off is works-council mode: owners see findings only, a finding's evidence when they open it (audited, security.evidence.viewed), and people still see their own. */
+            per_person_views: boolean;
             /** @description Whether the forge has an ASN database (HAGANE_ASN_DB). */
             asn_database: boolean;
             /** @description Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database). */
@@ -17139,6 +17150,7 @@ export interface components {
             /** @enum {string} */
             geo?: "off" | "country" | "city";
             org_owners_see_addresses?: boolean;
+            per_person_views?: boolean;
         };
         Sighting: {
             /** Format: uuid */
@@ -20929,6 +20941,7 @@ export interface operations {
                     "application/json": components["schemas"]["SignalPage"];
                 };
             };
+            403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
@@ -20971,6 +20984,7 @@ export interface operations {
                     "application/json": components["schemas"]["SignalPage"];
                 };
             };
+            403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
@@ -21087,6 +21101,7 @@ export interface operations {
                     "application/json": components["schemas"]["SightingList"];
                 };
             };
+            403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];

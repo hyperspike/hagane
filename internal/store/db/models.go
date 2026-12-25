@@ -543,22 +543,23 @@ type EmergencyOverride struct {
 }
 
 type Enterprise struct {
-	ID                   uuid.UUID
-	Slug                 string
-	Name                 string
-	CreatedAt            time.Time
-	AuditRetentionDays   *int32
-	DeletedRetentionDays int32
-	ActionsBot           *uuid.UUID
-	IpAllowlist          bool
-	RateLimits           []byte
-	SignalsRetentionDays int32
-	TokenMaxLifetimeDays *int32
-	TokenAllowedScopes   []string
-	TokenPolicyWorkloads bool
-	TokenRequireApproval bool
-	SignalsGeo           string
-	SignalsOrgAddresses  bool
+	ID                    uuid.UUID
+	Slug                  string
+	Name                  string
+	CreatedAt             time.Time
+	AuditRetentionDays    *int32
+	DeletedRetentionDays  int32
+	ActionsBot            *uuid.UUID
+	IpAllowlist           bool
+	RateLimits            []byte
+	SignalsRetentionDays  int32
+	TokenMaxLifetimeDays  *int32
+	TokenAllowedScopes    []string
+	TokenPolicyWorkloads  bool
+	TokenRequireApproval  bool
+	SignalsGeo            string
+	SignalsOrgAddresses   bool
+	SignalsPerPersonViews bool
 }
 
 type EnterpriseMember struct {

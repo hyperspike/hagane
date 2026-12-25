@@ -55,11 +55,12 @@ SELECT o.enterprise_id::uuid AS enterprise_id, o.org_id::uuid AS org_id FROM hag
 
 -- name: SetSignalSettings :one
 SELECT hagane_set_signal_settings(sqlc.arg(enterprise_id)::uuid, sqlc.narg(days)::int, sqlc.narg(geo)::text,
-  sqlc.narg(org_addresses)::boolean)::boolean AS ok;
+  sqlc.narg(org_addresses)::boolean, sqlc.narg(per_person)::boolean)::boolean AS ok;
 
 -- name: GetSignalSettings :one
 -- The request's enterprise's settings, as its owners may read them.
-SELECT e.signals_retention_days, e.signals_geo, e.signals_org_addresses FROM enterprises e WHERE e.id = sqlc.arg(id);
+SELECT e.signals_retention_days, e.signals_geo, e.signals_org_addresses, e.signals_per_person_views FROM enterprises e
+WHERE e.id = sqlc.arg(id);
 
 -- name: AuditRefusedIP :exec
 SELECT hagane_audit_refused_ip(sqlc.arg(principal)::uuid, sqlc.narg(credential)::uuid, sqlc.narg(org)::uuid, sqlc.arg(op)::text,

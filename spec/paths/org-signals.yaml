@@ -6,6 +6,7 @@ get:
   description: |
     The signals about the org's repos: clones, fetches and refusals of
     them, and their LFS, registry and archive downloads. Newest first.
+    In works-council mode (per_person_views off) owners get 403 per_person_views_off.
   tags: [signals]
   x-permission: org.audit.read
   x-surface: both
@@ -41,6 +42,7 @@ get:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/SignalPage'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

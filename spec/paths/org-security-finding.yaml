@@ -4,10 +4,13 @@ parameters:
 get:
   operationId: getOrgSecurityFinding
   summary: Get a security finding
+  description: |
+    The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
   tags: [security]
   x-permission: org.security.read
   x-surface: both
   x-agent: deny
+  x-audit: {event: security.evidence.viewed}
   responses:
     '200':
       description: The finding.

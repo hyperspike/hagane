@@ -335,3 +335,75 @@ func TestMySecurityPage(t *testing.T) {
 		t.Fatalf("sightings %+v", m.JSON200.Items)
 	}
 }
+
+// TestWorksCouncil: with per_person_views off, owners get findings only,
+// their evidence when they open one (audited), and no one's signals or
+// sightings; people still read their own.
+func TestWorksCouncil(t *testing.T) {
+	h := newSignalsHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,
+		time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)+"/0"); err != nil {
+		t.Fatal(err)
+	}
+	fanOut(t, h, 60, nil)
+	if err := h.srv.Server.DetectOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	u, err := alice.UpdateSignalSettingsWithResponse(ctx, "acme", client.UpdateSignalSettings{PerPersonViews: &off})
+	want(t, "works-council mode", u, err, 200)
+	if u.JSON200.PerPersonViews {
+		t.Fatalf("settings %+v", u.JSON200)
+	}
+	es, err := alice.ListEnterpriseSignalsWithResponse(ctx, "acme", nil)
+	want(t, "the enterprise's signals", es, err, 403)
+	if code(t, es.Body) != "per_person_views_off" {
+		t.Fatalf("code %s", es.Body)
+	}
+	os, err := alice.ListOrgSignalsWithResponse(ctx, "acme", nil)
+	want(t, "the org's signals", os, err, 403)
+	si, err := alice.ListEnterpriseSightingsWithResponse(ctx, "acme", nil)
+	want(t, "sightings", si, err, 403)
+
+	l, err := alice.ListEnterpriseSecurityFindingsWithResponse(ctx, "acme", nil)
+	want(t, "findings", l, err, 200)
+	if len(l.JSON200.Items) != 1 || len(l.JSON200.Items[0].Evidence.Signals) != 0 || l.JSON200.Items[0].Evidence.Summary["withheld"] != true {
+		t.Fatalf("listed %+v", l.JSON200.Items)
+	}
+	if audited(t, h, "security.evidence.viewed") {
+		t.Fatal("audited before it was opened")
+	}
+	g, err := alice.GetEnterpriseSecurityFindingWithResponse(ctx, "acme", l.JSON200.Items[0].Id)
+	want(t, "opened", g, err, 200)
+	if len(g.JSON200.Evidence.Signals) < 50 {
+		t.Fatalf("opened %+v", g.JSON200.Evidence)
+	}
+	if !audited(t, h, "security.evidence.viewed") {
+		t.Fatal("opening it isn't audited")
+	}
+	mine, err := h.ui(fixture.SessionBob).ListMySignalsWithResponse(ctx, nil)
+	want(t, "bob's own", mine, err, 200)
+
+	// With per-person views on, opening a finding isn't audited.
+	on := true
+	u, err = alice.UpdateSignalSettingsWithResponse(ctx, "acme", client.UpdateSignalSettings{PerPersonViews: &on})
+	want(t, "back on", u, err, 200)
+	n := 0
+	for _, r := range h.srv.Audit(t) {
+		if r.Event == "security.evidence.viewed" {
+			n++
+		}
+	}
+	g, err = alice.GetEnterpriseSecurityFindingWithResponse(ctx, "acme", l.JSON200.Items[0].Id)
+	want(t, "opened again", g, err, 200)
+	m := 0
+	for _, r := range h.srv.Audit(t) {
+		if r.Event == "security.evidence.viewed" {
+			m++
+		}
+	}
+	if m != n {
+		t.Fatalf("audited with per-person views on: %d, %d", n, m)
+	}
+}

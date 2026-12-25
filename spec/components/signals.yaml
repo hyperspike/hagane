@@ -70,7 +70,7 @@ SignalVerification:
     mismatches: {type: array, items: {$ref: '#/SignalHour'}, description: 'The hours that don''t match their anchor, or have rows and none.'}
 SignalSettings:
   type: object
-  required: [retention_days, geo, org_owners_see_addresses, asn_database, geo_database]
+  required: [retention_days, geo, org_owners_see_addresses, per_person_views, asn_database, geo_database]
   properties:
     retention_days: {type: integer, description: 'Signals older than this are removed (a legal hold keeps them).'}
     geo:
@@ -78,6 +78,10 @@ SignalSettings:
       enum: ['off', country, city]
       description: 'How much of an address''s place is kept with each signal. Off keeps none: the country and city are never resolved.'
     org_owners_see_addresses: {type: boolean, description: 'Whether org owners see the addresses in their org''s signals. Enterprise owners always do.'}
+    per_person_views:
+      type: boolean
+      description: |
+        Whether owners see people's signals and sightings. Off is works-council mode: owners see findings only, a finding's evidence when they open it (audited, security.evidence.viewed), and people still see their own.
     asn_database: {type: boolean, description: 'Whether the forge has an ASN database (HAGANE_ASN_DB).'}
     geo_database: {type: boolean, description: 'Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database).'}
 UpdateSignalSettings:
@@ -86,6 +90,7 @@ UpdateSignalSettings:
     retention_days: {type: integer, minimum: 30, maximum: 3650, x-go-type-skip-optional-pointer: false}
     geo: {type: string, enum: ['off', country, city], x-go-type-skip-optional-pointer: false}
     org_owners_see_addresses: {type: boolean, x-go-type-skip-optional-pointer: false}
+    per_person_views: {type: boolean, x-go-type-skip-optional-pointer: false}
 Sighting:
   type: object
   required: [credential_id, actor, network, asn, asn_name, network_tags, ua_family, first_seen, last_seen, seen, last_ip, country]

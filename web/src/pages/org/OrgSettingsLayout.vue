@@ -38,11 +38,12 @@ const sections = computed(() =>
     { key: "secrets", label: "Secrets and variables", icon: "lock", show: can("org.secrets.write") },
     { key: "ip-allowlist", label: "IP allowlist", icon: "globe", show: can("org.ipallowlist.read") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
+    { key: "security", label: "Security", icon: "shield", show: can("org.security.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "issue-opened" | "hubot" | "cpu" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "issue-opened" | "hubot" | "cpu" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "shield" | "log";
   }[],
 );
 const section = computed(() => {

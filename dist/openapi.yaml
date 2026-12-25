@@ -2494,6 +2494,7 @@ paths:
       description: |
         The signals about the org's repos: clones, fetches and refusals of
         them, and their LFS, registry and archive downloads. Newest first.
+        In works-council mode (per_person_views off) owners get 403 per_person_views_off.
       tags:
         - signals
       x-permission: org.audit.read
@@ -2546,6 +2547,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SignalPage'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         '503':
@@ -2562,6 +2565,7 @@ paths:
         What was attempted or read in the enterprise: clones and fetches,
         refusals at gitdb's door, LFS, registry and archive downloads. Newest
         first. Kept for the enterprise's signal retention (90 days by default).
+        In works-council mode (per_person_views off) owners get 403 per_person_views_off.
       tags:
         - signals
       x-permission: enterprise.audit.read
@@ -2620,6 +2624,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SignalPage'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         '503':
@@ -2735,6 +2741,7 @@ paths:
       description: |
         Sightings: one for each credential, network, ASN and user-agent family
         it was used with. Newest first, at most limit.
+        In works-council mode (per_person_views off) owners get 403 per_person_views_off.
       tags:
         - signals
       x-permission: enterprise.audit.read
@@ -2755,6 +2762,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SightingList'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         '503':
@@ -2828,11 +2837,15 @@ paths:
     get:
       operationId: getEnterpriseSecurityFinding
       summary: Get a security finding
+      description: |
+        The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
       tags:
         - security
       x-permission: enterprise.security.read
       x-surface: both
       x-agent: deny
+      x-audit:
+        event: security.evidence.viewed
       responses:
         '200':
           description: The finding.
@@ -3166,11 +3179,15 @@ paths:
     get:
       operationId: getOrgSecurityFinding
       summary: Get a security finding
+      description: |
+        The finding with its evidence. In works-council mode (per_person_views off) lists leave the evidence out, and reading it here is audited (security.evidence.viewed).
       tags:
         - security
       x-permission: org.security.read
       x-surface: both
       x-agent: deny
+      x-audit:
+        event: security.evidence.viewed
       responses:
         '200':
           description: The finding.
@@ -33763,6 +33780,7 @@ components:
         - retention_days
         - geo
         - org_owners_see_addresses
+        - per_person_views
         - asn_database
         - geo_database
       properties:
@@ -33779,6 +33797,10 @@ components:
         org_owners_see_addresses:
           type: boolean
           description: Whether org owners see the addresses in their org's signals. Enterprise owners always do.
+        per_person_views:
+          type: boolean
+          description: |
+            Whether owners see people's signals and sightings. Off is works-council mode: owners see findings only, a finding's evidence when they open it (audited, security.evidence.viewed), and people still see their own.
         asn_database:
           type: boolean
           description: Whether the forge has an ASN database (HAGANE_ASN_DB).
@@ -33801,6 +33823,9 @@ components:
             - city
           x-go-type-skip-optional-pointer: false
         org_owners_see_addresses:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+        per_person_views:
           type: boolean
           x-go-type-skip-optional-pointer: false
     Sighting:
