@@ -1,0 +1,51 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseSSHCertificateAuthorities
+  summary: List the SSH certificate authorities the enterprise trusts
+  description: Removed ones are listed too, after the trusted ones.
+  tags: [users]
+  x-permission: enterprise.security.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The CAs.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSHCertificateAuthorityList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: addEnterpriseSSHCertificateAuthority
+  summary: Trust an SSH certificate authority
+  description: |
+    A user certificate the CA signs logs in to git over SSH as the
+    enterprise's user its valid principals name, with that user's own
+    permissions, IP allowlists and rulesets, while the certificate is
+    valid. Only people: a principal naming a bot or an agent is refused.
+    A certificate with force-command is refused; source-address is
+    honoured. Limited to some orgs, its certificates reach only their
+    repos. A key any enterprise has trusted before, even one since
+    removed, can't be trusted again (409).
+  tags: [users]
+  x-permission: enterprise.security.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: enterprise.sshca.added}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AddSSHCertificateAuthority'}
+  responses:
+    '201':
+      description: The CA, trusted.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSHCertificateAuthority'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

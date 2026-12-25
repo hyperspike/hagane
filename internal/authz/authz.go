@@ -143,6 +143,14 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 			return p.deny("this SSH key isn't one Hagane knows"), nil
 		}
 	}
+	if req.GetAuthMethod() == sshCert {
+		if why, err := p.checkSSHCert(ctx, req); err != nil {
+			slog.Error("authz: ssh certificate", "err", err)
+			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		} else if why != "" {
+			return p.deny(why), nil
+		}
+	}
 	if req.GetOp() == authzv1.Op_OP_IMPORT {
 		return p.checkImport(ctx, req)
 	}
@@ -421,7 +429,7 @@ func (p *Provider) LFSAuthenticate(ctx context.Context, req *authzv1.LFSAuthenti
 	}
 	op := c.GetOp()
 	if c.GetPrincipalId() == 0 || c.GetActingForPrincipalId() != 0 || c.GetRef() != "" || op != authzv1.Op_OP_READ && op != authzv1.Op_OP_WRITE ||
-		c.GetAuthMethod() != sshKey && c.GetAuthMethod() != "ssh_cert" {
+		c.GetAuthMethod() != sshKey && c.GetAuthMethod() != sshCert {
 		return nil, status.Error(codes.PermissionDenied, "not an SSH login")
 	}
 	d, err := p.Check(ctx, c)

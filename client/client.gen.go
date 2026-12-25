@@ -5370,6 +5370,16 @@ type AddProjectItem struct {
 	Title *string `json:"title,omitempty"`
 }
 
+// AddSSHCertificateAuthority defines model for AddSSHCertificateAuthority.
+type AddSSHCertificateAuthority struct {
+	// Key The CA's public key, one authorized_keys line (its .pub file): Ed25519, ECDSA, or RSA of 2048 bits or more.
+	Key  string `json:"key"`
+	Name string `json:"name"`
+
+	// Orgs Limit it to these orgs of the enterprise; every org by default.
+	Orgs *[]string `json:"orgs,omitempty"`
+}
+
 // AddSSHKey defines model for AddSSHKey.
 type AddSSHKey struct {
 	// Key One authorized_keys line.
@@ -12260,6 +12270,37 @@ type RunnerToken struct {
 	Token     string      `json:"token"`
 }
 
+// SSHCertificateAuthority defines model for SSHCertificateAuthority.
+type SSHCertificateAuthority struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Who trusted it; "" if they're gone.
+	CreatedBy string `json:"created_by"`
+
+	// Fingerprint Its SHA-256 fingerprint, as ssh-keygen -l shows it.
+	Fingerprint string             `json:"fingerprint"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+
+	// Orgs The orgs whose repos its certificates reach; empty for every org of the enterprise.
+	Orgs []string `json:"orgs"`
+
+	// PublicKey The CA's public key, one authorized_keys line.
+	PublicKey string `json:"public_key"`
+
+	// Registered gitdb, which checks certificates, has it.
+	Registered bool `json:"registered"`
+
+	// RemovedAt When it stopped being trusted.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+}
+
+// SSHCertificateAuthorityList defines model for SSHCertificateAuthorityList.
+type SSHCertificateAuthorityList struct {
+	// Items Trusted ones first, newest first.
+	Items []SSHCertificateAuthority `json:"items"`
+}
+
 // SSHKey defines model for SSHKey.
 type SSHKey struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -16779,6 +16820,9 @@ type UpdateEnterpriseSecurityRuleJSONRequestBody = UpdateSecurityRule
 // UpdateSignalSettingsJSONRequestBody defines body for UpdateSignalSettings for application/json ContentType.
 type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
 
+// AddEnterpriseSSHCertificateAuthorityJSONRequestBody defines body for AddEnterpriseSSHCertificateAuthority for application/json ContentType.
+type AddEnterpriseSSHCertificateAuthorityJSONRequestBody = AddSSHCertificateAuthority
+
 // SetEnterpriseTokenPolicyJSONRequestBody defines body for SetEnterpriseTokenPolicy for application/json ContentType.
 type SetEnterpriseTokenPolicyJSONRequestBody = SetTokenPolicy
 
@@ -18629,6 +18673,52 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 	VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseSSHCertificateAuthorities List the SSH certificate authorities the enterprise trusts
+	//
+	// Removed ones are listed too, after the trusted ones.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/ssh-certificate-authorities (the `ListEnterpriseSSHCertificateAuthorities` operationId).
+	ListEnterpriseSSHCertificateAuthorities(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddEnterpriseSSHCertificateAuthorityWithBody Trust an SSH certificate authority
+	//
+	// A user certificate the CA signs logs in to git over SSH as the
+	// enterprise's user its valid principals name, with that user's own
+	// permissions, IP allowlists and rulesets, while the certificate is
+	// valid. Only people: a principal naming a bot or an agent is refused.
+	// A certificate with force-command is refused; source-address is
+	// honoured. Limited to some orgs, its certificates reach only their
+	// repos. A key any enterprise has trusted before, even one since
+	// removed, can't be trusted again (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+	AddEnterpriseSSHCertificateAuthorityWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddEnterpriseSSHCertificateAuthority Trust an SSH certificate authority
+	//
+	// A user certificate the CA signs logs in to git over SSH as the
+	// enterprise's user its valid principals name, with that user's own
+	// permissions, IP allowlists and rulesets, while the certificate is
+	// valid. Only people: a principal naming a bot or an agent is refused.
+	// A certificate with force-command is refused; source-address is
+	// honoured. Limited to some orgs, its certificates reach only their
+	// repos. A key any enterprise has trusted before, even one since
+	// removed, can't be trusted again (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+	AddEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, body AddEnterpriseSSHCertificateAuthorityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveEnterpriseSSHCertificateAuthority Stop trusting an SSH certificate authority
+	//
+	// Its certificates stop logging in within a minute. Its key can't be trusted again.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
+	RemoveEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEnterpriseTokenPolicy Get the enterprise's token policy
 	//
@@ -26956,6 +27046,92 @@ func (c *Client) UpdateSignalSettings(ctx context.Context, enterprise Enterprise
 // Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 func (c *Client) VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyEnterpriseSignalsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseSSHCertificateAuthorities List the SSH certificate authorities the enterprise trusts
+//
+// Removed ones are listed too, after the trusted ones.
+//
+// Corresponds with GET /enterprises/{enterprise}/ssh-certificate-authorities (the `ListEnterpriseSSHCertificateAuthorities` operationId).
+func (c *Client) ListEnterpriseSSHCertificateAuthorities(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseSSHCertificateAuthoritiesRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddEnterpriseSSHCertificateAuthorityWithBody Trust an SSH certificate authority
+//
+// A user certificate the CA signs logs in to git over SSH as the
+// enterprise's user its valid principals name, with that user's own
+// permissions, IP allowlists and rulesets, while the certificate is
+// valid. Only people: a principal naming a bot or an agent is refused.
+// A certificate with force-command is refused; source-address is
+// honoured. Limited to some orgs, its certificates reach only their
+// repos. A key any enterprise has trusted before, even one since
+// removed, can't be trusted again (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+func (c *Client) AddEnterpriseSSHCertificateAuthorityWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddEnterpriseSSHCertificateAuthorityRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddEnterpriseSSHCertificateAuthority Trust an SSH certificate authority
+//
+// A user certificate the CA signs logs in to git over SSH as the
+// enterprise's user its valid principals name, with that user's own
+// permissions, IP allowlists and rulesets, while the certificate is
+// valid. Only people: a principal naming a bot or an agent is refused.
+// A certificate with force-command is refused; source-address is
+// honoured. Limited to some orgs, its certificates reach only their
+// repos. A key any enterprise has trusted before, even one since
+// removed, can't be trusted again (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+func (c *Client) AddEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, body AddEnterpriseSSHCertificateAuthorityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddEnterpriseSSHCertificateAuthorityRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveEnterpriseSSHCertificateAuthority Stop trusting an SSH certificate authority
+//
+// Its certificates stop logging in within a minute. Its key can't be trusted again.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
+func (c *Client) RemoveEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveEnterpriseSSHCertificateAuthorityRequest(c.Server, enterprise, caId)
 	if err != nil {
 		return nil, err
 	}
@@ -44254,6 +44430,128 @@ func NewVerifyEnterpriseSignalsRequest(server string, enterprise EnterpriseParam
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListEnterpriseSSHCertificateAuthoritiesRequest constructs an http.Request for the ListEnterpriseSSHCertificateAuthorities method
+func NewListEnterpriseSSHCertificateAuthoritiesRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssh-certificate-authorities"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddEnterpriseSSHCertificateAuthorityRequest calls the generic AddEnterpriseSSHCertificateAuthority builder with application/json body
+func NewAddEnterpriseSSHCertificateAuthorityRequest(server string, enterprise EnterpriseParam, body AddEnterpriseSSHCertificateAuthorityJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddEnterpriseSSHCertificateAuthorityRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewAddEnterpriseSSHCertificateAuthorityRequestWithBody constructs an http.Request for the AddEnterpriseSSHCertificateAuthority method, with any body, and a specified content type
+func NewAddEnterpriseSSHCertificateAuthorityRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssh-certificate-authorities"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveEnterpriseSSHCertificateAuthorityRequest constructs an http.Request for the RemoveEnterpriseSSHCertificateAuthority method
+func NewRemoveEnterpriseSSHCertificateAuthorityRequest(server string, enterprise EnterpriseParam, caId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ca_id", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssh-certificate-authorities/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -76761,6 +77059,56 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 	VerifyEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseSignalsResponse, error)
 
+	// ListEnterpriseSSHCertificateAuthoritiesWithResponse List the SSH certificate authorities the enterprise trusts
+	//
+	// Removed ones are listed too, after the trusted ones.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/ssh-certificate-authorities (the `ListEnterpriseSSHCertificateAuthorities` operationId).
+	ListEnterpriseSSHCertificateAuthoritiesWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseSSHCertificateAuthoritiesResponse, error)
+
+	// AddEnterpriseSSHCertificateAuthorityWithBodyWithResponse Trust an SSH certificate authority
+	//
+	// A user certificate the CA signs logs in to git over SSH as the
+	// enterprise's user its valid principals name, with that user's own
+	// permissions, IP allowlists and rulesets, while the certificate is
+	// valid. Only people: a principal naming a bot or an agent is refused.
+	// A certificate with force-command is refused; source-address is
+	// honoured. Limited to some orgs, its certificates reach only their
+	// repos. A key any enterprise has trusted before, even one since
+	// removed, can't be trusted again (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+	AddEnterpriseSSHCertificateAuthorityWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddEnterpriseSSHCertificateAuthorityResponse, error)
+
+	// AddEnterpriseSSHCertificateAuthorityWithResponse Trust an SSH certificate authority
+	//
+	// A user certificate the CA signs logs in to git over SSH as the
+	// enterprise's user its valid principals name, with that user's own
+	// permissions, IP allowlists and rulesets, while the certificate is
+	// valid. Only people: a principal naming a bot or an agent is refused.
+	// A certificate with force-command is refused; source-address is
+	// honoured. Limited to some orgs, its certificates reach only their
+	// repos. A key any enterprise has trusted before, even one since
+	// removed, can't be trusted again (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+	AddEnterpriseSSHCertificateAuthorityWithResponse(ctx context.Context, enterprise EnterpriseParam, body AddEnterpriseSSHCertificateAuthorityJSONRequestBody, reqEditors ...RequestEditorFn) (*AddEnterpriseSSHCertificateAuthorityResponse, error)
+
+	// RemoveEnterpriseSSHCertificateAuthorityWithResponse Stop trusting an SSH certificate authority
+	//
+	// Its certificates stop logging in within a minute. Its key can't be trusted again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
+	RemoveEnterpriseSSHCertificateAuthorityWithResponse(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveEnterpriseSSHCertificateAuthorityResponse, error)
+
 	// GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
 	//
 	// Which API tokens may reach every org of the enterprise: how long a token may have been
@@ -88791,6 +89139,192 @@ func (r VerifyEnterpriseSignalsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyEnterpriseSignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseSSHCertificateAuthoritiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSHCertificateAuthorityList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) GetJSON200() *SSHCertificateAuthorityList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseSSHCertificateAuthoritiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddEnterpriseSSHCertificateAuthorityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SSHCertificateAuthority
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetJSON201() *SSHCertificateAuthority {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddEnterpriseSSHCertificateAuthorityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddEnterpriseSSHCertificateAuthorityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddEnterpriseSSHCertificateAuthorityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddEnterpriseSSHCertificateAuthorityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveEnterpriseSSHCertificateAuthorityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveEnterpriseSSHCertificateAuthorityResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -121595,6 +122129,80 @@ func (c *ClientWithResponses) VerifyEnterpriseSignalsWithResponse(ctx context.Co
 	return ParseVerifyEnterpriseSignalsResponse(rsp)
 }
 
+// ListEnterpriseSSHCertificateAuthoritiesWithResponse List the SSH certificate authorities the enterprise trusts
+//
+// Removed ones are listed too, after the trusted ones.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/ssh-certificate-authorities (the `ListEnterpriseSSHCertificateAuthorities` operationId).
+func (c *ClientWithResponses) ListEnterpriseSSHCertificateAuthoritiesWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseSSHCertificateAuthoritiesResponse, error) {
+	rsp, err := c.ListEnterpriseSSHCertificateAuthorities(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseSSHCertificateAuthoritiesResponse(rsp)
+}
+
+// AddEnterpriseSSHCertificateAuthorityWithBodyWithResponse Trust an SSH certificate authority
+//
+// A user certificate the CA signs logs in to git over SSH as the
+// enterprise's user its valid principals name, with that user's own
+// permissions, IP allowlists and rulesets, while the certificate is
+// valid. Only people: a principal naming a bot or an agent is refused.
+// A certificate with force-command is refused; source-address is
+// honoured. Limited to some orgs, its certificates reach only their
+// repos. A key any enterprise has trusted before, even one since
+// removed, can't be trusted again (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+func (c *ClientWithResponses) AddEnterpriseSSHCertificateAuthorityWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddEnterpriseSSHCertificateAuthorityResponse, error) {
+	rsp, err := c.AddEnterpriseSSHCertificateAuthorityWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddEnterpriseSSHCertificateAuthorityResponse(rsp)
+}
+
+// AddEnterpriseSSHCertificateAuthorityWithResponse Trust an SSH certificate authority
+//
+// A user certificate the CA signs logs in to git over SSH as the
+// enterprise's user its valid principals name, with that user's own
+// permissions, IP allowlists and rulesets, while the certificate is
+// valid. Only people: a principal naming a bot or an agent is refused.
+// A certificate with force-command is refused; source-address is
+// honoured. Limited to some orgs, its certificates reach only their
+// repos. A key any enterprise has trusted before, even one since
+// removed, can't be trusted again (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssh-certificate-authorities (the `AddEnterpriseSSHCertificateAuthority` operationId).
+func (c *ClientWithResponses) AddEnterpriseSSHCertificateAuthorityWithResponse(ctx context.Context, enterprise EnterpriseParam, body AddEnterpriseSSHCertificateAuthorityJSONRequestBody, reqEditors ...RequestEditorFn) (*AddEnterpriseSSHCertificateAuthorityResponse, error) {
+	rsp, err := c.AddEnterpriseSSHCertificateAuthority(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddEnterpriseSSHCertificateAuthorityResponse(rsp)
+}
+
+// RemoveEnterpriseSSHCertificateAuthorityWithResponse Stop trusting an SSH certificate authority
+//
+// Its certificates stop logging in within a minute. Its key can't be trusted again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
+func (c *ClientWithResponses) RemoveEnterpriseSSHCertificateAuthorityWithResponse(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveEnterpriseSSHCertificateAuthorityResponse, error) {
+	rsp, err := c.RemoveEnterpriseSSHCertificateAuthority(ctx, enterprise, caId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveEnterpriseSSHCertificateAuthorityResponse(rsp)
+}
+
 // GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
 //
 // Which API tokens may reach every org of the enterprise: how long a token may have been
@@ -136249,6 +136857,150 @@ func ParseVerifyEnterpriseSignalsResponse(rsp *http.Response) (*VerifyEnterprise
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseSSHCertificateAuthoritiesResponse parses an HTTP response from a ListEnterpriseSSHCertificateAuthoritiesWithResponse call
+func ParseListEnterpriseSSHCertificateAuthoritiesResponse(rsp *http.Response) (*ListEnterpriseSSHCertificateAuthoritiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseSSHCertificateAuthoritiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSHCertificateAuthorityList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddEnterpriseSSHCertificateAuthorityResponse parses an HTTP response from a AddEnterpriseSSHCertificateAuthorityWithResponse call
+func ParseAddEnterpriseSSHCertificateAuthorityResponse(rsp *http.Response) (*AddEnterpriseSSHCertificateAuthorityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddEnterpriseSSHCertificateAuthorityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SSHCertificateAuthority
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveEnterpriseSSHCertificateAuthorityResponse parses an HTTP response from a RemoveEnterpriseSSHCertificateAuthorityWithResponse call
+func ParseRemoveEnterpriseSSHCertificateAuthorityResponse(rsp *http.Response) (*RemoveEnterpriseSSHCertificateAuthorityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveEnterpriseSSHCertificateAuthorityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

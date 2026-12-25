@@ -1591,6 +1591,32 @@ func (g *Git) AddSSHKey(ctx context.Context, owner, publicKey, description strin
 	return r.GetKey().GetId(), nil
 }
 
+// AddSSHCA trusts an SSH user-certificate authority in gitdb, site-wide:
+// Hagane decides which enterprise, orgs and users its certificates reach.
+func (g *Git) AddSSHCA(ctx context.Context, publicKey string) (int64, error) {
+	r, err := g.c.Admin.AddSSHCA(ctx, &adminv1.AddSSHCARequest{PublicKey: publicKey})
+	if status.Code(err) == codes.AlreadyExists {
+		return 0, server.ErrSSHCAExists
+	}
+	if err != nil {
+		return 0, statusError(err)
+	}
+	return r.GetId(), nil
+}
+
+// DisableSSHCA stops gitdb trusting a CA; one it doesn't have (or has
+// disabled already) is no error.
+func (g *Git) DisableSSHCA(ctx context.Context, id int64) error {
+	_, err := g.c.Admin.DisableSSHCA(ctx, &adminv1.DisableSSHCARequest{Id: id})
+	if status.Code(err) == codes.NotFound {
+		return nil
+	}
+	if err != nil {
+		return statusError(err)
+	}
+	return nil
+}
+
 // OwnedSSHKeys lists the gitdb user owner's live SSH keys.
 func (g *Git) OwnedSSHKeys(ctx context.Context, owner string) ([]server.GitdbSSHKey, error) {
 	r, err := g.c.Admin.ListSSHKeys(ctx, &adminv1.ListSSHKeysRequest{Principal: owner})

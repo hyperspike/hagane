@@ -245,6 +245,10 @@ paths:
     $ref: paths/enterprise-sightings.yaml
   /user/sightings:
     $ref: paths/user-sightings.yaml
+  /enterprises/{enterprise}/ssh-certificate-authorities:
+    $ref: paths/enterprise-ssh-cas.yaml
+  /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id}:
+    $ref: paths/enterprise-ssh-ca.yaml
   /enterprises/{enterprise}/security/findings:
     $ref: paths/enterprise-security-findings.yaml
   /enterprises/{enterprise}/security/findings/{finding_id}:
@@ -2392,6 +2396,12 @@ components:
       $ref: components/users.yaml#/SigningKeyChallenge
     SSHKey:
       $ref: components/users.yaml#/SSHKey
+    SSHCertificateAuthority:
+      $ref: components/ssh-cas.yaml#/SSHCertificateAuthority
+    SSHCertificateAuthorityList:
+      $ref: components/ssh-cas.yaml#/SSHCertificateAuthorityList
+    AddSSHCertificateAuthority:
+      $ref: components/ssh-cas.yaml#/AddSSHCertificateAuthority
     SSHKeyList:
       $ref: components/users.yaml#/SSHKeyList
     AddSSHKey:

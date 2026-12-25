@@ -63,6 +63,7 @@ type FakeGit struct {
 	// SSHKeys are the keys AddSSHKey registered and RevokeSSHKey hasn't
 	// revoked, by gitdb id.
 	SSHKeys map[int64]FakeSSHKey
+	SSHCAs  map[int64]FakeSSHCA
 	// Protection and Findings are repos' secret scanning, by gitdb id.
 	Protection map[int64]string
 	Findings   map[int64][]SecretFinding
@@ -2056,4 +2057,38 @@ func (f *FakeGit) CreateBypassApproval(_ context.Context, _ int64, _ string, ttl
 	f.Approvals++
 	id := fmt.Sprintf("apr_%d", f.Approvals)
 	return BypassApproval{ID: id, PushOption: "gitdb.secret-bypass-approval=" + id, Expires: time.Now().Add(ttl)}, nil
+}
+
+// FakeSSHCA is an SSH CA FakeGit trusts.
+type FakeSSHCA struct {
+	PublicKey string
+	Disabled  bool
+}
+
+// AddSSHCA implements gitSSHCAs.
+func (g *FakeGit) AddSSHCA(_ context.Context, publicKey string) (int64, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, have := range g.SSHCAs {
+		if have.PublicKey == publicKey {
+			return 0, ErrSSHCAExists
+		}
+	}
+	if g.SSHCAs == nil {
+		g.SSHCAs = map[int64]FakeSSHCA{}
+	}
+	g.nextID++
+	g.SSHCAs[g.nextID] = FakeSSHCA{PublicKey: publicKey}
+	return g.nextID, nil
+}
+
+// DisableSSHCA implements gitSSHCAs.
+func (g *FakeGit) DisableSSHCA(_ context.Context, id int64) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if c, ok := g.SSHCAs[id]; ok {
+		c.Disabled = true
+		g.SSHCAs[id] = c
+	}
+	return nil
 }

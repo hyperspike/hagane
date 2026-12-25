@@ -155,7 +155,7 @@ Hagane also lacks pinned issues, saved replies and bulk edit. Each is in at leas
 |---|---|---|---|---|---|
 | OAuth2 provider for other apps | ✓ | ✓ | ✓ | ✓ | ◐ declared in the spec, no handler |
 | Org policy on token lifetime and approval | – | – | ✓ | ✓ | – |
-| SSH certificates | ✓ | ✓ | ✓ | ✓ (Enterprise) | – (refused) |
+| SSH certificates | ✓ | ✓ | ✓ | ✓ (Enterprise) | ✓ (00179); per enterprise, limited to orgs |
 | SAML: encrypted assertions, IdP-initiated, single logout | n/a | n/a | ✓ | ✓ | ✓ (00178); IdP-initiated is opt-in per provider |
 | Admin impersonation | ◐ `sudo` in the API | ◐ `sudo` | ✓ | – | – |
 | User blocking, abuse reports | ✓ | ✓ | ✓ | ✓ | – |

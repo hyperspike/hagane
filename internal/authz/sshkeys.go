@@ -21,6 +21,37 @@ import (
 
 const sshKey = "ssh_key"
 
+// SSH certificates (00179). gitdb checks a certificate against the CAs
+// Hagane registered with it, and names the CA's fingerprint as the
+// request's subject ("ssh_ca:SHA256:…"). Hagane decides whether that CA
+// still vouches for this user on this repo; the user's own check follows.
+const sshCert = "ssh_cert"
+
+// checkSSHCert is why a certificate login may not do req, or "".
+func (p *Provider) checkSSHCert(ctx context.Context, req *authzv1.CheckRequest) (string, error) {
+	fp, ok := strings.CutPrefix(req.GetSubject(), "ssh_ca:")
+	if !ok || fp == "" {
+		return "this SSH certificate's CA isn't named: gitdb is older than Hagane", nil
+	}
+	why, err := p.q.GitdbSSHCert(ctx, db.GitdbSSHCertParams{Fingerprint: fp, Principal: req.GetPrincipalId(), Repo: req.GetRepositoryId()})
+	if err != nil {
+		return "", err
+	}
+	switch why {
+	case "":
+		return "", nil
+	case "unknown_ca":
+		return "this SSH certificate's CA isn't trusted", nil
+	case "not_user":
+		return "an SSH certificate logs in only people, not bots or agents", nil
+	case "other_enterprise":
+		return "this SSH certificate's CA is another enterprise's", nil
+	case "other_org":
+		return "this SSH certificate's CA doesn't reach this repository's organization", nil
+	}
+	return "this SSH certificate isn't accepted", nil
+}
+
 // sshKeyOf is what the SSH key a request or push used is to Hagane.
 func (p *Provider) sshKeyOf(ctx context.Context, credential, principal, repo int64) (db.GitdbSSHKeyRow, error) {
 	return p.q.GitdbSSHKey(ctx, db.GitdbSSHKeyParams{Credential: credential, Principal: principal, Repo: repo})

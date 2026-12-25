@@ -1930,6 +1930,19 @@ type SpiffeTrustDomain struct {
 	UpdatedAt      time.Time
 }
 
+type SshCa struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Name         string
+	PublicKey    string
+	Fingerprint  string
+	OrgIds       []uuid.UUID
+	GitdbID      *int64
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	RemovedAt    *time.Time
+}
+
 type Team struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

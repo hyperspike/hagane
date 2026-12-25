@@ -2,7 +2,7 @@
 
 SAML sign-in landed SP-initiated only (00120, `internal/login/saml.go`): Hagane sends an unsigned AuthnRequest and takes a signed Response by HTTP-POST. An IdP admin's first tries are an encrypted assertion, a tile on their IdP's portal (IdP-initiated sign-in), and signing out everywhere at once (single logout). Each of those fails today. SSH certificates fail too: gitdb checks them against a trusted CA (`internal/sshserver`), but Hagane never gives it one.
 
-Status: slice 1 is built (00178). Slice 2 isn't started.
+Status: both slices are built: slice 1 (00178), and slice 2 (00179, with gitdb's AddSSHCA and DisableSSHCA admin RPCs).
 
 ## Slices
 
@@ -35,9 +35,13 @@ Status: slice 1 is built (00178). Slice 2 isn't started.
 
 ## Slice 2: SSH certificates
 
-1. **Trusted CAs per enterprise.** An enterprise trusts SSH user-certificate authorities, with `enterprise.security.write`: a public key, a name, and optionally organizations it's limited to. Hagane registers each with gitdb, which already checks certificates against them.
-2. **Principals are logins.** A certificate's valid principals name Hagane logins. Signing in as someone needs their login among the principals, as with Gitea's `username` setting. A certificate never names a bot or agent: their logins are refused.
-3. **A certificate acts as its user,** as their own SSH key would: the same checks, IP allowlists, rulesets and audit. The audit record names the CA, the key id and the serial. There's no key to freeze: removing the CA, or the person's access, is how it stops.
-4. **Validity and options** are gitdb's: the certificate's window with a little clock skew, `source-address` honoured, `force-command` refused.
+1. **Trusted CAs per enterprise.** Those with `enterprise.security.write` trust an SSH user-certificate authority: a name, its public key, and optionally the orgs it's limited to. Hagane registers each with gitdb, site-wide, through the new `AddSSHCA` admin RPC. gitdb checks a certificate as it always has (signature, validity with clock skew, `source-address` honoured, `force-command` refused, principal, revocations), and now names the CA's fingerprint as the check's subject (`ssh_ca:SHA256:…`). Hagane decides the rest.
+2. **Principals are logins.** A certificate's valid principals name Hagane logins (gitdb's user names). Hagane refuses one that names a bot or an agent, a person of another enterprise, or a repo outside the CA's orgs; then the person's own check follows.
+3. **A certificate acts as its user,** as their own SSH key would: the same permissions, IP allowlists and rulesets. There's no key to freeze: removing the CA, or the person's access, is how it stops.
+4. **Removing a CA is final.** It stops at once: Hagane refuses its certificates and tells gitdb to drop cached answers, and gitdb disables it (`DisableSSHCA`). Its key can't be trusted again, by any enterprise, because a removed CA is most likely a compromised one. Make a new CA instead.
+5. **One enterprise per CA key**, since gitdb's issuers are unique by fingerprint.
 
-The open part is gitdb's: an admin RPC to add and remove a CA (it has an HTTP admin API for this today, which Hagane doesn't use), and naming the CA in what it sends Hagane's authorization.
+### Not yet
+
+- Revoking one certificate by serial or key ID from Hagane (gitdb has it; short-lived certificates make it rarely needed).
+- Naming the certificate's key ID and serial in Hagane's audit records: gitdb's audit and access logs have them.

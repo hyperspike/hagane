@@ -353,10 +353,10 @@ permissions:
     description: Limit which API tokens may reach every org of the enterprise, by lifetime and scopes.
   enterprise.security.read:
     resource: enterprise
-    description: See the enterprise's security findings and detection rules, and its members' credentials.
+    description: See the enterprise's security findings and detection rules, its members' credentials, and the SSH certificate authorities it trusts.
   enterprise.security.write:
     resource: enterprise
-    description: Decide security findings, tune the detection rules, and freeze, lift and revoke members' credentials, in the whole enterprise.
+    description: Decide security findings, tune the detection rules, freeze, lift and revoke members' credentials, and trust SSH certificate authorities, in the whole enterprise.
   enterprise.ratelimits.read:
     resource: enterprise
     description: See the enterprise's rate limits and who is exempt from them.

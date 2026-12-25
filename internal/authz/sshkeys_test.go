@@ -21,8 +21,9 @@ import (
 	"github.com/hyperspike/hagane/internal/server"
 )
 
-// sshKey is a private key file for git's ssh, and its authorized_keys line.
-type sshKey struct{ file, public string }
+// sshKey is a private key file for git's ssh, its authorized_keys line,
+// and a certificate for it (sshcerts_test.go), if any.
+type sshKey struct{ file, public, cert string }
 
 func newSSHKey(t *testing.T) sshKey {
 	t.Helper()

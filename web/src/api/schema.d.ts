@@ -1259,6 +1259,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/ssh-certificate-authorities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the SSH certificate authorities the enterprise trusts
+         * @description Removed ones are listed too, after the trusted ones.
+         */
+        get: operations["listEnterpriseSSHCertificateAuthorities"];
+        put?: never;
+        /**
+         * Trust an SSH certificate authority
+         * @description A user certificate the CA signs logs in to git over SSH as the
+         *     enterprise's user its valid principals name, with that user's own
+         *     permissions, IP allowlists and rulesets, while the certificate is
+         *     valid. Only people: a principal naming a bot or an agent is refused.
+         *     A certificate with force-command is refused; source-address is
+         *     honoured. Limited to some orgs, its certificates reach only their
+         *     repos. A key any enterprise has trusted before, even one since
+         *     removed, can't be trusted again (409).
+         */
+        post: operations["addEnterpriseSSHCertificateAuthority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/ssh-certificate-authorities/{ca_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                ca_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop trusting an SSH certificate authority
+         * @description Its certificates stop logging in within a minute. Its key can't be trusted again.
+         */
+        delete: operations["removeEnterpriseSSHCertificateAuthority"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/security/findings": {
         parameters: {
             query?: never;
@@ -15066,6 +15124,39 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        SSHCertificateAuthority: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The CA's public key, one authorized_keys line. */
+            public_key: string;
+            /** @description Its SHA-256 fingerprint, as ssh-keygen -l shows it. */
+            fingerprint: string;
+            /** @description The orgs whose repos its certificates reach; empty for every org of the enterprise. */
+            orgs: string[];
+            /** @description gitdb, which checks certificates, has it. */
+            registered: boolean;
+            /** @description Who trusted it; "" if they're gone. */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it stopped being trusted.
+             */
+            removed_at?: string;
+        };
+        SSHCertificateAuthorityList: {
+            /** @description Trusted ones first, newest first. */
+            items: components["schemas"]["SSHCertificateAuthority"][];
+        };
+        AddSSHCertificateAuthority: {
+            name: string;
+            /** @description The CA's public key, one authorized_keys line (its .pub file): Ed25519, ECDSA, or RSA of 2048 bits or more. */
+            key: string;
+            /** @description Limit it to these orgs of the enterprise; every org by default. */
+            orgs?: string[];
+        };
         SSHKeyList: {
             items: components["schemas"]["SSHKey"][];
         };
@@ -21190,6 +21281,88 @@ export interface operations {
                 };
             };
             401: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseSSHCertificateAuthorities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CAs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSHCertificateAuthorityList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addEnterpriseSSHCertificateAuthority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSSHCertificateAuthority"];
+            };
+        };
+        responses: {
+            /** @description The CA, trusted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSHCertificateAuthority"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeEnterpriseSSHCertificateAuthority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                ca_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

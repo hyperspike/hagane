@@ -1,0 +1,35 @@
+SSHCertificateAuthority:
+  type: object
+  required: [id, name, public_key, fingerprint, orgs, registered, created_by, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    public_key: {type: string, description: 'The CA''s public key, one authorized_keys line.'}
+    fingerprint: {type: string, description: 'Its SHA-256 fingerprint, as ssh-keygen -l shows it.'}
+    orgs:
+      type: array
+      items: {type: string}
+      description: 'The orgs whose repos its certificates reach; empty for every org of the enterprise.'
+    registered: {type: boolean, description: 'gitdb, which checks certificates, has it.'}
+    created_by: {type: string, description: 'Who trusted it; "" if they''re gone.'}
+    created_at: {type: string, format: date-time}
+    removed_at: {type: string, format: date-time, description: 'When it stopped being trusted.'}
+SSHCertificateAuthorityList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      description: 'Trusted ones first, newest first.'
+      items: {$ref: '../openapi.yaml#/components/schemas/SSHCertificateAuthority'}
+AddSSHCertificateAuthority:
+  type: object
+  required: [name, key]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100}
+    key: {type: string, maxLength: 16384, description: 'The CA''s public key, one authorized_keys line (its .pub file): Ed25519, ECDSA, or RSA of 2048 bits or more.'}
+    orgs:
+      type: array
+      maxItems: 100
+      items: {type: string, maxLength: 100}
+      description: 'Limit it to these orgs of the enterprise; every org by default.'

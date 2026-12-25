@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - name: ca_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+delete:
+  operationId: removeEnterpriseSSHCertificateAuthority
+  summary: Stop trusting an SSH certificate authority
+  description: Its certificates stop logging in within a minute. Its key can't be trusted again.
+  tags: [users]
+  x-permission: enterprise.security.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: enterprise.sshca.removed}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
