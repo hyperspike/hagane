@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161) and T4 (00162) are built; T5 isn't.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161), T4 (00162) and T5 (the SPA) are built.
 
 ## What there is today
 
@@ -236,6 +236,16 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - **Metrics:** `hagane_agent_task_budget_ended_total` and `hagane_agent_tasks_held{reason}` (set at housekeeping), with the alerts `HaganeAgentTasksOverBudget` and `HaganeAgentTasksHeldForBudget`.
 - **The timeline:** a task made held shows `agent_task_held` (with its reason), then `agent_task_started` when it goes.
 - **Not built:** `GET /orgs/{org}/agent-tasks` (every repo's tasks, for owners), and an agent's human seeing its agent's totals. Usage is for the org's owners only.
+
+## T5 as built (the SPA)
+
+- **The repo's tasks** (`/:owner/:repo/tasks`, a Tasks tab for those with `repo.agenttasks.read`): newest first, filtered by state, each with its agent, requester, how it started, its issue and, for those who may see it, its cost. A repo writer asks an agent there: agent, prompt, issue and base.
+- **A task's page** (`.../tasks/:number`): what it was asked, by whom and how, the task it follows up, why it's held or how it ended, its issue, branch and pull request, what ran it, and its cost per model against its cap, for those who may see cost. Whoever may cancel it (the server decides) cancels it there.
+- **On the issue:** the timeline says who asked which agent, links the task (and the one it follows up), says why it's held, links the pull request it opened, and says how it ended.
+- **Settings › Agent tasks** (repo maintainers): the label that starts a task, and its agent, or turning it off.
+- **Org settings › Agent budgets** (owners, `org.agentbudgets.read`): the monthly budget and tasks at once, this month's spend, and usage by agent for this month and the eleven before it.
+- **Org settings › Agents › an agent:** its task budget (monthly cost, tasks at once, a task's cap), for whoever manages it, and read-only for others.
+- Costs are shown and typed as dollars; the API's are millionths of a dollar (`web/src/lib/agenttasks.ts`, with tests).
 
 ## Slices
 

@@ -20,7 +20,7 @@ import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
 import { from, nameOf, same } from "@/lib/byline";
 import { shortSha } from "@/lib/format";
-import { commitLink, issueLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
+import { agentTaskLink, commitLink, issueLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
 import { referrer, referrerLink, shortRef, splitName } from "@/lib/refs";
 import { RELATION_KINDS, relationText } from "@/lib/relations";
 import { session } from "@/lib/session";
@@ -42,7 +42,9 @@ defineSlots<{
 const i = computed(() => props.t.issue.data!);
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
-const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", ...RELATION_KINDS]);
+// An agent task about this issue (00161): asked (or held), its pull request, and its end.
+const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_pull_opened", "agent_task_finished"];
+const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
 
 const draft = ref("");
 const closeAs = ref<CloseReason>("completed");
@@ -106,7 +108,14 @@ const ICONS: Record<string, IconName> = {
   typed: "issue-opened",
   untyped: "issue-opened",
   field_changed: "pencil",
+  agent_task_started: "cpu",
+  agent_task_held: "skip",
+  agent_task_pull_opened: "git-pull-request",
+  agent_task_finished: "cpu",
 };
+const taskNo = (t: TimelineItem) => Number(t.data?.task ?? 0);
+const ended: Record<string, string> = { succeeded: "finished", failed: "failed", cancelled: "was cancelled on" };
+const heldFor: Record<string, string> = { budget: "a monthly budget is spent", concurrency: "too many tasks are active" };
 /** The other issue a relation entry names. */
 const other = (t: TimelineItem) => (t.data?.issue ?? {}) as { repository?: string; number?: number; title?: string };
 const label = (t: TimelineItem) => (t.data?.label ?? {}) as { name?: string; color?: string };
@@ -201,6 +210,21 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           <template v-else-if="item.kind === 'locked'">locked this {{ locks[str(item, "reason")] ?? "" }}</template>
           <template v-else-if="item.kind === 'made_confidential'">made this confidential</template>
           <template v-else-if="item.kind === 'made_public'">made this public</template>
+          <span v-else-if="item.kind === 'agent_task_started' || item.kind === 'agent_task_held'">
+            asked <span class="mono strong">{{ str(item, "agent") }}</span> to
+            <template v-if="item.data?.parent">follow up <RouterLink :to="agentTaskLink(repo, Number(item.data.parent))">task #{{ item.data.parent }}</RouterLink></template>
+            <template v-else>work on this</template> in
+            <RouterLink :to="agentTaskLink(repo, taskNo(item))">task #{{ taskNo(item) }}</RouterLink
+            ><template v-if="item.kind === 'agent_task_held'">, held: {{ heldFor[str(item, "reason")] ?? str(item, "reason") }}</template>
+          </span>
+          <span v-else-if="item.kind === 'agent_task_pull_opened'">
+            opened <RouterLink :to="pullLink(repo, Number(item.data?.pull))">#{{ item.data?.pull }}</RouterLink> for
+            <RouterLink :to="agentTaskLink(repo, taskNo(item))">task #{{ taskNo(item) }}</RouterLink>
+          </span>
+          <span v-else-if="item.kind === 'agent_task_finished'">
+            {{ ended[str(item, "state")] ?? "ended" }} <RouterLink :to="agentTaskLink(repo, taskNo(item))">task #{{ taskNo(item) }}</RouterLink>
+            <template v-if="str(item, 'reason') === 'budget'"> (over its budget)</template>
+          </span>
           <template v-else-if="RELATION_KINDS.includes(item.kind)">
             {{ relationText(item.kind) }}
             <RouterLink v-if="other(item).repository" :to="issueLink(splitName(other(item).repository!), other(item).number!)">

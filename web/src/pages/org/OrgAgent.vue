@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Org settings › Agents › one agent: who it acts for; its name and
 // description; the repositories it may work on and its role on each; its
-// tokens; and deleting it. Its human and the org's owners manage it.
+// tokens; what its agent tasks may spend; and deleting it. Its human and
+// the org's owners manage it.
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -12,6 +13,7 @@ import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import WorkloadTokens from "@/components/WorkloadTokens.vue";
+import { dollars, dollarsInput, parseDollars } from "@/lib/agenttasks";
 import { orgSettingsLink, ownerLink, param, repoLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
@@ -64,6 +66,31 @@ const save = () =>
     agent.data = await call(api.PATCH("/orgs/{org}/agents/{login}", { params: { path: path.value }, body }));
     saved.value = true;
   });
+
+// What its agent tasks may spend (00162).
+const budget = reactive({ monthly: "", running: 3, cap: "" });
+watch(
+  () => agent.data?.task_budget,
+  (b) => b && Object.assign(budget, { monthly: dollarsInput(b.monthly_cost), running: b.max_running, cap: dollarsInput(b.max_cost) }),
+  { immediate: true },
+);
+const budgetSaved = ref(false);
+async function saveBudget() {
+  budgetSaved.value = false;
+  const monthly = parseDollars(budget.monthly);
+  const cap = parseDollars(budget.cap);
+  if (Number.isNaN(monthly)) return void (error.value = "The monthly cost is in dollars, like 50 or 12.50; empty is no limit.");
+  if (Number.isNaN(cap) || cap <= 0) return void (error.value = "A task's cap is in dollars, more than 0.");
+  if (!Number.isInteger(budget.running) || budget.running < 1 || budget.running > 1000) return void (error.value = "Tasks at once is 1 to 1,000.");
+  if (
+    await act(async () => {
+      agent.data = await call(
+        api.PATCH("/orgs/{org}/agents/{login}", { params: { path: path.value }, body: { task_budget: { monthly_cost: monthly, max_running: budget.running, max_cost: cap } } }),
+      );
+    })
+  )
+    budgetSaved.value = true;
+}
 
 // Repositories.
 const roles = useRoleNames("repo");
@@ -158,6 +185,38 @@ const remove = () =>
         </ul>
         <p class="pad small secondary foot">It holds each role only as far as {{ mine ? "you do" : agent.data.on_behalf_of + " does" }}.</p>
       </section>
+
+      <form class="box" aria-labelledby="agb-h" @submit.prevent="saveBudget">
+        <h2 id="agb-h" class="box-header h">Task budget</h2>
+        <fieldset class="pad stack-sm plain" :disabled="!canManage || busy">
+          <p class="small secondary">
+            Its tasks wait (held) once it has this many active, or has spent its month (UTC), and start by themselves when they may. A task whose usage goes over its cap
+            or the month's budget is ended. The org's own budget applies too.
+          </p>
+          <div class="field-row">
+            <div class="field">
+              <label for="agb-monthly">Monthly budget, in dollars</label>
+              <input id="agb-monthly" v-model="budget.monthly" class="input mono" inputmode="decimal" autocomplete="off" placeholder="No limit" />
+            </div>
+            <div class="field">
+              <label for="agb-running">Tasks active at once</label>
+              <input id="agb-running" v-model.number="budget.running" class="input mono" type="number" min="1" max="1000" />
+            </div>
+            <div class="field">
+              <label for="agb-cap">A task's cap, in dollars</label>
+              <input id="agb-cap" v-model="budget.cap" class="input mono" inputmode="decimal" autocomplete="off" />
+            </div>
+          </div>
+          <p v-if="agent.data.task_budget && !canManage" class="small secondary">
+            {{ agent.data.task_budget.monthly_cost ? dollars(agent.data.task_budget.monthly_cost) + " a month" : "No monthly limit" }}, {{ agent.data.task_budget.max_running }} at once,
+            {{ dollars(agent.data.task_budget.max_cost) }} a task.
+          </p>
+          <div v-if="canManage" class="form-actions">
+            <button type="submit" class="btn btn-primary">Save budget</button>
+            <span v-if="budgetSaved" class="small text-success" role="status">Saved.</span>
+          </div>
+        </fieldset>
+      </form>
 
       <WorkloadTokens v-if="canManage" kind="agent" :scope-key="key" :list="tokens.list" :mint="tokens.mint" :revoke="tokens.revoke" />
 

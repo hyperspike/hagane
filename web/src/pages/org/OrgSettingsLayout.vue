@@ -30,6 +30,7 @@ const sections = computed(() =>
     { key: "issue-types", label: "Issue types and fields", icon: "issue-opened", show: can("org.issues.types.write") || can("org.issues.fields.write") },
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
+    { key: "agent-budgets", label: "Agent budgets", icon: "pulse", show: can("org.agentbudgets.read") },
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
     { key: "actions-policy", label: "Actions policy", icon: "workflow", show: can("org.rulesets.read") },
     { key: "code-graph", label: "Code graph", icon: "graph", show: can("org.graph.settings.read") },
@@ -39,9 +40,9 @@ const sections = computed(() =>
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "issue-opened" | "hubot" | "cpu" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "issue-opened" | "hubot" | "cpu" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "log";
   }[],
 );
 const section = computed(() => {

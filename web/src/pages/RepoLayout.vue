@@ -10,7 +10,7 @@ import ForkButton from "@/components/ForkButton.vue";
 import StarRepo from "@/components/StarRepo.vue";
 import Loading from "@/components/Loading.vue";
 import WatchRepo from "@/components/WatchRepo.vue";
-import { actionsLink, activityLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
+import { actionsLink, activityLink, agentTasksLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 import { session } from "@/lib/session";
@@ -30,6 +30,8 @@ const issuesActive = computed(() => ["issues", "issue", "new-issue", "labels", "
 const canPulls = computed(() => !!repo.data?.viewer_permissions?.includes("repo.pulls.read"));
 const pullsActive = computed(() => ["pulls", "pull", "pull-commits", "pull-files", "merge-queue"].includes(String(route.name)));
 const canActions = computed(() => !!repo.data?.viewer_permissions?.includes("repo.actions.read"));
+const canTasks = computed(() => !!repo.data?.viewer_permissions?.includes("repo.agenttasks.read"));
+const tasksActive = computed(() => ["agent-tasks", "agent-task"].includes(String(route.name)));
 const actionsActive = computed(() => ["actions", "run", "actions-trusted", "actions-caches"].includes(String(route.name)));
 // The repo a fork was made from, when the viewer can see it.
 const upstream = useLoad(
@@ -100,6 +102,9 @@ const activityActive = computed(() => route.name === "repo-activity");
           </RouterLink>
           <RouterLink v-if="canActions" :to="actionsLink(ref)" class="tab" :class="{ active: actionsActive }" :aria-current="actionsActive ? 'page' : undefined">
             <Icon name="workflow" />Actions
+          </RouterLink>
+          <RouterLink v-if="canTasks" :to="agentTasksLink(ref)" class="tab" :class="{ active: tasksActive }" :aria-current="tasksActive ? 'page' : undefined">
+            <Icon name="cpu" />Tasks
           </RouterLink>
           <RouterLink v-if="canCode" :to="graphLink(ref)" class="tab" :class="{ active: graphActive }" :aria-current="graphActive ? 'page' : undefined">
             <Icon name="graph" />Graph
