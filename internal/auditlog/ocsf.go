@@ -2,6 +2,7 @@ package auditlog
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -10,7 +11,7 @@ import (
 
 // Signals go to streams shaped as OCSF 1.3 events (security-signals.md
 // §2.6): API Activity (class 6003) for git access, refusals and downloads,
-// a read in each case. What OCSF has no place for is under unmapped, as
+// a read in each case, and Authentication (3002) for credential.use. What OCSF has no place for is under unmapped, as
 // the API's Signal detail.
 
 const ocsfVersion = "1.3.0"
@@ -47,6 +48,19 @@ func OCSF(g signals.Signal, enterprise string, n Names) map[string]any {
 			"tenant_uid":  enterprise,
 		},
 		"api": map[string]any{"operation": g.Class, "service": map[string]any{"name": "hagane"}},
+	}
+	if g.Class == signals.CredentialUse {
+		// A sign-in from a new place (or the hour's first from one): OCSF
+		// Authentication, a logon.
+		delete(e, "api")
+		for k, v := range map[string]any{"class_uid": 3002, "class_name": "Authentication", "category_uid": 3,
+			"category_name": "Identity & Access Management", "activity_id": 1, "activity_name": "Logon", "type_uid": 300201,
+			"type_name": "Authentication: Logon", "service": map[string]any{"name": "hagane"}} {
+			e[k] = v
+		}
+		if k, ok := g.Detail["credential_kind"].(string); ok {
+			e["auth_protocol"] = k
+		}
 	}
 	if g.SourceIP != "" {
 		e["src_endpoint"] = map[string]any{"ip": g.SourceIP}
@@ -85,6 +99,71 @@ func OCSF(g signals.Signal, enterprise string, n Names) map[string]any {
 		if r, ok := g.Detail["reason"].(string); ok {
 			e["status_detail"] = r
 		}
+	}
+	e["unmapped"] = unmapped
+	return e
+}
+
+// Finding is a security finding as a stream carries it.
+type Finding struct {
+	ID                                        uuid.UUID
+	RaisedAt, FirstAt, LastAt                 time.Time
+	Rule, Severity, Mode, State, Response     string
+	GroupKey, Principal, PrincipalKind, Human string
+	PrincipalID, CredentialID                 *uuid.UUID
+	Org, Run, SourceIP                        string
+	Count                                     int64
+	Evidence                                  map[string]any
+}
+
+var ocsfSeverity = map[string]int{"low": 2, "medium": 3, "high": 4, "critical": 5}
+
+// FindingOCSF is f as an OCSF Detection Finding (class 2004), created.
+func FindingOCSF(f Finding, enterprise string) map[string]any {
+	e := map[string]any{
+		"class_uid": 2004, "class_name": "Detection Finding", "category_uid": 2, "category_name": "Findings",
+		"activity_id": 1, "activity_name": "Create", "type_uid": 200401, "type_name": "Detection Finding: Create",
+		"time": f.RaisedAt.UnixMilli(), "severity_id": ocsfSeverity[f.Severity], "severity": f.Severity,
+		"status": "New", "status_id": 1,
+		"metadata": map[string]any{
+			"version": ocsfVersion, "uid": f.ID.String(), "log_name": "security.finding",
+			"product":    map[string]any{"name": "Hagane", "vendor_name": "Hagane"},
+			"tenant_uid": enterprise,
+		},
+		"finding_info": map[string]any{
+			"uid": f.ID.String(), "title": f.Rule, "analytic": map[string]any{"uid": f.Rule, "name": f.Rule, "type_id": 1, "type": "Rule"},
+			"first_seen_time": f.FirstAt.UnixMilli(), "last_seen_time": f.LastAt.UnixMilli(), "created_time": f.RaisedAt.UnixMilli(),
+		},
+		"count": f.Count,
+	}
+	if f.Mode == "enforce" {
+		e["action"], e["action_id"] = f.Response, 99
+	}
+	if f.SourceIP != "" {
+		e["src_endpoint"] = map[string]any{"ip": f.SourceIP}
+	}
+	if f.PrincipalID != nil {
+		actor := map[string]any{"user": map[string]any{"uid": f.PrincipalID.String(), "name": f.Principal, "type": f.PrincipalKind}}
+		if f.Human != "" {
+			actor["invoked_by"] = f.Human
+		}
+		if f.CredentialID != nil {
+			actor["session"] = map[string]any{"uid": f.CredentialID.String()}
+		}
+		e["actor"] = actor
+	}
+	unmapped := map[string]any{"enterprise": enterprise, "group": f.GroupKey, "mode": f.Mode, "state": f.State}
+	if f.Org != "" {
+		unmapped["org"] = f.Org
+	}
+	if f.Run != "" {
+		unmapped["run"] = f.Run
+	}
+	if sigs, ok := f.Evidence["signals"]; ok {
+		unmapped["signals"] = sigs
+	}
+	if sum, ok := f.Evidence["summary"]; ok {
+		unmapped["summary"] = sum
 	}
 	e["unmapped"] = unmapped
 	return e

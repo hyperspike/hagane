@@ -181,7 +181,7 @@ func (q *Queries) MyFreezes(ctx context.Context) ([]MyFreezesRow, error) {
 }
 
 const mySecurityFindings = `-- name: MySecurityFindings :many
-SELECT f.id, f.enterprise_id, f.org_id, f.rule_id, f.severity, f.group_key, f.mode, f.principal_id, f.credential_id, f.run, f.source_ip, f.first_at, f.last_at, f.count, f.evidence, f.response, f.state, f.decided_by, f.decided_at, f.note FROM hagane_my_security_findings($1::timestamptz, $2::uuid, $3::int) AS f
+SELECT f.id, f.enterprise_id, f.org_id, f.rule_id, f.severity, f.group_key, f.mode, f.principal_id, f.credential_id, f.run, f.source_ip, f.first_at, f.last_at, f.count, f.evidence, f.response, f.state, f.decided_by, f.decided_at, f.note, f.raised_at FROM hagane_my_security_findings($1::timestamptz, $2::uuid, $3::int) AS f
 `
 
 type MySecurityFindingsParams struct {
@@ -220,6 +220,7 @@ func (q *Queries) MySecurityFindings(ctx context.Context, arg MySecurityFindings
 			&i.DecidedBy,
 			&i.DecidedAt,
 			&i.Note,
+			&i.RaisedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -466,7 +467,7 @@ func (q *Queries) SecurityExempt(ctx context.Context) ([]SecurityExemptRow, erro
 }
 
 const securityFinding = `-- name: SecurityFinding :one
-SELECT f.id, f.enterprise_id, f.org_id, f.rule_id, f.severity, f.group_key, f.mode, f.principal_id, f.credential_id, f.run, f.source_ip, f.first_at, f.last_at, f.count, f.evidence, f.response, f.state, f.decided_by, f.decided_at, f.note FROM hagane_security_finding($1::uuid, $2::uuid) AS f
+SELECT f.id, f.enterprise_id, f.org_id, f.rule_id, f.severity, f.group_key, f.mode, f.principal_id, f.credential_id, f.run, f.source_ip, f.first_at, f.last_at, f.count, f.evidence, f.response, f.state, f.decided_by, f.decided_at, f.note, f.raised_at FROM hagane_security_finding($1::uuid, $2::uuid) AS f
 `
 
 type SecurityFindingParams struct {
@@ -498,12 +499,13 @@ func (q *Queries) SecurityFinding(ctx context.Context, arg SecurityFindingParams
 		&i.DecidedBy,
 		&i.DecidedAt,
 		&i.Note,
+		&i.RaisedAt,
 	)
 	return i, err
 }
 
 const securityFindings = `-- name: SecurityFindings :many
-SELECT f.id, f.enterprise_id, f.org_id, f.rule_id, f.severity, f.group_key, f.mode, f.principal_id, f.credential_id, f.run, f.source_ip, f.first_at, f.last_at, f.count, f.evidence, f.response, f.state, f.decided_by, f.decided_at, f.note FROM hagane_security_findings($1::uuid, $2::text, $3::text,
+SELECT f.id, f.enterprise_id, f.org_id, f.rule_id, f.severity, f.group_key, f.mode, f.principal_id, f.credential_id, f.run, f.source_ip, f.first_at, f.last_at, f.count, f.evidence, f.response, f.state, f.decided_by, f.decided_at, f.note, f.raised_at FROM hagane_security_findings($1::uuid, $2::text, $3::text,
   $4::uuid, $5::timestamptz, $6::uuid, $7::int) AS f
 `
 
@@ -555,6 +557,7 @@ func (q *Queries) SecurityFindings(ctx context.Context, arg SecurityFindingsPara
 			&i.DecidedBy,
 			&i.DecidedAt,
 			&i.Note,
+			&i.RaisedAt,
 		); err != nil {
 			return nil, err
 		}

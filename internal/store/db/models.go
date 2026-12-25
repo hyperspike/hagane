@@ -250,6 +250,8 @@ type AuditStream struct {
 	SignalsID     int64
 	RetryWait     pgtype.Interval
 	RetryAfter    *time.Time
+	FindingsAt    *time.Time
+	FindingsID    *uuid.UUID
 }
 
 type Avatar struct {
@@ -1875,6 +1877,7 @@ type SecurityFinding struct {
 	DecidedBy    *uuid.UUID
 	DecidedAt    *time.Time
 	Note         string
+	RaisedAt     time.Time
 }
 
 type SecurityNotice struct {

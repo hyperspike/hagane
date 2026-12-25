@@ -80,6 +80,10 @@ async function save() {
           log. Everyone still sees their own security page.
         </p>
       </div>
+      <p class="small secondary">
+        To send signals and findings to a SIEM, add their classes to a stream in
+        <RouterLink :to="{ name: 'enterprise-audit-storage', params: { enterprise: slug } }">Audit storage</RouterLink>.
+      </p>
       <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
       <div v-if="canWrite" class="field-row">
         <button type="submit" class="btn btn-primary" :disabled="busy">Save</button>

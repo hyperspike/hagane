@@ -85,6 +85,9 @@ const classes: Record<StreamClass, string> = {
   "lfs.download": "LFS downloads",
   "registry.pull": "Registry pulls",
   "archive.download": "Archive and release downloads",
+  "api.refused": "Refused API requests",
+  "credential.use": "Sign-ins from new places",
+  "security.finding": "Security findings",
 };
 const blank = () => ({
   name: "",

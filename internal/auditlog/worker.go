@@ -242,6 +242,11 @@ func (w *Worker) Deliver(ctx context.Context) (int, error) {
 			}
 			n, err = w.deliverSignals(ctx, q, s)
 			total += n
+			if err != nil {
+				return err
+			}
+			n, err = w.deliverFindings(ctx, q, s)
+			total += n
 			return err
 		})
 		if err != nil {
@@ -281,7 +286,7 @@ const signalLag = time.Minute
 func (w *Worker) deliverSignals(ctx context.Context, q *db.Queries, s db.PendingAuditStreamsRow) (int, error) {
 	var classes []string
 	for _, c := range s.Classes {
-		if c != "audit" {
+		if c != "audit" && c != findingClass {
 			classes = append(classes, c)
 		}
 	}
@@ -304,6 +309,58 @@ func (w *Worker) deliverSignals(ctx context.Context, q *db.Queries, s db.Pending
 			ThroughAt: s.SignalsAt, ThroughID: s.SignalsID})
 	}
 	return len(rows), q.AuditStreamSignalsResult(ctx, db.AuditStreamSignalsResultParams{ID: s.ID, ThroughAt: last.RecordedAt,
+		ThroughID: last.ID, At: now})
+}
+
+func nonNil(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
+// findingClass is the stream class of security findings, which come from
+// Hagane's database rather than the signals'.
+const findingClass = "security.finding"
+
+// deliverFindings sends s its next findings, as raised, if it carries them.
+func (w *Worker) deliverFindings(ctx context.Context, q *db.Queries, s db.PendingAuditStreamsRow) (int, error) {
+	if !slices.Contains(s.Classes, findingClass) {
+		return 0, nil
+	}
+	now := w.opt.Now().UTC()
+	rows, err := q.AuditStreamFindings(ctx, db.AuditStreamFindingsParams{ID: s.ID, Until: now.Add(-signalLag), Lim: int32(w.opt.Batch)})
+	if err != nil || len(rows) == 0 {
+		return 0, err
+	}
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	for _, r := range rows {
+		var ev map[string]any
+		_ = json.Unmarshal(r.Evidence, &ev)
+		f := Finding{ID: r.ID, RaisedAt: r.RaisedAt, FirstAt: r.FirstAt, LastAt: r.LastAt, Rule: r.RuleID, Severity: r.Severity,
+			Mode: r.Mode, State: r.State, Response: r.Response, GroupKey: r.GroupKey, Principal: r.PrincipalLogin,
+			PrincipalKind: r.PrincipalKind, Human: r.OnBehalfLogin, PrincipalID: nonNil(r.PrincipalID), CredentialID: nonNil(r.CredentialID),
+			Org: r.OrgLogin, Run: r.Run, SourceIP: r.SourceIp, Count: r.Count, Evidence: ev}
+		e := FindingOCSF(f, s.Slug)
+		switch s.Kind {
+		case "splunk_hec":
+			err = enc.Encode(map[string]any{"time": float64(r.RaisedAt.UnixMicro()) / 1e6, "source": "hagane",
+				"sourcetype": "hagane:finding", "host": s.Slug, "event": e})
+		default:
+			err = enc.Encode(e)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	last := rows[len(rows)-1]
+	if derr := w.post(ctx, s, body.Bytes(), map[string]string{"X-Hagane-Content": "findings"}); derr != nil {
+		slog.Warn("audit: stream delivery of findings failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
+		return 0, q.AuditStreamFindingsResult(ctx, db.AuditStreamFindingsResultParams{ID: s.ID, Err: derr.Error(), At: now,
+			ThroughAt: s.FindingsAt, ThroughID: s.FindingsID})
+	}
+	return len(rows), q.AuditStreamFindingsResult(ctx, db.AuditStreamFindingsResultParams{ID: s.ID, ThroughAt: last.RaisedAt,
 		ThroughID: last.ID, At: now})
 }
 

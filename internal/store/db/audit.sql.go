@@ -118,6 +118,110 @@ func (q *Queries) AuditStreamBatch(ctx context.Context, arg AuditStreamBatchPara
 	return items, nil
 }
 
+const auditStreamFindings = `-- name: AuditStreamFindings :many
+SELECT id::uuid AS id, raised_at::timestamptz AS raised_at, rule_id::text AS rule_id, severity::text AS severity,
+  mode::text AS mode, state::text AS state, response::text AS response, group_key::text AS group_key,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, principal_login::text AS principal_login, principal_kind::text AS principal_kind,
+  on_behalf_login::text AS on_behalf_login, coalesce(credential_id, '00000000-0000-0000-0000-000000000000')::uuid AS credential_id, org_login::text AS org_login, run::text AS run,
+  source_ip::text AS source_ip, first_at::timestamptz AS first_at, last_at::timestamptz AS last_at, count::bigint AS count,
+  evidence::jsonb AS evidence
+FROM hagane_audit_stream_findings($1::uuid, $2::timestamptz, $3::int)
+`
+
+type AuditStreamFindingsParams struct {
+	ID    uuid.UUID
+	Until time.Time
+	Lim   int32
+}
+
+type AuditStreamFindingsRow struct {
+	ID             uuid.UUID
+	RaisedAt       time.Time
+	RuleID         string
+	Severity       string
+	Mode           string
+	State          string
+	Response       string
+	GroupKey       string
+	PrincipalID    uuid.UUID
+	PrincipalLogin string
+	PrincipalKind  string
+	OnBehalfLogin  string
+	CredentialID   uuid.UUID
+	OrgLogin       string
+	Run            string
+	SourceIp       string
+	FirstAt        time.Time
+	LastAt         time.Time
+	Count          int64
+	Evidence       []byte
+}
+
+func (q *Queries) AuditStreamFindings(ctx context.Context, arg AuditStreamFindingsParams) ([]AuditStreamFindingsRow, error) {
+	rows, err := q.db.Query(ctx, auditStreamFindings, arg.ID, arg.Until, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditStreamFindingsRow{}
+	for rows.Next() {
+		var i AuditStreamFindingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RaisedAt,
+			&i.RuleID,
+			&i.Severity,
+			&i.Mode,
+			&i.State,
+			&i.Response,
+			&i.GroupKey,
+			&i.PrincipalID,
+			&i.PrincipalLogin,
+			&i.PrincipalKind,
+			&i.OnBehalfLogin,
+			&i.CredentialID,
+			&i.OrgLogin,
+			&i.Run,
+			&i.SourceIp,
+			&i.FirstAt,
+			&i.LastAt,
+			&i.Count,
+			&i.Evidence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditStreamFindingsResult = `-- name: AuditStreamFindingsResult :exec
+SELECT hagane_audit_stream_findings_result($1::uuid, $2::timestamptz, $3::uuid,
+  $4::text, $5::timestamptz)
+`
+
+type AuditStreamFindingsResultParams struct {
+	ID        uuid.UUID
+	ThroughAt time.Time
+	ThroughID uuid.UUID
+	Err       string
+	At        time.Time
+}
+
+func (q *Queries) AuditStreamFindingsResult(ctx context.Context, arg AuditStreamFindingsResultParams) error {
+	_, err := q.db.Exec(ctx, auditStreamFindingsResult,
+		arg.ID,
+		arg.ThroughAt,
+		arg.ThroughID,
+		arg.Err,
+		arg.At,
+	)
+	return err
+}
+
 const auditStreamResult = `-- name: AuditStreamResult :exec
 SELECT hagane_audit_stream_result($1::uuid, $2::bigint, $3::text, $4::timestamptz)
 `
@@ -600,7 +704,8 @@ const pendingAuditStreams = `-- name: PendingAuditStreams :many
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, slug::text AS slug, kind::text AS kind, url::text AS url,
   secret::text AS secret, delivered_seq::bigint AS delivered_seq, classes::text[] AS classes,
   signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id,
-  coalesce(retry_after, 'epoch')::timestamptz AS retry_after
+  coalesce(retry_after, 'epoch')::timestamptz AS retry_after, findings_at::timestamptz AS findings_at,
+  findings_id::uuid AS findings_id
 FROM hagane_audit_pending_streams()
 `
 
@@ -616,6 +721,8 @@ type PendingAuditStreamsRow struct {
 	SignalsAt    time.Time
 	SignalsID    int64
 	RetryAfter   time.Time
+	FindingsAt   time.Time
+	FindingsID   uuid.UUID
 }
 
 func (q *Queries) PendingAuditStreams(ctx context.Context) ([]PendingAuditStreamsRow, error) {
@@ -639,6 +746,8 @@ func (q *Queries) PendingAuditStreams(ctx context.Context) ([]PendingAuditStream
 			&i.SignalsAt,
 			&i.SignalsID,
 			&i.RetryAfter,
+			&i.FindingsAt,
+			&i.FindingsID,
 		); err != nil {
 			return nil, err
 		}

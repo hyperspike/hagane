@@ -272,12 +272,15 @@ func (e ApprovalState) Valid() bool {
 
 // Defines values for AuditStreamClass.
 const (
-	ArchiveDownload AuditStreamClass = "archive.download"
-	Audit           AuditStreamClass = "audit"
-	GitAccess       AuditStreamClass = "git.access"
-	GitRefused      AuditStreamClass = "git.refused"
-	LfsDownload     AuditStreamClass = "lfs.download"
-	RegistryPull    AuditStreamClass = "registry.pull"
+	ArchiveDownload       AuditStreamClass = "archive.download"
+	Audit                 AuditStreamClass = "audit"
+	GitAccess             AuditStreamClass = "git.access"
+	GitRefused            AuditStreamClass = "git.refused"
+	LfsDownload           AuditStreamClass = "lfs.download"
+	RegistryPull          AuditStreamClass = "registry.pull"
+	StreamAPIRefused      AuditStreamClass = "api.refused"
+	StreamCredentialUse   AuditStreamClass = "credential.use"
+	StreamSecurityFinding AuditStreamClass = "security.finding"
 )
 
 // Valid indicates whether the value is a known member of the AuditStreamClass enum.
@@ -294,6 +297,12 @@ func (e AuditStreamClass) Valid() bool {
 	case LfsDownload:
 		return true
 	case RegistryPull:
+		return true
+	case StreamAPIRefused:
+		return true
+	case StreamCredentialUse:
+		return true
+	case StreamSecurityFinding:
 		return true
 	default:
 		return false
@@ -5822,9 +5831,13 @@ type AuditStream struct {
 }
 
 // AuditStreamClass audit is the audit log, each record as AuditEvent with its enterprise.
-// The others are security signals' classes (Signal): each is sent as an
-// OCSF 1.3 API Activity event (class_uid 6003), with the Signal's detail
-// under unmapped. A batch of signals carries X-Hagane-Content: signals
+// security.finding is each security finding once, as it's raised, as an
+// OCSF 1.3 Detection Finding (class_uid 2004), in batches carrying
+// X-Hagane-Content: findings (Splunk's sourcetype hagane:finding).
+// The others are security signals' classes (Signal): credential.use, a
+// sign-in from a new place, is an OCSF Authentication event (class_uid
+// 3002); the rest are API Activity events (class_uid 6003). Each has the
+// Signal's detail under unmapped. A batch of signals carries X-Hagane-Content: signals
 // and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
 // Signals are sent from when the class is added, a minute or so behind,
 // and only by a forge with a signals database.

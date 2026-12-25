@@ -17658,15 +17658,19 @@ export interface components {
         AuditStreamKind: "https" | "splunk_hec";
         /**
          * @description audit is the audit log, each record as AuditEvent with its enterprise.
-         *     The others are security signals' classes (Signal): each is sent as an
-         *     OCSF 1.3 API Activity event (class_uid 6003), with the Signal's detail
-         *     under unmapped. A batch of signals carries X-Hagane-Content: signals
+         *     security.finding is each security finding once, as it's raised, as an
+         *     OCSF 1.3 Detection Finding (class_uid 2004), in batches carrying
+         *     X-Hagane-Content: findings (Splunk's sourcetype hagane:finding).
+         *     The others are security signals' classes (Signal): credential.use, a
+         *     sign-in from a new place, is an OCSF Authentication event (class_uid
+         *     3002); the rest are API Activity events (class_uid 6003). Each has the
+         *     Signal's detail under unmapped. A batch of signals carries X-Hagane-Content: signals
          *     and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
          *     Signals are sent from when the class is added, a minute or so behind,
          *     and only by a forge with a signals database.
          * @enum {string}
          */
-        AuditStreamClass: "audit" | "git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download";
+        AuditStreamClass: "audit" | "git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "security.finding";
         AuditStream: {
             /** Format: uuid */
             id: string;

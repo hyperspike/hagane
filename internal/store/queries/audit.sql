@@ -109,8 +109,22 @@ SELECT hagane_audit_record_anchor(sqlc.arg(enterprise_id)::uuid, sqlc.arg(seq)::
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, slug::text AS slug, kind::text AS kind, url::text AS url,
   secret::text AS secret, delivered_seq::bigint AS delivered_seq, classes::text[] AS classes,
   signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id,
-  coalesce(retry_after, 'epoch')::timestamptz AS retry_after
+  coalesce(retry_after, 'epoch')::timestamptz AS retry_after, findings_at::timestamptz AS findings_at,
+  findings_id::uuid AS findings_id
 FROM hagane_audit_pending_streams();
+
+-- name: AuditStreamFindings :many
+SELECT id::uuid AS id, raised_at::timestamptz AS raised_at, rule_id::text AS rule_id, severity::text AS severity,
+  mode::text AS mode, state::text AS state, response::text AS response, group_key::text AS group_key,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, principal_login::text AS principal_login, principal_kind::text AS principal_kind,
+  on_behalf_login::text AS on_behalf_login, coalesce(credential_id, '00000000-0000-0000-0000-000000000000')::uuid AS credential_id, org_login::text AS org_login, run::text AS run,
+  source_ip::text AS source_ip, first_at::timestamptz AS first_at, last_at::timestamptz AS last_at, count::bigint AS count,
+  evidence::jsonb AS evidence
+FROM hagane_audit_stream_findings(sqlc.arg(id)::uuid, sqlc.arg(until)::timestamptz, sqlc.arg(lim)::int);
+
+-- name: AuditStreamFindingsResult :exec
+SELECT hagane_audit_stream_findings_result(sqlc.arg(id)::uuid, sqlc.arg(through_at)::timestamptz, sqlc.arg(through_id)::uuid,
+  sqlc.arg(err)::text, sqlc.arg(at)::timestamptz);
 
 -- name: AuditStreamSignalsResult :exec
 SELECT hagane_audit_stream_signals_result(sqlc.arg(id)::uuid, sqlc.arg(through_at)::timestamptz, sqlc.arg(through_id)::bigint,
