@@ -214,3 +214,18 @@ func TestAgents(t *testing.T) {
 		t.Fatalf("audit %+v", a)
 	}
 }
+
+// The fixture's agent token expires, as every agent token does, so its
+// human lists it (a NULL expiry once failed the list with a 500).
+func TestFixtureAgentToken(t *testing.T) {
+	h := newHarness(t)
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET org_id = (SELECT id FROM orgs WHERE login = 'acme') WHERE id = $1`,
+		fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
+	l, err := h.as(fixture.TokenBob).ListAgentTokensWithResponse(ctx, "acme", "agent-bob")
+	want(t, "bob lists agent-bob's tokens", l, err, 200)
+	if len(l.JSON200.Items) != 1 || !l.JSON200.Items[0].ExpiresAt.After(time.Now().AddDate(5, 0, 0)) {
+		t.Fatalf("tokens %+v", l.JSON200.Items)
+	}
+}

@@ -106,23 +106,27 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, scopes map[string][]string) e
 			SELECT $1, p.id, r.id FROM (VALUES ($2::uuid, 'write'), ($3::uuid, 'admin')) AS p(id, role)
 			JOIN roles r ON r.enterprise_id IS NULL AND r.level = 'repo' AND r.name = p.role`,
 			RepoWidgets, Bob, AgentBob)
+		// Every bot or agent token expires (internal/server/workloads.go), so
+		// agent-bob's does too: far ahead, so a dev database's stays usable.
 		for _, c := range []struct {
 			secret, principal, kind string
 			perms                   []string
 			repos                   []string
+			expires                 bool
 		}{
-			{TokenAlice, Alice, "token", nil, nil},
-			{TokenBob, Bob, "token", nil, nil},
-			{TokenCarol, Carol, "token", nil, nil},
-			{TokenDave, Dave, "token", nil, nil},
-			{TokenAgentBob, AgentBob, "token", nil, nil},
-			{SessionAlice, Alice, "session", nil, nil},
-			{SessionBob, Bob, "session", nil, nil},
-			{TokenBobReadOnly, Bob, "token", perms("repo:read"), nil},
-			{TokenAliceWidgetsOnly, Alice, "token", perms("repo:write", "approvals"), []string{RepoWidgets}},
+			{TokenAlice, Alice, "token", nil, nil, false},
+			{TokenBob, Bob, "token", nil, nil, false},
+			{TokenCarol, Carol, "token", nil, nil, false},
+			{TokenDave, Dave, "token", nil, nil, false},
+			{TokenAgentBob, AgentBob, "token", nil, nil, true},
+			{SessionAlice, Alice, "session", nil, nil, false},
+			{SessionBob, Bob, "session", nil, nil, false},
+			{TokenBobReadOnly, Bob, "token", perms("repo:read"), nil, false},
+			{TokenAliceWidgetsOnly, Alice, "token", perms("repo:write", "approvals"), []string{RepoWidgets}, false},
 		} {
-			b.Queue(`INSERT INTO credentials (principal_id, kind, secret_hash, permissions, repo_ids) VALUES ($1, $2, $3, $4, $5)`,
-				c.principal, c.kind, Hash(c.secret), c.perms, c.repos)
+			b.Queue(`INSERT INTO credentials (principal_id, kind, secret_hash, permissions, repo_ids, expires_at)
+				VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() + interval '10 years' END)`,
+				c.principal, c.kind, Hash(c.secret), c.perms, c.repos, c.expires)
 		}
 		return tx.SendBatch(ctx, b).Close()
 	})
