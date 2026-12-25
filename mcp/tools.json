@@ -14342,6 +14342,51 @@
     }
   },
   {
+    "name": "list_repo_emergency_overrides",
+    "title": "List the emergency overrides active on a repo",
+    "description": "List the emergency overrides active on a repo. Who bypasses its rulesets now, until when and why.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoEmergencyOverrides",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/overrides"
+    }
+  },
+  {
     "name": "list_repo_environments",
     "title": "List the repo's environments",
     "description": "List the repo's environments. Where its jobs deploy, with who must approve a deployment and from which refs. A workflow naming one that doesn't exist makes it, unprotected.",

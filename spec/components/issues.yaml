@@ -298,7 +298,10 @@ TimelineItem:
     from, to: option names) and converted_from_draft (the issue was a
     draft there) have data project (owner, number, title, as it was then),
     and workflow true when a project's workflow did it; they are listed
-    only while you can read the project.
+    only while you can read the project. override_started is an emergency
+    override that names the thread (startEmergencyOverride): data
+    override (its id), reason and ends_at, with its holder as actor;
+    override_ended is one ended early, data override.
     On what was imported, assigned and unassigned have imported_assignee,
     and review_requested and review_request_removed imported_reviewer: a
     login on the forge it came from, and no user's here.
@@ -321,7 +324,7 @@ TimelineItem:
              parent_added, parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added, blocked_by_removed,
              blocking_added, blocking_removed, related_added, related_removed,
              typed, untyped, field_changed, added_to_project, removed_from_project, project_status_changed, converted_from_draft,
-             agent_task_started, agent_task_finished, agent_task_pull_opened, agent_task_held]
+             agent_task_started, agent_task_finished, agent_task_pull_opened, agent_task_held, override_started, override_ended]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMadeConfidential, TimelineMadePublic, TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
@@ -333,7 +336,7 @@ TimelineItem:
                         TimelineRelatedAdded, TimelineRelatedRemoved,
                         TimelineTyped, TimelineUntyped, TimelineFieldChanged, TimelineAddedToProject, TimelineRemovedFromProject,
                         TimelineProjectStatusChanged, TimelineConvertedFromDraft,
-                        TimelineAgentTaskStarted, TimelineAgentTaskFinished, TimelineAgentTaskPullOpened, TimelineAgentTaskHeld]
+                        TimelineAgentTaskStarted, TimelineAgentTaskFinished, TimelineAgentTaskPullOpened, TimelineAgentTaskHeld, TimelineOverrideStarted, TimelineOverrideEnded]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}

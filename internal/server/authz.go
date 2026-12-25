@@ -378,6 +378,21 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 			rec.Resource = st.resource
 		}
 		rec.Detail = st.detail
+		// A write its holder makes under an emergency override says so.
+		if repo, ok := ctx.Value(repoKey).(*repoRow); ok {
+			if p := principalFrom(ctx); p != nil && p.Kind == "user" {
+				id, err := q(ctx).MyOverride(ctx, uuid.MustParse(repo.ID))
+				if err != nil {
+					return nil, internalError(err)
+				}
+				if id != uuid.Nil {
+					if rec.Detail == nil {
+						rec.Detail = map[string]any{}
+					}
+					rec.Detail["override"] = id
+				}
+			}
+		}
 		var approvedBy string
 		if a, ok := ctx.Value(approvalKey).(*approvalRow); ok {
 			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID

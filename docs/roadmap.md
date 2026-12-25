@@ -29,7 +29,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Done: size, paths, extensions, path length, message and email patterns |
 | 19 | Chat: threads on work, org and team channels, direct messages, and agents in them, with attachments | Proposed 2026-12-25. No other forge has it, and talking to an agent while it works is what Hagane's permissions make safe. After agent tasks (#7), decided | L | Designed ([chat](design/chat.md)); all questions answered 2026-12-25. Not started |
 | **Before a first enterprise customer** | | | | |
-| 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing (bypass actors only) |
+| 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Overrides and their API done (00167, [design](design/emergency-override.md)); the SPA next |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
 | 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
 | 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144) |
@@ -121,7 +121,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | Org policy on API tokens: scopes, lifetime, approval | S | Next (#5) |
 | Rate limits per principal | S | Done (00137) |
-| Emergency override | S | Before a first customer (#10) |
+| Emergency override | S | Done (00167); the SPA next (#10) |
 | Backup and restore, full export | M | Before a first customer (#11–12) |
 | Clone and fetch auditing | M | Done (00139); security signals slice 1 |
 | SAML's other parts; SSH certificates | S | Before a first customer (#15) |
@@ -189,6 +189,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Check annotations in a pull request's and a commit's diff, at their lines | – |
 | Agent tasks: assignment, mention and label triggers; budgets and concurrency limits; the SPA | 00161, 00162 |
 | Test and coverage reports on check runs: JUnit's counts and failures; Cobertura, LCOV and Go coverage by line; a pull request's changed lines' coverage | 00166 |
+| Emergency override: a person with enterprise.overrides.write bypasses a repo's rulesets for up to 4 hours, for a reason on a thread; audited, on the timeline, org owners told | 00167 |
 
 Earlier closures are in the git history of this file.
 

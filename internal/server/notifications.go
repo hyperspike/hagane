@@ -48,6 +48,9 @@ var notifyRules = map[string]notifyRule{
 	"pull_review_comment.edited": {},
 	"issue.assigned":             {},
 	"pull.review_requested":      {},
+	// An emergency override on the thread (emergency-override.md §6): its
+	// org's owners are told as if mentioned, and the thread's people.
+	"override.started": {everyone: true},
 }
 
 func notifyTypes() []string {
@@ -208,6 +211,15 @@ func (s *Server) notification(ctx context.Context, qs *db.Queries, ev db.NotifyE
 		old = p.Changes.Body.From
 	}
 	arg.People, arg.Teams = mentioned(old, texts...)
+	if ev.Type == "override.started" {
+		owners, err := qs.OrgOwnerLogins(ctx, ev.RepoID)
+		if err != nil {
+			return none, false, err
+		}
+		for _, o := range owners {
+			arg.People = append(arg.People, strings.ToLower(o))
+		}
+	}
 	if !rule.opened && !rule.everyone && len(arg.People)+len(arg.Teams) == 0 && arg.Assignee+arg.Reviewer+arg.ReviewTeam == "" {
 		return none, false, nil
 	}

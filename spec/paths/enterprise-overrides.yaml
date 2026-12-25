@@ -1,0 +1,58 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEmergencyOverrides
+  summary: List the enterprise's emergency overrides
+  description: Newest first.
+  tags: [compliance]
+  x-permission: enterprise.overrides.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: active
+      in: query
+      description: Only those still active.
+      schema: {type: boolean, default: false}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of overrides.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EmergencyOverridePage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: startEmergencyOverride
+  summary: Start an emergency override
+  description: |
+    For up to 240 minutes you count as a bypass actor of every ruleset on
+    the repo, at every level, for merges and pushes. It doesn't give you
+    any permission you lack, nor lift secret scanning's push protection.
+    The issue or pull request named gets a timeline event, the repo's org
+    owners are told as if mentioned there, and every audited write you
+    make on the repo meanwhile, and every push over git, records it. Only
+    a person may: never a bot or an agent. 409 active when you hold one on
+    the repo already.
+  tags: [compliance]
+  x-permission: enterprise.overrides.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: override.started}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/StartEmergencyOverride'}
+  responses:
+    '201':
+      description: Started.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EmergencyOverride'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -30,6 +30,8 @@
 - [Caching, and state shared by replicas](design/caching.md)
 - [Security signals, findings and freezes](design/security-signals.md)
 - [Workload authorization grants (WAG)](design/wag.md)
+- [Check runs, annotations, test and coverage reports](design/check-runs.md)
+- [Emergency override](design/emergency-override.md)
 
 # Research
 

@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/OverrideIDParam'
+post:
+  operationId: endEmergencyOverride
+  summary: End an emergency override early
+  description: Ending one that has ended changes nothing.
+  tags: [compliance]
+  x-permission: enterprise.overrides.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: override.ended}
+  responses:
+    '200':
+      description: The override.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EmergencyOverride'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

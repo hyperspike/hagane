@@ -306,6 +306,10 @@ paths:
     $ref: paths/enterprise-legal-hold.yaml
   /enterprises/{enterprise}/legal-holds/{hold_id}/release:
     $ref: paths/enterprise-legal-hold-release.yaml
+  /enterprises/{enterprise}/overrides:
+    $ref: paths/enterprise-overrides.yaml
+  /enterprises/{enterprise}/overrides/{override_id}/end:
+    $ref: paths/enterprise-override-end.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
   /enterprises/{enterprise}/identity-providers:
@@ -844,6 +848,8 @@ paths:
     $ref: paths/repo-check-run-reports.yaml
   /repos/{owner}/{repo}/pulls/{number}/coverage:
     $ref: paths/repo-pull-coverage.yaml
+  /repos/{owner}/{repo}/overrides:
+    $ref: paths/repo-overrides.yaml
   /repos/{owner}/{repo}/check-runs:
     $ref: paths/repo-check-runs.yaml
   /repos/{owner}/{repo}/check-runs/{check_run_id}:
@@ -986,6 +992,7 @@ components:
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
+            overrides: Start and end emergency overrides, and see them.
             issues:read: Read issues, their comments, labels and milestones.
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
@@ -1088,6 +1095,11 @@ components:
       in: path
       required: true
       schema: {type: string}
+    OverrideIDParam:
+      name: override_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     LegalHoldParam:
       name: hold_id
       in: path
@@ -1669,6 +1681,12 @@ components:
       $ref: components/checks.yaml#/FileCoverage
     PullCoverage:
       $ref: components/checks.yaml#/PullCoverage
+    EmergencyOverride:
+      $ref: components/overrides.yaml#/EmergencyOverride
+    EmergencyOverridePage:
+      $ref: components/overrides.yaml#/EmergencyOverridePage
+    StartEmergencyOverride:
+      $ref: components/overrides.yaml#/StartEmergencyOverride
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     ReviewTier:

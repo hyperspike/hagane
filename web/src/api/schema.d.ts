@@ -2043,6 +2043,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's emergency overrides
+         * @description Newest first.
+         */
+        get: operations["listEmergencyOverrides"];
+        put?: never;
+        /**
+         * Start an emergency override
+         * @description For up to 240 minutes you count as a bypass actor of every ruleset on
+         *     the repo, at every level, for merges and pushes. It doesn't give you
+         *     any permission you lack, nor lift secret scanning's push protection.
+         *     The issue or pull request named gets a timeline event, the repo's org
+         *     owners are told as if mentioned there, and every audited write you
+         *     make on the repo meanwhile, and every push over git, records it. Only
+         *     a person may: never a bot or an agent. 409 active when you hold one on
+         *     the repo already.
+         */
+        post: operations["startEmergencyOverride"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/overrides/{override_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                override_id: components["parameters"]["OverrideIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an emergency override early
+         * @description Ending one that has ended changes nothing.
+         */
+        post: operations["endEmergencyOverride"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/retention": {
         parameters: {
             query?: never;
@@ -9116,6 +9174,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the emergency overrides active on a repo
+         * @description Who bypasses its rulesets now, until when and why.
+         */
+        get: operations["listRepoEmergencyOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/check-runs": {
         parameters: {
             query?: never;
@@ -10858,6 +10940,56 @@ export interface components {
             changed?: components["schemas"]["LineCoverage"];
             /** @description The changed files that the reports cover, by path. */
             files: components["schemas"]["FileCoverage"][];
+        };
+        /** @description For a while, its holder counts as a bypass actor of every ruleset on the repo. */
+        EmergencyOverride: {
+            /** Format: uuid */
+            id: string;
+            /** @description owner/name. */
+            repo: string;
+            /**
+             * Format: int64
+             * @description The issue or pull request it is for.
+             */
+            issue_number: number;
+            /** @description Who it is for (login). */
+            holder: string;
+            reason: string;
+            active: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it ends on its own.
+             */
+            ends_at: string;
+            /**
+             * Format: date-time
+             * @description When it was ended early.
+             */
+            ended_at?: string;
+            /** @description Who ended it early (login). */
+            ended_by?: string;
+        };
+        EmergencyOverridePage: {
+            items: components["schemas"]["EmergencyOverride"][];
+            next_cursor?: string;
+        };
+        StartEmergencyOverride: {
+            /** @description owner/name, a repo of the enterprise you can see. */
+            repo: string;
+            /**
+             * Format: int64
+             * @description The issue or pull request of the repo it is for: where the reason is discussed.
+             */
+            issue_number: number;
+            /** @description Why: on the thread's timeline, in the audit log, and in what the org's owners are told. */
+            reason: string;
+            /**
+             * @description How long it lasts.
+             * @default 60
+             */
+            minutes: number;
         };
         MergeBlocker: {
             /**
@@ -13534,7 +13666,10 @@ export interface components {
          *     from, to: option names) and converted_from_draft (the issue was a
          *     draft there) have data project (owner, number, title, as it was then),
          *     and workflow true when a project's workflow did it; they are listed
-         *     only while you can read the project.
+         *     only while you can read the project. override_started is an emergency
+         *     override that names the thread (startEmergencyOverride): data
+         *     override (its id), reason and ends_at, with its holder as actor;
+         *     override_ended is one ended early, data override.
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
@@ -13550,7 +13685,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -17709,6 +17844,7 @@ export interface components {
         IdpParam: string;
         PropertyParam: string;
         DeletedOrgParam: string;
+        OverrideIDParam: string;
         LegalHoldParam: string;
         TrustDomainParam: string;
         StreamIDParam: string;
@@ -21336,6 +21472,95 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEmergencyOverrides: {
+        parameters: {
+            query?: {
+                /** @description Only those still active. */
+                active?: boolean;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of overrides. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyOverridePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startEmergencyOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartEmergencyOverride"];
+            };
+        };
+        responses: {
+            /** @description Started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyOverride"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    endEmergencyOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                override_id: components["parameters"]["OverrideIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The override. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyOverride"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -33003,6 +33228,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PullCoverage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoEmergencyOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active overrides. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyOverridePage"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

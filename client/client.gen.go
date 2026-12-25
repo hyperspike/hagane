@@ -3267,6 +3267,8 @@ const (
 	TimelineMadePublic            TimelineItemKind = "made_public"
 	TimelineMerged                TimelineItemKind = "merged"
 	TimelineMilestoned            TimelineItemKind = "milestoned"
+	TimelineOverrideEnded         TimelineItemKind = "override_ended"
+	TimelineOverrideStarted       TimelineItemKind = "override_started"
 	TimelineParentAdded           TimelineItemKind = "parent_added"
 	TimelineParentRemoved         TimelineItemKind = "parent_removed"
 	TimelineProjectStatusChanged  TimelineItemKind = "project_status_changed"
@@ -3350,6 +3352,10 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineMerged:
 		return true
 	case TimelineMilestoned:
+		return true
+	case TimelineOverrideEnded:
+		return true
+	case TimelineOverrideStarted:
 		return true
 	case TimelineParentAdded:
 		return true
@@ -6962,6 +6968,38 @@ type EmailSettings struct {
 
 	// Reasons The notifications that are mailed too, by why you got them.
 	Reasons []NotificationReason `json:"reasons"`
+}
+
+// EmergencyOverride For a while, its holder counts as a bypass actor of every ruleset on the repo.
+type EmergencyOverride struct {
+	Active bool `json:"active"`
+
+	// EndedAt When it was ended early.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// EndedBy Who ended it early (login).
+	EndedBy *string `json:"ended_by,omitempty"`
+
+	// EndsAt When it ends on its own.
+	EndsAt time.Time `json:"ends_at"`
+
+	// Holder Who it is for (login).
+	Holder string             `json:"holder"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// IssueNumber The issue or pull request it is for.
+	IssueNumber int64  `json:"issue_number"`
+	Reason      string `json:"reason"`
+
+	// Repo owner/name.
+	Repo      string    `json:"repo"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// EmergencyOverridePage defines model for EmergencyOverridePage.
+type EmergencyOverridePage struct {
+	Items      []EmergencyOverride `json:"items"`
+	NextCursor *string             `json:"next_cursor,omitempty"`
 }
 
 // EnableAutoMerge defines model for EnableAutoMerge.
@@ -12469,6 +12507,21 @@ type StargazerPage struct {
 	NextCursor *string     `json:"next_cursor"`
 }
 
+// StartEmergencyOverride defines model for StartEmergencyOverride.
+type StartEmergencyOverride struct {
+	// IssueNumber The issue or pull request of the repo it is for: where the reason is discussed.
+	IssueNumber int64 `json:"issue_number"`
+
+	// Minutes How long it lasts.
+	Minutes *int `json:"minutes,omitempty"`
+
+	// Reason Why: on the thread's timeline, in the audit log, and in what the org's owners are told.
+	Reason string `json:"reason"`
+
+	// Repo owner/name, a repo of the enterprise you can see.
+	Repo string `json:"repo"`
+}
+
 // StartGithubApp defines model for StartGithubApp.
 type StartGithubApp struct {
 	// Host Only https://github.com, the default: this page may send a form nowhere else.
@@ -12759,7 +12812,10 @@ type TierThresholdsFrom struct {
 // from, to: option names) and converted_from_draft (the issue was a
 // draft there) have data project (owner, number, title, as it was then),
 // and workflow true when a project's workflow did it; they are listed
-// only while you can read the project.
+// only while you can read the project. override_started is an emergency
+// override that names the thread (startEmergencyOverride): data
+// override (its id), reason and ends_at, with its holder as actor;
+// override_ended is one ended early, data override.
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
@@ -13863,6 +13919,9 @@ type MilestoneStateFilterParam string
 // OrgParam defines model for OrgParam.
 type OrgParam = string
 
+// OverrideIDParam defines model for OverrideIDParam.
+type OverrideIDParam = openapi_types.UUID
+
 // OwnerParam defines model for OwnerParam.
 type OwnerParam = string
 
@@ -14100,6 +14159,16 @@ type ListLegalHoldsParams struct {
 
 // ListLegalHoldsParamsState defines parameters for ListLegalHolds.
 type ListLegalHoldsParamsState string
+
+// ListEmergencyOverridesParams defines parameters for ListEmergencyOverrides.
+type ListEmergencyOverridesParams struct {
+	// Active Only those still active.
+	Active *bool `form:"active,omitempty" json:"active,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ListRolesParams defines parameters for ListRoles.
 type ListRolesParams struct {
@@ -16145,6 +16214,9 @@ type CreateOrganizationJSONRequestBody = CreateOrganization
 // SetOrgSsoJSONRequestBody defines body for SetOrgSso for application/json ContentType.
 type SetOrgSsoJSONRequestBody = SetOrgSSO
 
+// StartEmergencyOverrideJSONRequestBody defines body for StartEmergencyOverride for application/json ContentType.
+type StartEmergencyOverrideJSONRequestBody = StartEmergencyOverride
+
 // CreatePropertyDefinitionJSONRequestBody defines body for CreatePropertyDefinition for application/json ContentType.
 type CreatePropertyDefinitionJSONRequestBody = CreatePropertyDefinition
 
@@ -17570,6 +17642,52 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
 	SetOrgSso(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEmergencyOverrides List the enterprise's emergency overrides
+	//
+	// Newest first.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/overrides (the `ListEmergencyOverrides` operationId).
+	ListEmergencyOverrides(ctx context.Context, enterprise EnterpriseParam, params *ListEmergencyOverridesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartEmergencyOverrideWithBody Start an emergency override
+	//
+	// For up to 240 minutes you count as a bypass actor of every ruleset on
+	// the repo, at every level, for merges and pushes. It doesn't give you
+	// any permission you lack, nor lift secret scanning's push protection.
+	// The issue or pull request named gets a timeline event, the repo's org
+	// owners are told as if mentioned there, and every audited write you
+	// make on the repo meanwhile, and every push over git, records it. Only
+	// a person may: never a bot or an agent. 409 active when you hold one on
+	// the repo already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+	StartEmergencyOverrideWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartEmergencyOverride Start an emergency override
+	//
+	// For up to 240 minutes you count as a bypass actor of every ruleset on
+	// the repo, at every level, for merges and pushes. It doesn't give you
+	// any permission you lack, nor lift secret scanning's push protection.
+	// The issue or pull request named gets a timeline event, the repo's org
+	// owners are told as if mentioned there, and every audited write you
+	// make on the repo meanwhile, and every push over git, records it. Only
+	// a person may: never a bot or an agent. 409 active when you hold one on
+	// the repo already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+	StartEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, body StartEmergencyOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EndEmergencyOverride End an emergency override early
+	//
+	// Ending one that has ended changes nothing.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
+	EndEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPropertyDefinitions List the enterprise's custom repository properties
 	//
@@ -21884,6 +22002,13 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 	UpdateMilestone(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRepoEmergencyOverrides List the emergency overrides active on a repo
+	//
+	// Who bypasses its rulesets now, until when and why.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/overrides (the `ListRepoEmergencyOverrides` operationId).
+	ListRepoEmergencyOverrides(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeletePackage Delete a package
 	//
 	// With all its versions and tags. 409 held while a legal hold covers the repo.
@@ -25033,6 +25158,92 @@ func (c *Client) SetOrgSsoWithBody(ctx context.Context, enterprise EnterprisePar
 // Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
 func (c *Client) SetOrgSso(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOrgSsoRequest(c.Server, enterprise, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEmergencyOverrides List the enterprise's emergency overrides
+//
+// Newest first.
+//
+// Corresponds with GET /enterprises/{enterprise}/overrides (the `ListEmergencyOverrides` operationId).
+func (c *Client) ListEmergencyOverrides(ctx context.Context, enterprise EnterpriseParam, params *ListEmergencyOverridesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEmergencyOverridesRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartEmergencyOverrideWithBody Start an emergency override
+//
+// For up to 240 minutes you count as a bypass actor of every ruleset on
+// the repo, at every level, for merges and pushes. It doesn't give you
+// any permission you lack, nor lift secret scanning's push protection.
+// The issue or pull request named gets a timeline event, the repo's org
+// owners are told as if mentioned there, and every audited write you
+// make on the repo meanwhile, and every push over git, records it. Only
+// a person may: never a bot or an agent. 409 active when you hold one on
+// the repo already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+func (c *Client) StartEmergencyOverrideWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartEmergencyOverrideRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartEmergencyOverride Start an emergency override
+//
+// For up to 240 minutes you count as a bypass actor of every ruleset on
+// the repo, at every level, for merges and pushes. It doesn't give you
+// any permission you lack, nor lift secret scanning's push protection.
+// The issue or pull request named gets a timeline event, the repo's org
+// owners are told as if mentioned there, and every audited write you
+// make on the repo meanwhile, and every push over git, records it. Only
+// a person may: never a bot or an agent. 409 active when you hold one on
+// the repo already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+func (c *Client) StartEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, body StartEmergencyOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartEmergencyOverrideRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EndEmergencyOverride End an emergency override early
+//
+// Ending one that has ended changes nothing.
+//
+// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
+func (c *Client) EndEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEndEmergencyOverrideRequest(c.Server, enterprise, overrideId)
 	if err != nil {
 		return nil, err
 	}
@@ -34296,6 +34507,23 @@ func (c *Client) UpdateMilestone(ctx context.Context, owner OwnerParam, repo Rep
 	return c.Client.Do(req)
 }
 
+// ListRepoEmergencyOverrides List the emergency overrides active on a repo
+//
+// Who bypasses its rulesets now, until when and why.
+//
+// Corresponds with GET /repos/{owner}/{repo}/overrides (the `ListRepoEmergencyOverrides` operationId).
+func (c *Client) ListRepoEmergencyOverrides(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoEmergencyOverridesRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeletePackage Delete a package
 //
 // With all its versions and tags. 409 held while a legal hold covers the repo.
@@ -40592,6 +40820,179 @@ func NewSetOrgSsoRequestWithBody(server string, enterprise EnterpriseParam, org 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEmergencyOverridesRequest constructs an http.Request for the ListEmergencyOverrides method
+func NewListEmergencyOverridesRequest(server string, enterprise EnterpriseParam, params *ListEmergencyOverridesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/overrides"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Active != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "active", *params.Active, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartEmergencyOverrideRequest calls the generic StartEmergencyOverride builder with application/json body
+func NewStartEmergencyOverrideRequest(server string, enterprise EnterpriseParam, body StartEmergencyOverrideJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartEmergencyOverrideRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewStartEmergencyOverrideRequestWithBody constructs an http.Request for the StartEmergencyOverride method, with any body, and a specified content type
+func NewStartEmergencyOverrideRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/overrides"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEndEmergencyOverrideRequest constructs an http.Request for the EndEmergencyOverride method
+func NewEndEmergencyOverrideRequest(server string, enterprise EnterpriseParam, overrideId OverrideIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "override_id", overrideId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/overrides/" + pathParam1 + "/end"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -64076,6 +64477,47 @@ func NewUpdateMilestoneRequestWithBody(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewListRepoEmergencyOverridesRequest constructs an http.Request for the ListRepoEmergencyOverrides method
+func NewListRepoEmergencyOverridesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/overrides"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeletePackageRequest constructs an http.Request for the DeletePackage method
 func NewDeletePackageRequest(server string, owner OwnerParam, repo RepoParam, params *DeletePackageParams) (*http.Request, error) {
 	var err error
@@ -72867,6 +73309,56 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /enterprises/{enterprise}/orgs/{org}/sso (the `SetOrgSso` operationId).
 	SetOrgSsoWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgSsoResponse, error)
 
+	// ListEmergencyOverridesWithResponse List the enterprise's emergency overrides
+	//
+	// Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/overrides (the `ListEmergencyOverrides` operationId).
+	ListEmergencyOverridesWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEmergencyOverridesParams, reqEditors ...RequestEditorFn) (*ListEmergencyOverridesResponse, error)
+
+	// StartEmergencyOverrideWithBodyWithResponse Start an emergency override
+	//
+	// For up to 240 minutes you count as a bypass actor of every ruleset on
+	// the repo, at every level, for merges and pushes. It doesn't give you
+	// any permission you lack, nor lift secret scanning's push protection.
+	// The issue or pull request named gets a timeline event, the repo's org
+	// owners are told as if mentioned there, and every audited write you
+	// make on the repo meanwhile, and every push over git, records it. Only
+	// a person may: never a bot or an agent. 409 active when you hold one on
+	// the repo already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+	StartEmergencyOverrideWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartEmergencyOverrideResponse, error)
+
+	// StartEmergencyOverrideWithResponse Start an emergency override
+	//
+	// For up to 240 minutes you count as a bypass actor of every ruleset on
+	// the repo, at every level, for merges and pushes. It doesn't give you
+	// any permission you lack, nor lift secret scanning's push protection.
+	// The issue or pull request named gets a timeline event, the repo's org
+	// owners are told as if mentioned there, and every audited write you
+	// make on the repo meanwhile, and every push over git, records it. Only
+	// a person may: never a bot or an agent. 409 active when you hold one on
+	// the repo already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+	StartEmergencyOverrideWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartEmergencyOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*StartEmergencyOverrideResponse, error)
+
+	// EndEmergencyOverrideWithResponse End an emergency override early
+	//
+	// Ending one that has ended changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
+	EndEmergencyOverrideWithResponse(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*EndEmergencyOverrideResponse, error)
+
 	// ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -77673,6 +78165,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 	UpdateMilestoneWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMilestoneResponse, error)
+
+	// ListRepoEmergencyOverridesWithResponse List the emergency overrides active on a repo
+	//
+	// Who bypasses its rulesets now, until when and why.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/overrides (the `ListRepoEmergencyOverrides` operationId).
+	ListRepoEmergencyOverridesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoEmergencyOverridesResponse, error)
 
 	// DeletePackageWithResponse Delete a package
 	//
@@ -82808,6 +83309,192 @@ func (r SetOrgSsoResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetOrgSsoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEmergencyOverridesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EmergencyOverridePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEmergencyOverridesResponse) GetJSON200() *EmergencyOverridePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListEmergencyOverridesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEmergencyOverridesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEmergencyOverridesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEmergencyOverridesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEmergencyOverridesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEmergencyOverridesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEmergencyOverridesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartEmergencyOverrideResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *EmergencyOverride
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartEmergencyOverrideResponse) GetJSON201() *EmergencyOverride {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartEmergencyOverrideResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartEmergencyOverrideResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartEmergencyOverrideResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartEmergencyOverrideResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartEmergencyOverrideResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartEmergencyOverrideResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartEmergencyOverrideResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartEmergencyOverrideResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EndEmergencyOverrideResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EmergencyOverride
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EndEmergencyOverrideResponse) GetJSON200() *EmergencyOverride {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EndEmergencyOverrideResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EndEmergencyOverrideResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EndEmergencyOverrideResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EndEmergencyOverrideResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EndEmergencyOverrideResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EndEmergencyOverrideResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -105502,6 +106189,61 @@ func (r UpdateMilestoneResponse) ContentType() string {
 	return ""
 }
 
+type ListRepoEmergencyOverridesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EmergencyOverridePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoEmergencyOverridesResponse) GetJSON200() *EmergencyOverridePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoEmergencyOverridesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoEmergencyOverridesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoEmergencyOverridesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoEmergencyOverridesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoEmergencyOverridesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoEmergencyOverridesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // DeletePackageResponse202Headers the declared response headers of an HTTP 202 response for DeletePackage
 type DeletePackageResponse202Headers struct {
 	Location *string
@@ -115216,6 +115958,80 @@ func (c *ClientWithResponses) SetOrgSsoWithResponse(ctx context.Context, enterpr
 	return ParseSetOrgSsoResponse(rsp)
 }
 
+// ListEmergencyOverridesWithResponse List the enterprise's emergency overrides
+//
+// Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/overrides (the `ListEmergencyOverrides` operationId).
+func (c *ClientWithResponses) ListEmergencyOverridesWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEmergencyOverridesParams, reqEditors ...RequestEditorFn) (*ListEmergencyOverridesResponse, error) {
+	rsp, err := c.ListEmergencyOverrides(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEmergencyOverridesResponse(rsp)
+}
+
+// StartEmergencyOverrideWithBodyWithResponse Start an emergency override
+//
+// For up to 240 minutes you count as a bypass actor of every ruleset on
+// the repo, at every level, for merges and pushes. It doesn't give you
+// any permission you lack, nor lift secret scanning's push protection.
+// The issue or pull request named gets a timeline event, the repo's org
+// owners are told as if mentioned there, and every audited write you
+// make on the repo meanwhile, and every push over git, records it. Only
+// a person may: never a bot or an agent. 409 active when you hold one on
+// the repo already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+func (c *ClientWithResponses) StartEmergencyOverrideWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartEmergencyOverrideResponse, error) {
+	rsp, err := c.StartEmergencyOverrideWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartEmergencyOverrideResponse(rsp)
+}
+
+// StartEmergencyOverrideWithResponse Start an emergency override
+//
+// For up to 240 minutes you count as a bypass actor of every ruleset on
+// the repo, at every level, for merges and pushes. It doesn't give you
+// any permission you lack, nor lift secret scanning's push protection.
+// The issue or pull request named gets a timeline event, the repo's org
+// owners are told as if mentioned there, and every audited write you
+// make on the repo meanwhile, and every push over git, records it. Only
+// a person may: never a bot or an agent. 409 active when you hold one on
+// the repo already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/overrides (the `StartEmergencyOverride` operationId).
+func (c *ClientWithResponses) StartEmergencyOverrideWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartEmergencyOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*StartEmergencyOverrideResponse, error) {
+	rsp, err := c.StartEmergencyOverride(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartEmergencyOverrideResponse(rsp)
+}
+
+// EndEmergencyOverrideWithResponse End an emergency override early
+//
+// Ending one that has ended changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
+func (c *ClientWithResponses) EndEmergencyOverrideWithResponse(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*EndEmergencyOverrideResponse, error) {
+	rsp, err := c.EndEmergencyOverride(ctx, enterprise, overrideId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEndEmergencyOverrideResponse(rsp)
+}
+
 // ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
 //
 // Returns a wrapper object for the known response body format(s).
@@ -122987,6 +123803,21 @@ func (c *ClientWithResponses) UpdateMilestoneWithResponse(ctx context.Context, o
 	return ParseUpdateMilestoneResponse(rsp)
 }
 
+// ListRepoEmergencyOverridesWithResponse List the emergency overrides active on a repo
+//
+// Who bypasses its rulesets now, until when and why.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/overrides (the `ListRepoEmergencyOverrides` operationId).
+func (c *ClientWithResponses) ListRepoEmergencyOverridesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoEmergencyOverridesResponse, error) {
+	rsp, err := c.ListRepoEmergencyOverrides(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoEmergencyOverridesResponse(rsp)
+}
+
 // DeletePackageWithResponse Delete a package
 //
 // With all its versions and tags. 409 held while a legal hold covers the repo.
@@ -128400,6 +129231,147 @@ func ParseSetOrgSsoResponse(rsp *http.Response) (*SetOrgSsoResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEmergencyOverridesResponse parses an HTTP response from a ListEmergencyOverridesWithResponse call
+func ParseListEmergencyOverridesResponse(rsp *http.Response) (*ListEmergencyOverridesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEmergencyOverridesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EmergencyOverridePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartEmergencyOverrideResponse parses an HTTP response from a StartEmergencyOverrideWithResponse call
+func ParseStartEmergencyOverrideResponse(rsp *http.Response) (*StartEmergencyOverrideResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartEmergencyOverrideResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest EmergencyOverride
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEndEmergencyOverrideResponse parses an HTTP response from a EndEmergencyOverrideWithResponse call
+func ParseEndEmergencyOverrideResponse(rsp *http.Response) (*EndEmergencyOverrideResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EndEmergencyOverrideResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EmergencyOverride
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -146448,6 +147420,46 @@ func ParseUpdateMilestoneResponse(rsp *http.Response) (*UpdateMilestoneResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoEmergencyOverridesResponse parses an HTTP response from a ListRepoEmergencyOverridesWithResponse call
+func ParseListRepoEmergencyOverridesResponse(rsp *http.Response) (*ListRepoEmergencyOverridesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoEmergencyOverridesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EmergencyOverridePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -322,6 +322,14 @@ permissions:
   enterprise.holds.write:
     resource: enterprise
     description: Place a legal hold, or release one.
+  enterprise.overrides.read:
+    resource: enterprise
+    description: See the enterprise's emergency overrides, and why each was started.
+  enterprise.overrides.write:
+    resource: enterprise
+    description: >-
+      Start an emergency override, which bypasses every ruleset on a repo for up to four hours, or end one. Only a person may;
+      it is always audited and the repo's org owners are told.
   enterprise.retention.read:
     resource: enterprise
     description: See how long deleted repos and branches stay restorable.
@@ -578,6 +586,9 @@ scopes:
   legal:admin:
     extends: legal:read
     permissions: [enterprise.holds.write]
+  # Not in enterprise:admin: a token starts an override only if made to.
+  overrides:
+    permissions: [enterprise.overrides.read, enterprise.overrides.write]
 
 roles:
   repo:
@@ -648,4 +659,4 @@ roles:
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
-                    enterprise.security.read, enterprise.security.write]
+                    enterprise.security.read, enterprise.security.write, enterprise.overrides.read, enterprise.overrides.write]

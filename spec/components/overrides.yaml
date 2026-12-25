@@ -1,0 +1,31 @@
+EmergencyOverride:
+  type: object
+  description: For a while, its holder counts as a bypass actor of every ruleset on the repo.
+  required: [id, repo, issue_number, holder, reason, active, started_at, ends_at]
+  properties:
+    id: {type: string, format: uuid}
+    repo: {type: string, description: owner/name.}
+    issue_number: {type: integer, format: int64, description: The issue or pull request it is for.}
+    holder: {type: string, description: Who it is for (login).}
+    reason: {type: string}
+    active: {type: boolean}
+    started_at: {type: string, format: date-time}
+    ends_at: {type: string, format: date-time, description: When it ends on its own.}
+    ended_at: {type: string, format: date-time, description: When it was ended early.}
+    ended_by: {type: string, description: Who ended it early (login).}
+EmergencyOverridePage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/EmergencyOverride'}
+    next_cursor: {type: string}
+StartEmergencyOverride:
+  type: object
+  required: [repo, issue_number, reason]
+  properties:
+    repo: {type: string, description: 'owner/name, a repo of the enterprise you can see.'}
+    issue_number: {type: integer, format: int64, minimum: 1, description: 'The issue or pull request of the repo it is for: where the reason is discussed.'}
+    reason: {type: string, minLength: 20, maxLength: 2000, description: 'Why: on the thread''s timeline, in the audit log, and in what the org''s owners are told.'}
+    minutes: {type: integer, minimum: 1, maximum: 240, default: 60, description: How long it lasts.}

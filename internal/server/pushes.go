@@ -144,6 +144,18 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 			Payload: payload, At: at}); err != nil {
 			return err
 		}
+		// A push over git under its pusher's emergency override is audited
+		// here: it has no request of its own (an API write's records it).
+		if actor != nil && !byHagane && ev.Via != "api" {
+			var when *time.Time
+			if !ev.At.IsZero() {
+				when = &ev.At
+			}
+			d, _ := json.Marshal(map[string]any{"ref": u.Name, "before": u.Old, "after": u.New, "via": ev.Via})
+			if _, err := qs.OverrideUsed(ctx, db.OverrideUsedParams{Principal: *actor, RepoID: repo.ID, At: when, Detail: d}); err != nil {
+				return err
+			}
+		}
 		if !isBranch || u.New == "" {
 			continue
 		}

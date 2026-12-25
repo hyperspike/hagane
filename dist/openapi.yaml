@@ -3846,6 +3846,106 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/overrides:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEmergencyOverrides
+      summary: List the enterprise's emergency overrides
+      description: Newest first.
+      tags:
+        - compliance
+      x-permission: enterprise.overrides.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: active
+          in: query
+          description: Only those still active.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of overrides.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyOverridePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: startEmergencyOverride
+      summary: Start an emergency override
+      description: |
+        For up to 240 minutes you count as a bypass actor of every ruleset on
+        the repo, at every level, for merges and pushes. It doesn't give you
+        any permission you lack, nor lift secret scanning's push protection.
+        The issue or pull request named gets a timeline event, the repo's org
+        owners are told as if mentioned there, and every audited write you
+        make on the repo meanwhile, and every push over git, records it. Only
+        a person may: never a bot or an agent. 409 active when you hold one on
+        the repo already.
+      tags:
+        - compliance
+      x-permission: enterprise.overrides.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: override.started
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartEmergencyOverride'
+      responses:
+        '201':
+          description: Started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyOverride'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/overrides/{override_id}/end:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/OverrideIDParam'
+    post:
+      operationId: endEmergencyOverride
+      summary: End an emergency override early
+      description: Ending one that has ended changes nothing.
+      tags:
+        - compliance
+      x-permission: enterprise.overrides.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: override.ended
+      responses:
+        '200':
+          description: The override.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyOverride'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/retention:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -15884,6 +15984,30 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/overrides:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoEmergencyOverrides
+      summary: List the emergency overrides active on a repo
+      description: Who bypasses its rulesets now, until when and why.
+      tags:
+        - repos
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The active overrides.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyOverridePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/check-runs:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -18723,6 +18847,7 @@ components:
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
+            overrides: Start and end emergency overrides, and see them.
             issues:read: Read issues, their comments, labels and milestones.
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
@@ -18849,6 +18974,13 @@ components:
       required: true
       schema:
         type: string
+    OverrideIDParam:
+      name: override_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     LegalHoldParam:
       name: hold_id
       in: path
@@ -20433,6 +20565,87 @@ components:
           items:
             $ref: '#/components/schemas/FileCoverage'
           description: The changed files that the reports cover, by path.
+    EmergencyOverride:
+      type: object
+      description: For a while, its holder counts as a bypass actor of every ruleset on the repo.
+      required:
+        - id
+        - repo
+        - issue_number
+        - holder
+        - reason
+        - active
+        - started_at
+        - ends_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        repo:
+          type: string
+          description: owner/name.
+        issue_number:
+          type: integer
+          format: int64
+          description: The issue or pull request it is for.
+        holder:
+          type: string
+          description: Who it is for (login).
+        reason:
+          type: string
+        active:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          description: When it ends on its own.
+        ended_at:
+          type: string
+          format: date-time
+          description: When it was ended early.
+        ended_by:
+          type: string
+          description: Who ended it early (login).
+    EmergencyOverridePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyOverride'
+        next_cursor:
+          type: string
+    StartEmergencyOverride:
+      type: object
+      required:
+        - repo
+        - issue_number
+        - reason
+      properties:
+        repo:
+          type: string
+          description: owner/name, a repo of the enterprise you can see.
+        issue_number:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 'The issue or pull request of the repo it is for: where the reason is discussed.'
+        reason:
+          type: string
+          minLength: 20
+          maxLength: 2000
+          description: 'Why: on the thread''s timeline, in the audit log, and in what the org''s owners are told.'
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 240
+          default: 60
+          description: How long it lasts.
     MergeBlocker:
       type: object
       required:
@@ -26297,7 +26510,10 @@ components:
         from, to: option names) and converted_from_draft (the issue was a
         draft there) have data project (owner, number, title, as it was then),
         and workflow true when a project's workflow did it; they are listed
-        only while you can read the project.
+        only while you can read the project. override_started is an emergency
+        override that names the thread (startEmergencyOverride): data
+        override (its id), reason and ends_at, with its holder as actor;
+        override_ended is one ended early, data override.
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
@@ -26370,6 +26586,8 @@ components:
             - agent_task_finished
             - agent_task_pull_opened
             - agent_task_held
+            - override_started
+            - override_ended
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -26422,6 +26640,8 @@ components:
             - TimelineAgentTaskFinished
             - TimelineAgentTaskPullOpened
             - TimelineAgentTaskHeld
+            - TimelineOverrideStarted
+            - TimelineOverrideEnded
         at:
           type: string
           format: date-time

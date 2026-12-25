@@ -464,6 +464,19 @@ type EmailUnsubscribe struct {
 	IssueID     uuid.UUID
 }
 
+type EmergencyOverride struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	RepoID       uuid.UUID
+	IssueID      uuid.UUID
+	PrincipalID  uuid.UUID
+	Reason       string
+	StartedAt    time.Time
+	EndsAt       time.Time
+	EndedAt      *time.Time
+	EndedBy      *uuid.UUID
+}
+
 type Enterprise struct {
 	ID                   uuid.UUID
 	Slug                 string
