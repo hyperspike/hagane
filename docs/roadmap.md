@@ -23,7 +23,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Done: rate limits (00137), token policy (00145) and token approvals (00146); notifying a token's owner of a decision waits for an inbox that holds more than issues ([design](design/token-policy.md)) |
-| 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Designed ([planning](design/planning.md)); all questions answered. PL1 (sub-issues, blocks, related) built (2026-12-24) |
+| 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Done ([planning](design/planning.md)): sub-issues, blocks and related (PL1, PL2), projects (PL3, 00156), imports (PL7, 00157), the code graph (PL5, 00158) and the SPA's table, board and roadmap (PL4, tried in a browser). PL6 (GitHub's GraphQL projects API) skipped |
 | 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Designed ([agent tasks](design/agent-tasks.md)), decided 2026-12-24: Actions first with a claim API, four triggers, `agent/<login>/<n>` branches, enforced budgets. T1 (the resource and API, 00152) and T2 (Actions dispatch and git push, 00155) built; T3 (triggers), T4 (budgets), T5 (SPA) next |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Check runs, annotations and Actions jobs as check runs done (00150, [design](design/check-runs.md)); annotations in the diff and test and coverage reports next |
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Done: size, paths, extensions, path length, message and email patterns |
@@ -50,9 +50,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Follows | S | Later; templates (00133) and stars (00134) are done |
 | Notebook rendering | S | Later; Mermaid, maths and CSV are done |
 | Contributor and commit graphs | S | Later; language stats are done |
-| Issue dependencies and sub-issues | M | Next (#6) |
-| Issue types and custom fields | M | Next (#6) |
-| Project boards | M | Next (#6); agents could use them as work queues |
+| Issue dependencies and sub-issues | M | Done (#6) |
+| Issue types and custom fields | M | Done (#6) |
+| Project boards | M | Done (#6); agents could use them as work queues |
 | Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later |
 | Iterations, roadmaps, time tracking | M | Later |
 | Wiki | M | Later; a repo plus Markdown |
@@ -180,6 +180,8 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Push rules: file size, restricted paths and extensions, path length, commit message and email patterns | – |
 | Token approvals: an org's owners approve people's tokens for it | 00146 |
 | Check runs: an output and annotations, mirrored as commit statuses; Actions jobs as check runs, annotated by their workflow commands | 00150 |
+| Projects with fields, views and workflows; planning in imports and in the code graph | 00156–00158 |
+| Projects in the SPA: table, board and roadmap | – |
 
 Earlier closures are in the git history of this file.
 
