@@ -3583,7 +3583,7 @@ paths:
       operationId: listEnterpriseSecurityRules
       summary: List the enterprise's detection rules
       description: |
-        The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+        The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
       tags:
         - security
       x-permission: enterprise.security.read
@@ -3600,15 +3600,71 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createEnterpriseSecurityRule
+      summary: Make a custom detection rule
+      description: |
+        A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.created
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecurityRule'
+      responses:
+        '201':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/security/rules/{rule_id}:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
       - $ref: '#/components/parameters/SecurityRuleParam'
+    get:
+      operationId: getEnterpriseSecurityRule
+      summary: Get a detection rule
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
     patch:
       operationId: updateEnterpriseSecurityRule
       summary: Tune a detection rule
       description: |
-        Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+        Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
       tags:
         - security
       x-permission: enterprise.security.write
@@ -3637,6 +3693,385 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteEnterpriseSecurityRule
+      summary: Delete a custom detection rule
+      description: |
+        Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.deleted
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/rules/test:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: testEnterpriseSecurityRule
+      summary: Try a detection rule on past signals
+      description: |
+        Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: security.rule.tested
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestSecurityRule'
+      responses:
+        '200':
+          description: What it would have raised.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRuleTestResult'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/rules/sigma:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: importEnterpriseSecurityRuleSigma
+      summary: Import a detection rule from Sigma
+      description: |
+        Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+      tags:
+        - security
+      x-permission: enterprise.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.created
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportSigmaRule'
+      responses:
+        '201':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/security/rules/{rule_id}/sigma:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SecurityRuleParam'
+    get:
+      operationId: exportEnterpriseSecurityRuleSigma
+      summary: Export a detection rule as Sigma
+      description: |
+        The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+      tags:
+        - security
+      x-permission: enterprise.security.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The rule as Sigma YAML.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigmaRule'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/rules:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgSecurityRules
+      summary: List the detection rules that read the org's signals
+      description: |
+        The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRuleList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgSecurityRule
+      summary: Make a custom detection rule
+      description: |
+        A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.created
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecurityRule'
+      responses:
+        '201':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/rules/test:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: testOrgSecurityRule
+      summary: Try a detection rule on past signals
+      description: |
+        Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: security.rule.tested
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestSecurityRule'
+      responses:
+        '200':
+          description: What it would have raised.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRuleTestResult'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/rules/sigma:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: importOrgSecurityRuleSigma
+      summary: Import a detection rule from Sigma
+      description: |
+        Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.created
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportSigmaRule'
+      responses:
+        '201':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/SecurityRuleParam'
+    get:
+      operationId: getOrgSecurityRule
+      summary: Get a detection rule
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateOrgSecurityRule
+      summary: Change one of the org's detection rules
+      description: |
+        Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.updated
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSecurityRule'
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityRule'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgSecurityRule
+      summary: Delete a custom detection rule
+      description: |
+        Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+      tags:
+        - security
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: security.rule.deleted
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/security/rules/{rule_id}/sigma:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/SecurityRuleParam'
+    get:
+      operationId: exportOrgSecurityRuleSigma
+      summary: Export a detection rule as Sigma
+      description: |
+        The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+      tags:
+        - security
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The rule as Sigma YAML.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigmaRule'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /user/security:
@@ -34320,9 +34755,25 @@ components:
         - recommended_mode
         - limits
         - exclusions
+        - custom
+        - org
+        - match
       properties:
         id:
           type: string
+        custom:
+          type: boolean
+          description: An enterprise's or org's own rule, not a built-in.
+        org:
+          type: string
+          description: The org whose rule it is; empty for the enterprise's and built-ins.
+        match:
+          $ref: '#/components/schemas/SecurityRuleMatch'
+        field:
+          type: string
+          description: What a distinct rule counts, or a first_seen rule compares.
+        then:
+          $ref: '#/components/schemas/SecurityRuleMatch'
         name:
           type: string
         description:
@@ -34417,6 +34868,11 @@ components:
     UpdateSecurityRule:
       type: object
       properties:
+        definition:
+          allOf:
+            - $ref: '#/components/schemas/SecurityRuleBody'
+          description: A custom rule's new definition, replacing it; built-ins have none to change.
+          x-go-type-skip-optional-pointer: false
         mode:
           allOf:
             - $ref: '#/components/schemas/SecurityRuleMode'
@@ -34438,6 +34894,320 @@ components:
             type: string
             maxLength: 100
           x-go-type-skip-optional-pointer: false
+    SecurityRuleMatch:
+      type: object
+      description: |
+        Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+      required:
+        - classes
+      properties:
+        classes:
+          type: array
+          description: At least one for a custom rule; none for a built-in sequence whose first step is a finding.
+          maxItems: 10
+          items:
+            type: string
+            enum:
+              - git.access
+              - git.refused
+              - lfs.download
+              - registry.pull
+              - archive.download
+              - api.refused
+              - credential.use
+              - repo.created
+              - repo.exposed
+              - credential.created
+            x-enum-varnames:
+              - MatchGitAccess
+              - MatchGitRefused
+              - MatchLFSDownload
+              - MatchRegistryPull
+              - MatchArchiveDownload
+              - MatchAPIRefused
+              - MatchCredentialUse
+              - MatchRepoCreated
+              - MatchRepoExposed
+              - MatchCredentialCreated
+        outcome:
+          type: string
+          enum:
+            - allowed
+            - refused
+            - error
+        detail:
+          type: object
+          description: Each detail key's value must be one of these.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        class_detail:
+          type: object
+          description: The same, for signals of one class only.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                type: string
+        not_detail:
+          type: object
+          description: No key's value may be one of these.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        min_detail:
+          type: object
+          description: Each key's value, a number, must be at least this.
+          additionalProperties:
+            type: number
+        principal_kinds:
+          type: array
+          items:
+            type: string
+            enum:
+              - user
+              - bot
+              - agent
+        tags:
+          type: array
+          description: The network must have one of these.
+          items:
+            type: string
+            enum:
+              - hosting
+              - vpn
+              - tor
+    SecurityRuleBody:
+      type: object
+      description: |
+        A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+      required:
+        - name
+        - kind
+        - severity
+        - response
+        - match
+        - limits
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 1000
+        kind:
+          type: string
+          enum:
+            - threshold
+            - distinct
+            - first_seen
+            - sequence
+            - travel
+          x-enum-varnames:
+            - DefThreshold
+            - DefDistinct
+            - DefFirstSeen
+            - DefSequence
+            - DefTravel
+        severity:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+            - critical
+        response:
+          type: string
+          enum:
+            - notify
+            - throttle
+            - freeze_credential
+            - freeze_principal
+        match:
+          $ref: '#/components/schemas/SecurityRuleMatch'
+        field:
+          type: string
+        then:
+          $ref: '#/components/schemas/SecurityRuleMatch'
+        limits:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/SecurityRuleLimitBody'
+        learning_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 7776000
+    SecurityRuleLimitBody:
+      type: object
+      required:
+        - group
+        - window_seconds
+        - threshold
+      properties:
+        group:
+          type: string
+          enum:
+            - principal
+            - credential
+            - address
+            - repo
+        window_seconds:
+          type: integer
+          format: int64
+          minimum: 60
+          maximum: 604800
+        threshold:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        anonymous:
+          type: boolean
+        response:
+          type: string
+          enum:
+            - notify
+            - throttle
+            - freeze_credential
+            - freeze_principal
+    CreateSecurityRule:
+      type: object
+      required:
+        - id
+        - definition
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{1,62}$
+          description: Unique in the enterprise; never a built-in's, test or sigma.
+        definition:
+          $ref: '#/components/schemas/SecurityRuleBody'
+        mode:
+          allOf:
+            - $ref: '#/components/schemas/SecurityRuleMode'
+          description: notify when not given.
+        exclusions:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 100
+    ImportSigmaRule:
+      type: object
+      required:
+        - sigma
+      properties:
+        sigma:
+          type: string
+          maxLength: 65536
+          description: 'Sigma YAML: base rules and their correlations, in the subset GET .../sigma writes.'
+        mode:
+          allOf:
+            - $ref: '#/components/schemas/SecurityRuleMode'
+          description: notify when not given.
+    SigmaRule:
+      type: object
+      required:
+        - sigma
+      properties:
+        sigma:
+          type: string
+    TestSecurityRule:
+      type: object
+      description: A rule to try, by id (with thresholds to try instead of its own), or a definition not yet saved.
+      properties:
+        rule_id:
+          type: string
+          maxLength: 63
+        definition:
+          allOf:
+            - $ref: '#/components/schemas/SecurityRuleBody'
+          x-go-type-skip-optional-pointer: false
+        thresholds:
+          type: array
+          maxItems: 8
+          items:
+            type: integer
+            minimum: 0
+            maximum: 1000000
+        days:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: How many days back to read; 7 when not given.
+    SecurityRuleTestResult:
+      type: object
+      description: What the rule would have raised over the days read. Nothing is raised, frozen or told.
+      required:
+        - from
+        - until
+        - signals_read
+        - truncated
+        - hits
+        - findings
+      properties:
+        from:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+        signals_read:
+          type: integer
+          format: int64
+        truncated:
+          type: boolean
+          description: 'More signals than a test reads (200000): the newest were left out.'
+        hits:
+          type: integer
+          description: How many times a limit was crossed.
+        findings:
+          type: array
+          description: The findings it would have raised, newest first, at most 50.
+          items:
+            $ref: '#/components/schemas/SecurityRuleTestFinding'
+    SecurityRuleTestFinding:
+      type: object
+      required:
+        - group
+        - actor
+        - actor_kind
+        - first_at
+        - last_at
+        - count
+        - threshold
+        - summary
+        - signals
+      properties:
+        group:
+          type: string
+        actor:
+          type: string
+        actor_kind:
+          type: string
+        first_at:
+          type: string
+          format: date-time
+        last_at:
+          type: string
+          format: date-time
+        count:
+          type: integer
+        threshold:
+          type: integer
+        summary:
+          type: object
+          additionalProperties: true
+        signals:
+          type: array
+          items:
+            type: integer
+            format: int64
     MemberCredential:
       type: object
       required:

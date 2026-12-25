@@ -78,6 +78,9 @@ const (
 	FieldRepo        = "repo"
 	FieldTokenPrefix = "token_prefix"
 	FieldASN         = "asn" // the ASN, else the network
+	FieldOrg         = "org"
+	FieldPrincipal   = "principal"
+	FieldCountry     = "country"
 )
 
 // Match says which signals a rule reads.
@@ -129,6 +132,19 @@ type Rule struct {
 	AfterFinding string
 	// Learning: a FirstSeen rule says nothing of a credential younger.
 	Learning time.Duration
+	// Enterprise and Org scope a custom rule: it reads only that
+	// enterprise's signals, and an org's rule only the org's. Built-ins
+	// have neither.
+	Enterprise uuid.UUID
+	Org        *uuid.UUID
+}
+
+// reads says whether r is for g's enterprise and org.
+func (r *Rule) reads(g signals.Signal) bool {
+	if r.Enterprise != uuid.Nil && r.Enterprise != g.EnterpriseID {
+		return false
+	}
+	return r.Org == nil || (g.OrgID != nil && *g.OrgID == *r.Org)
 }
 
 // Settings are an enterprise's for a rule.
@@ -260,6 +276,32 @@ func New(rules []Rule) *Engine {
 // Rules are the engine's.
 func (e *Engine) Rules() []Rule { return e.rules }
 
+// SetRules replaces the engine's rules. Counts are kept for a rule whose
+// version is the same; a changed or removed rule's are forgotten.
+func (e *Engine) SetRules(rules []Rule, versions map[string]string, was map[string]string) {
+	for id, v := range was {
+		if versions[id] == v {
+			continue
+		}
+		for k := range e.states {
+			if k.rule == id {
+				delete(e.states, k)
+			}
+		}
+		for k := range e.steps {
+			if k.rule == id {
+				delete(e.steps, k)
+			}
+		}
+		for k := range e.places {
+			if k.rule == id {
+				delete(e.places, k)
+			}
+		}
+	}
+	e.rules = rules
+}
+
 // Observe reads one signal and returns the hits it makes. With replay, it
 // only counts: the signal was read before, and its hits raised then.
 func (e *Engine) Observe(ctx context.Context, env Env, g signals.Signal, replay bool) ([]Hit, error) {
@@ -278,6 +320,9 @@ func (e *Engine) Observe(ctx context.Context, env Env, g signals.Signal, replay 
 	var hits []Hit
 	for i := range e.rules {
 		r := &e.rules[i]
+		if !r.reads(g) {
+			continue
+		}
 		set := env.Settings(g.EnterpriseID, r.ID)
 		mode := r.ModeOf(set)
 		if mode == Off || (g.PrincipalID != nil && set.Exclusions[*g.PrincipalID]) {
@@ -442,6 +487,16 @@ func fieldValue(field string, g signals.Signal) string {
 			return "AS" + strconv.FormatInt(g.ASN, 10)
 		}
 		return detailString(g, "network")
+	case FieldOrg:
+		if g.OrgID != nil {
+			return g.OrgID.String()
+		}
+	case FieldPrincipal:
+		if g.PrincipalID != nil {
+			return g.PrincipalID.String()
+		}
+	case FieldCountry:
+		return g.Country
 	}
 	return ""
 }

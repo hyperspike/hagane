@@ -2,12 +2,14 @@ package server_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/detect"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signals"
@@ -406,4 +408,128 @@ func TestWorksCouncil(t *testing.T) {
 	if m != n {
 		t.Fatalf("audited with per-person views on: %d, %d", n, m)
 	}
+}
+
+// TestCustomRules: an owner makes a rule, tries it on past signals,
+// tunes it, exports and imports it as Sigma, and the detector raises it;
+// an org's rule reads only the org's signals, and is the org's to change.
+func TestCustomRules(t *testing.T) {
+	h := newSignalsHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	fanOut(t, h, 30, nil)
+	def := client.SecurityRuleBody{Name: "Twenty clones", Kind: client.DefDistinct, Field: ptr("repo"), Severity: client.SecurityRuleBodySeverityHigh,
+		Response: client.SecurityRuleBodyResponseNotify,
+		Match:    client.SecurityRuleMatch{Classes: []client.SecurityRuleMatchClasses{client.MatchGitAccess}, Detail: &map[string][]string{"kind": {"clone"}}},
+		Limits:   []client.SecurityRuleLimitBody{{Group: client.SecurityRuleLimitBodyGroupPrincipal, WindowSeconds: 3600, Threshold: 20}}}
+
+	// A draft first: what it would have raised, raising nothing.
+	tr, err := alice.TestEnterpriseSecurityRuleWithResponse(ctx, "acme", client.TestSecurityRule{Definition: &def})
+	want(t, "a draft's test", tr, err, 200)
+	if tr.JSON200.SignalsRead < 30 || tr.JSON200.Hits < 1 || len(tr.JSON200.Findings) != 1 || tr.JSON200.Findings[0].Actor != "bob" {
+		t.Fatalf("test %+v", tr.JSON200)
+	}
+	if n := countFindings(t, h); n != 0 {
+		t.Fatalf("a test raised %d findings", n)
+	}
+
+	c, err := alice.CreateEnterpriseSecurityRuleWithResponse(ctx, "acme", nil, client.CreateSecurityRule{Id: "twenty-clones", Definition: def})
+	want(t, "create", c, err, 201)
+	if !c.JSON201.Custom || c.JSON201.Mode != "notify" || c.JSON201.Limits[0].Threshold != 20 || c.JSON201.Org != "" {
+		t.Fatalf("created %+v", c.JSON201)
+	}
+	again, err := alice.CreateEnterpriseSecurityRuleWithResponse(ctx, "acme", nil, client.CreateSecurityRule{Id: "twenty-clones", Definition: def})
+	want(t, "the same id", again, err, 409)
+	bi, err := alice.CreateEnterpriseSecurityRuleWithResponse(ctx, "acme", nil, client.CreateSecurityRule{Id: "repo-fan-out", Definition: def})
+	want(t, "a built-in's id", bi, err, 400)
+
+	// Tried at a threshold of 40, the thirty clones raise nothing.
+	tr, err = alice.TestEnterpriseSecurityRuleWithResponse(ctx, "acme", client.TestSecurityRule{RuleId: ptr("twenty-clones"), Thresholds: &[]int{40}})
+	want(t, "test at 40", tr, err, 200)
+	if tr.JSON200.Hits != 0 {
+		t.Fatalf("at 40: %+v", tr.JSON200)
+	}
+
+	// Sigma out, and back in under another id.
+	sg, err := alice.ExportEnterpriseSecurityRuleSigmaWithResponse(ctx, "acme", "twenty-clones")
+	want(t, "export", sg, err, 200)
+	if !strings.Contains(sg.JSON200.Sigma, "value_count") || !strings.Contains(sg.JSON200.Sigma, "detail.kind") {
+		t.Fatalf("sigma %s", sg.JSON200.Sigma)
+	}
+	im, err := alice.ImportEnterpriseSecurityRuleSigmaWithResponse(ctx, "acme", nil,
+		client.ImportSigmaRule{Sigma: strings.ReplaceAll(sg.JSON200.Sigma, "twenty-clones", "imported-clones")})
+	want(t, "import", im, err, 201)
+	if im.JSON201.Kind != client.Distinct || im.JSON201.Field == nil || *im.JSON201.Field != "repo" {
+		t.Fatalf("imported %+v", im.JSON201)
+	}
+	bad, err := alice.ImportEnterpriseSecurityRuleSigmaWithResponse(ctx, "acme", nil, client.ImportSigmaRule{Sigma: "title: x\ndetection: {}\n"})
+	want(t, "bad sigma", bad, err, 400)
+	nf, err := alice.ExportEnterpriseSecurityRuleSigmaWithResponse(ctx, "acme", "new-network")
+	want(t, "first_seen to sigma", nf, err, 409)
+
+	// The detector raises it, with repo-fan-out quiet below its 50.
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,
+		time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)+"/0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.srv.Server.DetectOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	l, err := alice.ListEnterpriseSecurityFindingsWithResponse(ctx, "acme", nil)
+	want(t, "findings", l, err, 200)
+	rules := map[string]bool{}
+	for _, f := range l.JSON200.Items {
+		rules[f.Rule] = true
+	}
+	if !rules["twenty-clones"] || !rules["imported-clones"] || rules["repo-fan-out"] {
+		t.Fatalf("raised %v", rules)
+	}
+
+	// Off, with a new definition.
+	off := client.SecurityRuleOff
+	def.Name = "Twenty-five clones"
+	def.Limits[0].Threshold = 25
+	u, err := alice.UpdateEnterpriseSecurityRuleWithResponse(ctx, "acme", "twenty-clones", nil, client.UpdateSecurityRule{Mode: &off, Definition: &def})
+	want(t, "update", u, err, 200)
+	if u.JSON200.Mode != off || u.JSON200.Name != "Twenty-five clones" || u.JSON200.Limits[0].Threshold != 25 {
+		t.Fatalf("updated %+v", u.JSON200)
+	}
+	bdef, err := alice.UpdateEnterpriseSecurityRuleWithResponse(ctx, "acme", "repo-fan-out", nil, client.UpdateSecurityRule{Definition: &def})
+	want(t, "a built-in's definition", bdef, err, 400)
+
+	// An org's rule: the org's to change, seen by the enterprise.
+	o, err := alice.CreateOrgSecurityRuleWithResponse(ctx, "acme", nil, client.CreateSecurityRule{Id: "org-clones", Definition: def})
+	want(t, "an org's rule", o, err, 201)
+	if o.JSON201.Org != "acme" {
+		t.Fatalf("org rule %+v", o.JSON201)
+	}
+	ol, err := alice.ListOrgSecurityRulesWithResponse(ctx, "acme")
+	want(t, "the org's list", ol, err, 200)
+	el, err := alice.ListEnterpriseSecurityRulesWithResponse(ctx, "acme")
+	want(t, "the enterprise's list", el, err, 200)
+	if len(ol.JSON200.Items) != len(el.JSON200.Items) || len(el.JSON200.Items) != len(detect.Builtins)+3 {
+		t.Fatalf("org %d, enterprise %d", len(ol.JSON200.Items), len(el.JSON200.Items))
+	}
+	eu, err := alice.UpdateEnterpriseSecurityRuleWithResponse(ctx, "acme", "org-clones", nil, client.UpdateSecurityRule{Mode: &off})
+	want(t, "the enterprise changing an org's rule", eu, err, 409)
+	ou, err := alice.UpdateOrgSecurityRuleWithResponse(ctx, "acme", "repo-fan-out", nil, client.UpdateSecurityRule{Mode: &off})
+	want(t, "an org changing a built-in", ou, err, 409)
+
+	db1, err := alice.DeleteEnterpriseSecurityRuleWithResponse(ctx, "acme", "repo-fan-out", nil)
+	want(t, "delete a built-in", db1, err, 409)
+	d1, err := alice.DeleteEnterpriseSecurityRuleWithResponse(ctx, "acme", "twenty-clones", nil)
+	want(t, "delete", d1, err, 204)
+	g, err := alice.GetEnterpriseSecurityRuleWithResponse(ctx, "acme", "twenty-clones")
+	want(t, "deleted", g, err, 404)
+	if !audited(t, h, "security.rule.created") || !audited(t, h, "security.rule.deleted") || !audited(t, h, "security.rule.tested") {
+		t.Fatal("not audited")
+	}
+}
+
+func countFindings(t *testing.T, h *harness) int {
+	t.Helper()
+	var n int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM security_findings`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

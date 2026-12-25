@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgSecurityRules
+  summary: List the detection rules that read the org's signals
+  description: |
+    The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
+  tags: [security]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The rules.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRuleList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgSecurityRule
+  summary: Make a custom detection rule
+  description: |
+    A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+  tags: [security]
+  x-permission: org.security.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: security.rule.created}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateSecurityRule'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '201':
+      description: The rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

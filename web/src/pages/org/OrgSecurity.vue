@@ -5,6 +5,7 @@
 import { computed, ref } from "vue";
 import SecurityFindings from "@/components/security/SecurityFindings.vue";
 import SecurityPeople from "@/components/security/SecurityPeople.vue";
+import SecurityRules from "@/components/security/SecurityRules.vue";
 import { useOrg } from "@/lib/org";
 import type { SecurityScope } from "@/lib/securityCalls";
 
@@ -22,12 +23,13 @@ function look(l: string) {
   <div class="stack">
     <header>
       <h2 class="h2">Security</h2>
-      <p class="secondary">What the detector found in this organization, and who it was about. Its rules are the enterprise's.</p>
+      <p class="secondary">What the detector found in this organization, who it was about, and the rules that read its signals.</p>
     </header>
     <SecurityFindings :scope="scope" :can-write="can('org.security.write')" @person="look" />
     <div ref="people">
       <SecurityPeople v-model:person="person" :scope="scope" :can-write="can('org.security.write')" />
     </div>
+    <SecurityRules :scope="scope" :can-write="can('org.security.write')" />
   </div>
 </template>
 

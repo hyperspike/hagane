@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -102,6 +103,9 @@ type detector struct {
 	settings map[uuid.UUID]map[string]detect.Settings
 	exempt   map[uuid.UUID]bool
 	read     time.Time // when settings and exempt were read
+	// versions are the custom rules' as the engine has them, by id and
+	// enterprise, so a changed one's counts start again.
+	versions map[string]string
 	creds    map[uuid.UUID]cachedCred
 }
 
@@ -233,6 +237,43 @@ func (d *detector) refresh(ctx context.Context) error {
 	for _, e := range ex {
 		exempt[e.PrincipalID] = true
 	}
+	// Custom rules (00182): compiled as the API checked them, each read
+	// only for its enterprise (and org), with its own mode and exclusions.
+	customs, err := d.qs.SecurityRulesAll(ctx)
+	if err != nil {
+		return err
+	}
+	rules := slices.Clone(detect.Builtins)
+	versions := map[string]string{}
+	for _, c := range customs {
+		var def detect.Definition
+		if err := json.Unmarshal(c.Definition, &def); err != nil {
+			slog.Warn("detect: a custom rule doesn't read", "rule", c.ID, "enterprise", c.EnterpriseID, "err", err)
+			continue
+		}
+		var oid *uuid.UUID
+		if c.OrgID != uuid.Nil {
+			o := c.OrgID
+			oid = &o
+		}
+		r, err := detect.Compile(c.ID, def, c.EnterpriseID, oid)
+		if err != nil {
+			slog.Warn("detect: a custom rule doesn't compile", "rule", c.ID, "enterprise", c.EnterpriseID, "err", err)
+			continue
+		}
+		rules = append(rules, r)
+		versions[c.ID] += c.EnterpriseID.String() + "@" + c.UpdatedAt.String() + ";"
+		set := detect.Settings{Mode: detect.Mode(c.Mode), Exclusions: map[uuid.UUID]bool{}}
+		for _, p := range c.Exclusions {
+			set.Exclusions[p] = true
+		}
+		if settings[c.EnterpriseID] == nil {
+			settings[c.EnterpriseID] = map[string]detect.Settings{}
+		}
+		settings[c.EnterpriseID][c.ID] = set
+	}
+	d.engine.SetRules(rules, versions, d.versions)
+	d.versions = versions
 	d.mu.Lock()
 	d.settings, d.exempt, d.read = settings, exempt, time.Now()
 	d.mu.Unlock()

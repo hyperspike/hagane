@@ -1,0 +1,27 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+post:
+  operationId: testOrgSecurityRule
+  summary: Try a detection rule on past signals
+  description: |
+    Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+  tags: [security]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: security.rule.tested}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/TestSecurityRule'}
+  responses:
+    '200':
+      description: What it would have raised.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRuleTestResult'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

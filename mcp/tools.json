@@ -1927,6 +1927,382 @@
     }
   },
   {
+    "name": "create_enterprise_security_rule",
+    "title": "Make a custom detection rule",
+    "description": "Make a custom detection rule. A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "definition": {
+              "description": "A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).\n",
+              "properties": {
+                "description": {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "threshold",
+                    "distinct",
+                    "first_seen",
+                    "sequence",
+                    "travel"
+                  ],
+                  "type": "string"
+                },
+                "learning_seconds": {
+                  "format": "int64",
+                  "maximum": 7776000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "limits": {
+                  "items": {
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "enum": [
+                          "principal",
+                          "credential",
+                          "address",
+                          "repo"
+                        ],
+                        "type": "string"
+                      },
+                      "response": {
+                        "enum": [
+                          "notify",
+                          "throttle",
+                          "freeze_credential",
+                          "freeze_principal"
+                        ],
+                        "type": "string"
+                      },
+                      "threshold": {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "window_seconds": {
+                        "format": "int64",
+                        "maximum": 604800,
+                        "minimum": 60,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "window_seconds",
+                      "threshold"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 8,
+                  "type": "array"
+                },
+                "match": {
+                  "description": "Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.\n",
+                  "properties": {
+                    "class_detail": {
+                      "additionalProperties": {
+                        "additionalProperties": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "type": "object"
+                      },
+                      "description": "The same, for signals of one class only.",
+                      "type": "object"
+                    },
+                    "classes": {
+                      "description": "At least one for a custom rule; none for a built-in sequence whose first step is a finding.",
+                      "items": {
+                        "enum": [
+                          "git.access",
+                          "git.refused",
+                          "lfs.download",
+                          "registry.pull",
+                          "archive.download",
+                          "api.refused",
+                          "credential.use",
+                          "repo.created",
+                          "repo.exposed",
+                          "credential.created"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "type": "array"
+                    },
+                    "detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "Each detail key's value must be one of these.",
+                      "type": "object"
+                    },
+                    "min_detail": {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "description": "Each key's value, a number, must be at least this.",
+                      "type": "object"
+                    },
+                    "not_detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "No key's value may be one of these.",
+                      "type": "object"
+                    },
+                    "outcome": {
+                      "enum": [
+                        "allowed",
+                        "refused",
+                        "error"
+                      ],
+                      "type": "string"
+                    },
+                    "principal_kinds": {
+                      "items": {
+                        "enum": [
+                          "user",
+                          "bot",
+                          "agent"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "tags": {
+                      "description": "The network must have one of these.",
+                      "items": {
+                        "enum": [
+                          "hosting",
+                          "vpn",
+                          "tor"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "classes"
+                  ],
+                  "type": "object"
+                },
+                "name": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "response": {
+                  "enum": [
+                    "notify",
+                    "throttle",
+                    "freeze_credential",
+                    "freeze_principal"
+                  ],
+                  "type": "string"
+                },
+                "severity": {
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "critical"
+                  ],
+                  "type": "string"
+                },
+                "then": {
+                  "description": "Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.\n",
+                  "properties": {
+                    "class_detail": {
+                      "additionalProperties": {
+                        "additionalProperties": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "type": "object"
+                      },
+                      "description": "The same, for signals of one class only.",
+                      "type": "object"
+                    },
+                    "classes": {
+                      "description": "At least one for a custom rule; none for a built-in sequence whose first step is a finding.",
+                      "items": {
+                        "enum": [
+                          "git.access",
+                          "git.refused",
+                          "lfs.download",
+                          "registry.pull",
+                          "archive.download",
+                          "api.refused",
+                          "credential.use",
+                          "repo.created",
+                          "repo.exposed",
+                          "credential.created"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "type": "array"
+                    },
+                    "detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "Each detail key's value must be one of these.",
+                      "type": "object"
+                    },
+                    "min_detail": {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "description": "Each key's value, a number, must be at least this.",
+                      "type": "object"
+                    },
+                    "not_detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "No key's value may be one of these.",
+                      "type": "object"
+                    },
+                    "outcome": {
+                      "enum": [
+                        "allowed",
+                        "refused",
+                        "error"
+                      ],
+                      "type": "string"
+                    },
+                    "principal_kinds": {
+                      "items": {
+                        "enum": [
+                          "user",
+                          "bot",
+                          "agent"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "tags": {
+                      "description": "The network must have one of these.",
+                      "items": {
+                        "enum": [
+                          "hosting",
+                          "vpn",
+                          "tor"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "classes"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "severity",
+                "response",
+                "match",
+                "limits"
+              ],
+              "type": "object"
+            },
+            "exclusions": {
+              "items": {
+                "maxLength": 100,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "id": {
+              "description": "Unique in the enterprise; never a built-in's, test or sigma.",
+              "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+              "type": "string"
+            },
+            "mode": {
+              "description": "notify when not given."
+            }
+          },
+          "required": [
+            "id",
+            "definition"
+          ],
+          "type": "object"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "createEnterpriseSecurityRule",
+      "method": "POST",
+      "path": "/enterprises/{enterprise}/security/rules"
+    }
+  },
+  {
     "name": "create_fork",
     "title": "Fork a repository",
     "description": "Fork a repository. The fork shares the source's objects in gitdb and takes its visibility\n(a fork of a private or internal repo is private if it is in another\nenterprise). Creating in the target also needs org.repos.create there.",
@@ -2702,6 +3078,381 @@
     }
   },
   {
+    "name": "create_org_security_rule",
+    "title": "Make a custom detection rule",
+    "description": "Make a custom detection rule. A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "definition": {
+              "description": "A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).\n",
+              "properties": {
+                "description": {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "threshold",
+                    "distinct",
+                    "first_seen",
+                    "sequence",
+                    "travel"
+                  ],
+                  "type": "string"
+                },
+                "learning_seconds": {
+                  "format": "int64",
+                  "maximum": 7776000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "limits": {
+                  "items": {
+                    "properties": {
+                      "anonymous": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "enum": [
+                          "principal",
+                          "credential",
+                          "address",
+                          "repo"
+                        ],
+                        "type": "string"
+                      },
+                      "response": {
+                        "enum": [
+                          "notify",
+                          "throttle",
+                          "freeze_credential",
+                          "freeze_principal"
+                        ],
+                        "type": "string"
+                      },
+                      "threshold": {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "window_seconds": {
+                        "format": "int64",
+                        "maximum": 604800,
+                        "minimum": 60,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "window_seconds",
+                      "threshold"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 8,
+                  "type": "array"
+                },
+                "match": {
+                  "description": "Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.\n",
+                  "properties": {
+                    "class_detail": {
+                      "additionalProperties": {
+                        "additionalProperties": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "type": "object"
+                      },
+                      "description": "The same, for signals of one class only.",
+                      "type": "object"
+                    },
+                    "classes": {
+                      "description": "At least one for a custom rule; none for a built-in sequence whose first step is a finding.",
+                      "items": {
+                        "enum": [
+                          "git.access",
+                          "git.refused",
+                          "lfs.download",
+                          "registry.pull",
+                          "archive.download",
+                          "api.refused",
+                          "credential.use",
+                          "repo.created",
+                          "repo.exposed",
+                          "credential.created"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "type": "array"
+                    },
+                    "detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "Each detail key's value must be one of these.",
+                      "type": "object"
+                    },
+                    "min_detail": {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "description": "Each key's value, a number, must be at least this.",
+                      "type": "object"
+                    },
+                    "not_detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "No key's value may be one of these.",
+                      "type": "object"
+                    },
+                    "outcome": {
+                      "enum": [
+                        "allowed",
+                        "refused",
+                        "error"
+                      ],
+                      "type": "string"
+                    },
+                    "principal_kinds": {
+                      "items": {
+                        "enum": [
+                          "user",
+                          "bot",
+                          "agent"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "tags": {
+                      "description": "The network must have one of these.",
+                      "items": {
+                        "enum": [
+                          "hosting",
+                          "vpn",
+                          "tor"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "classes"
+                  ],
+                  "type": "object"
+                },
+                "name": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "response": {
+                  "enum": [
+                    "notify",
+                    "throttle",
+                    "freeze_credential",
+                    "freeze_principal"
+                  ],
+                  "type": "string"
+                },
+                "severity": {
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "critical"
+                  ],
+                  "type": "string"
+                },
+                "then": {
+                  "description": "Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.\n",
+                  "properties": {
+                    "class_detail": {
+                      "additionalProperties": {
+                        "additionalProperties": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "type": "object"
+                      },
+                      "description": "The same, for signals of one class only.",
+                      "type": "object"
+                    },
+                    "classes": {
+                      "description": "At least one for a custom rule; none for a built-in sequence whose first step is a finding.",
+                      "items": {
+                        "enum": [
+                          "git.access",
+                          "git.refused",
+                          "lfs.download",
+                          "registry.pull",
+                          "archive.download",
+                          "api.refused",
+                          "credential.use",
+                          "repo.created",
+                          "repo.exposed",
+                          "credential.created"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 10,
+                      "type": "array"
+                    },
+                    "detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "Each detail key's value must be one of these.",
+                      "type": "object"
+                    },
+                    "min_detail": {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "description": "Each key's value, a number, must be at least this.",
+                      "type": "object"
+                    },
+                    "not_detail": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "description": "No key's value may be one of these.",
+                      "type": "object"
+                    },
+                    "outcome": {
+                      "enum": [
+                        "allowed",
+                        "refused",
+                        "error"
+                      ],
+                      "type": "string"
+                    },
+                    "principal_kinds": {
+                      "items": {
+                        "enum": [
+                          "user",
+                          "bot",
+                          "agent"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "tags": {
+                      "description": "The network must have one of these.",
+                      "items": {
+                        "enum": [
+                          "hosting",
+                          "vpn",
+                          "tor"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "classes"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "severity",
+                "response",
+                "match",
+                "limits"
+              ],
+              "type": "object"
+            },
+            "exclusions": {
+              "items": {
+                "maxLength": 100,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "id": {
+              "description": "Unique in the enterprise; never a built-in's, test or sigma.",
+              "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+              "type": "string"
+            },
+            "mode": {
+              "description": "notify when not given."
+            }
+          },
+          "required": [
+            "id",
+            "definition"
+          ],
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "createOrgSecurityRule",
+      "method": "POST",
+      "path": "/orgs/{org}/security/rules"
+    }
+  },
+  {
     "name": "create_pull",
     "title": "Open a pull request",
     "description": "Open a pull request. Both branches must be in this repo. 409 pull_exists when one from head into\nbase is open already.",
@@ -3416,6 +4167,60 @@
     }
   },
   {
+    "name": "delete_enterprise_security_rule",
+    "title": "Delete a custom detection rule",
+    "description": "Delete a custom detection rule. Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "deleteEnterpriseSecurityRule",
+      "method": "DELETE",
+      "path": "/enterprises/{enterprise}/security/rules/{rule_id}"
+    }
+  },
+  {
     "name": "delete_issue_chat_message",
     "title": "Delete a chat message",
     "description": "Delete a chat message. Your own, or anyone's with repo.issues.triage. Its text is hidden at\nonce; it is kept for legal holds and retention.",
@@ -3649,6 +4454,59 @@
       "id": "deleteMilestone",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "delete_org_security_rule",
+    "title": "Delete a custom detection rule",
+    "description": "Delete a custom detection rule. Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "deleteOrgSecurityRule",
+      "method": "DELETE",
+      "path": "/orgs/{org}/security/rules/{rule_id}"
     }
   },
   {
@@ -4830,6 +5688,95 @@
       "id": "enqueuePull",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/pulls/{number}/queue"
+    }
+  },
+  {
+    "name": "export_enterprise_security_rule_sigma",
+    "title": "Export a detection rule as Sigma",
+    "description": "Export a detection rule as Sigma. The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "exportEnterpriseSecurityRuleSigma",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/security/rules/{rule_id}/sigma"
+    }
+  },
+  {
+    "name": "export_org_security_rule_sigma",
+    "title": "Export a detection rule as Sigma",
+    "description": "Export a detection rule as Sigma. The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "exportOrgSecurityRuleSigma",
+      "method": "GET",
+      "path": "/orgs/{org}/security/rules/{rule_id}/sigma"
     }
   },
   {
@@ -6215,6 +7162,51 @@
       "id": "getEnterpriseRuleset",
       "method": "GET",
       "path": "/enterprises/{enterprise}/rulesets/{ruleset_id}"
+    }
+  },
+  {
+    "name": "get_enterprise_security_rule",
+    "title": "Get a detection rule",
+    "description": "Get a detection rule.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "getEnterpriseSecurityRule",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/security/rules/{rule_id}"
     }
   },
   {
@@ -7767,6 +8759,50 @@
       "id": "getOrgRuleset",
       "method": "GET",
       "path": "/orgs/{org}/rulesets/{ruleset_id}"
+    }
+  },
+  {
+    "name": "get_org_security_rule",
+    "title": "Get a detection rule",
+    "description": "Get a detection rule.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "getOrgSecurityRule",
+      "method": "GET",
+      "path": "/orgs/{org}/security/rules/{rule_id}"
     }
   },
   {
@@ -9771,6 +10807,129 @@
     }
   },
   {
+    "name": "import_enterprise_security_rule_sigma",
+    "title": "Import a detection rule from Sigma",
+    "description": "Import a detection rule from Sigma. Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "mode": {
+              "description": "notify when not given."
+            },
+            "sigma": {
+              "description": "Sigma YAML: base rules and their correlations, in the subset GET .../sigma writes.",
+              "maxLength": 65536,
+              "type": "string"
+            }
+          },
+          "required": [
+            "sigma"
+          ],
+          "type": "object"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "importEnterpriseSecurityRuleSigma",
+      "method": "POST",
+      "path": "/enterprises/{enterprise}/security/rules/sigma"
+    }
+  },
+  {
+    "name": "import_org_security_rule_sigma",
+    "title": "Import a detection rule from Sigma",
+    "description": "Import a detection rule from Sigma. Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "mode": {
+              "description": "notify when not given."
+            },
+            "sigma": {
+              "description": "Sigma YAML: base rules and their correlations, in the subset GET .../sigma writes.",
+              "maxLength": 65536,
+              "type": "string"
+            }
+          },
+          "required": [
+            "sigma"
+          ],
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "importOrgSecurityRuleSigma",
+      "method": "POST",
+      "path": "/orgs/{org}/security/rules/sigma"
+    }
+  },
+  {
     "name": "list_actions_caches",
     "title": "List the repo's Actions cache entries",
     "description": "List the repo's Actions cache entries. Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.",
@@ -10776,7 +11935,7 @@
   {
     "name": "list_enterprise_security_rules",
     "title": "List the enterprise's detection rules",
-    "description": "List the enterprise's detection rules. The built-in rules, with the enterprise's mode, thresholds and exclusions for each.",
+    "description": "List the enterprise's detection rules. The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -13510,6 +14669,41 @@
       "id": "listOrgRulesets",
       "method": "GET",
       "path": "/orgs/{org}/rulesets"
+    }
+  },
+  {
+    "name": "list_org_security_rules",
+    "title": "List the detection rules that read the org's signals",
+    "description": "List the detection rules that read the org's signals. The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgSecurityRules",
+      "method": "GET",
+      "path": "/orgs/{org}/security/rules"
     }
   },
   {
@@ -19841,6 +21035,131 @@
     }
   },
   {
+    "name": "test_enterprise_security_rule",
+    "title": "Try a detection rule on past signals",
+    "description": "Try a detection rule on past signals. Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "A rule to try, by id (with thresholds to try instead of its own), or a definition not yet saved.",
+          "properties": {
+            "days": {
+              "description": "How many days back to read; 7 when not given.",
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "definition": {},
+            "rule_id": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "thresholds": {
+              "items": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 8,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "testEnterpriseSecurityRule",
+      "method": "POST",
+      "path": "/enterprises/{enterprise}/security/rules/test"
+    }
+  },
+  {
+    "name": "test_org_security_rule",
+    "title": "Try a detection rule on past signals",
+    "description": "Try a detection rule on past signals. Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "A rule to try, by id (with thresholds to try instead of its own), or a definition not yet saved.",
+          "properties": {
+            "days": {
+              "description": "How many days back to read; 7 when not given.",
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "definition": {},
+            "rule_id": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "thresholds": {
+              "items": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 8,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "testOrgSecurityRule",
+      "method": "POST",
+      "path": "/orgs/{org}/security/rules/test"
+    }
+  },
+  {
     "name": "traverse_graph",
     "title": "Get the subgraph around a code graph node",
     "description": "Get the subgraph around a code graph node. The subgraph around a node: the nodes within `depth` hops, nearest\nfirst, and the edges among them. Read this instead of many files to see\nhow a component is wired. With `diagram=mermaid` it adds a Mermaid\nflowchart of it, declarations grouped by file and inferred edges dashed:\nwith `direction=out` and `edge_kind=calls`, a function's call flow.\n`stale` means the graph changed in the last few minutes and the answer\nmay not include that code yet: ask again shortly for it.",
@@ -20188,7 +21507,7 @@
   {
     "name": "update_enterprise_security_rule",
     "title": "Tune a detection rule",
-    "description": "Tune a detection rule. Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval. Needs a human's approval before it runs.",
+    "description": "Tune a detection rule. Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval. Needs a human's approval before it runs.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -20199,6 +21518,9 @@
         },
         "body": {
           "properties": {
+            "definition": {
+              "description": "A custom rule's new definition, replacing it; built-ins have none to change."
+            },
             "exclusions": {
               "description": "Logins of the enterprise's principals; replaces the list.",
               "items": {
@@ -20891,6 +22213,88 @@
       "id": "updateOrgIssueType",
       "method": "PATCH",
       "path": "/orgs/{org}/issue-types/{type_id}"
+    }
+  },
+  {
+    "name": "update_org_security_rule",
+    "title": "Change one of the org's detection rules",
+    "description": "Change one of the org's detection rules. Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "definition": {
+              "description": "A custom rule's new definition, replacing it; built-ins have none to change."
+            },
+            "exclusions": {
+              "description": "Logins of the enterprise's principals; replaces the list.",
+              "items": {
+                "maxLength": 100,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "mode": {},
+            "thresholds": {
+              "description": "One per limit, in the rule's order; 0 keeps a limit's default. An empty list resets them all.",
+              "items": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 8,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "updateOrgSecurityRule",
+      "method": "PATCH",
+      "path": "/orgs/{org}/security/rules/{rule_id}"
     }
   },
   {

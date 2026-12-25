@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/SecurityRuleParam'
+get:
+  operationId: exportOrgSecurityRuleSigma
+  summary: Export a detection rule as Sigma
+  description: |
+    The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+  tags: [security]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The rule as Sigma YAML.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SigmaRule'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

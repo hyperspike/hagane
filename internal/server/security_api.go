@@ -3,14 +3,12 @@ package server
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
-	"github.com/hyperspike/hagane/internal/detect"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -363,117 +361,6 @@ func (s *Server) ResolveOrgSecurityFinding(ctx context.Context, req api.ResolveO
 		return nil, err
 	}
 	return api.ResolveOrgSecurityFinding200JSONResponse(f), nil
-}
-
-// --- rules ---
-
-func (s *Server) securityRules(ctx context.Context) ([]api.SecurityRule, error) {
-	rows, err := q(ctx).SecurityRuleSettings(ctx)
-	if err != nil {
-		return nil, internalError(err)
-	}
-	set := map[string]db.SecurityRuleSettingsRow{}
-	for _, r := range rows {
-		set[r.RuleID] = r
-	}
-	out := make([]api.SecurityRule, 0, len(detect.Builtins))
-	for i := range detect.Builtins {
-		r := &detect.Builtins[i]
-		row := set[r.ID]
-		ds := detect.Settings{Mode: detect.Mode(row.Mode)}
-		for _, t := range row.Thresholds {
-			ds.Thresholds = append(ds.Thresholds, int(t))
-		}
-		a := api.SecurityRule{Id: r.ID, Name: r.Name, Description: r.Description, Kind: api.SecurityRuleKind(r.Kind),
-			Severity: api.SecurityRuleSeverity(r.Severity), Response: api.SecurityRuleResponse(r.Response),
-			Mode: api.SecurityRuleMode(r.ModeOf(ds)), RecommendedMode: api.SecurityRuleMode(r.DefaultMode),
-			Limits: []api.SecurityRuleLimit{}, Exclusions: row.Exclusions}
-		if a.Exclusions == nil {
-			a.Exclusions = []string{}
-		}
-		if !row.UpdatedAt.IsZero() {
-			a.UpdatedAt = row.UpdatedAt.UTC()
-		}
-		for j, l := range r.Limits {
-			a.Limits = append(a.Limits, api.SecurityRuleLimit{Group: api.SecurityRuleLimitGroup(l.Group), WindowSeconds: int64(l.Window / time.Second),
-				Threshold: r.ThresholdOf(j, ds), DefaultThreshold: l.Threshold, Anonymous: l.Anonymous, Response: string(l.Response)})
-		}
-		out = append(out, a)
-	}
-	return out, nil
-}
-
-func (s *Server) ListEnterpriseSecurityRules(ctx context.Context, req api.ListEnterpriseSecurityRulesRequestObject) (api.ListEnterpriseSecurityRulesResponseObject, error) {
-	if _, err := enterpriseID(ctx, req.Enterprise); err != nil {
-		return nil, err
-	}
-	rules, err := s.securityRules(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return api.ListEnterpriseSecurityRules200JSONResponse{Items: rules}, nil
-}
-
-func (s *Server) UpdateEnterpriseSecurityRule(ctx context.Context, req api.UpdateEnterpriseSecurityRuleRequestObject) (api.UpdateEnterpriseSecurityRuleResponseObject, error) {
-	eid, err := enterpriseID(ctx, req.Enterprise)
-	if err != nil {
-		return nil, err
-	}
-	rule, ok := detect.Builtin(req.RuleId)
-	if !ok {
-		return nil, problem(http.StatusNotFound, "not_found", "No such rule.")
-	}
-	p := db.SetSecurityRuleParams{Rule: rule.ID, At: s.now()}
-	detail := map[string]any{"rule": rule.ID}
-	if b := req.Body; b != nil {
-		if b.Mode != nil {
-			m := string(*b.Mode)
-			p.Mode, detail["mode"] = &m, m
-		}
-		if b.Thresholds != nil {
-			if len(*b.Thresholds) == 0 {
-				p.ClearThresholds = true
-			} else if len(*b.Thresholds) > len(rule.Limits) {
-				return nil, problem(http.StatusBadRequest, "invalid_thresholds", "The rule has "+strconv.Itoa(len(rule.Limits))+" limits.")
-			}
-			p.Thresholds = []int32{}
-			for _, t := range *b.Thresholds {
-				if t < 0 || t > 1_000_000 {
-					return nil, problem(http.StatusBadRequest, "invalid_thresholds", "A threshold is from 0 (the default) to 1000000.")
-				}
-				p.Thresholds = append(p.Thresholds, int32(t))
-			}
-			detail["thresholds"] = *b.Thresholds
-		}
-		if b.Exclusions != nil {
-			if len(*b.Exclusions) > 100 {
-				return nil, problem(http.StatusBadRequest, "invalid_exclusions", "A rule excludes at most 100 principals.")
-			}
-			p.Exclusions, detail["exclusions"] = append([]string{}, *b.Exclusions...), *b.Exclusions
-		}
-	}
-	r, err := q(ctx).SetSecurityRule(ctx, p)
-	if err != nil {
-		return nil, internalError(err)
-	}
-	switch {
-	case r == "forbidden":
-		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's security writers change its rules.")
-	case strings.HasPrefix(r, "unknown:"):
-		return nil, problem(http.StatusBadRequest, "invalid_exclusions", "The enterprise has no principal "+strings.TrimPrefix(r, "unknown:")+".")
-	}
-	st := stateFrom(ctx)
-	st.resource, st.detail = "enterprise:"+eid.String(), detail
-	rules, err := s.securityRules(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, a := range rules {
-		if a.Id == rule.ID {
-			return api.UpdateEnterpriseSecurityRule200JSONResponse(a), nil
-		}
-	}
-	return nil, internalError(nil)
 }
 
 // --- members' credentials ---

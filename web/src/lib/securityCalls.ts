@@ -111,3 +111,58 @@ export function memberSightings(s: SecurityScope, actor: string): Promise<Sighti
 }
 
 export const scopeKey = (s: SecurityScope) => (s.kind === "enterprise" ? `e:${s.slug}` : `o:${s.login}`);
+
+// --- rules ---
+
+type Rule = components["schemas"]["SecurityRule"];
+type RuleList = components["schemas"]["SecurityRuleList"];
+type UpdateRule = components["schemas"]["UpdateSecurityRule"];
+type TestRule = components["schemas"]["TestSecurityRule"];
+type TestResult = components["schemas"]["SecurityRuleTestResult"];
+type Sigma = components["schemas"]["SigmaRule"];
+type Mode = components["schemas"]["SecurityRuleMode"];
+
+export function listRules(s: SecurityScope): Promise<RuleList> {
+  return s.kind === "enterprise"
+    ? call(api.GET("/enterprises/{enterprise}/security/rules", { params: { path: { enterprise: s.slug } } }))
+    : call(api.GET("/orgs/{org}/security/rules", { params: { path: { org: s.login } } }));
+}
+
+/** Changes a rule: the rule, or null when an agent's change waits for approval. */
+export async function updateRule(s: SecurityScope, id: string, body: UpdateRule): Promise<Rule | null> {
+  const res =
+    s.kind === "enterprise"
+      ? await api.PATCH("/enterprises/{enterprise}/security/rules/{rule_id}", { params: { path: { enterprise: s.slug, rule_id: id } }, body })
+      : await api.PATCH("/orgs/{org}/security/rules/{rule_id}", { params: { path: { org: s.login, rule_id: id } }, body });
+  if (res.response.status === 202) return null;
+  return call(Promise.resolve(res)) as Promise<Rule>;
+}
+
+export function deleteRule(s: SecurityScope, id: string): Promise<void> {
+  return s.kind === "enterprise"
+    ? done(api.DELETE("/enterprises/{enterprise}/security/rules/{rule_id}", { params: { path: { enterprise: s.slug, rule_id: id } } }))
+    : done(api.DELETE("/orgs/{org}/security/rules/{rule_id}", { params: { path: { org: s.login, rule_id: id } } }));
+}
+
+export function testRule(s: SecurityScope, body: TestRule): Promise<TestResult> {
+  return s.kind === "enterprise"
+    ? call(api.POST("/enterprises/{enterprise}/security/rules/test", { params: { path: { enterprise: s.slug } }, body }))
+    : call(api.POST("/orgs/{org}/security/rules/test", { params: { path: { org: s.login } }, body }));
+}
+
+export function exportSigma(s: SecurityScope, id: string): Promise<Sigma> {
+  return s.kind === "enterprise"
+    ? call(api.GET("/enterprises/{enterprise}/security/rules/{rule_id}/sigma", { params: { path: { enterprise: s.slug, rule_id: id } } }))
+    : call(api.GET("/orgs/{org}/security/rules/{rule_id}/sigma", { params: { path: { org: s.login, rule_id: id } } }));
+}
+
+/** Imports a Sigma rule: the rule, or null when it waits for approval. */
+export async function importSigma(s: SecurityScope, sigma: string, mode?: Mode): Promise<Rule | null> {
+  const body = { sigma, ...(mode ? { mode } : {}) };
+  const res =
+    s.kind === "enterprise"
+      ? await api.POST("/enterprises/{enterprise}/security/rules/sigma", { params: { path: { enterprise: s.slug } }, body })
+      : await api.POST("/orgs/{org}/security/rules/sigma", { params: { path: { org: s.login } }, body });
+  if (res.response.status === 202) return null;
+  return call(Promise.resolve(res)) as Promise<Rule>;
+}

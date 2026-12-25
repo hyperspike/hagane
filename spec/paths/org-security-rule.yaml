@@ -1,0 +1,64 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/SecurityRuleParam'
+get:
+  operationId: getOrgSecurityRule
+  summary: Get a detection rule
+  tags: [security]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateOrgSecurityRule
+  summary: Change one of the org's detection rules
+  description: |
+    Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+  tags: [security]
+  x-permission: org.security.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: security.rule.updated}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateSecurityRule'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '200':
+      description: The rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteOrgSecurityRule
+  summary: Delete a custom detection rule
+  description: |
+    Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+  tags: [security]
+  x-permission: org.security.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: security.rule.deleted}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '204': {description: Deleted.}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

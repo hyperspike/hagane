@@ -1,11 +1,26 @@
 parameters:
   - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
   - $ref: '../openapi.yaml#/components/parameters/SecurityRuleParam'
+get:
+  operationId: getEnterpriseSecurityRule
+  summary: Get a detection rule
+  tags: [security]
+  x-permission: enterprise.security.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 patch:
   operationId: updateEnterpriseSecurityRule
   summary: Tune a detection rule
   description: |
-    Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+    Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
   tags: [security]
   x-permission: enterprise.security.write
   x-surface: both
@@ -26,5 +41,24 @@ patch:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteEnterpriseSecurityRule
+  summary: Delete a custom detection rule
+  description: |
+    Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+  tags: [security]
+  x-permission: enterprise.security.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: security.rule.deleted}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '204': {description: Deleted.}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

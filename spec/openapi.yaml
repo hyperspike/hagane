@@ -297,6 +297,22 @@ paths:
     $ref: paths/enterprise-security-rules.yaml
   /enterprises/{enterprise}/security/rules/{rule_id}:
     $ref: paths/enterprise-security-rule.yaml
+  /enterprises/{enterprise}/security/rules/test:
+    $ref: paths/enterprise-security-rules-test.yaml
+  /enterprises/{enterprise}/security/rules/sigma:
+    $ref: paths/enterprise-security-rules-sigma.yaml
+  /enterprises/{enterprise}/security/rules/{rule_id}/sigma:
+    $ref: paths/enterprise-security-rule-sigma.yaml
+  /orgs/{org}/security/rules:
+    $ref: paths/org-security-rules.yaml
+  /orgs/{org}/security/rules/test:
+    $ref: paths/org-security-rules-test.yaml
+  /orgs/{org}/security/rules/sigma:
+    $ref: paths/org-security-rules-sigma.yaml
+  /orgs/{org}/security/rules/{rule_id}:
+    $ref: paths/org-security-rule.yaml
+  /orgs/{org}/security/rules/{rule_id}/sigma:
+    $ref: paths/org-security-rule-sigma.yaml
   /user/security:
     $ref: paths/user-security.yaml
   /user/security/findings:
@@ -2792,6 +2808,24 @@ components:
       $ref: components/security.yaml#/SecurityRuleList
     UpdateSecurityRule:
       $ref: components/security.yaml#/UpdateSecurityRule
+    SecurityRuleMatch:
+      $ref: components/security.yaml#/SecurityRuleMatch
+    SecurityRuleBody:
+      $ref: components/security.yaml#/SecurityRuleBody
+    SecurityRuleLimitBody:
+      $ref: components/security.yaml#/SecurityRuleLimitBody
+    CreateSecurityRule:
+      $ref: components/security.yaml#/CreateSecurityRule
+    ImportSigmaRule:
+      $ref: components/security.yaml#/ImportSigmaRule
+    SigmaRule:
+      $ref: components/security.yaml#/SigmaRule
+    TestSecurityRule:
+      $ref: components/security.yaml#/TestSecurityRule
+    SecurityRuleTestResult:
+      $ref: components/security.yaml#/SecurityRuleTestResult
+    SecurityRuleTestFinding:
+      $ref: components/security.yaml#/SecurityRuleTestFinding
     MemberCredential:
       $ref: components/security.yaml#/MemberCredential
     MemberCredentialList:

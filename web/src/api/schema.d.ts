@@ -1868,11 +1868,15 @@ export interface paths {
         };
         /**
          * List the enterprise's detection rules
-         * @description The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+         * @description The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
          */
         get: operations["listEnterpriseSecurityRules"];
         put?: never;
-        post?: never;
+        /**
+         * Make a custom detection rule
+         * @description A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+         */
+        post: operations["createEnterpriseSecurityRule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1890,17 +1894,213 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** Get a detection rule */
+        get: operations["getEnterpriseSecurityRule"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a custom detection rule
+         * @description Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+         */
+        delete: operations["deleteEnterpriseSecurityRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Tune a detection rule
+         * @description Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
+         */
+        patch: operations["updateEnterpriseSecurityRule"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
         get?: never;
+        put?: never;
+        /**
+         * Try a detection rule on past signals
+         * @description Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+         */
+        post: operations["testEnterpriseSecurityRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/rules/sigma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a detection rule from Sigma
+         * @description Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+         */
+        post: operations["importEnterpriseSecurityRuleSigma"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/security/rules/{rule_id}/sigma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Export a detection rule as Sigma
+         * @description The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+         */
+        get: operations["exportEnterpriseSecurityRuleSigma"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
         /**
-         * Tune a detection rule
-         * @description Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+         * List the detection rules that read the org's signals
+         * @description The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
          */
-        patch: operations["updateEnterpriseSecurityRule"];
+        get: operations["listOrgSecurityRules"];
+        put?: never;
+        /**
+         * Make a custom detection rule
+         * @description A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+         */
+        post: operations["createOrgSecurityRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try a detection rule on past signals
+         * @description Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+         */
+        post: operations["testOrgSecurityRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/rules/sigma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a detection rule from Sigma
+         * @description Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+         */
+        post: operations["importOrgSecurityRuleSigma"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/security/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a detection rule */
+        get: operations["getOrgSecurityRule"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a custom detection rule
+         * @description Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+         */
+        delete: operations["deleteOrgSecurityRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Change one of the org's detection rules
+         * @description Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+         */
+        patch: operations["updateOrgSecurityRule"];
+        trace?: never;
+    };
+    "/orgs/{org}/security/rules/{rule_id}/sigma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Export a detection rule as Sigma
+         * @description The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+         */
+        get: operations["exportOrgSecurityRuleSigma"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/user/security": {
@@ -17412,6 +17612,14 @@ export interface components {
          */
         SecurityRule: {
             id: string;
+            /** @description An enterprise's or org's own rule, not a built-in. */
+            custom: boolean;
+            /** @description The org whose rule it is; empty for the enterprise's and built-ins. */
+            org: string;
+            match: components["schemas"]["SecurityRuleMatch"];
+            /** @description What a distinct rule counts, or a first_seen rule compares. */
+            field?: string;
+            then?: components["schemas"]["SecurityRuleMatch"];
             name: string;
             description: string;
             /** @enum {string} */
@@ -17446,11 +17654,123 @@ export interface components {
             items: components["schemas"]["SecurityRule"][];
         };
         UpdateSecurityRule: {
+            /** @description A custom rule's new definition, replacing it; built-ins have none to change. */
+            definition?: components["schemas"]["SecurityRuleBody"];
             mode?: components["schemas"]["SecurityRuleMode"];
             /** @description One per limit, in the rule's order; 0 keeps a limit's default. An empty list resets them all. */
             thresholds?: number[];
             /** @description Logins of the enterprise's principals; replaces the list. */
             exclusions?: string[];
+        };
+        /** @description Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds. */
+        SecurityRuleMatch: {
+            /** @description At least one for a custom rule; none for a built-in sequence whose first step is a finding. */
+            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created")[];
+            /** @enum {string} */
+            outcome?: "allowed" | "refused" | "error";
+            /** @description Each detail key's value must be one of these. */
+            detail?: {
+                [key: string]: string[];
+            };
+            /** @description The same, for signals of one class only. */
+            class_detail?: {
+                [key: string]: {
+                    [key: string]: string[];
+                };
+            };
+            /** @description No key's value may be one of these. */
+            not_detail?: {
+                [key: string]: string[];
+            };
+            /** @description Each key's value, a number, must be at least this. */
+            min_detail?: {
+                [key: string]: number;
+            };
+            principal_kinds?: ("user" | "bot" | "agent")[];
+            /** @description The network must have one of these. */
+            tags?: ("hosting" | "vpn" | "tor")[];
+        };
+        /** @description A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo). */
+        SecurityRuleBody: {
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            kind: "threshold" | "distinct" | "first_seen" | "sequence" | "travel";
+            /** @enum {string} */
+            severity: "low" | "medium" | "high" | "critical";
+            /** @enum {string} */
+            response: "notify" | "throttle" | "freeze_credential" | "freeze_principal";
+            match: components["schemas"]["SecurityRuleMatch"];
+            field?: string;
+            then?: components["schemas"]["SecurityRuleMatch"];
+            limits: components["schemas"]["SecurityRuleLimitBody"][];
+            /** Format: int64 */
+            learning_seconds?: number;
+        };
+        SecurityRuleLimitBody: {
+            /** @enum {string} */
+            group: "principal" | "credential" | "address" | "repo";
+            /** Format: int64 */
+            window_seconds: number;
+            threshold: number;
+            anonymous?: boolean;
+            /** @enum {string} */
+            response?: "notify" | "throttle" | "freeze_credential" | "freeze_principal";
+        };
+        CreateSecurityRule: {
+            /** @description Unique in the enterprise; never a built-in's, test or sigma. */
+            id: string;
+            definition: components["schemas"]["SecurityRuleBody"];
+            /** @description notify when not given. */
+            mode?: components["schemas"]["SecurityRuleMode"];
+            exclusions?: string[];
+        };
+        ImportSigmaRule: {
+            /** @description Sigma YAML: base rules and their correlations, in the subset GET .../sigma writes. */
+            sigma: string;
+            /** @description notify when not given. */
+            mode?: components["schemas"]["SecurityRuleMode"];
+        };
+        SigmaRule: {
+            sigma: string;
+        };
+        /** @description A rule to try, by id (with thresholds to try instead of its own), or a definition not yet saved. */
+        TestSecurityRule: {
+            rule_id?: string;
+            definition?: components["schemas"]["SecurityRuleBody"];
+            thresholds?: number[];
+            /** @description How many days back to read; 7 when not given. */
+            days?: number;
+        };
+        /** @description What the rule would have raised over the days read. Nothing is raised, frozen or told. */
+        SecurityRuleTestResult: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            until: string;
+            /** Format: int64 */
+            signals_read: number;
+            /** @description More signals than a test reads (200000): the newest were left out. */
+            truncated: boolean;
+            /** @description How many times a limit was crossed. */
+            hits: number;
+            /** @description The findings it would have raised, newest first, at most 50. */
+            findings: components["schemas"]["SecurityRuleTestFinding"][];
+        };
+        SecurityRuleTestFinding: {
+            group: string;
+            actor: string;
+            actor_kind: string;
+            /** Format: date-time */
+            first_at: string;
+            /** Format: date-time */
+            last_at: string;
+            count: number;
+            threshold: number;
+            summary: {
+                [key: string]: unknown;
+            };
+            signals: number[];
         };
         MemberCredential: {
             /** Format: uuid */
@@ -22068,6 +22388,96 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    createEnterpriseSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityRule"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteEnterpriseSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     updateEnterpriseSecurityRule: {
         parameters: {
             query?: never;
@@ -22100,6 +22510,336 @@ export interface operations {
             202: components["responses"]["ApprovalRequiredResponse"];
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    testEnterpriseSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSecurityRule"];
+            };
+        };
+        responses: {
+            /** @description What it would have raised. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRuleTestResult"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    importEnterpriseSecurityRuleSigma: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportSigmaRule"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    exportEnterpriseSecurityRuleSigma: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule as Sigma YAML. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigmaRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgSecurityRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityRule"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    testOrgSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSecurityRule"];
+            };
+        };
+        responses: {
+            /** @description What it would have raised. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRuleTestResult"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    importOrgSecurityRuleSigma: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportSigmaRule"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgSecurityRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSecurityRule"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityRule"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    exportOrgSecurityRuleSigma: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: components["parameters"]["SecurityRuleParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule as Sigma YAML. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigmaRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

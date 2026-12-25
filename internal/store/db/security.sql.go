@@ -46,6 +46,22 @@ func (q *Queries) DecideFinding(ctx context.Context, arg DecideFindingParams) (D
 	return i, err
 }
 
+const deleteSecurityRule = `-- name: DeleteSecurityRule :one
+SELECT hagane_delete_security_rule($1::uuid, $2::text)::text AS result
+`
+
+type DeleteSecurityRuleParams struct {
+	OrgID  *uuid.UUID
+	RuleID string
+}
+
+func (q *Queries) DeleteSecurityRule(ctx context.Context, arg DeleteSecurityRuleParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteSecurityRule, arg.OrgID, arg.RuleID)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const findingFreeze = `-- name: FindingFreeze :one
 SELECT hagane_finding_freeze($1::uuid, $2::text, $3::uuid, $4::timestamptz)::text AS done
 `
@@ -283,6 +299,36 @@ func (q *Queries) MySecurityNotices(ctx context.Context, lim int32) ([]MySecurit
 	return items, nil
 }
 
+const putSecurityRule = `-- name: PutSecurityRule :one
+SELECT hagane_put_security_rule($1::uuid, $2::text, $3::jsonb,
+  $4::text, $5::text[], $6::boolean, $7::timestamptz)::text AS result
+`
+
+type PutSecurityRuleParams struct {
+	OrgID      *uuid.UUID
+	RuleID     string
+	Definition []byte
+	Mode       *string
+	Exclusions []string
+	CreateRule bool
+	At         time.Time
+}
+
+func (q *Queries) PutSecurityRule(ctx context.Context, arg PutSecurityRuleParams) (string, error) {
+	row := q.db.QueryRow(ctx, putSecurityRule,
+		arg.OrgID,
+		arg.RuleID,
+		arg.Definition,
+		arg.Mode,
+		arg.Exclusions,
+		arg.CreateRule,
+		arg.At,
+	)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const raiseFinding = `-- name: RaiseFinding :one
 SELECT f.id::uuid AS id, f.raised::boolean AS raised
 FROM hagane_raise_finding($1::uuid, $2::uuid, $3::text, $4::text,
@@ -435,6 +481,50 @@ func (q *Queries) SecurityCredential(ctx context.Context, id uuid.UUID) (Securit
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const securityCustomRules = `-- name: SecurityCustomRules :many
+SELECT org_login::text AS org_login, id::text AS id, definition::jsonb AS definition, mode::text AS mode,
+  exclusions::text[] AS exclusions, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at
+FROM hagane_security_rules($1::uuid)
+`
+
+type SecurityCustomRulesRow struct {
+	OrgLogin   string
+	ID         string
+	Definition []byte
+	Mode       string
+	Exclusions []string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) SecurityCustomRules(ctx context.Context, orgID *uuid.UUID) ([]SecurityCustomRulesRow, error) {
+	rows, err := q.db.Query(ctx, securityCustomRules, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SecurityCustomRulesRow{}
+	for rows.Next() {
+		var i SecurityCustomRulesRow
+		if err := rows.Scan(
+			&i.OrgLogin,
+			&i.ID,
+			&i.Definition,
+			&i.Mode,
+			&i.Exclusions,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const securityExempt = `-- name: SecurityExempt :many
@@ -700,6 +790,90 @@ func (q *Queries) SecurityRuleSettingsAll(ctx context.Context) ([]SecurityRuleSe
 			&i.Mode,
 			&i.Thresholds,
 			&i.Exclusions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const securityRuleSettingsFor = `-- name: SecurityRuleSettingsFor :many
+SELECT rule_id::text AS rule_id, mode::text AS mode, thresholds::integer[] AS thresholds, exclusions::text[] AS exclusions,
+  updated_at::timestamptz AS updated_at
+FROM hagane_security_rule_settings_for($1::uuid)
+`
+
+type SecurityRuleSettingsForRow struct {
+	RuleID     string
+	Mode       string
+	Thresholds []int32
+	Exclusions []string
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) SecurityRuleSettingsFor(ctx context.Context, orgID uuid.UUID) ([]SecurityRuleSettingsForRow, error) {
+	rows, err := q.db.Query(ctx, securityRuleSettingsFor, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SecurityRuleSettingsForRow{}
+	for rows.Next() {
+		var i SecurityRuleSettingsForRow
+		if err := rows.Scan(
+			&i.RuleID,
+			&i.Mode,
+			&i.Thresholds,
+			&i.Exclusions,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const securityRulesAll = `-- name: SecurityRulesAll :many
+SELECT enterprise_id::uuid AS enterprise_id, coalesce(org_id, '00000000-0000-0000-0000-000000000000')::uuid AS org_id, id::text AS id, definition::jsonb AS definition,
+  mode::text AS mode, exclusions::uuid[] AS exclusions, updated_at::timestamptz AS updated_at
+FROM hagane_security_rules_all() ORDER BY enterprise_id, id
+`
+
+type SecurityRulesAllRow struct {
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	ID           string
+	Definition   []byte
+	Mode         string
+	Exclusions   []uuid.UUID
+	UpdatedAt    time.Time
+}
+
+func (q *Queries) SecurityRulesAll(ctx context.Context) ([]SecurityRulesAllRow, error) {
+	rows, err := q.db.Query(ctx, securityRulesAll)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SecurityRulesAllRow{}
+	for rows.Next() {
+		var i SecurityRulesAllRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.OrgID,
+			&i.ID,
+			&i.Definition,
+			&i.Mode,
+			&i.Exclusions,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -4,7 +4,7 @@ get:
   operationId: listEnterpriseSecurityRules
   summary: List the enterprise's detection rules
   description: |
-    The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+    The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
   tags: [security]
   x-permission: enterprise.security.read
   x-surface: both
@@ -15,5 +15,33 @@ get:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRuleList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createEnterpriseSecurityRule
+  summary: Make a custom detection rule
+  description: |
+    A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+  tags: [security]
+  x-permission: enterprise.security.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: security.rule.created}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateSecurityRule'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '201':
+      description: The rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1891,6 +1891,19 @@ type SecurityNotice struct {
 	Email       string
 }
 
+type SecurityRule struct {
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	ID           string
+	Definition   []byte
+	Mode         string
+	Exclusions   []uuid.UUID
+	CreatedAt    time.Time
+	CreatedBy    *uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    *uuid.UUID
+}
+
 type SecurityRuleSetting struct {
 	EnterpriseID uuid.UUID
 	RuleID       string

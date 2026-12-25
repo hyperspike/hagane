@@ -96,3 +96,25 @@ FROM hagane_security_notices_due(sqlc.arg(lim)::int) AS n;
 
 -- name: SecurityNoticesSent :exec
 SELECT hagane_security_notices_sent(sqlc.arg(ids)::uuid[]);
+
+-- name: SecurityCustomRules :many
+SELECT org_login::text AS org_login, id::text AS id, definition::jsonb AS definition, mode::text AS mode,
+  exclusions::text[] AS exclusions, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at
+FROM hagane_security_rules(sqlc.narg(org_id)::uuid);
+
+-- name: PutSecurityRule :one
+SELECT hagane_put_security_rule(sqlc.narg(org_id)::uuid, sqlc.arg(rule_id)::text, sqlc.narg(definition)::jsonb,
+  sqlc.narg(mode)::text, sqlc.narg(exclusions)::text[], sqlc.arg(create_rule)::boolean, sqlc.arg(at)::timestamptz)::text AS result;
+
+-- name: DeleteSecurityRule :one
+SELECT hagane_delete_security_rule(sqlc.narg(org_id)::uuid, sqlc.arg(rule_id)::text)::text AS result;
+
+-- name: SecurityRulesAll :many
+SELECT enterprise_id::uuid AS enterprise_id, coalesce(org_id, '00000000-0000-0000-0000-000000000000')::uuid AS org_id, id::text AS id, definition::jsonb AS definition,
+  mode::text AS mode, exclusions::uuid[] AS exclusions, updated_at::timestamptz AS updated_at
+FROM hagane_security_rules_all() ORDER BY enterprise_id, id;
+
+-- name: SecurityRuleSettingsFor :many
+SELECT rule_id::text AS rule_id, mode::text AS mode, thresholds::integer[] AS thresholds, exclusions::text[] AS exclusions,
+  updated_at::timestamptz AS updated_at
+FROM hagane_security_rule_settings_for(sqlc.arg(org_id)::uuid);

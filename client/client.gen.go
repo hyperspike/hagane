@@ -2952,6 +2952,81 @@ func (e SecurityRuleSeverity) Valid() bool {
 	}
 }
 
+// Defines values for SecurityRuleBodyKind.
+const (
+	DefDistinct  SecurityRuleBodyKind = "distinct"
+	DefFirstSeen SecurityRuleBodyKind = "first_seen"
+	DefSequence  SecurityRuleBodyKind = "sequence"
+	DefThreshold SecurityRuleBodyKind = "threshold"
+	DefTravel    SecurityRuleBodyKind = "travel"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleBodyKind enum.
+func (e SecurityRuleBodyKind) Valid() bool {
+	switch e {
+	case DefDistinct:
+		return true
+	case DefFirstSeen:
+		return true
+	case DefSequence:
+		return true
+	case DefThreshold:
+		return true
+	case DefTravel:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleBodyResponse.
+const (
+	SecurityRuleBodyResponseFreezeCredential SecurityRuleBodyResponse = "freeze_credential"
+	SecurityRuleBodyResponseFreezePrincipal  SecurityRuleBodyResponse = "freeze_principal"
+	SecurityRuleBodyResponseNotify           SecurityRuleBodyResponse = "notify"
+	SecurityRuleBodyResponseThrottle         SecurityRuleBodyResponse = "throttle"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleBodyResponse enum.
+func (e SecurityRuleBodyResponse) Valid() bool {
+	switch e {
+	case SecurityRuleBodyResponseFreezeCredential:
+		return true
+	case SecurityRuleBodyResponseFreezePrincipal:
+		return true
+	case SecurityRuleBodyResponseNotify:
+		return true
+	case SecurityRuleBodyResponseThrottle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleBodySeverity.
+const (
+	SecurityRuleBodySeverityCritical SecurityRuleBodySeverity = "critical"
+	SecurityRuleBodySeverityHigh     SecurityRuleBodySeverity = "high"
+	SecurityRuleBodySeverityLow      SecurityRuleBodySeverity = "low"
+	SecurityRuleBodySeverityMedium   SecurityRuleBodySeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleBodySeverity enum.
+func (e SecurityRuleBodySeverity) Valid() bool {
+	switch e {
+	case SecurityRuleBodySeverityCritical:
+		return true
+	case SecurityRuleBodySeverityHigh:
+		return true
+	case SecurityRuleBodySeverityLow:
+		return true
+	case SecurityRuleBodySeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SecurityRuleLimitGroup.
 const (
 	SecurityRuleLimitGroupAddress    SecurityRuleLimitGroup = "address"
@@ -2970,6 +3045,159 @@ func (e SecurityRuleLimitGroup) Valid() bool {
 	case SecurityRuleLimitGroupPrincipal:
 		return true
 	case SecurityRuleLimitGroupRepo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleLimitBodyGroup.
+const (
+	SecurityRuleLimitBodyGroupAddress    SecurityRuleLimitBodyGroup = "address"
+	SecurityRuleLimitBodyGroupCredential SecurityRuleLimitBodyGroup = "credential"
+	SecurityRuleLimitBodyGroupPrincipal  SecurityRuleLimitBodyGroup = "principal"
+	SecurityRuleLimitBodyGroupRepo       SecurityRuleLimitBodyGroup = "repo"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleLimitBodyGroup enum.
+func (e SecurityRuleLimitBodyGroup) Valid() bool {
+	switch e {
+	case SecurityRuleLimitBodyGroupAddress:
+		return true
+	case SecurityRuleLimitBodyGroupCredential:
+		return true
+	case SecurityRuleLimitBodyGroupPrincipal:
+		return true
+	case SecurityRuleLimitBodyGroupRepo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleLimitBodyResponse.
+const (
+	SecurityRuleLimitBodyResponseFreezeCredential SecurityRuleLimitBodyResponse = "freeze_credential"
+	SecurityRuleLimitBodyResponseFreezePrincipal  SecurityRuleLimitBodyResponse = "freeze_principal"
+	SecurityRuleLimitBodyResponseNotify           SecurityRuleLimitBodyResponse = "notify"
+	SecurityRuleLimitBodyResponseThrottle         SecurityRuleLimitBodyResponse = "throttle"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleLimitBodyResponse enum.
+func (e SecurityRuleLimitBodyResponse) Valid() bool {
+	switch e {
+	case SecurityRuleLimitBodyResponseFreezeCredential:
+		return true
+	case SecurityRuleLimitBodyResponseFreezePrincipal:
+		return true
+	case SecurityRuleLimitBodyResponseNotify:
+		return true
+	case SecurityRuleLimitBodyResponseThrottle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleMatchClasses.
+const (
+	MatchAPIRefused        SecurityRuleMatchClasses = "api.refused"
+	MatchArchiveDownload   SecurityRuleMatchClasses = "archive.download"
+	MatchCredentialCreated SecurityRuleMatchClasses = "credential.created"
+	MatchCredentialUse     SecurityRuleMatchClasses = "credential.use"
+	MatchGitAccess         SecurityRuleMatchClasses = "git.access"
+	MatchGitRefused        SecurityRuleMatchClasses = "git.refused"
+	MatchLFSDownload       SecurityRuleMatchClasses = "lfs.download"
+	MatchRegistryPull      SecurityRuleMatchClasses = "registry.pull"
+	MatchRepoCreated       SecurityRuleMatchClasses = "repo.created"
+	MatchRepoExposed       SecurityRuleMatchClasses = "repo.exposed"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleMatchClasses enum.
+func (e SecurityRuleMatchClasses) Valid() bool {
+	switch e {
+	case MatchAPIRefused:
+		return true
+	case MatchArchiveDownload:
+		return true
+	case MatchCredentialCreated:
+		return true
+	case MatchCredentialUse:
+		return true
+	case MatchGitAccess:
+		return true
+	case MatchGitRefused:
+		return true
+	case MatchLFSDownload:
+		return true
+	case MatchRegistryPull:
+		return true
+	case MatchRepoCreated:
+		return true
+	case MatchRepoExposed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleMatchOutcome.
+const (
+	SecurityRuleMatchOutcomeAllowed SecurityRuleMatchOutcome = "allowed"
+	SecurityRuleMatchOutcomeError   SecurityRuleMatchOutcome = "error"
+	SecurityRuleMatchOutcomeRefused SecurityRuleMatchOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleMatchOutcome enum.
+func (e SecurityRuleMatchOutcome) Valid() bool {
+	switch e {
+	case SecurityRuleMatchOutcomeAllowed:
+		return true
+	case SecurityRuleMatchOutcomeError:
+		return true
+	case SecurityRuleMatchOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleMatchPrincipalKinds.
+const (
+	SecurityRuleMatchPrincipalKindsAgent SecurityRuleMatchPrincipalKinds = "agent"
+	SecurityRuleMatchPrincipalKindsBot   SecurityRuleMatchPrincipalKinds = "bot"
+	SecurityRuleMatchPrincipalKindsUser  SecurityRuleMatchPrincipalKinds = "user"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleMatchPrincipalKinds enum.
+func (e SecurityRuleMatchPrincipalKinds) Valid() bool {
+	switch e {
+	case SecurityRuleMatchPrincipalKindsAgent:
+		return true
+	case SecurityRuleMatchPrincipalKindsBot:
+		return true
+	case SecurityRuleMatchPrincipalKindsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityRuleMatchTags.
+const (
+	Hosting SecurityRuleMatchTags = "hosting"
+	Tor     SecurityRuleMatchTags = "tor"
+	Vpn     SecurityRuleMatchTags = "vpn"
+)
+
+// Valid indicates whether the value is a known member of the SecurityRuleMatchTags enum.
+func (e SecurityRuleMatchTags) Valid() bool {
+	switch e {
+	case Hosting:
+		return true
+	case Tor:
+		return true
+	case Vpn:
 		return true
 	default:
 		return false
@@ -7088,6 +7316,19 @@ type CreateRunnerToken struct {
 	ExpiresIn *int `json:"expires_in,omitempty"`
 }
 
+// CreateSecurityRule defines model for CreateSecurityRule.
+type CreateSecurityRule struct {
+	// Definition A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+	Definition SecurityRuleBody `json:"definition"`
+	Exclusions *[]string        `json:"exclusions,omitempty"`
+
+	// Id Unique in the enterprise; never a built-in's, test or sigma.
+	Id string `json:"id"`
+
+	// Mode notify when not given.
+	Mode *SecurityRuleMode `json:"mode,omitempty"`
+}
+
 // CreateTeam defines model for CreateTeam.
 type CreateTeam struct {
 	Description *string `json:"description,omitempty"`
@@ -9497,6 +9738,15 @@ type ImportReport struct {
 	// SubIssues Its issues' sub-issues, in any repo.
 	SubIssues *ImportCount    `json:"sub_issues,omitempty"`
 	Tags      *ImportRefCount `json:"tags,omitempty"`
+}
+
+// ImportSigmaRule defines model for ImportSigmaRule.
+type ImportSigmaRule struct {
+	// Mode notify when not given.
+	Mode *SecurityRuleMode `json:"mode,omitempty"`
+
+	// Sigma Sigma YAML: base rules and their correlations, in the subset GET .../sigma writes.
+	Sigma string `json:"sigma"`
 }
 
 // ImportSource defines model for ImportSource.
@@ -12495,19 +12745,33 @@ type SecurityNoticeReason string
 // (security-signals.md §4.3). Built-ins run in notify until they're tuned:
 // recommended_mode is where each goes after.
 type SecurityRule struct {
+	// Custom An enterprise's or org's own rule, not a built-in.
+	Custom      bool   `json:"custom"`
 	Description string `json:"description"`
 
 	// Exclusions Logins of the principals it never fires for.
-	Exclusions      []string             `json:"exclusions"`
-	Id              string               `json:"id"`
-	Kind            SecurityRuleKind     `json:"kind"`
-	Limits          []SecurityRuleLimit  `json:"limits"`
-	Mode            SecurityRuleMode     `json:"mode"`
-	Name            string               `json:"name"`
+	Exclusions []string `json:"exclusions"`
+
+	// Field What a distinct rule counts, or a first_seen rule compares.
+	Field  *string             `json:"field,omitempty"`
+	Id     string              `json:"id"`
+	Kind   SecurityRuleKind    `json:"kind"`
+	Limits []SecurityRuleLimit `json:"limits"`
+
+	// Match Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+	Match SecurityRuleMatch `json:"match"`
+	Mode  SecurityRuleMode  `json:"mode"`
+	Name  string            `json:"name"`
+
+	// Org The org whose rule it is; empty for the enterprise's and built-ins.
+	Org             string               `json:"org"`
 	RecommendedMode SecurityRuleMode     `json:"recommended_mode"`
 	Response        SecurityRuleResponse `json:"response"`
 	Severity        SecurityRuleSeverity `json:"severity"`
-	UpdatedAt       *time.Time           `json:"updated_at,omitempty"`
+
+	// Then Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+	Then      *SecurityRuleMatch `json:"then,omitempty"`
+	UpdatedAt *time.Time         `json:"updated_at,omitempty"`
 }
 
 // SecurityRuleKind defines model for SecurityRule.Kind.
@@ -12518,6 +12782,33 @@ type SecurityRuleResponse string
 
 // SecurityRuleSeverity defines model for SecurityRule.Severity.
 type SecurityRuleSeverity string
+
+// SecurityRuleBody A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+type SecurityRuleBody struct {
+	Description     *string                 `json:"description,omitempty"`
+	Field           *string                 `json:"field,omitempty"`
+	Kind            SecurityRuleBodyKind    `json:"kind"`
+	LearningSeconds *int64                  `json:"learning_seconds,omitempty"`
+	Limits          []SecurityRuleLimitBody `json:"limits"`
+
+	// Match Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+	Match    SecurityRuleMatch        `json:"match"`
+	Name     string                   `json:"name"`
+	Response SecurityRuleBodyResponse `json:"response"`
+	Severity SecurityRuleBodySeverity `json:"severity"`
+
+	// Then Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+	Then *SecurityRuleMatch `json:"then,omitempty"`
+}
+
+// SecurityRuleBodyKind defines model for SecurityRuleBody.Kind.
+type SecurityRuleBodyKind string
+
+// SecurityRuleBodyResponse defines model for SecurityRuleBody.Response.
+type SecurityRuleBodyResponse string
+
+// SecurityRuleBodySeverity defines model for SecurityRuleBody.Severity.
+type SecurityRuleBodySeverity string
 
 // SecurityRuleLimit defines model for SecurityRuleLimit.
 type SecurityRuleLimit struct {
@@ -12535,13 +12826,91 @@ type SecurityRuleLimit struct {
 // SecurityRuleLimitGroup defines model for SecurityRuleLimit.Group.
 type SecurityRuleLimitGroup string
 
+// SecurityRuleLimitBody defines model for SecurityRuleLimitBody.
+type SecurityRuleLimitBody struct {
+	Anonymous     *bool                          `json:"anonymous,omitempty"`
+	Group         SecurityRuleLimitBodyGroup     `json:"group"`
+	Response      *SecurityRuleLimitBodyResponse `json:"response,omitempty"`
+	Threshold     int                            `json:"threshold"`
+	WindowSeconds int64                          `json:"window_seconds"`
+}
+
+// SecurityRuleLimitBodyGroup defines model for SecurityRuleLimitBody.Group.
+type SecurityRuleLimitBodyGroup string
+
+// SecurityRuleLimitBodyResponse defines model for SecurityRuleLimitBody.Response.
+type SecurityRuleLimitBodyResponse string
+
 // SecurityRuleList defines model for SecurityRuleList.
 type SecurityRuleList struct {
 	Items []SecurityRule `json:"items"`
 }
 
+// SecurityRuleMatch Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+type SecurityRuleMatch struct {
+	// ClassDetail The same, for signals of one class only.
+	ClassDetail *map[string]map[string][]string `json:"class_detail,omitempty"`
+
+	// Classes At least one for a custom rule; none for a built-in sequence whose first step is a finding.
+	Classes []SecurityRuleMatchClasses `json:"classes"`
+
+	// Detail Each detail key's value must be one of these.
+	Detail *map[string][]string `json:"detail,omitempty"`
+
+	// MinDetail Each key's value, a number, must be at least this.
+	MinDetail *map[string]float32 `json:"min_detail,omitempty"`
+
+	// NotDetail No key's value may be one of these.
+	NotDetail      *map[string][]string               `json:"not_detail,omitempty"`
+	Outcome        *SecurityRuleMatchOutcome          `json:"outcome,omitempty"`
+	PrincipalKinds *[]SecurityRuleMatchPrincipalKinds `json:"principal_kinds,omitempty"`
+
+	// Tags The network must have one of these.
+	Tags *[]SecurityRuleMatchTags `json:"tags,omitempty"`
+}
+
+// SecurityRuleMatchClasses defines model for SecurityRuleMatch.Classes.
+type SecurityRuleMatchClasses string
+
+// SecurityRuleMatchOutcome defines model for SecurityRuleMatch.Outcome.
+type SecurityRuleMatchOutcome string
+
+// SecurityRuleMatchPrincipalKinds defines model for SecurityRuleMatch.PrincipalKinds.
+type SecurityRuleMatchPrincipalKinds string
+
+// SecurityRuleMatchTags defines model for SecurityRuleMatch.Tags.
+type SecurityRuleMatchTags string
+
 // SecurityRuleMode defines model for SecurityRuleMode.
 type SecurityRuleMode string
+
+// SecurityRuleTestFinding defines model for SecurityRuleTestFinding.
+type SecurityRuleTestFinding struct {
+	Actor     string         `json:"actor"`
+	ActorKind string         `json:"actor_kind"`
+	Count     int            `json:"count"`
+	FirstAt   time.Time      `json:"first_at"`
+	Group     string         `json:"group"`
+	LastAt    time.Time      `json:"last_at"`
+	Signals   []int64        `json:"signals"`
+	Summary   map[string]any `json:"summary"`
+	Threshold int            `json:"threshold"`
+}
+
+// SecurityRuleTestResult What the rule would have raised over the days read. Nothing is raised, frozen or told.
+type SecurityRuleTestResult struct {
+	// Findings The findings it would have raised, newest first, at most 50.
+	Findings []SecurityRuleTestFinding `json:"findings"`
+	From     time.Time                 `json:"from"`
+
+	// Hits How many times a limit was crossed.
+	Hits        int   `json:"hits"`
+	SignalsRead int64 `json:"signals_read"`
+
+	// Truncated More signals than a test reads (200000): the newest were left out.
+	Truncated bool      `json:"truncated"`
+	Until     time.Time `json:"until"`
+}
 
 // SetActionsPolicy defines model for SetActionsPolicy.
 type SetActionsPolicy struct {
@@ -12715,6 +13084,11 @@ type Sighting struct {
 // SightingList defines model for SightingList.
 type SightingList struct {
 	Items []Sighting `json:"items"`
+}
+
+// SigmaRule defines model for SigmaRule.
+type SigmaRule struct {
+	Sigma string `json:"sigma"`
 }
 
 // Signal defines model for Signal.
@@ -13205,6 +13579,15 @@ type TestCounts struct {
 	Seconds float64 `json:"seconds"`
 	Skipped int     `json:"skipped"`
 	Total   int     `json:"total"`
+}
+
+// TestSecurityRule A rule to try, by id (with thresholds to try instead of its own), or a definition not yet saved.
+type TestSecurityRule struct {
+	// Days How many days back to read; 7 when not given.
+	Days       *int              `json:"days,omitempty"`
+	Definition *SecurityRuleBody `json:"definition,omitempty"`
+	RuleId     *string           `json:"rule_id,omitempty"`
+	Thresholds *[]int            `json:"thresholds,omitempty"`
 }
 
 // TierApprovals defines model for TierApprovals.
@@ -13831,6 +14214,9 @@ type UpdateRuleset struct {
 
 // UpdateSecurityRule defines model for UpdateSecurityRule.
 type UpdateSecurityRule struct {
+	// Definition A custom rule's new definition, replacing it; built-ins have none to change.
+	Definition *SecurityRuleBody `json:"definition,omitempty"`
+
 	// Exclusions Logins of the enterprise's principals; replaces the list.
 	Exclusions *[]string         `json:"exclusions,omitempty"`
 	Mode       *SecurityRuleMode `json:"mode,omitempty"`
@@ -14687,6 +15073,24 @@ type ListEnterpriseSecurityFindingsParams struct {
 	Actor *SecurityActorParam `form:"actor,omitempty" json:"actor,omitempty"`
 }
 
+// CreateEnterpriseSecurityRuleParams defines parameters for CreateEnterpriseSecurityRule.
+type CreateEnterpriseSecurityRuleParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// ImportEnterpriseSecurityRuleSigmaParams defines parameters for ImportEnterpriseSecurityRuleSigma.
+type ImportEnterpriseSecurityRuleSigmaParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// DeleteEnterpriseSecurityRuleParams defines parameters for DeleteEnterpriseSecurityRule.
+type DeleteEnterpriseSecurityRuleParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
 // UpdateEnterpriseSecurityRuleParams defines parameters for UpdateEnterpriseSecurityRule.
 type UpdateEnterpriseSecurityRuleParams struct {
 	// ApprovalId For agents, the approved Approval that unlocks this call.
@@ -14935,6 +15339,30 @@ type ListOrgSecurityFindingsParams struct {
 
 	// Actor Only those about this login.
 	Actor *SecurityActorParam `form:"actor,omitempty" json:"actor,omitempty"`
+}
+
+// CreateOrgSecurityRuleParams defines parameters for CreateOrgSecurityRule.
+type CreateOrgSecurityRuleParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// ImportOrgSecurityRuleSigmaParams defines parameters for ImportOrgSecurityRuleSigma.
+type ImportOrgSecurityRuleSigmaParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// DeleteOrgSecurityRuleParams defines parameters for DeleteOrgSecurityRule.
+type DeleteOrgSecurityRuleParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
+}
+
+// UpdateOrgSecurityRuleParams defines parameters for UpdateOrgSecurityRule.
+type UpdateOrgSecurityRuleParams struct {
+	// ApprovalId For agents, the approved Approval that unlocks this call.
+	ApprovalId *ApprovalHeaderParam `json:"Approval-Id,omitempty"`
 }
 
 // ListOrgSignalsParams defines parameters for ListOrgSignals.
@@ -16839,6 +17267,15 @@ type DismissEnterpriseSecurityFindingJSONRequestBody = SecurityDecision
 // ResolveEnterpriseSecurityFindingJSONRequestBody defines body for ResolveEnterpriseSecurityFinding for application/json ContentType.
 type ResolveEnterpriseSecurityFindingJSONRequestBody = SecurityDecision
 
+// CreateEnterpriseSecurityRuleJSONRequestBody defines body for CreateEnterpriseSecurityRule for application/json ContentType.
+type CreateEnterpriseSecurityRuleJSONRequestBody = CreateSecurityRule
+
+// ImportEnterpriseSecurityRuleSigmaJSONRequestBody defines body for ImportEnterpriseSecurityRuleSigma for application/json ContentType.
+type ImportEnterpriseSecurityRuleSigmaJSONRequestBody = ImportSigmaRule
+
+// TestEnterpriseSecurityRuleJSONRequestBody defines body for TestEnterpriseSecurityRule for application/json ContentType.
+type TestEnterpriseSecurityRuleJSONRequestBody = TestSecurityRule
+
 // UpdateEnterpriseSecurityRuleJSONRequestBody defines body for UpdateEnterpriseSecurityRule for application/json ContentType.
 type UpdateEnterpriseSecurityRuleJSONRequestBody = UpdateSecurityRule
 
@@ -16967,6 +17404,18 @@ type DismissOrgSecurityFindingJSONRequestBody = SecurityDecision
 
 // ResolveOrgSecurityFindingJSONRequestBody defines body for ResolveOrgSecurityFinding for application/json ContentType.
 type ResolveOrgSecurityFindingJSONRequestBody = SecurityDecision
+
+// CreateOrgSecurityRuleJSONRequestBody defines body for CreateOrgSecurityRule for application/json ContentType.
+type CreateOrgSecurityRuleJSONRequestBody = CreateSecurityRule
+
+// ImportOrgSecurityRuleSigmaJSONRequestBody defines body for ImportOrgSecurityRuleSigma for application/json ContentType.
+type ImportOrgSecurityRuleSigmaJSONRequestBody = ImportSigmaRule
+
+// TestOrgSecurityRuleJSONRequestBody defines body for TestOrgSecurityRule for application/json ContentType.
+type TestOrgSecurityRuleJSONRequestBody = TestSecurityRule
+
+// UpdateOrgSecurityRuleJSONRequestBody defines body for UpdateOrgSecurityRule for application/json ContentType.
+type UpdateOrgSecurityRuleJSONRequestBody = UpdateSecurityRule
 
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = CreateTeam
@@ -18617,14 +19066,80 @@ type ClientInterface interface {
 
 	// ListEnterpriseSecurityRules List the enterprise's detection rules
 	//
-	// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+	// The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
 	//
 	// Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
 	ListEnterpriseSecurityRules(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateEnterpriseSecurityRuleWithBody Make a custom detection rule
+	//
+	// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+	CreateEnterpriseSecurityRuleWithBody(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEnterpriseSecurityRule Make a custom detection rule
+	//
+	// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+	CreateEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, body CreateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportEnterpriseSecurityRuleSigmaWithBody Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+	ImportEnterpriseSecurityRuleSigmaWithBody(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportEnterpriseSecurityRuleSigma Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+	ImportEnterpriseSecurityRuleSigma(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, body ImportEnterpriseSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestEnterpriseSecurityRuleWithBody Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+	TestEnterpriseSecurityRuleWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestEnterpriseSecurityRule Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+	TestEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, body TestEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteEnterpriseSecurityRule Delete a custom detection rule
+	//
+	// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/security/rules/{rule_id} (the `DeleteEnterpriseSecurityRule` operationId).
+	DeleteEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *DeleteEnterpriseSecurityRuleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseSecurityRule Get a detection rule
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id} (the `GetEnterpriseSecurityRule` operationId).
+	GetEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UpdateEnterpriseSecurityRuleWithBody Tune a detection rule
 	//
-	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -18633,12 +19148,19 @@ type ClientInterface interface {
 
 	// UpdateEnterpriseSecurityRule Tune a detection rule
 	//
-	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
 	UpdateEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportEnterpriseSecurityRuleSigma Export a detection rule as Sigma
+	//
+	// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id}/sigma (the `ExportEnterpriseSecurityRuleSigma` operationId).
+	ExportEnterpriseSecurityRuleSigma(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseSightings List where the enterprise's credentials were used from
 	//
@@ -19986,6 +20508,104 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
 	ResolveOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgSecurityRules List the detection rules that read the org's signals
+	//
+	// The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
+	//
+	// Corresponds with GET /orgs/{org}/security/rules (the `ListOrgSecurityRules` operationId).
+	ListOrgSecurityRules(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgSecurityRuleWithBody Make a custom detection rule
+	//
+	// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+	CreateOrgSecurityRuleWithBody(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgSecurityRule Make a custom detection rule
+	//
+	// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+	CreateOrgSecurityRule(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, body CreateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportOrgSecurityRuleSigmaWithBody Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+	ImportOrgSecurityRuleSigmaWithBody(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportOrgSecurityRuleSigma Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+	ImportOrgSecurityRuleSigma(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, body ImportOrgSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestOrgSecurityRuleWithBody Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+	TestOrgSecurityRuleWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestOrgSecurityRule Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+	TestOrgSecurityRule(ctx context.Context, org OrgParam, body TestOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgSecurityRule Delete a custom detection rule
+	//
+	// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+	//
+	// Corresponds with DELETE /orgs/{org}/security/rules/{rule_id} (the `DeleteOrgSecurityRule` operationId).
+	DeleteOrgSecurityRule(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *DeleteOrgSecurityRuleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgSecurityRule Get a detection rule
+	//
+	// Corresponds with GET /orgs/{org}/security/rules/{rule_id} (the `GetOrgSecurityRule` operationId).
+	GetOrgSecurityRule(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgSecurityRuleWithBody Change one of the org's detection rules
+	//
+	// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+	UpdateOrgSecurityRuleWithBody(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgSecurityRule Change one of the org's detection rules
+	//
+	// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+	UpdateOrgSecurityRule(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, body UpdateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportOrgSecurityRuleSigma Export a detection rule as Sigma
+	//
+	// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+	//
+	// Corresponds with GET /orgs/{org}/security/rules/{rule_id}/sigma (the `ExportOrgSecurityRuleSigma` operationId).
+	ExportOrgSecurityRuleSigma(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgSignals Read an org's security signals
 	//
@@ -26909,7 +27529,7 @@ func (c *Client) ResolveEnterpriseSecurityFinding(ctx context.Context, enterpris
 
 // ListEnterpriseSecurityRules List the enterprise's detection rules
 //
-// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+// The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
 //
 // Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
 func (c *Client) ListEnterpriseSecurityRules(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -26924,9 +27544,155 @@ func (c *Client) ListEnterpriseSecurityRules(ctx context.Context, enterprise Ent
 	return c.Client.Do(req)
 }
 
+// CreateEnterpriseSecurityRuleWithBody Make a custom detection rule
+//
+// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+func (c *Client) CreateEnterpriseSecurityRuleWithBody(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseSecurityRuleRequestWithBody(c.Server, enterprise, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEnterpriseSecurityRule Make a custom detection rule
+//
+// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+func (c *Client) CreateEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, body CreateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEnterpriseSecurityRuleRequest(c.Server, enterprise, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportEnterpriseSecurityRuleSigmaWithBody Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+func (c *Client) ImportEnterpriseSecurityRuleSigmaWithBody(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportEnterpriseSecurityRuleSigmaRequestWithBody(c.Server, enterprise, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportEnterpriseSecurityRuleSigma Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+func (c *Client) ImportEnterpriseSecurityRuleSigma(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, body ImportEnterpriseSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportEnterpriseSecurityRuleSigmaRequest(c.Server, enterprise, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestEnterpriseSecurityRuleWithBody Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+func (c *Client) TestEnterpriseSecurityRuleWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestEnterpriseSecurityRuleRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestEnterpriseSecurityRule Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+func (c *Client) TestEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, body TestEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestEnterpriseSecurityRuleRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteEnterpriseSecurityRule Delete a custom detection rule
+//
+// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/security/rules/{rule_id} (the `DeleteEnterpriseSecurityRule` operationId).
+func (c *Client) DeleteEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *DeleteEnterpriseSecurityRuleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteEnterpriseSecurityRuleRequest(c.Server, enterprise, ruleId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseSecurityRule Get a detection rule
+//
+// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id} (the `GetEnterpriseSecurityRule` operationId).
+func (c *Client) GetEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseSecurityRuleRequest(c.Server, enterprise, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // UpdateEnterpriseSecurityRuleWithBody Tune a detection rule
 //
-// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 //
 // Takes any type of body and a specified content type.
 //
@@ -26945,13 +27711,30 @@ func (c *Client) UpdateEnterpriseSecurityRuleWithBody(ctx context.Context, enter
 
 // UpdateEnterpriseSecurityRule Tune a detection rule
 //
-// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
 func (c *Client) UpdateEnterpriseSecurityRule(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateEnterpriseSecurityRuleRequest(c.Server, enterprise, ruleId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportEnterpriseSecurityRuleSigma Export a detection rule as Sigma
+//
+// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+//
+// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id}/sigma (the `ExportEnterpriseSecurityRuleSigma` operationId).
+func (c *Client) ExportEnterpriseSecurityRuleSigma(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportEnterpriseSecurityRuleSigmaRequest(c.Server, enterprise, ruleId)
 	if err != nil {
 		return nil, err
 	}
@@ -29879,6 +30662,224 @@ func (c *Client) ResolveOrgSecurityFindingWithBody(ctx context.Context, org OrgP
 // Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
 func (c *Client) ResolveOrgSecurityFinding(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolveOrgSecurityFindingRequest(c.Server, org, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgSecurityRules List the detection rules that read the org's signals
+//
+// The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
+//
+// Corresponds with GET /orgs/{org}/security/rules (the `ListOrgSecurityRules` operationId).
+func (c *Client) ListOrgSecurityRules(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgSecurityRulesRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgSecurityRuleWithBody Make a custom detection rule
+//
+// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+func (c *Client) CreateOrgSecurityRuleWithBody(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgSecurityRuleRequestWithBody(c.Server, org, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgSecurityRule Make a custom detection rule
+//
+// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+func (c *Client) CreateOrgSecurityRule(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, body CreateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgSecurityRuleRequest(c.Server, org, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportOrgSecurityRuleSigmaWithBody Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+func (c *Client) ImportOrgSecurityRuleSigmaWithBody(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportOrgSecurityRuleSigmaRequestWithBody(c.Server, org, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportOrgSecurityRuleSigma Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+func (c *Client) ImportOrgSecurityRuleSigma(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, body ImportOrgSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportOrgSecurityRuleSigmaRequest(c.Server, org, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestOrgSecurityRuleWithBody Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+func (c *Client) TestOrgSecurityRuleWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestOrgSecurityRuleRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestOrgSecurityRule Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+func (c *Client) TestOrgSecurityRule(ctx context.Context, org OrgParam, body TestOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestOrgSecurityRuleRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgSecurityRule Delete a custom detection rule
+//
+// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+//
+// Corresponds with DELETE /orgs/{org}/security/rules/{rule_id} (the `DeleteOrgSecurityRule` operationId).
+func (c *Client) DeleteOrgSecurityRule(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *DeleteOrgSecurityRuleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgSecurityRuleRequest(c.Server, org, ruleId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgSecurityRule Get a detection rule
+//
+// Corresponds with GET /orgs/{org}/security/rules/{rule_id} (the `GetOrgSecurityRule` operationId).
+func (c *Client) GetOrgSecurityRule(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgSecurityRuleRequest(c.Server, org, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgSecurityRuleWithBody Change one of the org's detection rules
+//
+// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+func (c *Client) UpdateOrgSecurityRuleWithBody(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgSecurityRuleRequestWithBody(c.Server, org, ruleId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgSecurityRule Change one of the org's detection rules
+//
+// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+func (c *Client) UpdateOrgSecurityRule(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, body UpdateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgSecurityRuleRequest(c.Server, org, ruleId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportOrgSecurityRuleSigma Export a detection rule as Sigma
+//
+// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+//
+// Corresponds with GET /orgs/{org}/security/rules/{rule_id}/sigma (the `ExportOrgSecurityRuleSigma` operationId).
+func (c *Client) ExportOrgSecurityRuleSigma(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportOrgSecurityRuleSigmaRequest(c.Server, org, ruleId)
 	if err != nil {
 		return nil, err
 	}
@@ -44009,6 +45010,274 @@ func NewListEnterpriseSecurityRulesRequest(server string, enterprise EnterpriseP
 	return req, nil
 }
 
+// NewCreateEnterpriseSecurityRuleRequest calls the generic CreateEnterpriseSecurityRule builder with application/json body
+func NewCreateEnterpriseSecurityRuleRequest(server string, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, body CreateEnterpriseSecurityRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEnterpriseSecurityRuleRequestWithBody(server, enterprise, params, "application/json", bodyReader)
+}
+
+// NewCreateEnterpriseSecurityRuleRequestWithBody constructs an http.Request for the CreateEnterpriseSecurityRule method, with any body, and a specified content type
+func NewCreateEnterpriseSecurityRuleRequestWithBody(server string, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewImportEnterpriseSecurityRuleSigmaRequest calls the generic ImportEnterpriseSecurityRuleSigma builder with application/json body
+func NewImportEnterpriseSecurityRuleSigmaRequest(server string, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, body ImportEnterpriseSecurityRuleSigmaJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportEnterpriseSecurityRuleSigmaRequestWithBody(server, enterprise, params, "application/json", bodyReader)
+}
+
+// NewImportEnterpriseSecurityRuleSigmaRequestWithBody constructs an http.Request for the ImportEnterpriseSecurityRuleSigma method, with any body, and a specified content type
+func NewImportEnterpriseSecurityRuleSigmaRequestWithBody(server string, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules/sigma"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTestEnterpriseSecurityRuleRequest calls the generic TestEnterpriseSecurityRule builder with application/json body
+func NewTestEnterpriseSecurityRuleRequest(server string, enterprise EnterpriseParam, body TestEnterpriseSecurityRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTestEnterpriseSecurityRuleRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewTestEnterpriseSecurityRuleRequestWithBody constructs an http.Request for the TestEnterpriseSecurityRule method, with any body, and a specified content type
+func NewTestEnterpriseSecurityRuleRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules/test"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteEnterpriseSecurityRuleRequest constructs an http.Request for the DeleteEnterpriseSecurityRule method
+func NewDeleteEnterpriseSecurityRuleRequest(server string, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *DeleteEnterpriseSecurityRuleParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseSecurityRuleRequest constructs an http.Request for the GetEnterpriseSecurityRule method
+func NewGetEnterpriseSecurityRuleRequest(server string, enterprise EnterpriseParam, ruleId SecurityRuleParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUpdateEnterpriseSecurityRuleRequest calls the generic UpdateEnterpriseSecurityRule builder with application/json body
 func NewUpdateEnterpriseSecurityRuleRequest(server string, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -44073,6 +45342,47 @@ func NewUpdateEnterpriseSecurityRuleRequestWithBody(server string, enterprise En
 			req.Header.Set("Approval-Id", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewExportEnterpriseSecurityRuleSigmaRequest constructs an http.Request for the ExportEnterpriseSecurityRuleSigma method
+func NewExportEnterpriseSecurityRuleSigmaRequest(server string, enterprise EnterpriseParam, ruleId SecurityRuleParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/security/rules/" + pathParam1 + "/sigma"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -50199,6 +51509,418 @@ func NewResolveOrgSecurityFindingRequestWithBody(server string, org OrgParam, fi
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgSecurityRulesRequest constructs an http.Request for the ListOrgSecurityRules method
+func NewListOrgSecurityRulesRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgSecurityRuleRequest calls the generic CreateOrgSecurityRule builder with application/json body
+func NewCreateOrgSecurityRuleRequest(server string, org OrgParam, params *CreateOrgSecurityRuleParams, body CreateOrgSecurityRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgSecurityRuleRequestWithBody(server, org, params, "application/json", bodyReader)
+}
+
+// NewCreateOrgSecurityRuleRequestWithBody constructs an http.Request for the CreateOrgSecurityRule method, with any body, and a specified content type
+func NewCreateOrgSecurityRuleRequestWithBody(server string, org OrgParam, params *CreateOrgSecurityRuleParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewImportOrgSecurityRuleSigmaRequest calls the generic ImportOrgSecurityRuleSigma builder with application/json body
+func NewImportOrgSecurityRuleSigmaRequest(server string, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, body ImportOrgSecurityRuleSigmaJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportOrgSecurityRuleSigmaRequestWithBody(server, org, params, "application/json", bodyReader)
+}
+
+// NewImportOrgSecurityRuleSigmaRequestWithBody constructs an http.Request for the ImportOrgSecurityRuleSigma method, with any body, and a specified content type
+func NewImportOrgSecurityRuleSigmaRequestWithBody(server string, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules/sigma"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTestOrgSecurityRuleRequest calls the generic TestOrgSecurityRule builder with application/json body
+func NewTestOrgSecurityRuleRequest(server string, org OrgParam, body TestOrgSecurityRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTestOrgSecurityRuleRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewTestOrgSecurityRuleRequestWithBody constructs an http.Request for the TestOrgSecurityRule method, with any body, and a specified content type
+func NewTestOrgSecurityRuleRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules/test"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgSecurityRuleRequest constructs an http.Request for the DeleteOrgSecurityRule method
+func NewDeleteOrgSecurityRuleRequest(server string, org OrgParam, ruleId SecurityRuleParam, params *DeleteOrgSecurityRuleParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetOrgSecurityRuleRequest constructs an http.Request for the GetOrgSecurityRule method
+func NewGetOrgSecurityRuleRequest(server string, org OrgParam, ruleId SecurityRuleParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgSecurityRuleRequest calls the generic UpdateOrgSecurityRule builder with application/json body
+func NewUpdateOrgSecurityRuleRequest(server string, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, body UpdateOrgSecurityRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgSecurityRuleRequestWithBody(server, org, ruleId, params, "application/json", bodyReader)
+}
+
+// NewUpdateOrgSecurityRuleRequestWithBody constructs an http.Request for the UpdateOrgSecurityRule method, with any body, and a specified content type
+func NewUpdateOrgSecurityRuleRequestWithBody(server string, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.ApprovalId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Approval-Id", *params.ApprovalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Approval-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewExportOrgSecurityRuleSigmaRequest constructs an http.Request for the ExportOrgSecurityRuleSigma method
+func NewExportOrgSecurityRuleSigmaRequest(server string, org OrgParam, ruleId SecurityRuleParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/security/rules/" + pathParam1 + "/sigma"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -76992,16 +78714,86 @@ type ClientWithResponsesInterface interface {
 
 	// ListEnterpriseSecurityRulesWithResponse List the enterprise's detection rules
 	//
-	// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+	// The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /enterprises/{enterprise}/security/rules (the `ListEnterpriseSecurityRules` operationId).
 	ListEnterpriseSecurityRulesWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListEnterpriseSecurityRulesResponse, error)
 
+	// CreateEnterpriseSecurityRuleWithBodyWithResponse Make a custom detection rule
+	//
+	// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+	CreateEnterpriseSecurityRuleWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseSecurityRuleResponse, error)
+
+	// CreateEnterpriseSecurityRuleWithResponse Make a custom detection rule
+	//
+	// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+	CreateEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, body CreateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseSecurityRuleResponse, error)
+
+	// ImportEnterpriseSecurityRuleSigmaWithBodyWithResponse Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+	ImportEnterpriseSecurityRuleSigmaWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportEnterpriseSecurityRuleSigmaResponse, error)
+
+	// ImportEnterpriseSecurityRuleSigmaWithResponse Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+	ImportEnterpriseSecurityRuleSigmaWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, body ImportEnterpriseSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportEnterpriseSecurityRuleSigmaResponse, error)
+
+	// TestEnterpriseSecurityRuleWithBodyWithResponse Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+	TestEnterpriseSecurityRuleWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestEnterpriseSecurityRuleResponse, error)
+
+	// TestEnterpriseSecurityRuleWithResponse Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+	TestEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, body TestEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*TestEnterpriseSecurityRuleResponse, error)
+
+	// DeleteEnterpriseSecurityRuleWithResponse Delete a custom detection rule
+	//
+	// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/security/rules/{rule_id} (the `DeleteEnterpriseSecurityRule` operationId).
+	DeleteEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *DeleteEnterpriseSecurityRuleParams, reqEditors ...RequestEditorFn) (*DeleteEnterpriseSecurityRuleResponse, error)
+
+	// GetEnterpriseSecurityRuleWithResponse Get a detection rule
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id} (the `GetEnterpriseSecurityRule` operationId).
+	GetEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*GetEnterpriseSecurityRuleResponse, error)
+
 	// UpdateEnterpriseSecurityRuleWithBodyWithResponse Tune a detection rule
 	//
-	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -77010,12 +78802,21 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateEnterpriseSecurityRuleWithResponse Tune a detection rule
 	//
-	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+	// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/security/rules/{rule_id} (the `UpdateEnterpriseSecurityRule` operationId).
 	UpdateEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *UpdateEnterpriseSecurityRuleParams, body UpdateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseSecurityRuleResponse, error)
+
+	// ExportEnterpriseSecurityRuleSigmaWithResponse Export a detection rule as Sigma
+	//
+	// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id}/sigma (the `ExportEnterpriseSecurityRuleSigma` operationId).
+	ExportEnterpriseSecurityRuleSigmaWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*ExportEnterpriseSecurityRuleSigmaResponse, error)
 
 	// ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
 	//
@@ -78509,6 +80310,112 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/security/findings/{finding_id}/resolve (the `ResolveOrgSecurityFinding` operationId).
 	ResolveOrgSecurityFindingWithResponse(ctx context.Context, org OrgParam, findingId SecurityFindingParam, body ResolveOrgSecurityFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveOrgSecurityFindingResponse, error)
+
+	// ListOrgSecurityRulesWithResponse List the detection rules that read the org's signals
+	//
+	// The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/security/rules (the `ListOrgSecurityRules` operationId).
+	ListOrgSecurityRulesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgSecurityRulesResponse, error)
+
+	// CreateOrgSecurityRuleWithBodyWithResponse Make a custom detection rule
+	//
+	// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+	CreateOrgSecurityRuleWithBodyWithResponse(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgSecurityRuleResponse, error)
+
+	// CreateOrgSecurityRuleWithResponse Make a custom detection rule
+	//
+	// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+	CreateOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, body CreateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgSecurityRuleResponse, error)
+
+	// ImportOrgSecurityRuleSigmaWithBodyWithResponse Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+	ImportOrgSecurityRuleSigmaWithBodyWithResponse(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportOrgSecurityRuleSigmaResponse, error)
+
+	// ImportOrgSecurityRuleSigmaWithResponse Import a detection rule from Sigma
+	//
+	// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+	ImportOrgSecurityRuleSigmaWithResponse(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, body ImportOrgSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportOrgSecurityRuleSigmaResponse, error)
+
+	// TestOrgSecurityRuleWithBodyWithResponse Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+	TestOrgSecurityRuleWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestOrgSecurityRuleResponse, error)
+
+	// TestOrgSecurityRuleWithResponse Try a detection rule on past signals
+	//
+	// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+	TestOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, body TestOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*TestOrgSecurityRuleResponse, error)
+
+	// DeleteOrgSecurityRuleWithResponse Delete a custom detection rule
+	//
+	// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/security/rules/{rule_id} (the `DeleteOrgSecurityRule` operationId).
+	DeleteOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *DeleteOrgSecurityRuleParams, reqEditors ...RequestEditorFn) (*DeleteOrgSecurityRuleResponse, error)
+
+	// GetOrgSecurityRuleWithResponse Get a detection rule
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/security/rules/{rule_id} (the `GetOrgSecurityRule` operationId).
+	GetOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*GetOrgSecurityRuleResponse, error)
+
+	// UpdateOrgSecurityRuleWithBodyWithResponse Change one of the org's detection rules
+	//
+	// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+	UpdateOrgSecurityRuleWithBodyWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgSecurityRuleResponse, error)
+
+	// UpdateOrgSecurityRuleWithResponse Change one of the org's detection rules
+	//
+	// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+	UpdateOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, body UpdateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgSecurityRuleResponse, error)
+
+	// ExportOrgSecurityRuleSigmaWithResponse Export a detection rule as Sigma
+	//
+	// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/security/rules/{rule_id}/sigma (the `ExportOrgSecurityRuleSigma` operationId).
+	ExportOrgSecurityRuleSigmaWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*ExportOrgSecurityRuleSigmaResponse, error)
 
 	// ListOrgSignalsWithResponse Read an org's security signals
 	//
@@ -88777,6 +90684,365 @@ func (r ListEnterpriseSecurityRulesResponse) ContentType() string {
 	return ""
 }
 
+// CreateEnterpriseSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for CreateEnterpriseSecurityRule
+type CreateEnterpriseSecurityRuleResponse202Headers struct {
+	Location *string
+}
+
+type CreateEnterpriseSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityRule
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *CreateEnterpriseSecurityRuleResponse202Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateEnterpriseSecurityRuleResponse) GetJSON201() *SecurityRule {
+	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CreateEnterpriseSecurityRuleResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateEnterpriseSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateEnterpriseSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEnterpriseSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEnterpriseSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateEnterpriseSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportEnterpriseSecurityRuleSigmaResponse202Headers the declared response headers of an HTTP 202 response for ImportEnterpriseSecurityRuleSigma
+type ImportEnterpriseSecurityRuleSigmaResponse202Headers struct {
+	Location *string
+}
+
+type ImportEnterpriseSecurityRuleSigmaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityRule
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *ImportEnterpriseSecurityRuleSigmaResponse202Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetJSON201() *SecurityRule {
+	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportEnterpriseSecurityRuleSigmaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportEnterpriseSecurityRuleSigmaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportEnterpriseSecurityRuleSigmaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportEnterpriseSecurityRuleSigmaResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TestEnterpriseSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRuleTestResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TestEnterpriseSecurityRuleResponse) GetJSON200() *SecurityRuleTestResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TestEnterpriseSecurityRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TestEnterpriseSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TestEnterpriseSecurityRuleResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TestEnterpriseSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TestEnterpriseSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TestEnterpriseSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestEnterpriseSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TestEnterpriseSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteEnterpriseSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for DeleteEnterpriseSecurityRule
+type DeleteEnterpriseSecurityRuleResponse202Headers struct {
+	Location *string
+}
+
+type DeleteEnterpriseSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeleteEnterpriseSecurityRuleResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeleteEnterpriseSecurityRuleResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteEnterpriseSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteEnterpriseSecurityRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteEnterpriseSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteEnterpriseSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteEnterpriseSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteEnterpriseSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteEnterpriseSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRule
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseSecurityRuleResponse) GetJSON200() *SecurityRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // UpdateEnterpriseSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for UpdateEnterpriseSecurityRule
 type UpdateEnterpriseSecurityRuleResponse202Headers struct {
 	Location *string
@@ -88793,6 +91059,8 @@ type UpdateEnterpriseSecurityRuleResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 	// Headers202 the parsed response headers for an HTTP 202 response
@@ -88817,6 +91085,11 @@ func (r UpdateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON400() *Ba
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r UpdateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateEnterpriseSecurityRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -88847,6 +91120,68 @@ func (r UpdateEnterpriseSecurityRuleResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateEnterpriseSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ExportEnterpriseSecurityRuleSigmaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigmaRule
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportEnterpriseSecurityRuleSigmaResponse) GetJSON200() *SigmaRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ExportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ExportEnterpriseSecurityRuleSigmaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportEnterpriseSecurityRuleSigmaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportEnterpriseSecurityRuleSigmaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportEnterpriseSecurityRuleSigmaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportEnterpriseSecurityRuleSigmaResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -95732,6 +98067,565 @@ func (r ResolveOrgSecurityFindingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResolveOrgSecurityFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgSecurityRulesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRuleList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgSecurityRulesResponse) GetJSON200() *SecurityRuleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgSecurityRulesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgSecurityRulesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgSecurityRulesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgSecurityRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgSecurityRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgSecurityRulesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateOrgSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for CreateOrgSecurityRule
+type CreateOrgSecurityRuleResponse202Headers struct {
+	Location *string
+}
+
+type CreateOrgSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityRule
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *CreateOrgSecurityRuleResponse202Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgSecurityRuleResponse) GetJSON201() *SecurityRule {
+	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CreateOrgSecurityRuleResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgSecurityRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgSecurityRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportOrgSecurityRuleSigmaResponse202Headers the declared response headers of an HTTP 202 response for ImportOrgSecurityRuleSigma
+type ImportOrgSecurityRuleSigmaResponse202Headers struct {
+	Location *string
+}
+
+type ImportOrgSecurityRuleSigmaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityRule
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *ImportOrgSecurityRuleSigmaResponse202Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ImportOrgSecurityRuleSigmaResponse) GetJSON201() *SecurityRule {
+	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ImportOrgSecurityRuleSigmaResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ImportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportOrgSecurityRuleSigmaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportOrgSecurityRuleSigmaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportOrgSecurityRuleSigmaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportOrgSecurityRuleSigmaResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TestOrgSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRuleTestResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TestOrgSecurityRuleResponse) GetJSON200() *SecurityRuleTestResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TestOrgSecurityRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TestOrgSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TestOrgSecurityRuleResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TestOrgSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TestOrgSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TestOrgSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestOrgSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TestOrgSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteOrgSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for DeleteOrgSecurityRule
+type DeleteOrgSecurityRuleResponse202Headers struct {
+	Location *string
+}
+
+type DeleteOrgSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *DeleteOrgSecurityRuleResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r DeleteOrgSecurityRuleResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteOrgSecurityRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRule
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgSecurityRuleResponse) GetJSON200() *SecurityRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UpdateOrgSecurityRuleResponse202Headers the declared response headers of an HTTP 202 response for UpdateOrgSecurityRule
+type UpdateOrgSecurityRuleResponse202Headers struct {
+	Location *string
+}
+
+type UpdateOrgSecurityRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityRule
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ApprovalRequiredResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *UpdateOrgSecurityRuleResponse202Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgSecurityRuleResponse) GetJSON200() *SecurityRule {
+	return r.JSON200
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r UpdateOrgSecurityRuleResponse) GetJSON202() *ApprovalRequiredResponse {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgSecurityRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgSecurityRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateOrgSecurityRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgSecurityRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgSecurityRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgSecurityRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgSecurityRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgSecurityRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ExportOrgSecurityRuleSigmaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigmaRule
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportOrgSecurityRuleSigmaResponse) GetJSON200() *SigmaRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ExportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ExportOrgSecurityRuleSigmaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportOrgSecurityRuleSigmaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportOrgSecurityRuleSigmaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportOrgSecurityRuleSigmaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportOrgSecurityRuleSigmaResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -122008,7 +124902,7 @@ func (c *ClientWithResponses) ResolveEnterpriseSecurityFindingWithResponse(ctx c
 
 // ListEnterpriseSecurityRulesWithResponse List the enterprise's detection rules
 //
-// The built-in rules, with the enterprise's mode, thresholds and exclusions for each.
+// The built-in rules, with the enterprise's mode, thresholds and exclusions for each, then the enterprise's own rules and its orgs'.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -122021,9 +124915,127 @@ func (c *ClientWithResponses) ListEnterpriseSecurityRulesWithResponse(ctx contex
 	return ParseListEnterpriseSecurityRulesResponse(rsp)
 }
 
+// CreateEnterpriseSecurityRuleWithBodyWithResponse Make a custom detection rule
+//
+// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) CreateEnterpriseSecurityRuleWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.CreateEnterpriseSecurityRuleWithBody(ctx, enterprise, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseSecurityRuleResponse(rsp)
+}
+
+// CreateEnterpriseSecurityRuleWithResponse Make a custom detection rule
+//
+// A rule of the enterprise's own (security-signals.md §4.4), in notify unless mode says otherwise. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules (the `CreateEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) CreateEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, params *CreateEnterpriseSecurityRuleParams, body CreateEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.CreateEnterpriseSecurityRule(ctx, enterprise, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEnterpriseSecurityRuleResponse(rsp)
+}
+
+// ImportEnterpriseSecurityRuleSigmaWithBodyWithResponse Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+func (c *ClientWithResponses) ImportEnterpriseSecurityRuleSigmaWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportEnterpriseSecurityRuleSigmaResponse, error) {
+	rsp, err := c.ImportEnterpriseSecurityRuleSigmaWithBody(ctx, enterprise, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportEnterpriseSecurityRuleSigmaResponse(rsp)
+}
+
+// ImportEnterpriseSecurityRuleSigmaWithResponse Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/sigma (the `ImportEnterpriseSecurityRuleSigma` operationId).
+func (c *ClientWithResponses) ImportEnterpriseSecurityRuleSigmaWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ImportEnterpriseSecurityRuleSigmaParams, body ImportEnterpriseSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportEnterpriseSecurityRuleSigmaResponse, error) {
+	rsp, err := c.ImportEnterpriseSecurityRuleSigma(ctx, enterprise, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportEnterpriseSecurityRuleSigmaResponse(rsp)
+}
+
+// TestEnterpriseSecurityRuleWithBodyWithResponse Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) TestEnterpriseSecurityRuleWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.TestEnterpriseSecurityRuleWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestEnterpriseSecurityRuleResponse(rsp)
+}
+
+// TestEnterpriseSecurityRuleWithResponse Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the enterprise's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/security/rules/test (the `TestEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) TestEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, body TestEnterpriseSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*TestEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.TestEnterpriseSecurityRule(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestEnterpriseSecurityRuleResponse(rsp)
+}
+
+// DeleteEnterpriseSecurityRuleWithResponse Delete a custom detection rule
+//
+// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/security/rules/{rule_id} (the `DeleteEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) DeleteEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, params *DeleteEnterpriseSecurityRuleParams, reqEditors ...RequestEditorFn) (*DeleteEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.DeleteEnterpriseSecurityRule(ctx, enterprise, ruleId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteEnterpriseSecurityRuleResponse(rsp)
+}
+
+// GetEnterpriseSecurityRuleWithResponse Get a detection rule
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id} (the `GetEnterpriseSecurityRule` operationId).
+func (c *ClientWithResponses) GetEnterpriseSecurityRuleWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*GetEnterpriseSecurityRuleResponse, error) {
+	rsp, err := c.GetEnterpriseSecurityRule(ctx, enterprise, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseSecurityRuleResponse(rsp)
+}
+
 // UpdateEnterpriseSecurityRuleWithBodyWithResponse Tune a detection rule
 //
-// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -122038,7 +125050,7 @@ func (c *ClientWithResponses) UpdateEnterpriseSecurityRuleWithBodyWithResponse(c
 
 // UpdateEnterpriseSecurityRuleWithResponse Tune a detection rule
 //
-// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise. An agent's change needs its person's approval.
+// Its mode (off, notify or enforce), thresholds and exclusions, for the enterprise; and a custom rule's definition. An org's rules are the org's to change (409 not_ours). An agent's change needs its person's approval.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -122049,6 +125061,21 @@ func (c *ClientWithResponses) UpdateEnterpriseSecurityRuleWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseUpdateEnterpriseSecurityRuleResponse(rsp)
+}
+
+// ExportEnterpriseSecurityRuleSigmaWithResponse Export a detection rule as Sigma
+//
+// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/security/rules/{rule_id}/sigma (the `ExportEnterpriseSecurityRuleSigma` operationId).
+func (c *ClientWithResponses) ExportEnterpriseSecurityRuleSigmaWithResponse(ctx context.Context, enterprise EnterpriseParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*ExportEnterpriseSecurityRuleSigmaResponse, error) {
+	rsp, err := c.ExportEnterpriseSecurityRuleSigma(ctx, enterprise, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportEnterpriseSecurityRuleSigmaResponse(rsp)
 }
 
 // ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
@@ -124490,6 +127517,184 @@ func (c *ClientWithResponses) ResolveOrgSecurityFindingWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseResolveOrgSecurityFindingResponse(rsp)
+}
+
+// ListOrgSecurityRulesWithResponse List the detection rules that read the org's signals
+//
+// The built-ins and the enterprise's own rules, with the enterprise's settings (read-only here), and the org's own rules.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/security/rules (the `ListOrgSecurityRules` operationId).
+func (c *ClientWithResponses) ListOrgSecurityRulesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgSecurityRulesResponse, error) {
+	rsp, err := c.ListOrgSecurityRules(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgSecurityRulesResponse(rsp)
+}
+
+// CreateOrgSecurityRuleWithBodyWithResponse Make a custom detection rule
+//
+// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+func (c *ClientWithResponses) CreateOrgSecurityRuleWithBodyWithResponse(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgSecurityRuleResponse, error) {
+	rsp, err := c.CreateOrgSecurityRuleWithBody(ctx, org, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgSecurityRuleResponse(rsp)
+}
+
+// CreateOrgSecurityRuleWithResponse Make a custom detection rule
+//
+// A rule of the org's own (security-signals.md §4.4), in notify unless mode says otherwise. An org's rules read only signals with its org; it sees the enterprise's own rules too, but changes only its own. An agent's rule needs its person's approval: agents draft and test detections, people put them in force.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/rules (the `CreateOrgSecurityRule` operationId).
+func (c *ClientWithResponses) CreateOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, params *CreateOrgSecurityRuleParams, body CreateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgSecurityRuleResponse, error) {
+	rsp, err := c.CreateOrgSecurityRule(ctx, org, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgSecurityRuleResponse(rsp)
+}
+
+// ImportOrgSecurityRuleSigmaWithBodyWithResponse Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+func (c *ClientWithResponses) ImportOrgSecurityRuleSigmaWithBodyWithResponse(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportOrgSecurityRuleSigmaResponse, error) {
+	rsp, err := c.ImportOrgSecurityRuleSigmaWithBody(ctx, org, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportOrgSecurityRuleSigmaResponse(rsp)
+}
+
+// ImportOrgSecurityRuleSigmaWithResponse Import a detection rule from Sigma
+//
+// Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/rules/sigma (the `ImportOrgSecurityRuleSigma` operationId).
+func (c *ClientWithResponses) ImportOrgSecurityRuleSigmaWithResponse(ctx context.Context, org OrgParam, params *ImportOrgSecurityRuleSigmaParams, body ImportOrgSecurityRuleSigmaJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportOrgSecurityRuleSigmaResponse, error) {
+	rsp, err := c.ImportOrgSecurityRuleSigma(ctx, org, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportOrgSecurityRuleSigmaResponse(rsp)
+}
+
+// TestOrgSecurityRuleWithBodyWithResponse Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+func (c *ClientWithResponses) TestOrgSecurityRuleWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestOrgSecurityRuleResponse, error) {
+	rsp, err := c.TestOrgSecurityRuleWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestOrgSecurityRuleResponse(rsp)
+}
+
+// TestOrgSecurityRuleWithResponse Try a detection rule on past signals
+//
+// Runs a rule, saved (rule_id, with thresholds to try) or a draft (definition), over the last days of the org's signals, and says what it would have raised. Nothing is raised, frozen or told: this is the tuning loop.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/security/rules/test (the `TestOrgSecurityRule` operationId).
+func (c *ClientWithResponses) TestOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, body TestOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*TestOrgSecurityRuleResponse, error) {
+	rsp, err := c.TestOrgSecurityRule(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestOrgSecurityRuleResponse(rsp)
+}
+
+// DeleteOrgSecurityRuleWithResponse Delete a custom detection rule
+//
+// Its findings stay. A built-in can't be deleted (409 builtin): set its mode to off.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/security/rules/{rule_id} (the `DeleteOrgSecurityRule` operationId).
+func (c *ClientWithResponses) DeleteOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *DeleteOrgSecurityRuleParams, reqEditors ...RequestEditorFn) (*DeleteOrgSecurityRuleResponse, error) {
+	rsp, err := c.DeleteOrgSecurityRule(ctx, org, ruleId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgSecurityRuleResponse(rsp)
+}
+
+// GetOrgSecurityRuleWithResponse Get a detection rule
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/security/rules/{rule_id} (the `GetOrgSecurityRule` operationId).
+func (c *ClientWithResponses) GetOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*GetOrgSecurityRuleResponse, error) {
+	rsp, err := c.GetOrgSecurityRule(ctx, org, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgSecurityRuleResponse(rsp)
+}
+
+// UpdateOrgSecurityRuleWithBodyWithResponse Change one of the org's detection rules
+//
+// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+func (c *ClientWithResponses) UpdateOrgSecurityRuleWithBodyWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgSecurityRuleResponse, error) {
+	rsp, err := c.UpdateOrgSecurityRuleWithBody(ctx, org, ruleId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgSecurityRuleResponse(rsp)
+}
+
+// UpdateOrgSecurityRuleWithResponse Change one of the org's detection rules
+//
+// Its mode, thresholds, exclusions or definition. The built-ins and the enterprise's rules are the enterprise's to change (409 not_ours). An agent's change needs its person's approval.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/security/rules/{rule_id} (the `UpdateOrgSecurityRule` operationId).
+func (c *ClientWithResponses) UpdateOrgSecurityRuleWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, params *UpdateOrgSecurityRuleParams, body UpdateOrgSecurityRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgSecurityRuleResponse, error) {
+	rsp, err := c.UpdateOrgSecurityRule(ctx, org, ruleId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgSecurityRuleResponse(rsp)
+}
+
+// ExportOrgSecurityRuleSigmaWithResponse Export a detection rule as Sigma
+//
+// The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/security/rules/{rule_id}/sigma (the `ExportOrgSecurityRuleSigma` operationId).
+func (c *ClientWithResponses) ExportOrgSecurityRuleSigmaWithResponse(ctx context.Context, org OrgParam, ruleId SecurityRuleParam, reqEditors ...RequestEditorFn) (*ExportOrgSecurityRuleSigmaResponse, error) {
+	rsp, err := c.ExportOrgSecurityRuleSigma(ctx, org, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportOrgSecurityRuleSigmaResponse(rsp)
 }
 
 // ListOrgSignalsWithResponse Read an org's security signals
@@ -136600,6 +139805,311 @@ func ParseListEnterpriseSecurityRulesResponse(rsp *http.Response) (*ListEnterpri
 	return response, nil
 }
 
+// ParseCreateEnterpriseSecurityRuleResponse parses an HTTP response from a CreateEnterpriseSecurityRuleWithResponse call
+func ParseCreateEnterpriseSecurityRuleResponse(rsp *http.Response) (*CreateEnterpriseSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEnterpriseSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers CreateEnterpriseSecurityRuleResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportEnterpriseSecurityRuleSigmaResponse parses an HTTP response from a ImportEnterpriseSecurityRuleSigmaWithResponse call
+func ParseImportEnterpriseSecurityRuleSigmaResponse(rsp *http.Response) (*ImportEnterpriseSecurityRuleSigmaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportEnterpriseSecurityRuleSigmaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers ImportEnterpriseSecurityRuleSigmaResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTestEnterpriseSecurityRuleResponse parses an HTTP response from a TestEnterpriseSecurityRuleWithResponse call
+func ParseTestEnterpriseSecurityRuleResponse(rsp *http.Response) (*TestEnterpriseSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestEnterpriseSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRuleTestResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteEnterpriseSecurityRuleResponse parses an HTTP response from a DeleteEnterpriseSecurityRuleWithResponse call
+func ParseDeleteEnterpriseSecurityRuleResponse(rsp *http.Response) (*DeleteEnterpriseSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteEnterpriseSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeleteEnterpriseSecurityRuleResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseSecurityRuleResponse parses an HTTP response from a GetEnterpriseSecurityRuleWithResponse call
+func ParseGetEnterpriseSecurityRuleResponse(rsp *http.Response) (*GetEnterpriseSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUpdateEnterpriseSecurityRuleResponse parses an HTTP response from a UpdateEnterpriseSecurityRuleWithResponse call
 func ParseUpdateEnterpriseSecurityRuleResponse(rsp *http.Response) (*UpdateEnterpriseSecurityRuleResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -136642,6 +140152,13 @@ func ParseUpdateEnterpriseSecurityRuleResponse(rsp *http.Response) (*UpdateEnter
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -136662,6 +140179,53 @@ func ParseUpdateEnterpriseSecurityRuleResponse(rsp *http.Response) (*UpdateEnter
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportEnterpriseSecurityRuleSigmaResponse parses an HTTP response from a ExportEnterpriseSecurityRuleSigmaWithResponse call
+func ParseExportEnterpriseSecurityRuleSigmaResponse(rsp *http.Response) (*ExportEnterpriseSecurityRuleSigmaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportEnterpriseSecurityRuleSigmaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigmaRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -141880,6 +145444,472 @@ func ParseResolveOrgSecurityFindingResponse(rsp *http.Response) (*ResolveOrgSecu
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest SecurityFinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgSecurityRulesResponse parses an HTTP response from a ListOrgSecurityRulesWithResponse call
+func ParseListOrgSecurityRulesResponse(rsp *http.Response) (*ListOrgSecurityRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgSecurityRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRuleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgSecurityRuleResponse parses an HTTP response from a CreateOrgSecurityRuleWithResponse call
+func ParseCreateOrgSecurityRuleResponse(rsp *http.Response) (*CreateOrgSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers CreateOrgSecurityRuleResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportOrgSecurityRuleSigmaResponse parses an HTTP response from a ImportOrgSecurityRuleSigmaWithResponse call
+func ParseImportOrgSecurityRuleSigmaResponse(rsp *http.Response) (*ImportOrgSecurityRuleSigmaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportOrgSecurityRuleSigmaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers ImportOrgSecurityRuleSigmaResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTestOrgSecurityRuleResponse parses an HTTP response from a TestOrgSecurityRuleWithResponse call
+func ParseTestOrgSecurityRuleResponse(rsp *http.Response) (*TestOrgSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestOrgSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRuleTestResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgSecurityRuleResponse parses an HTTP response from a DeleteOrgSecurityRuleWithResponse call
+func ParseDeleteOrgSecurityRuleResponse(rsp *http.Response) (*DeleteOrgSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers DeleteOrgSecurityRuleResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgSecurityRuleResponse parses an HTTP response from a GetOrgSecurityRuleWithResponse call
+func ParseGetOrgSecurityRuleResponse(rsp *http.Response) (*GetOrgSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgSecurityRuleResponse parses an HTTP response from a UpdateOrgSecurityRuleWithResponse call
+func ParseUpdateOrgSecurityRuleResponse(rsp *http.Response) (*UpdateOrgSecurityRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgSecurityRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ApprovalRequiredResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers UpdateOrgSecurityRuleResponse202Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportOrgSecurityRuleSigmaResponse parses an HTTP response from a ExportOrgSecurityRuleSigmaWithResponse call
+func ParseExportOrgSecurityRuleSigmaResponse(rsp *http.Response) (*ExportOrgSecurityRuleSigmaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportOrgSecurityRuleSigmaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigmaRule
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

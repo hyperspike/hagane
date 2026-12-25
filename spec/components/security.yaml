@@ -64,9 +64,14 @@ SecurityRule:
     A built-in detection rule and the enterprise's settings for it
     (security-signals.md §4.3). Built-ins run in notify until they're tuned:
     recommended_mode is where each goes after.
-  required: [id, name, description, kind, severity, response, mode, recommended_mode, limits, exclusions]
+  required: [id, name, description, kind, severity, response, mode, recommended_mode, limits, exclusions, custom, org, match]
   properties:
     id: {type: string}
+    custom: {type: boolean, description: 'An enterprise''s or org''s own rule, not a built-in.'}
+    org: {type: string, description: 'The org whose rule it is; empty for the enterprise''s and built-ins.'}
+    match: {$ref: '#/SecurityRuleMatch'}
+    field: {type: string, description: 'What a distinct rule counts, or a first_seen rule compares.'}
+    then: {$ref: '#/SecurityRuleMatch'}
     name: {type: string}
     description: {type: string}
     kind: {type: string, enum: [threshold, distinct, first_seen, sequence, travel]}
@@ -99,9 +104,147 @@ SecurityRuleList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/SecurityRule'}}
+SecurityRuleMatch:
+  type: object
+  description: |
+    Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds.
+  required: [classes]
+  properties:
+    classes:
+      type: array
+      description: At least one for a custom rule; none for a built-in sequence whose first step is a finding.
+      maxItems: 10
+      items:
+        type: string
+        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created]
+        x-enum-varnames: [MatchGitAccess, MatchGitRefused, MatchLFSDownload, MatchRegistryPull, MatchArchiveDownload, MatchAPIRefused,
+          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated]
+    outcome: {type: string, enum: [allowed, refused, error]}
+    detail:
+      type: object
+      description: Each detail key's value must be one of these.
+      additionalProperties: {type: array, items: {type: string}}
+    class_detail:
+      type: object
+      description: The same, for signals of one class only.
+      additionalProperties:
+        type: object
+        additionalProperties: {type: array, items: {type: string}}
+    not_detail:
+      type: object
+      description: No key's value may be one of these.
+      additionalProperties: {type: array, items: {type: string}}
+    min_detail:
+      type: object
+      description: Each key's value, a number, must be at least this.
+      additionalProperties: {type: number}
+    principal_kinds: {type: array, items: {type: string, enum: [user, bot, agent]}}
+    tags:
+      type: array
+      description: The network must have one of these.
+      items: {type: string, enum: [hosting, vpn, tor]}
+SecurityRuleBody:
+  type: object
+  description: |
+    A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+  required: [name, kind, severity, response, match, limits]
+  properties:
+    name: {type: string, maxLength: 100}
+    description: {type: string, maxLength: 1000}
+    kind:
+      type: string
+      enum: [threshold, distinct, first_seen, sequence, travel]
+      x-enum-varnames: [DefThreshold, DefDistinct, DefFirstSeen, DefSequence, DefTravel]
+    severity: {type: string, enum: [low, medium, high, critical]}
+    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal]}
+    match: {$ref: '#/SecurityRuleMatch'}
+    field: {type: string}
+    then: {$ref: '#/SecurityRuleMatch'}
+    limits:
+      type: array
+      minItems: 1
+      maxItems: 8
+      items: {$ref: '#/SecurityRuleLimitBody'}
+    learning_seconds: {type: integer, format: int64, minimum: 0, maximum: 7776000}
+SecurityRuleLimitBody:
+  type: object
+  required: [group, window_seconds, threshold]
+  properties:
+    group: {type: string, enum: [principal, credential, address, repo]}
+    window_seconds: {type: integer, format: int64, minimum: 60, maximum: 604800}
+    threshold: {type: integer, minimum: 1, maximum: 1000000}
+    anonymous: {type: boolean}
+    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal]}
+CreateSecurityRule:
+  type: object
+  required: [id, definition]
+  properties:
+    id: {type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$', description: 'Unique in the enterprise; never a built-in''s, test or sigma.'}
+    definition: {$ref: '#/SecurityRuleBody'}
+    mode:
+      allOf: [{$ref: '#/SecurityRuleMode'}]
+      description: notify when not given.
+    exclusions: {type: array, maxItems: 100, items: {type: string, maxLength: 100}}
+ImportSigmaRule:
+  type: object
+  required: [sigma]
+  properties:
+    sigma: {type: string, maxLength: 65536, description: 'Sigma YAML: base rules and their correlations, in the subset GET .../sigma writes.'}
+    mode:
+      allOf: [{$ref: '#/SecurityRuleMode'}]
+      description: notify when not given.
+SigmaRule:
+  type: object
+  required: [sigma]
+  properties:
+    sigma: {type: string}
+TestSecurityRule:
+  type: object
+  description: A rule to try, by id (with thresholds to try instead of its own), or a definition not yet saved.
+  properties:
+    rule_id: {type: string, maxLength: 63}
+    definition:
+      allOf: [{$ref: '#/SecurityRuleBody'}]
+      x-go-type-skip-optional-pointer: false
+    thresholds:
+      type: array
+      maxItems: 8
+      items: {type: integer, minimum: 0, maximum: 1000000}
+    days: {type: integer, minimum: 1, maximum: 7, description: 'How many days back to read; 7 when not given.'}
+SecurityRuleTestResult:
+  type: object
+  description: What the rule would have raised over the days read. Nothing is raised, frozen or told.
+  required: [from, until, signals_read, truncated, hits, findings]
+  properties:
+    from: {type: string, format: date-time}
+    until: {type: string, format: date-time}
+    signals_read: {type: integer, format: int64}
+    truncated: {type: boolean, description: 'More signals than a test reads (200000): the newest were left out.'}
+    hits: {type: integer, description: 'How many times a limit was crossed.'}
+    findings:
+      type: array
+      description: The findings it would have raised, newest first, at most 50.
+      items: {$ref: '#/SecurityRuleTestFinding'}
+SecurityRuleTestFinding:
+  type: object
+  required: [group, actor, actor_kind, first_at, last_at, count, threshold, summary, signals]
+  properties:
+    group: {type: string}
+    actor: {type: string}
+    actor_kind: {type: string}
+    first_at: {type: string, format: date-time}
+    last_at: {type: string, format: date-time}
+    count: {type: integer}
+    threshold: {type: integer}
+    summary: {type: object, additionalProperties: true}
+    signals: {type: array, items: {type: integer, format: int64}}
 UpdateSecurityRule:
   type: object
   properties:
+    definition:
+      allOf: [{$ref: '#/SecurityRuleBody'}]
+      description: A custom rule's new definition, replacing it; built-ins have none to change.
+      x-go-type-skip-optional-pointer: false
     mode:
       allOf: [{$ref: '#/SecurityRuleMode'}]
       x-go-type-skip-optional-pointer: false

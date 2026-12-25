@@ -1,0 +1,30 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+post:
+  operationId: importOrgSecurityRuleSigma
+  summary: Import a detection rule from Sigma
+  description: |
+    Sigma's correlations, in the subset Hagane reads (event_count, value_count, temporal_ordered over base rules of product hagane, category signals): what GET .../sigma writes. Anything outside it is refused (400 invalid_sigma) with all of what wasn't understood. The first correlation's name is the rule's id.
+  tags: [security]
+  x-permission: org.security.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: security.rule.created}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ImportSigmaRule'}
+  responses:
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '201':
+      description: The rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityRule'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -30,7 +30,7 @@ function look(login: string) {
     <div ref="people">
       <SecurityPeople v-model:person="person" :scope="scope" :can-write="can('enterprise.security.write')" />
     </div>
-    <SecurityRules :slug="slug" :can-write="can('enterprise.security.write')" />
+    <SecurityRules :scope="scope" :can-write="can('enterprise.security.write')" />
     <SecuritySettings v-if="can('enterprise.audit.read')" :slug="slug" :can-write="can('enterprise.audit.write')" />
   </div>
 </template>
