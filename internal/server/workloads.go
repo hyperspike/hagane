@@ -747,10 +747,19 @@ func (s *Server) agentsAPI(ctx context.Context, org string, rows []db.ListWorklo
 	if err != nil {
 		return nil, internalError(err)
 	}
+	limits, err := q(ctx).AgentTaskLimits(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
 	out := make([]api.Agent, len(rows))
 	for i, r := range rows {
 		out[i] = api.Agent{Login: r.Login, DisplayName: r.DisplayName, Description: r.Description, Org: org,
 			OnBehalfOf: r.OnBehalfLogin, CreatedAt: r.CreatedAt, Repositories: []api.AgentRepository{}}
+		for _, l := range limits {
+			if l.AgentID == r.ID {
+				out[i].TaskBudget = api.AgentTaskBudget{MonthlyCost: l.MonthlyCost, MaxRunning: int(l.MaxRunning), MaxCost: l.MaxCost}
+			}
+		}
 		for _, g := range grants {
 			if g.AgentID == r.ID {
 				out[i].Repositories = append(out[i].Repositories, api.AgentRepository{Repository: g.Repository, Role: g.Role})
@@ -875,6 +884,22 @@ func (s *Server) UpdateAgent(ctx context.Context, req api.UpdateAgentRequestObje
 	st := stateFrom(ctx)
 	st.resource = "principal:" + w.ID.String()
 	st.detail = map[string]any{"login": w.Login}
+	if b := req.Body.TaskBudget; b != nil {
+		// What its agent tasks may spend (00162).
+		arg := db.SetAgentTaskLimitsParams{Agent: w.ID, MonthlyCost: b.MonthlyCost, MaxCost: b.MaxCost, At: s.now()}
+		if b.MaxRunning != nil {
+			n := int32(*b.MaxRunning)
+			arg.MaxRunning = &n
+		}
+		p, err := q(ctx).SetAgentTaskLimits(ctx, arg)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if p != "" {
+			return nil, cannotManage(h, "agent")
+		}
+		st.detail["task_budget"] = b
+	}
 	a, err := s.agent(ctx, req.Org, oid, req.Login)
 	if err != nil {
 		return nil, err

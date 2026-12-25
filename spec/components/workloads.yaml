@@ -43,6 +43,7 @@ Agent:
     org: {type: string}
     on_behalf_of: {type: string, description: 'The human it acts for. It can never do more than they can.'}
     repositories: {type: array, items: {$ref: '#/AgentRepository'}}
+    task_budget: {$ref: '../openapi.yaml#/components/schemas/AgentTaskBudget'}
     created_at: {type: string, format: date-time}
 AgentPage:
   type: object
@@ -70,6 +71,7 @@ UpdateAgent:
   properties:
     display_name: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
     description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
+    task_budget: {$ref: '../openapi.yaml#/components/schemas/SetAgentTaskBudget'}
 SetAgentRepository:
   type: object
   required: [role]

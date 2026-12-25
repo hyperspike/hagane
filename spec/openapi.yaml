@@ -184,6 +184,10 @@ paths:
     $ref: paths/org-bot-token.yaml
   /orgs/{org}/agents:
     $ref: paths/org-agents.yaml
+  /orgs/{org}/agent-budgets:
+    $ref: paths/org-agent-budgets.yaml
+  /orgs/{org}/agent-usage:
+    $ref: paths/org-agent-usage.yaml
   /orgs/{org}/agents/{login}:
     $ref: paths/org-agent.yaml
   /orgs/{org}/agents/{login}/tokens:
@@ -1829,6 +1833,18 @@ components:
       $ref: components/agent-tasks.yaml#/CompleteAgentTask
     AgentTaskSettings:
       $ref: components/agent-tasks.yaml#/AgentTaskSettings
+    AgentBudgets:
+      $ref: components/agent-tasks.yaml#/AgentBudgets
+    SetAgentBudgets:
+      $ref: components/agent-tasks.yaml#/SetAgentBudgets
+    AgentUsage:
+      $ref: components/agent-tasks.yaml#/AgentUsage
+    AgentUsageItem:
+      $ref: components/agent-tasks.yaml#/AgentUsageItem
+    AgentTaskBudget:
+      $ref: components/agent-tasks.yaml#/AgentTaskBudget
+    SetAgentTaskBudget:
+      $ref: components/agent-tasks.yaml#/SetAgentTaskBudget
     Deployment:
       $ref: components/environments.yaml#/Deployment
     DeploymentState:

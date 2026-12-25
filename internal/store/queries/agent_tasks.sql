@@ -89,3 +89,28 @@ SELECT hagane_agent_task_trigger(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigi
 -- name: AgentTaskUntrigger :one
 SELECT hagane_agent_task_untrigger(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
   sqlc.arg(issue)::bigint, sqlc.arg(source)::text, sqlc.arg(login)::text, sqlc.arg(label)::text, sqlc.arg(at)::timestamptz)::int AS cancelled;
+
+-- name: AgentTasksReleaseAll :one
+SELECT hagane_agent_tasks_release_all(sqlc.arg(now)::timestamptz)::int AS released;
+
+-- name: AgentTasksHeld :many
+SELECT reason::text AS reason, n::bigint AS n FROM hagane_agent_tasks_held();
+
+-- name: AgentBudgets :many
+SELECT monthly_cost::bigint AS monthly_cost, max_running::int AS max_running, spent::bigint AS spent
+FROM hagane_agent_budgets(sqlc.arg(org)::uuid, sqlc.arg(at)::timestamptz);
+
+-- name: SetAgentBudgets :one
+SELECT hagane_set_agent_budgets(sqlc.arg(org)::uuid, sqlc.arg(monthly_cost)::bigint, sqlc.arg(max_running)::int,
+  sqlc.arg(at)::timestamptz)::text AS problem;
+
+-- name: AgentUsage :many
+SELECT agent::text AS agent, cost::bigint AS cost, tasks::bigint AS tasks FROM hagane_agent_usage(sqlc.arg(org)::uuid, sqlc.arg(month)::date);
+
+-- name: AgentTaskLimits :many
+SELECT agent_id::uuid AS agent_id, monthly_cost::bigint AS monthly_cost, max_running::int AS max_running, max_cost::bigint AS max_cost
+FROM hagane_agent_task_limits(sqlc.arg(agents)::uuid[]);
+
+-- name: SetAgentTaskLimits :one
+SELECT hagane_set_agent_task_limits(sqlc.arg(agent)::uuid, sqlc.narg(monthly_cost)::bigint, sqlc.narg(max_running)::int,
+  sqlc.narg(max_cost)::bigint, sqlc.arg(at)::timestamptz)::text AS problem;

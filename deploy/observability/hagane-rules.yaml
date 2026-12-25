@@ -111,3 +111,16 @@ groups:
         annotations:
           summary: "Hagane's results cache can't reach Valkey"
           description: "Nothing is wrong, only slower: results are computed each time. Check Valkey and HAGANE_VALKEY_CACHE_URL, or HAGANE_VALKEY_URL when that is unset."
+      - alert: HaganeAgentTasksOverBudget
+        expr: sum(increase(hagane_agent_task_budget_ended_total[1h])) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $value | humanize }} agent tasks ended for their budget in the last hour"
+          description: "A task's usage took it over its cap, or its agent or org over a monthly budget (audit event agenttask.budget). Check GET /orgs/{org}/agent-usage, and raise the budget if the work is wanted."
+      - alert: HaganeAgentTasksHeldForBudget
+        expr: max(hagane_agent_tasks_held{reason="budget"}) > 0
+        for: 6h
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $value | humanize }} agent tasks have waited 6 hours for a monthly budget"
+          description: "They start when the month turns (UTC) or an org's owners or the agent's manager raise its budget."

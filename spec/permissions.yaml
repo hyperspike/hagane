@@ -190,6 +190,12 @@ permissions:
   org.agents.write:
     resource: org
     description: Manage every agent of the org, whomever it acts for.
+  org.agentbudgets.read:
+    resource: org
+    description: See what the org's agent tasks may spend, and what they spent.
+  org.agentbudgets.write:
+    resource: org
+    description: Set what the org's agent tasks may spend, and how many run at once.
   org.audit.read:
     resource: org
     description: Read the audit records about the org and its repos and teams.
@@ -529,7 +535,7 @@ scopes:
   org:imports:
     permissions: [org.imports.read, org.imports.write]
   org:agents:
-    permissions: [org.agents.read, org.agents.create, org.agents.write]
+    permissions: [org.agents.read, org.agents.create, org.agents.write, org.agentbudgets.read, org.agentbudgets.write]
   org:teams:read:
     permissions: [org.teams.read]
   org:teams:
@@ -611,7 +617,7 @@ roles:
                     org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
-                    org.tokenapprovals.read, org.tokenapprovals.write,
+                    org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,
                     org.projects.admin, org.security.read, org.security.write]
   project:
     # Held on a project: granted to people and teams, an org's members'

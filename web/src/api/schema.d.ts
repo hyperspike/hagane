@@ -555,6 +555,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/agent-budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get what the org's agent tasks may spend
+         * @description For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.
+         */
+        get: operations["getAgentBudgets"];
+        /**
+         * Set what the org's agent tasks may spend
+         * @description For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+         */
+        put: operations["setAgentBudgets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get what the org's agent tasks spent in a month
+         * @description For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
+         */
+        get: operations["getAgentUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agents/{login}": {
         parameters: {
             query?: never;
@@ -579,7 +627,9 @@ export interface paths {
         head?: never;
         /**
          * Change an agent
-         * @description Its human, or the org's owners.
+         * @description Its human, or the org's owners. task_budget sets what its agent tasks
+         *     may spend: a monthly cost (0 is none), how many may be active at once,
+         *     and a task's cap unless it asks for less; what isn't given stays.
          */
         patch: operations["updateAgent"];
         trace?: never;
@@ -11745,6 +11795,67 @@ export interface components {
             /** @description The agent it starts, by login; empty when there's no label. */
             agent: string;
         };
+        AgentBudgets: {
+            /**
+             * Format: int64
+             * @description The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.
+             */
+            monthly_cost: number;
+            /** @description How many of its tasks may be active (queued or running) at once. */
+            max_running: number;
+            /**
+             * Format: int64
+             * @description What its tasks reported spending this month.
+             */
+            spent: number;
+        };
+        SetAgentBudgets: {
+            /** Format: int64 */
+            monthly_cost: number;
+            max_running: number;
+        };
+        AgentUsage: {
+            /** @description YYYY-MM */
+            month: string;
+            /**
+             * Format: int64
+             * @description The org's, in millionths of a dollar.
+             */
+            cost: number;
+            items: components["schemas"]["AgentUsageItem"][];
+        };
+        AgentUsageItem: {
+            agent: string;
+            /** Format: int64 */
+            cost: number;
+            /**
+             * Format: int64
+             * @description Tasks made in the month.
+             */
+            tasks: number;
+        };
+        /** @description What an agent's tasks may spend. */
+        AgentTaskBudget: {
+            /**
+             * Format: int64
+             * @description The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.
+             */
+            monthly_cost: number;
+            /** @description How many of its tasks may be active (queued or running) at once. */
+            max_running: number;
+            /**
+             * Format: int64
+             * @description A task's cap unless it asks for less.
+             */
+            max_cost: number;
+        };
+        SetAgentTaskBudget: {
+            /** Format: int64 */
+            monthly_cost?: number;
+            max_running?: number;
+            /** Format: int64 */
+            max_cost?: number;
+        };
         Deployment: {
             /** Format: int64 */
             id: number;
@@ -13313,8 +13424,10 @@ export interface components {
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
-         *     agent_task_started, agent_task_finished and agent_task_pull_opened
-         *     are an agent task about the issue: data task (its number), agent and
+         *     agent_task_started, agent_task_held, agent_task_finished and
+         *     agent_task_pull_opened are an agent task about the issue (held: made
+         *     over a budget or concurrency limit, with reason; started when it may
+         *     go): data task (its number), agent and
          *     source (assignment, mention, label or api); parent when it follows up
          *     another task; state and reason when it finished; and pull, the pull
          *     request it opened from its branch.
@@ -13323,7 +13436,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -16578,6 +16691,7 @@ export interface components {
             /** @description The human it acts for. It can never do more than they can. */
             on_behalf_of: string;
             repositories: components["schemas"]["AgentRepository"][];
+            task_budget?: components["schemas"]["AgentTaskBudget"];
             /** Format: date-time */
             created_at: string;
         };
@@ -16600,6 +16714,7 @@ export interface components {
         UpdateAgent: {
             display_name?: string;
             description?: string;
+            task_budget?: components["schemas"]["SetAgentTaskBudget"];
         };
         SetAgentRepository: {
             role: string;
@@ -18797,6 +18912,88 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAgentBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budgets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentBudgets"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setAgentBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentBudgets"];
+            };
+        };
+        responses: {
+            /** @description The budgets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentBudgets"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAgentUsage: {
+        parameters: {
+            query?: {
+                /** @description The month, as YYYY-MM. */
+                month?: string;
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUsage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -1,0 +1,44 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getAgentBudgets
+  summary: Get what the org's agent tasks may spend
+  description: >-
+    For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.
+  tags: [workloads]
+  x-permission: org.agentbudgets.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The budgets.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentBudgets'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setAgentBudgets
+  summary: Set what the org's agent tasks may spend
+  description: >-
+    For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+  tags: [workloads]
+  x-permission: org.agentbudgets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agenttask.budgets.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetAgentBudgets'}
+  responses:
+    '200':
+      description: The budgets.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentBudgets'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1280,6 +1280,93 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-budgets:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getAgentBudgets
+      summary: Get what the org's agent tasks may spend
+      description: 'For the org''s owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.'
+      tags:
+        - workloads
+      x-permission: org.agentbudgets.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The budgets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentBudgets'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setAgentBudgets
+      summary: Set what the org's agent tasks may spend
+      description: For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+      tags:
+        - workloads
+      x-permission: org.agentbudgets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agenttask.budgets.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAgentBudgets'
+      responses:
+        '200':
+          description: The budgets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentBudgets'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-usage:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getAgentUsage
+      summary: Get what the org's agent tasks spent in a month
+      description: 'For the org''s owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.'
+      tags:
+        - workloads
+      x-permission: org.agentbudgets.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: month
+          in: query
+          description: The month, as YYYY-MM.
+          schema:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+      responses:
+        '200':
+          description: The month's usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentUsage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/agents/{login}:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -1307,7 +1394,9 @@ paths:
       operationId: updateAgent
       summary: Change an agent
       description: |
-        Its human, or the org's owners.
+        Its human, or the org's owners. task_budget sets what its agent tasks
+        may spend: a monthly cost (0 is none), how many may be active at once,
+        and a task's cap unless it asks for less; what isn't given stays.
       tags:
         - workloads
       x-permission: org.agents.create
@@ -22400,6 +22489,110 @@ components:
         agent:
           type: string
           description: The agent it starts, by login; empty when there's no label.
+    AgentBudgets:
+      type: object
+      required:
+        - monthly_cost
+        - max_running
+        - spent
+      properties:
+        monthly_cost:
+          type: integer
+          format: int64
+          description: The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.
+        max_running:
+          type: integer
+          description: How many of its tasks may be active (queued or running) at once.
+        spent:
+          type: integer
+          format: int64
+          description: What its tasks reported spending this month.
+    SetAgentBudgets:
+      type: object
+      required:
+        - monthly_cost
+        - max_running
+      properties:
+        monthly_cost:
+          type: integer
+          format: int64
+          minimum: 0
+        max_running:
+          type: integer
+          minimum: 1
+          maximum: 10000
+    AgentUsage:
+      type: object
+      required:
+        - month
+        - cost
+        - items
+      properties:
+        month:
+          type: string
+          description: YYYY-MM
+        cost:
+          type: integer
+          format: int64
+          description: The org's, in millionths of a dollar.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentUsageItem'
+    AgentUsageItem:
+      type: object
+      required:
+        - agent
+        - cost
+        - tasks
+      properties:
+        agent:
+          type: string
+        cost:
+          type: integer
+          format: int64
+        tasks:
+          type: integer
+          format: int64
+          description: Tasks made in the month.
+    AgentTaskBudget:
+      type: object
+      required:
+        - monthly_cost
+        - max_running
+        - max_cost
+      description: What an agent's tasks may spend.
+      properties:
+        monthly_cost:
+          type: integer
+          format: int64
+          description: The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.
+        max_running:
+          type: integer
+          description: How many of its tasks may be active (queued or running) at once.
+        max_cost:
+          type: integer
+          format: int64
+          description: A task's cap unless it asks for less.
+    SetAgentTaskBudget:
+      type: object
+      x-go-type-skip-optional-pointer: false
+      properties:
+        monthly_cost:
+          type: integer
+          format: int64
+          minimum: 0
+          x-go-type-skip-optional-pointer: false
+        max_running:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          x-go-type-skip-optional-pointer: false
+        max_cost:
+          type: integer
+          format: int64
+          minimum: 1
+          x-go-type-skip-optional-pointer: false
     Deployment:
       type: object
       required:
@@ -25890,8 +26083,10 @@ components:
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
-        agent_task_started, agent_task_finished and agent_task_pull_opened
-        are an agent task about the issue: data task (its number), agent and
+        agent_task_started, agent_task_held, agent_task_finished and
+        agent_task_pull_opened are an agent task about the issue (held: made
+        over a budget or concurrency limit, with reason; started when it may
+        go): data task (its number), agent and
         source (assignment, mention, label or api); parent when it follows up
         another task; state and reason when it finished; and pull, the pull
         request it opened from its branch.
@@ -25956,6 +26151,7 @@ components:
             - agent_task_started
             - agent_task_finished
             - agent_task_pull_opened
+            - agent_task_held
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -26007,6 +26203,7 @@ components:
             - TimelineAgentTaskStarted
             - TimelineAgentTaskFinished
             - TimelineAgentTaskPullOpened
+            - TimelineAgentTaskHeld
         at:
           type: string
           format: date-time
@@ -32995,6 +33192,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentRepository'
+        task_budget:
+          $ref: '#/components/schemas/AgentTaskBudget'
         created_at:
           type: string
           format: date-time
@@ -33053,6 +33252,8 @@ components:
           type: string
           maxLength: 2048
           x-go-type-skip-optional-pointer: false
+        task_budget:
+          $ref: '#/components/schemas/SetAgentTaskBudget'
     SetAgentRepository:
       type: object
       required:

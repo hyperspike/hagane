@@ -20,7 +20,9 @@ patch:
   operationId: updateAgent
   summary: Change an agent
   description: |
-    Its human, or the org's owners.
+    Its human, or the org's owners. task_budget sets what its agent tasks
+    may spend: a monthly cost (0 is none), how many may be active at once,
+    and a task's cap unless it asks for less; what isn't given stays.
   tags: [workloads]
   x-permission: org.agents.create
   x-surface: both

@@ -3218,6 +3218,7 @@ const (
 	TimelineAddedToMergeQueue     TimelineItemKind = "added_to_merge_queue"
 	TimelineAddedToProject        TimelineItemKind = "added_to_project"
 	TimelineAgentTaskFinished     TimelineItemKind = "agent_task_finished"
+	TimelineAgentTaskHeld         TimelineItemKind = "agent_task_held"
 	TimelineAgentTaskPullOpened   TimelineItemKind = "agent_task_pull_opened"
 	TimelineAgentTaskStarted      TimelineItemKind = "agent_task_started"
 	TimelineAssigned              TimelineItemKind = "assigned"
@@ -3275,6 +3276,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineAddedToProject:
 		return true
 	case TimelineAgentTaskFinished:
+		return true
+	case TimelineAgentTaskHeld:
 		return true
 	case TimelineAgentTaskPullOpened:
 		return true
@@ -5240,6 +5243,21 @@ type Agent struct {
 	OnBehalfOf   string            `json:"on_behalf_of"`
 	Org          string            `json:"org"`
 	Repositories []AgentRepository `json:"repositories"`
+
+	// TaskBudget What an agent's tasks may spend.
+	TaskBudget *AgentTaskBudget `json:"task_budget,omitempty"`
+}
+
+// AgentBudgets defines model for AgentBudgets.
+type AgentBudgets struct {
+	// MaxRunning How many of its tasks may be active (queued or running) at once.
+	MaxRunning int `json:"max_running"`
+
+	// MonthlyCost The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.
+	MonthlyCost int64 `json:"monthly_cost"`
+
+	// Spent What its tasks reported spending this month.
+	Spent int64 `json:"spent"`
 }
 
 // AgentPage defines model for AgentPage.
@@ -5315,6 +5333,18 @@ type AgentTaskSource string
 // AgentTaskState defines model for AgentTask.State.
 type AgentTaskState string
 
+// AgentTaskBudget What an agent's tasks may spend.
+type AgentTaskBudget struct {
+	// MaxCost A task's cap unless it asks for less.
+	MaxCost int64 `json:"max_cost"`
+
+	// MaxRunning How many of its tasks may be active (queued or running) at once.
+	MaxRunning int `json:"max_running"`
+
+	// MonthlyCost The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.
+	MonthlyCost int64 `json:"monthly_cost"`
+}
+
 // AgentTaskPage defines model for AgentTaskPage.
 type AgentTaskPage struct {
 	Items      []AgentTask `json:"items"`
@@ -5348,6 +5378,25 @@ type AgentTaskUsageReport struct {
 	InputTokens  *int64 `json:"input_tokens,omitempty"`
 	Model        string `json:"model"`
 	OutputTokens *int64 `json:"output_tokens,omitempty"`
+}
+
+// AgentUsage defines model for AgentUsage.
+type AgentUsage struct {
+	// Cost The org's, in millionths of a dollar.
+	Cost  int64            `json:"cost"`
+	Items []AgentUsageItem `json:"items"`
+
+	// Month YYYY-MM
+	Month string `json:"month"`
+}
+
+// AgentUsageItem defines model for AgentUsageItem.
+type AgentUsageItem struct {
+	Agent string `json:"agent"`
+	Cost  int64  `json:"cost"`
+
+	// Tasks Tasks made in the month.
+	Tasks int64 `json:"tasks"`
 }
 
 // AnnotationLevel defines model for AnnotationLevel.
@@ -11936,9 +11985,22 @@ type SetActionsPolicy struct {
 	Repository string `json:"repository"`
 }
 
+// SetAgentBudgets defines model for SetAgentBudgets.
+type SetAgentBudgets struct {
+	MaxRunning  int   `json:"max_running"`
+	MonthlyCost int64 `json:"monthly_cost"`
+}
+
 // SetAgentRepository defines model for SetAgentRepository.
 type SetAgentRepository struct {
 	Role string `json:"role"`
+}
+
+// SetAgentTaskBudget defines model for SetAgentTaskBudget.
+type SetAgentTaskBudget struct {
+	MaxCost     *int64 `json:"max_cost,omitempty"`
+	MaxRunning  *int   `json:"max_running,omitempty"`
+	MonthlyCost *int64 `json:"monthly_cost,omitempty"`
 }
 
 // SetCollaborator defines model for SetCollaborator.
@@ -12612,8 +12674,10 @@ type TierThresholdsFrom struct {
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
-// agent_task_started, agent_task_finished and agent_task_pull_opened
-// are an agent task about the issue: data task (its number), agent and
+// agent_task_started, agent_task_held, agent_task_finished and
+// agent_task_pull_opened are an agent task about the issue (held: made
+// over a budget or concurrency limit, with reason; started when it may
+// go): data task (its number), agent and
 // source (assignment, mention, label or api); parent when it follows up
 // another task; state and reason when it finished; and pull, the pull
 // request it opened from its branch.
@@ -12856,8 +12920,9 @@ type UnfreezeRequestFindingState string
 
 // UpdateAgent defines model for UpdateAgent.
 type UpdateAgent struct {
-	Description *string `json:"description,omitempty"`
-	DisplayName *string `json:"display_name,omitempty"`
+	Description *string             `json:"description,omitempty"`
+	DisplayName *string             `json:"display_name,omitempty"`
+	TaskBudget  *SetAgentTaskBudget `json:"task_budget,omitempty"`
 }
 
 // UpdateAuditSettings defines model for UpdateAuditSettings.
@@ -14047,6 +14112,12 @@ type ListOrgActivityParams struct {
 
 	// Actor Only what this login did, or an agent did for them.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+}
+
+// GetAgentUsageParams defines parameters for GetAgentUsage.
+type GetAgentUsageParams struct {
+	// Month The month, as YYYY-MM.
+	Month *string `form:"month,omitempty" json:"month,omitempty"`
 }
 
 // ListAgentsParams defines parameters for ListAgents.
@@ -16045,6 +16116,9 @@ type PutOrgSecretJSONRequestBody = PutActionsSecret
 
 // PutOrgVariableJSONRequestBody defines body for PutOrgVariable for application/json ContentType.
 type PutOrgVariableJSONRequestBody = PutActionsVariable
+
+// SetAgentBudgetsJSONRequestBody defines body for SetAgentBudgets for application/json ContentType.
+type SetAgentBudgetsJSONRequestBody = SetAgentBudgets
 
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = CreateAgent
@@ -18055,6 +18129,38 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/activity (the `ListOrgActivity` operationId).
 	ListOrgActivity(ctx context.Context, org OrgParam, params *ListOrgActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAgentBudgets Get what the org's agent tasks may spend
+	//
+	// For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.
+	//
+	// Corresponds with GET /orgs/{org}/agent-budgets (the `GetAgentBudgets` operationId).
+	GetAgentBudgets(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentBudgetsWithBody Set what the org's agent tasks may spend
+	//
+	// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+	SetAgentBudgetsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentBudgets Set what the org's agent tasks may spend
+	//
+	// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+	SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentUsage Get what the org's agent tasks spent in a month
+	//
+	// For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
+	//
+	// Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
+	GetAgentUsage(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAgents List the org's agents
 	//
 	// Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -18098,7 +18204,9 @@ type ClientInterface interface {
 
 	// UpdateAgentWithBody Change an agent
 	//
-	// Its human, or the org's owners.
+	// Its human, or the org's owners. task_budget sets what its agent tasks
+	// may spend: a monthly cost (0 is none), how many may be active at once,
+	// and a task's cap unless it asks for less; what isn't given stays.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -18107,7 +18215,9 @@ type ClientInterface interface {
 
 	// UpdateAgent Change an agent
 	//
-	// Its human, or the org's owners.
+	// Its human, or the org's owners. task_budget sets what its agent tasks
+	// may spend: a monthly cost (0 is none), how many may be active at once,
+	// and a task's cap unless it asks for less; what isn't given stays.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -26228,6 +26338,78 @@ func (c *Client) ListOrgActivity(ctx context.Context, org OrgParam, params *List
 	return c.Client.Do(req)
 }
 
+// GetAgentBudgets Get what the org's agent tasks may spend
+//
+// For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.
+//
+// Corresponds with GET /orgs/{org}/agent-budgets (the `GetAgentBudgets` operationId).
+func (c *Client) GetAgentBudgets(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentBudgetsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentBudgetsWithBody Set what the org's agent tasks may spend
+//
+// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+func (c *Client) SetAgentBudgetsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentBudgetsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentBudgets Set what the org's agent tasks may spend
+//
+// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+func (c *Client) SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentBudgetsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentUsage Get what the org's agent tasks spent in a month
+//
+// For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
+//
+// Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
+func (c *Client) GetAgentUsage(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentUsageRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAgents List the org's agents
 //
 // Corresponds with GET /orgs/{org}/agents (the `ListAgents` operationId).
@@ -26321,7 +26503,9 @@ func (c *Client) GetAgent(ctx context.Context, org OrgParam, login LoginParam, r
 
 // UpdateAgentWithBody Change an agent
 //
-// Its human, or the org's owners.
+// Its human, or the org's owners. task_budget sets what its agent tasks
+// may spend: a monthly cost (0 is none), how many may be active at once,
+// and a task's cap unless it asks for less; what isn't given stays.
 //
 // Takes any type of body and a specified content type.
 //
@@ -26340,7 +26524,9 @@ func (c *Client) UpdateAgentWithBody(ctx context.Context, org OrgParam, login Lo
 
 // UpdateAgent Change an agent
 //
-// Its human, or the org's owners.
+// Its human, or the org's owners. task_budget sets what its agent tasks
+// may spend: a monthly cost (0 is none), how many may be active at once,
+// and a task's cap unless it asks for less; what isn't given stays.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -43016,6 +43202,148 @@ func NewListOrgActivityRequest(server string, org OrgParam, params *ListOrgActiv
 		if params.Actor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAgentBudgetsRequest constructs an http.Request for the GetAgentBudgets method
+func NewGetAgentBudgetsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-budgets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetAgentBudgetsRequest calls the generic SetAgentBudgets builder with application/json body
+func NewSetAgentBudgetsRequest(server string, org OrgParam, body SetAgentBudgetsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentBudgetsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetAgentBudgetsRequestWithBody constructs an http.Request for the SetAgentBudgets method, with any body, and a specified content type
+func NewSetAgentBudgetsRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-budgets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetAgentUsageRequest constructs an http.Request for the GetAgentUsage method
+func NewGetAgentUsageRequest(server string, org OrgParam, params *GetAgentUsageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Month != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "month", *params.Month, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -72898,6 +73226,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/activity (the `ListOrgActivity` operationId).
 	ListOrgActivityWithResponse(ctx context.Context, org OrgParam, params *ListOrgActivityParams, reqEditors ...RequestEditorFn) (*ListOrgActivityResponse, error)
 
+	// GetAgentBudgetsWithResponse Get what the org's agent tasks may spend
+	//
+	// For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/agent-budgets (the `GetAgentBudgets` operationId).
+	GetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetAgentBudgetsResponse, error)
+
+	// SetAgentBudgetsWithBodyWithResponse Set what the org's agent tasks may spend
+	//
+	// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+	SetAgentBudgetsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error)
+
+	// SetAgentBudgetsWithResponse Set what the org's agent tasks may spend
+	//
+	// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+	SetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error)
+
+	// GetAgentUsageWithResponse Get what the org's agent tasks spent in a month
+	//
+	// For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
+	GetAgentUsageWithResponse(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*GetAgentUsageResponse, error)
+
 	// ListAgentsWithResponse List the org's agents
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -72947,7 +73311,9 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateAgentWithBodyWithResponse Change an agent
 	//
-	// Its human, or the org's owners.
+	// Its human, or the org's owners. task_budget sets what its agent tasks
+	// may spend: a monthly cost (0 is none), how many may be active at once,
+	// and a task's cap unless it asks for less; what isn't given stays.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72956,7 +73322,9 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateAgentWithResponse Change an agent
 	//
-	// Its human, or the org's owners.
+	// Its human, or the org's owners. task_budget sets what its agent tasks
+	// may spend: a monthly cost (0 is none), how many may be active at once,
+	// and a task's cap unless it asks for less; what isn't given stays.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -85244,6 +85612,192 @@ func (r ListOrgActivityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListOrgActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentBudgetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentBudgets
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentBudgetsResponse) GetJSON200() *AgentBudgets {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAgentBudgetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentBudgetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentBudgetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentBudgetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentBudgetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentBudgetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAgentBudgetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentBudgets
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentBudgetsResponse) GetJSON200() *AgentBudgets {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetAgentBudgetsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetAgentBudgetsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetAgentBudgetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentBudgetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentBudgetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentBudgetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentBudgetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentBudgetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentUsage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentUsageResponse) GetJSON200() *AgentUsage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetAgentUsageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAgentUsageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentUsageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentUsageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -115267,6 +115821,66 @@ func (c *ClientWithResponses) ListOrgActivityWithResponse(ctx context.Context, o
 	return ParseListOrgActivityResponse(rsp)
 }
 
+// GetAgentBudgetsWithResponse Get what the org's agent tasks may spend
+//
+// For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/agent-budgets (the `GetAgentBudgets` operationId).
+func (c *ClientWithResponses) GetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetAgentBudgetsResponse, error) {
+	rsp, err := c.GetAgentBudgets(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentBudgetsResponse(rsp)
+}
+
+// SetAgentBudgetsWithBodyWithResponse Set what the org's agent tasks may spend
+//
+// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+func (c *ClientWithResponses) SetAgentBudgetsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error) {
+	rsp, err := c.SetAgentBudgetsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentBudgetsResponse(rsp)
+}
+
+// SetAgentBudgetsWithResponse Set what the org's agent tasks may spend
+//
+// For the org's owners. A task that would start over the monthly cost, or past max_running active tasks, is held until it may go; a usage report that takes the org over its monthly cost fails that task. Raising either lets held tasks go.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
+func (c *ClientWithResponses) SetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error) {
+	rsp, err := c.SetAgentBudgets(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentBudgetsResponse(rsp)
+}
+
+// GetAgentUsageWithResponse Get what the org's agent tasks spent in a month
+//
+// For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
+func (c *ClientWithResponses) GetAgentUsageWithResponse(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*GetAgentUsageResponse, error) {
+	rsp, err := c.GetAgentUsage(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentUsageResponse(rsp)
+}
+
 // ListAgentsWithResponse List the org's agents
 //
 // Returns a wrapper object for the known response body format(s).
@@ -115346,7 +115960,9 @@ func (c *ClientWithResponses) GetAgentWithResponse(ctx context.Context, org OrgP
 
 // UpdateAgentWithBodyWithResponse Change an agent
 //
-// Its human, or the org's owners.
+// Its human, or the org's owners. task_budget sets what its agent tasks
+// may spend: a monthly cost (0 is none), how many may be active at once,
+// and a task's cap unless it asks for less; what isn't given stays.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -115361,7 +115977,9 @@ func (c *ClientWithResponses) UpdateAgentWithBodyWithResponse(ctx context.Contex
 
 // UpdateAgentWithResponse Change an agent
 //
-// Its human, or the org's owners.
+// Its human, or the org's owners. task_budget sets what its agent tasks
+// may spend: a monthly cost (0 is none), how many may be active at once,
+// and a task's cap unless it asks for less; what isn't given stays.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -129561,6 +130179,147 @@ func ParseListOrgActivityResponse(rsp *http.Response) (*ListOrgActivityResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ActivityPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentBudgetsResponse parses an HTTP response from a GetAgentBudgetsWithResponse call
+func ParseGetAgentBudgetsResponse(rsp *http.Response) (*GetAgentBudgetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentBudgetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentBudgets
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentBudgetsResponse parses an HTTP response from a SetAgentBudgetsWithResponse call
+func ParseSetAgentBudgetsResponse(rsp *http.Response) (*SetAgentBudgetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentBudgetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentBudgets
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentUsageResponse parses an HTTP response from a GetAgentUsageWithResponse call
+func ParseGetAgentUsageResponse(rsp *http.Response) (*GetAgentUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentUsage
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

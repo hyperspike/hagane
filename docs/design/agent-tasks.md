@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155) and T3 (00161) are built; T4 and T5 aren't.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161) and T4 (00162) are built; T5 isn't.
 
 ## What there is today
 
@@ -222,6 +222,20 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - **Linking:** a pull request opened in the repo (not from a fork) from a task's branch is that task's.
 - **The timeline:** the task's issue (or pull request, for a mention on one) shows `agent_task_started` (by whoever asked), `agent_task_finished` (its state, and the start of its reason) and `agent_task_pull_opened` (the pull request). Written by a trigger on the task, so the API's tasks show too. `agent_task_held` is T4's.
 - **Not built:** events from imports carry no outbox events, so they start nothing, as decided. An edited comment that adds a mention starts nothing.
+
+## T4 as built (00162)
+
+- **Setting them:** an org's owners `GET`/`PUT /orgs/{org}/agent-budgets` (`monthly_cost`, 0 for none; `max_running`, 20 by default; and this month's `spent`), with the new `org.agentbudgets.read`/`.write`. Whoever manages an agent sets its `task_budget` on `updateAgent`: `monthly_cost` (none), `max_running` (3) and `max_cost` (a task's cap, $20). What isn't given stays. `getAgent` shows it.
+- **Active** is queued or running: a queued task holds its place until it's claimed, dispatched, or times out.
+- **Held:** a new task, from the API or a trigger, is held when its org or agent has spent its month (reason `budget`), or has as many active as it may (`concurrency`). It's checked under a lock per org, so two at once can't both slip in. A held task can't be claimed or dispatched.
+- **Let through:** when an active task ends, when either budget is set, and at each Actions housekeeping (for the month turning), the org's held tasks that may go now are queued, oldest first, and `agent_task.queued` is emitted for them as for a new one. A task's day to be claimed counts from when it was queued.
+- **Ended:** a usage report that takes the task over its `max_cost`, or its org or agent over its month, fails it with reason `budget`, revokes its token and cancels its Actions run, as `cancelWorkflowRun` does. Other tasks run on.
+- **The month's spend** is kept per org, agent and UTC month as reports come in. `GET /orgs/{org}/agent-usage?month=YYYY-MM` gives each agent's spend and tasks made, for the org's owners.
+- **Agent's cap:** a task's `max_cost` defaults to its agent's, and a task asking for less gets less. The API still refuses a cap over $20, so an agent's cap above that is reached only by default.
+- **Audit:** each hold and ending is `agenttask.budget` (operation `AgentTaskHold`, or the usage report), with the outcome and which budget.
+- **Metrics:** `hagane_agent_task_budget_ended_total` and `hagane_agent_tasks_held{reason}` (set at housekeeping), with the alerts `HaganeAgentTasksOverBudget` and `HaganeAgentTasksHeldForBudget`.
+- **The timeline:** a task made held shows `agent_task_held` (with its reason), then `agent_task_started` when it goes.
+- **Not built:** `GET /orgs/{org}/agent-tasks` (every repo's tasks, for owners), and an agent's human seeing its agent's totals. Usage is for the org's owners only.
 
 ## Slices
 

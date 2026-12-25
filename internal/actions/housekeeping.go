@@ -42,6 +42,20 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	if _, err := s.q().AgentTasksExpire(ctx, db.AgentTasksExpireParams{Now: s.now(), Lim: HousekeepLimit}); err != nil {
 		return out, err
 	}
+	// Held agent tasks that may go now, the month having turned (00162),
+	// and how many are still held.
+	if _, err := s.q().AgentTasksReleaseAll(ctx, s.now()); err != nil {
+		return out, err
+	}
+	held, err := s.q().AgentTasksHeld(ctx)
+	if err != nil {
+		return out, err
+	}
+	by := map[string]int64{}
+	for _, h := range held {
+		by[h.Reason] = h.N
+	}
+	metrics.AgentTasksHeld(by)
 	// Deployments rejected since (or waiting 30 days) fail their jobs.
 	if _, err := s.q().DeploymentsSettle(ctx, db.DeploymentsSettleParams{Now: s.now()}); err != nil {
 		return out, err

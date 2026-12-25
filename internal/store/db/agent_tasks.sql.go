@@ -10,7 +10,44 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const agentBudgets = `-- name: AgentBudgets :many
+SELECT monthly_cost::bigint AS monthly_cost, max_running::int AS max_running, spent::bigint AS spent
+FROM hagane_agent_budgets($1::uuid, $2::timestamptz)
+`
+
+type AgentBudgetsParams struct {
+	Org uuid.UUID
+	At  time.Time
+}
+
+type AgentBudgetsRow struct {
+	MonthlyCost int64
+	MaxRunning  int32
+	Spent       int64
+}
+
+func (q *Queries) AgentBudgets(ctx context.Context, arg AgentBudgetsParams) ([]AgentBudgetsRow, error) {
+	rows, err := q.db.Query(ctx, agentBudgets, arg.Org, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentBudgetsRow{}
+	for rows.Next() {
+		var i AgentBudgetsRow
+		if err := rows.Scan(&i.MonthlyCost, &i.MaxRunning, &i.Spent); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const agentGitdb = `-- name: AgentGitdb :exec
 SELECT hagane_agent_gitdb($1::uuid, $2::bigint, $3::text)
@@ -208,6 +245,43 @@ func (q *Queries) AgentTaskJobToken(ctx context.Context, arg AgentTaskJobTokenPa
 	var credential uuid.UUID
 	err := row.Scan(&credential)
 	return credential, err
+}
+
+const agentTaskLimits = `-- name: AgentTaskLimits :many
+SELECT agent_id::uuid AS agent_id, monthly_cost::bigint AS monthly_cost, max_running::int AS max_running, max_cost::bigint AS max_cost
+FROM hagane_agent_task_limits($1::uuid[])
+`
+
+type AgentTaskLimitsRow struct {
+	AgentID     uuid.UUID
+	MonthlyCost int64
+	MaxRunning  int32
+	MaxCost     int64
+}
+
+func (q *Queries) AgentTaskLimits(ctx context.Context, agents []uuid.UUID) ([]AgentTaskLimitsRow, error) {
+	rows, err := q.db.Query(ctx, agentTaskLimits, agents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskLimitsRow{}
+	for rows.Next() {
+		var i AgentTaskLimitsRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.MonthlyCost,
+			&i.MaxRunning,
+			&i.MaxCost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const agentTaskRunStarted = `-- name: AgentTaskRunStarted :one
@@ -441,6 +515,81 @@ func (q *Queries) AgentTasksExpire(ctx context.Context, arg AgentTasksExpirePara
 	return expired, err
 }
 
+const agentTasksHeld = `-- name: AgentTasksHeld :many
+SELECT reason::text AS reason, n::bigint AS n FROM hagane_agent_tasks_held()
+`
+
+type AgentTasksHeldRow struct {
+	Reason string
+	N      int64
+}
+
+func (q *Queries) AgentTasksHeld(ctx context.Context) ([]AgentTasksHeldRow, error) {
+	rows, err := q.db.Query(ctx, agentTasksHeld)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTasksHeldRow{}
+	for rows.Next() {
+		var i AgentTasksHeldRow
+		if err := rows.Scan(&i.Reason, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentTasksReleaseAll = `-- name: AgentTasksReleaseAll :one
+SELECT hagane_agent_tasks_release_all($1::timestamptz)::int AS released
+`
+
+func (q *Queries) AgentTasksReleaseAll(ctx context.Context, now time.Time) (int32, error) {
+	row := q.db.QueryRow(ctx, agentTasksReleaseAll, now)
+	var released int32
+	err := row.Scan(&released)
+	return released, err
+}
+
+const agentUsage = `-- name: AgentUsage :many
+SELECT agent::text AS agent, cost::bigint AS cost, tasks::bigint AS tasks FROM hagane_agent_usage($1::uuid, $2::date)
+`
+
+type AgentUsageParams struct {
+	Org   uuid.UUID
+	Month pgtype.Date
+}
+
+type AgentUsageRow struct {
+	Agent string
+	Cost  int64
+	Tasks int64
+}
+
+func (q *Queries) AgentUsage(ctx context.Context, arg AgentUsageParams) ([]AgentUsageRow, error) {
+	rows, err := q.db.Query(ctx, agentUsage, arg.Org, arg.Month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentUsageRow{}
+	for rows.Next() {
+		var i AgentUsageRow
+		if err := rows.Scan(&i.Agent, &i.Cost, &i.Tasks); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cancelAgentTask = `-- name: CancelAgentTask :one
 SELECT hagane_cancel_agent_task($1::uuid, $2::bigint, $3::timestamptz)::text AS problem
 `
@@ -627,6 +776,56 @@ func (q *Queries) ReportAgentTaskUsage(ctx context.Context, arg ReportAgentTaskU
 		arg.OutputTokens,
 		arg.CachedTokens,
 		arg.Cost,
+		arg.At,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const setAgentBudgets = `-- name: SetAgentBudgets :one
+SELECT hagane_set_agent_budgets($1::uuid, $2::bigint, $3::int,
+  $4::timestamptz)::text AS problem
+`
+
+type SetAgentBudgetsParams struct {
+	Org         uuid.UUID
+	MonthlyCost int64
+	MaxRunning  int32
+	At          time.Time
+}
+
+func (q *Queries) SetAgentBudgets(ctx context.Context, arg SetAgentBudgetsParams) (string, error) {
+	row := q.db.QueryRow(ctx, setAgentBudgets,
+		arg.Org,
+		arg.MonthlyCost,
+		arg.MaxRunning,
+		arg.At,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const setAgentTaskLimits = `-- name: SetAgentTaskLimits :one
+SELECT hagane_set_agent_task_limits($1::uuid, $2::bigint, $3::int,
+  $4::bigint, $5::timestamptz)::text AS problem
+`
+
+type SetAgentTaskLimitsParams struct {
+	Agent       uuid.UUID
+	MonthlyCost *int64
+	MaxRunning  *int32
+	MaxCost     *int64
+	At          time.Time
+}
+
+func (q *Queries) SetAgentTaskLimits(ctx context.Context, arg SetAgentTaskLimitsParams) (string, error) {
+	row := q.db.QueryRow(ctx, setAgentTaskLimits,
+		arg.Agent,
+		arg.MonthlyCost,
+		arg.MaxRunning,
+		arg.MaxCost,
 		arg.At,
 	)
 	var problem string

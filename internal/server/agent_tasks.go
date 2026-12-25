@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -204,6 +206,9 @@ func (s *Server) ReportRepoAgentTaskUsage(ctx context.Context, req api.ReportRep
 	if p != "" && p != "over" {
 		return nil, taskProblem(p)
 	}
+	if p == "over" {
+		metrics.AgentTaskBudgetEnded()
+	}
 	t, err := s.agentTask(ctx, req.TaskNumber)
 	if err != nil {
 		return nil, err
@@ -330,4 +335,83 @@ func (s *Server) SetAgentTaskSettings(ctx context.Context, req api.SetAgentTaskS
 	st.resource = "repo:" + repo.String()
 	st.detail = map[string]any{"label": out.Label, "agent": out.Agent}
 	return api.SetAgentTaskSettings200JSONResponse(out), nil
+}
+
+// agentBudgets is org's budgets and this month's spend; none is a 404,
+// for one who may not read them.
+func (s *Server) agentBudgets(ctx context.Context, org uuid.UUID) (api.AgentBudgets, error) {
+	rows, err := q(ctx).AgentBudgets(ctx, db.AgentBudgetsParams{Org: org, At: s.now()})
+	if err != nil {
+		return api.AgentBudgets{}, internalError(err)
+	}
+	if len(rows) == 0 {
+		return api.AgentBudgets{}, problem(http.StatusNotFound, "not_found", "No such org, or you may not see its agents' budgets.")
+	}
+	return api.AgentBudgets{MonthlyCost: rows[0].MonthlyCost, MaxRunning: int(rows[0].MaxRunning), Spent: rows[0].Spent}, nil
+}
+
+func (s *Server) GetAgentBudgets(ctx context.Context, req api.GetAgentBudgetsRequestObject) (api.GetAgentBudgetsResponseObject, error) {
+	org, err := orgID(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.agentBudgets(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetAgentBudgets200JSONResponse(out), nil
+}
+
+func (s *Server) SetAgentBudgets(ctx context.Context, req api.SetAgentBudgetsRequestObject) (api.SetAgentBudgetsResponseObject, error) {
+	org, err := orgID(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	if b.MonthlyCost < 0 || b.MaxRunning < 1 || b.MaxRunning > 10000 {
+		return nil, problem(http.StatusBadRequest, "invalid_request", "monthly_cost is 0 or more, and max_running 1 to 10000.")
+	}
+	p, err := q(ctx).SetAgentBudgets(ctx, db.SetAgentBudgetsParams{Org: org, MonthlyCost: b.MonthlyCost, MaxRunning: int32(b.MaxRunning), At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if p != "" {
+		return nil, problem(http.StatusForbidden, "forbidden", "Only the org's owners set its agents' budgets.")
+	}
+	out, err := s.agentBudgets(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	st := stateFrom(ctx)
+	st.resource = "org:" + org.String()
+	st.detail = map[string]any{"monthly_cost": out.MonthlyCost, "max_running": out.MaxRunning}
+	return api.SetAgentBudgets200JSONResponse(out), nil
+}
+
+func (s *Server) GetAgentUsage(ctx context.Context, req api.GetAgentUsageRequestObject) (api.GetAgentUsageResponseObject, error) {
+	org, err := orgID(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	month := s.now().UTC()
+	if req.Params.Month != "" {
+		if month, err = time.Parse("2006-01", req.Params.Month); err != nil {
+			return nil, problem(http.StatusBadRequest, "invalid_request", "month is YYYY-MM.")
+		}
+	}
+	month = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
+	// Whether they may read it at all: the budgets answer 404 if not.
+	if _, err := s.agentBudgets(ctx, org); err != nil {
+		return nil, err
+	}
+	rows, err := q(ctx).AgentUsage(ctx, db.AgentUsageParams{Org: org, Month: pgtype.Date{Time: month, Valid: true}})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.AgentUsage{Month: month.Format("2006-01"), Items: []api.AgentUsageItem{}}
+	for _, r := range rows {
+		out.Cost += r.Cost
+		out.Items = append(out.Items, api.AgentUsageItem{Agent: r.Agent, Cost: r.Cost, Tasks: r.Tasks})
+	}
+	return api.GetAgentUsage200JSONResponse(out), nil
 }

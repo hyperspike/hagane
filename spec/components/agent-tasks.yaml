@@ -78,3 +78,45 @@ AgentTaskSettings:
   properties:
     label: {type: string, maxLength: 50, description: 'The label that starts a task; empty for none.'}
     agent: {type: string, description: "The agent it starts, by login; empty when there's no label."}
+AgentBudgets:
+  type: object
+  required: [monthly_cost, max_running, spent]
+  properties:
+    monthly_cost: {type: integer, format: int64, description: 'The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.'}
+    max_running: {type: integer, description: 'How many of its tasks may be active (queued or running) at once.'}
+    spent: {type: integer, format: int64, description: 'What its tasks reported spending this month.'}
+SetAgentBudgets:
+  type: object
+  required: [monthly_cost, max_running]
+  properties:
+    monthly_cost: {type: integer, format: int64, minimum: 0}
+    max_running: {type: integer, minimum: 1, maximum: 10000}
+AgentUsage:
+  type: object
+  required: [month, cost, items]
+  properties:
+    month: {type: string, description: YYYY-MM}
+    cost: {type: integer, format: int64, description: "The org's, in millionths of a dollar."}
+    items: {type: array, items: {$ref: '#/AgentUsageItem'}}
+AgentUsageItem:
+  type: object
+  required: [agent, cost, tasks]
+  properties:
+    agent: {type: string}
+    cost: {type: integer, format: int64}
+    tasks: {type: integer, format: int64, description: 'Tasks made in the month.'}
+AgentTaskBudget:
+  type: object
+  required: [monthly_cost, max_running, max_cost]
+  description: What an agent's tasks may spend.
+  properties:
+    monthly_cost: {type: integer, format: int64, description: 'The most its tasks may spend in a month (UTC), in millionths of a dollar; 0 is no limit.'}
+    max_running: {type: integer, description: 'How many of its tasks may be active (queued or running) at once.'}
+    max_cost: {type: integer, format: int64, description: "A task's cap unless it asks for less."}
+SetAgentTaskBudget:
+  type: object
+  x-go-type-skip-optional-pointer: false
+  properties:
+    monthly_cost: {type: integer, format: int64, minimum: 0, x-go-type-skip-optional-pointer: false}
+    max_running: {type: integer, minimum: 1, maximum: 1000, x-go-type-skip-optional-pointer: false}
+    max_cost: {type: integer, format: int64, minimum: 1, x-go-type-skip-optional-pointer: false}

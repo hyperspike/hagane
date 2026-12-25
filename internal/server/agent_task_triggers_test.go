@@ -75,6 +75,11 @@ func TestAgentTaskTriggers(t *testing.T) {
 		fixture.RepoWidgets, fixture.Dave); err != nil {
 		t.Fatal(err)
 	}
+	// More than an agent's default three active at once (00162).
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO agent_task_limits (agent_id, max_running, updated_at) VALUES ($1, 100, now())`,
+		fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
 	same(t, "none yet", h.tasksOf(t))
 
 	// Assignment: a task with the issue; once while it's open.

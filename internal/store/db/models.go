@@ -68,6 +68,13 @@ type ActionsVersion struct {
 	Version      int64
 }
 
+type AgentBudget struct {
+	OrgID       uuid.UUID
+	MonthlyCost *int64
+	MaxRunning  int32
+	UpdatedAt   time.Time
+}
+
 type AgentTask struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -94,6 +101,7 @@ type AgentTask struct {
 	RunID        *int64
 	// The comment or review whose mention made it
 	SourceID *uuid.UUID
+	QueuedAt *time.Time
 }
 
 type AgentTaskCursor struct {
@@ -101,10 +109,25 @@ type AgentTaskCursor struct {
 	Seq          int64
 }
 
+type AgentTaskLimit struct {
+	AgentID     uuid.UUID
+	MonthlyCost *int64
+	MaxRunning  int32
+	MaxCost     int64
+	UpdatedAt   time.Time
+}
+
 type AgentTaskSetting struct {
 	RepoID       uuid.UUID
 	Label        string
 	DefaultAgent uuid.UUID
+}
+
+type AgentTaskSpend struct {
+	OrgID   uuid.UUID
+	AgentID uuid.UUID
+	Month   pgtype.Date
+	Cost    int64
 }
 
 type AgentTaskUsage struct {

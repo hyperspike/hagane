@@ -4903,6 +4903,41 @@
     }
   },
   {
+    "name": "get_agent_budgets",
+    "title": "Get what the org's agent tasks may spend",
+    "description": "Get what the org's agent tasks may spend. For the org's owners: its monthly cost (0 is none), how many of its tasks may be active at once, and what they have spent this month (UTC), in millionths of a dollar.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getAgentBudgets",
+      "method": "GET",
+      "path": "/orgs/{org}/agent-budgets"
+    }
+  },
+  {
     "name": "get_agent_task_settings",
     "title": "Get the label that starts a repo's agent tasks",
     "description": "Get the label that starts a repo's agent tasks. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.",
@@ -4945,6 +4980,50 @@
       "id": "getAgentTaskSettings",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/agent-task-settings"
+    }
+  },
+  {
+    "name": "get_agent_usage",
+    "title": "Get what the org's agent tasks spent in a month",
+    "description": "Get what the org's agent tasks spent in a month. For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "month": {
+          "description": "The month, as YYYY-MM.",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "month": {
+          "in": "query",
+          "name": "month"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getAgentUsage",
+      "method": "GET",
+      "path": "/orgs/{org}/agent-usage"
     }
   },
   {
