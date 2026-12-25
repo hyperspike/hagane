@@ -215,7 +215,7 @@ CH1 is the core. CH2 and CH3 can be built side by side. CH5 is what makes chat H
 - Search across chat. Search within a conversation is a later slice, and the search index another.
 - Calls, screen sharing and huddles.
 - Mobile push. The inbox, email and the sync hub cover a browser.
-- Editing documents together. That is [live documents](live-documents.md), a later item that reuses the sync hub.
+- Editing documents together. That is [live documents](live-documents.md), on hold; its live planning (LD1) comes right after chat, on the sync hub.
 - Bridges to Slack, Teams or Matrix. Sending notifications to Slack is its own roadmap row.
 - Shared channels between enterprises.
 - Scheduled messages, reminders, polls and custom emoji.

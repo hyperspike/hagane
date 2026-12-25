@@ -1,6 +1,6 @@
-# Live documents: editing together with CRDTs (exploration, 2026-12-25)
+# Live documents: editing together with CRDTs (design, 2026-12-25)
 
-*Raised by Dan, 2026-12-25, as a later phase after [chat](chat.md): editing documents together, and perhaps planning, with CRDTs, with no Node backend, over a Go websocket. This is an exploration with a recommendation. Nothing here is decided, and it isn't on the roadmap's order yet.*
+*Raised by Dan, 2026-12-25: editing documents together, and perhaps planning, with CRDTs, with no Node backend, over a Go websocket. Decided the same day: **live planning (LD1) comes right after [chat](chat.md); editing documents together (LD0, LD2–LD4) is on hold.** See [Decided](#decided).*
 
 ## What it's for
 
@@ -21,7 +21,17 @@ So CRDTs are for text. Planning gets live updates without one: a board moves whe
 - **wazero** already runs tree-sitter's grammars as WebAssembly in the code graph, so Hagane stays one cgo-free Go binary.
 - **The sync hub** comes with chat (CH1): one websocket per tab, authorized per subscription and again on every authorization change.
 
-## Recommendation
+## Decided
+
+Dan, 2026-12-25:
+
+1. **Live planning after chat; live documents on hold.** LD1 is built once chat's sync hub (CH1) exists. LD0 and LD2–LD4 wait until Dan takes them up again.
+2. **Yjs in the browser and on the wire.** On the server, **our own Go implementation** is to be considered, beside Yrs in wazero; the spike (LD0) builds the part of Yjs the server needs in Go and compares the two. See [The server's half](#the-servers-half).
+3. **Descriptions first** after the spike: issue and pull request descriptions.
+4. **Planning's first phase is live updates only,** with no CRDT. A CRDT for boards stays possible later.
+5. **Saving:** both. A save point comes after a quiet period, and Save makes one at once.
+
+## Recommendation (as explored)
 
 **Yjs on the wire and in the browser, and Yrs (Yjs's Rust implementation) compiled to WebAssembly and run by wazero on the server.**
 
@@ -30,11 +40,22 @@ So CRDTs are for text. Planning gets live updates without one: a board moves whe
 - **Yjs has the best editor bindings:** CodeMirror 6 (`y-codemirror.next`) for Markdown and code, and ProseMirror for rich text. Markdown files and descriptions want CodeMirror, which also gives highlighting while editing, which web editing lacks today.
 - **The SPA grows:** Yjs, CodeMirror 6 and the binding, about 250 KB compressed, loaded only on pages that edit.
 
+### The server's half
+
+The server doesn't need all of Yjs. It needs to:
+- decode and encode updates and state vectors (Yjs's v1 update format);
+- integrate updates into a document's item store, in any order, holding back those whose dependencies haven't arrived;
+- answer a client's state vector with the updates it lacks;
+- compact a history into one update, with deleted content garbage-collected;
+- read a `Y.Text` out as a string, and turn a plain text change from an agent into an update.
+
+That is the core of Yjs's algorithm (YATA) for text, without types the editors here don't use. A Go implementation of it keeps Hagane free of WebAssembly at this point and is ours to debug. The cost is matching Yjs exactly: every client update must integrate to the same document Yjs would make. The spike decides it with a test that replays recorded editing sessions from Yjs through both the Go code and Yrs and compares the documents byte for byte, and with the memory and time per update of each.
+
 Alternatives looked at:
 
 | Option | Why not first |
 |---|---|
-| A pure Go port of Yjs | None is complete or maintained; writing one is a large, risky project |
+| An existing Go port of Yjs | None is complete or maintained. Our own Go code for the server's half is the option Dan asked to weigh (see above) |
 | Automerge or Loro | Both good. Their Go bindings need cgo, which Hagane avoids, and their editor bindings are younger. Either could also run in wazero |
 | An opaque relay | The server couldn't save, search, size, export or hold what it can't read |
 | Operational transformation | Needs one server to order every edit to a document, which fights several replicas |
@@ -55,7 +76,8 @@ Alternatives looked at:
 
 **Saving.** A live document is a draft of its backing object, saved at save points:
 
-- after 30 seconds without edits, when the last editor leaves, or when someone presses Save;
+- after 30 seconds without edits, or when the last editor leaves;
+- at once, when someone presses Save (both, decided);
 - **a repo file** is committed through `CommitFiles` as its editors, the first as author and the rest as `Co-authored-by` trailers, against the head the session started from. A branch whose rulesets want a pull request gets the commits on a new branch, and the pull request form is offered, as in web editing today;
 - **an issue's description** is saved as an edit of the issue, so the issue's history shows each save point;
 - a save point is audited. Single keystrokes aren't.
@@ -76,16 +98,8 @@ Alternatives looked at:
 
 | Slice | What |
 |---|---|
-| **LD0** | Spike: Yrs in wazero, round-tripping documents and updates with Yjs in a browser; memory and time per update and per open document |
-| **LD1** | Live planning: boards, tables and roadmaps update as others change them, over the sync hub, with no CRDT |
-| **LD2** | Documents: `doc_updates`, snapshots, the binary channel, issue and pull request descriptions, and CodeMirror in the SPA |
-| **LD3** | Repo files: live web editing with save points as commits |
-| **LD4** | Wiki pages, once there is a wiki; project draft items and readmes |
-
-## Questions for Dan
-
-1. **Yjs with Yrs in wazero** (recommended), or Automerge or Loro?
-2. **What goes first** after the spike: descriptions (recommended, smallest), repo files, or the wiki?
-3. **Planning:** live updates without a CRDT (recommended), or a CRDT for boards too?
-4. **Saving to git:** save points after a quiet period, with co-authors (recommended), or only when someone presses Save?
-5. **Where it goes in the order:** after chat (as raised), or live planning (LD1) sooner, since it needs only chat's sync hub?
+| **LD0** | On hold. Spike: the server's half of Yjs in Go, beside Yrs in wazero; replayed Yjs sessions must give identical documents; memory and time per update and per open document |
+| **LD1** | **Next after chat.** Live planning: boards, tables and roadmaps update as others change them, over the sync hub, with no CRDT |
+| **LD2** | On hold. Documents: `doc_updates`, snapshots, the binary channel, issue and pull request descriptions, and CodeMirror in the SPA |
+| **LD3** | On hold. Repo files: live web editing with save points as commits |
+| **LD4** | On hold. Wiki pages, once there is a wiki; project draft items and readmes |
