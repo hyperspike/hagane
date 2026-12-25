@@ -13,6 +13,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agentRefused = `-- name: AgentRefused :one
+SELECT coalesce(hagane_agent_refused($1::uuid, $2::uuid, $3::uuid, $4::text,
+  $5::text, $6::text, $7::text, $8::jsonb, $9::text,
+  $10::boolean, $11::jsonb, $12::text, $13::text, $14::timestamptz,
+  $15::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS approval_id
+`
+
+type AgentRefusedParams struct {
+	Principal  uuid.UUID
+	Credential *uuid.UUID
+	Org        *uuid.UUID
+	Event      string
+	Op         string
+	Method     string
+	Path       string
+	Body       []byte
+	Digest     string
+	Approve    bool
+	Detail     []byte
+	Ip         string
+	UserAgent  string
+	At         time.Time
+	Expires    time.Time
+}
+
+func (q *Queries) AgentRefused(ctx context.Context, arg AgentRefusedParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, agentRefused,
+		arg.Principal,
+		arg.Credential,
+		arg.Org,
+		arg.Event,
+		arg.Op,
+		arg.Method,
+		arg.Path,
+		arg.Body,
+		arg.Digest,
+		arg.Approve,
+		arg.Detail,
+		arg.Ip,
+		arg.UserAgent,
+		arg.At,
+		arg.Expires,
+	)
+	var approval_id uuid.UUID
+	err := row.Scan(&approval_id)
+	return approval_id, err
+}
+
 const decideFinding = `-- name: DecideFinding :one
 SELECT d.result::text AS result, d.rule_id::text AS rule_id, d.was::text AS was
 FROM hagane_decide_finding($1::uuid, $2::uuid, $3::text, $4::text,

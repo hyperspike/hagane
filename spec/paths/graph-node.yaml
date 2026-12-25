@@ -18,6 +18,7 @@ get:
   x-permission: repo.contents.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   parameters:
     - name: ref
       in: query

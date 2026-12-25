@@ -66,6 +66,7 @@ const (
 	mountKey  // the API's path prefix: /api/v1 or /api/ui
 	authKey   // the secret RateLimit looked up (authResult)
 	rateKey   // the request's take from its rate limit (rateInfo)
+	orgIDKey  // an org operation's org id (uuid.UUID)
 )
 
 // mountFrom is the prefix the request came in under, for URLs a response
@@ -224,6 +225,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
+			ctx = context.WithValue(ctx, orgIDKey, a.OrgID)
 		case "team":
 			a, err := q(ctx).AuthorizeTeam(ctx, db.AuthorizeTeamParams{OrgLogin: r.PathValue("org"), Slug: r.PathValue("team")})
 			if store.NotFound(err) {

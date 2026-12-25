@@ -14,7 +14,7 @@ SecurityFinding:
     mode: {type: string, enum: [notify, enforce], description: 'The rule''s mode when it was raised.'}
     response:
       type: string
-      description: 'What was done: notified, froze_credential, froze_principal or throttled.'
+      description: 'What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary''s).'
     org: {type: string, description: 'The org every signal was in; empty for none.'}
     actor: {type: string, description: 'The login of whom it''s about, now; empty for an address.'}
     actor_kind: {type: string}
@@ -74,9 +74,12 @@ SecurityRule:
     then: {$ref: '#/SecurityRuleMatch'}
     name: {type: string}
     description: {type: string}
-    kind: {type: string, enum: [threshold, distinct, first_seen, sequence, travel]}
+    kind:
+      type: string
+      description: How it counts. boundary is the agents' trust boundary's, checked as each agent's call is made rather than by the detector.
+      enum: [threshold, distinct, first_seen, sequence, travel, boundary]
     severity: {type: string, enum: [low, medium, high, critical]}
-    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal]}
+    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal, refuse]}
     mode: {$ref: '#/SecurityRuleMode'}
     recommended_mode: {$ref: '#/SecurityRuleMode'}
     limits: {type: array, items: {$ref: '#/SecurityRuleLimit'}}

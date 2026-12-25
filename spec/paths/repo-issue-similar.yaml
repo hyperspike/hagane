@@ -15,6 +15,7 @@ get:
   x-permission: repo.issues.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   parameters:
     - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
   responses:

@@ -24,6 +24,7 @@ get:
   x-permission: repo.pulls.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: none
   responses:
     '200':
       description: The review tier.

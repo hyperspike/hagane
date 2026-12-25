@@ -335,6 +335,9 @@ func (s *Server) updateRule(ctx context.Context, sc ruleScope, orgLogin, id stri
 }
 
 func (s *Server) updateBuiltin(ctx context.Context, sc ruleScope, rule *detect.Rule, b *api.UpdateSecurityRule, detail map[string]any) (*scopedRule, error) {
+	if rule.Kind == detect.Boundary {
+		defer s.forgetBoundarySettings()
+	}
 	p := db.SetSecurityRuleParams{Rule: rule.ID, At: s.now()}
 	if b.Mode != nil {
 		m := string(*b.Mode)

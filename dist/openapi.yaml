@@ -6863,6 +6863,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/IssueStateFilterParam'
@@ -6937,6 +6938,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -7245,6 +7247,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/CursorParam'
@@ -7435,6 +7438,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The thread.
@@ -7463,6 +7467,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -7613,6 +7618,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: Its earlier texts.
@@ -7783,6 +7789,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/CursorParam'
@@ -7817,6 +7824,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -7886,6 +7894,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The sub-issues.
@@ -8027,6 +8036,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The parent.
@@ -8052,6 +8062,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The issues that block it.
@@ -8141,6 +8152,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The issues it blocks.
@@ -8166,6 +8178,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The related issues.
@@ -8279,6 +8292,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -8395,6 +8409,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/MilestoneStateFilterParam'
         - $ref: '#/components/parameters/CursorParam'
@@ -8573,6 +8588,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/PullStateFilterParam'
         - $ref: '#/components/parameters/PullBaseFilterParam'
@@ -8643,6 +8659,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The pull request.
@@ -8924,6 +8941,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The stack.
@@ -9045,6 +9063,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The conflicts; none when the branches merge cleanly.
@@ -9108,6 +9127,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -9317,6 +9337,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
         - $ref: '#/components/parameters/CursorParam'
@@ -10188,6 +10209,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The workflows.
@@ -10343,6 +10365,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -10390,6 +10413,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The run.
@@ -10415,6 +10439,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The run's jobs.
@@ -10440,6 +10465,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The summaries, by job and step.
@@ -10615,6 +10641,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The run's artifacts.
@@ -10666,6 +10693,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The artifact's bytes.
@@ -10691,6 +10719,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -10845,6 +10874,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - name: limit
@@ -10889,6 +10919,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - name: attempt
@@ -11070,6 +11101,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The environments.
@@ -11094,6 +11126,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The environment.
@@ -11328,6 +11361,7 @@ paths:
       x-permission: repo.agenttasks.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -11413,6 +11447,7 @@ paths:
       x-permission: repo.agenttasks.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The settings.
@@ -11469,6 +11504,7 @@ paths:
       x-permission: repo.agenttasks.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The task.
@@ -11635,6 +11671,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -11670,6 +11707,7 @@ paths:
       x-permission: repo.actions.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The deployment.
@@ -12557,6 +12595,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The issue types.
@@ -12581,6 +12620,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The issue fields.
@@ -13581,6 +13621,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The projects.
@@ -13682,6 +13723,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - name: ref
           in: query
@@ -14705,6 +14747,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -15676,6 +15719,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -15743,6 +15787,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The branch.
@@ -15891,6 +15936,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -16247,6 +16293,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -16316,6 +16363,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -16343,6 +16391,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: tag
           in: query
@@ -16394,6 +16443,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -16583,6 +16633,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -16625,6 +16676,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
@@ -16656,6 +16708,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/DirPathParam'
@@ -16704,6 +16757,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/IfNoneMatchParam'
@@ -16742,6 +16796,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/FilePathParam'
@@ -16793,6 +16848,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/FilePathParam'
@@ -16835,6 +16891,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - name: format
@@ -16884,6 +16941,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - name: path
           in: query
@@ -16916,6 +16974,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: name
           in: query
@@ -16951,6 +17010,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/FilePathParam'
@@ -16990,6 +17050,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - name: path
@@ -17074,6 +17135,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CommitIDParam'
         - $ref: '#/components/parameters/HighlightParam'
@@ -17113,6 +17175,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The combined status.
@@ -17181,6 +17244,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The commit's check runs.
@@ -17210,6 +17274,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The commit's annotations.
@@ -17235,6 +17300,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: The reports.
@@ -17312,6 +17378,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       responses:
         '200':
           description: Its coverage.
@@ -17336,6 +17403,7 @@ paths:
       x-permission: repo.issues.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The active overrides.
@@ -17403,6 +17471,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RenderParam'
       responses:
@@ -17466,6 +17535,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -17495,6 +17565,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: branch
           in: query
@@ -17529,6 +17600,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: base
           in: query
@@ -17597,6 +17669,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: base_id
           in: query
@@ -17648,6 +17721,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/RefParam'
         - $ref: '#/components/parameters/FilePathParam'
@@ -17702,6 +17776,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: ref
           in: query
@@ -17752,6 +17827,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
@@ -17795,6 +17871,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -17880,6 +17957,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: ref
           in: query
@@ -17936,6 +18014,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -18011,6 +18090,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -18105,6 +18185,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -18163,6 +18244,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -18226,6 +18308,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -18310,6 +18393,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: limit
@@ -18377,6 +18461,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: limit
@@ -18431,6 +18516,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: limit
@@ -18586,6 +18672,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: limit
@@ -18634,6 +18721,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: limit
@@ -18683,6 +18771,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: q
@@ -18792,6 +18881,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphDependencyParam'
@@ -18879,6 +18969,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: state
@@ -18940,6 +19031,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: limit
@@ -18992,6 +19084,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: path
@@ -19056,6 +19149,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: head
           in: query
@@ -19122,6 +19216,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - name: base
           in: query
@@ -19200,6 +19295,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: baseline
@@ -19468,6 +19564,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       x-audit:
         event: graph.dependency.requested
       parameters:
@@ -19627,6 +19724,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: format
@@ -19679,6 +19777,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - name: pattern
@@ -19759,6 +19858,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/GraphBranchParam'
         - $ref: '#/components/parameters/GraphIncludeSourceParam'
@@ -19845,6 +19945,7 @@ paths:
       x-permission: repo.contents.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: untrusted
       parameters:
         - $ref: '#/components/parameters/IfNoneMatchParam'
       responses:
@@ -19893,6 +19994,7 @@ paths:
       x-permission: repo.pulls.read
       x-surface: both
       x-agent: allow
+      x-agent-taint: none
       responses:
         '200':
           description: The review tier.
@@ -28500,6 +28602,10 @@ components:
         sign_in:
           type: string
           description: 'Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.'
+        approval_id:
+          type: string
+          format: uuid
+          description: 'Set with trust_boundary and agent_fan_out: the approval the agent''s person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.'
     FieldError:
       type: object
       required:
@@ -34652,7 +34758,7 @@ components:
           description: The rule's mode when it was raised.
         response:
           type: string
-          description: 'What was done: notified, froze_credential, froze_principal or throttled.'
+          description: 'What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary''s).'
         org:
           type: string
           description: The org every signal was in; empty for none.
@@ -34780,12 +34886,14 @@ components:
           type: string
         kind:
           type: string
+          description: How it counts. boundary is the agents' trust boundary's, checked as each agent's call is made rather than by the detector.
           enum:
             - threshold
             - distinct
             - first_seen
             - sequence
             - travel
+            - boundary
         severity:
           type: string
           enum:
@@ -34800,6 +34908,7 @@ components:
             - throttle
             - freeze_credential
             - freeze_principal
+            - refuse
         mode:
           $ref: '#/components/schemas/SecurityRuleMode'
         recommended_mode:

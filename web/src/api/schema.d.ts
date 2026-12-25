@@ -14719,6 +14719,11 @@ export interface components {
             errors?: components["schemas"]["FieldError"][];
             /** @description Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to. */
             sign_in?: string;
+            /**
+             * Format: uuid
+             * @description Set with trust_boundary and agent_fan_out: the approval the agent's person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.
+             */
+            approval_id?: string;
         };
         FieldError: {
             field: string;
@@ -17558,7 +17563,7 @@ export interface components {
              * @enum {string}
              */
             mode: "notify" | "enforce";
-            /** @description What was done: notified, froze_credential, froze_principal or throttled. */
+            /** @description What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary's). */
             response: string;
             /** @description The org every signal was in; empty for none. */
             org: string;
@@ -17622,12 +17627,15 @@ export interface components {
             then?: components["schemas"]["SecurityRuleMatch"];
             name: string;
             description: string;
-            /** @enum {string} */
-            kind: "threshold" | "distinct" | "first_seen" | "sequence" | "travel";
+            /**
+             * @description How it counts. boundary is the agents' trust boundary's, checked as each agent's call is made rather than by the detector.
+             * @enum {string}
+             */
+            kind: "threshold" | "distinct" | "first_seen" | "sequence" | "travel" | "boundary";
             /** @enum {string} */
             severity: "low" | "medium" | "high" | "critical";
             /** @enum {string} */
-            response: "notify" | "throttle" | "freeze_credential" | "freeze_principal";
+            response: "notify" | "throttle" | "freeze_credential" | "freeze_principal" | "refuse";
             mode: components["schemas"]["SecurityRuleMode"];
             recommended_mode: components["schemas"]["SecurityRuleMode"];
             limits: components["schemas"]["SecurityRuleLimit"][];

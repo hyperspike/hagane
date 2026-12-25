@@ -35,6 +35,25 @@ const findings = usePaged(
   (cursor) => call(api.GET("/user/security/findings", { params: { query: { limit: 20, ...(cursor ? { cursor } : {}) } } })),
 );
 
+// The trust boundary's refusals (§6) say what the run read and where it
+// tried to write; each has the approval that lets that one call through.
+function boundary(f: Finding): { text: string; approval: string } | null {
+  const s = (f.evidence?.summary ?? {}) as Record<string, unknown>;
+  const str = (k: string) => (typeof s[k] === "string" ? (s[k] as string) : "");
+  const refused = f.response === "refused";
+  if (f.rule === "agent-trust-boundary") {
+    const read = Array.isArray(s.private) ? (s.private as string[]).join(", ") : "";
+    return {
+      text: `After reading ${str("untrusted") || "untrusted content"}${read ? ` and ${read}` : ""}, it ${refused ? "was refused" : "wrote"} ${str("operation")} on ${str("target")}.`,
+      approval: str("approval_id"),
+    };
+  }
+  if (f.rule === "agent-fan-out") {
+    return { text: `It reached for ${str("target")} after ${String(s.repos ?? "many")} repos; ${str("operation")} was ${refused ? "refused" : "let through"}.`, approval: str("approval_id") };
+  }
+  return null;
+}
+
 // --- the header ---
 
 const counts = computed(() => summary.data?.counts ?? []);
@@ -164,6 +183,7 @@ const responses: Record<string, string> = {
   froze_credential: "A credential was frozen",
   froze_principal: "Your account was frozen",
   throttled: "Your rate limits were cut for a while",
+  refused: "The call was refused, and you were told",
 };
 const states: Record<string, string> = {
   open: "Open",
@@ -322,6 +342,10 @@ const appealed = computed(() => me.data?.freezes.some((f) => f.appealed) ?? fals
             <p class="small secondary">
               {{ plural(f.count, "signal") }} from <RelTime :at="f.first_at" /> to <RelTime :at="f.last_at" /><template v-if="f.org"> in {{ f.org }}</template>
               · {{ responses[f.response] ?? f.response }}
+            </p>
+            <p v-if="boundary(f)" class="small">
+              {{ boundary(f)!.text }}
+              <RouterLink v-if="boundary(f)!.approval" :to="{ name: 'approval', params: { id: boundary(f)!.approval } }">The refused call's approval</RouterLink>
             </p>
             <p class="small secondary">
               {{ states[f.state] ?? f.state }}<template v-if="f.decided_by"> by {{ f.decided_by }}</template>

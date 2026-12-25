@@ -22,6 +22,7 @@ get:
   x-permission: repo.contents.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
     - name: state

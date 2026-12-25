@@ -17,6 +17,7 @@ get:
   x-permission: repo.pulls.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   responses:
     '200':
       description: The stack.

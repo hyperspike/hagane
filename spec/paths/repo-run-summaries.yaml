@@ -10,6 +10,7 @@ get:
   x-permission: repo.actions.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   responses:
     '200':
       description: The summaries, by job and step.

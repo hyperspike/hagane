@@ -150,6 +150,10 @@ The audit record is chained and anchored to S3 like any other, so tampering with
   - Signals are read from the signals database in the order they were recorded, a minute behind now, as the anchor reads them. Each stream keeps its place (`signals_at`, `signals_id`), starting when it first carries a signal class: signals aren't backfilled.
   - A stream without `audit` still moves past each audit record unsent, so audit retention never waits on it.
   - Findings (slice 3) will go as OCSF Detection Finding 2004, and sign-ins (slice 2) as Authentication 3002.
+  - **As built (00181, 2026-12-25):** three more classes, `api.refused`, `credential.use` (as OCSF Authentication 3002, activity Logon) and `security.finding` (Detection Finding 2004).
+    - Findings are read from Hagane's own database by when they were raised (`security_findings.raised_at`), with their own place on the stream (`findings_at`, `findings_id`), starting when the stream first carries the class.
+    - A batch carries `X-Hagane-Content: findings`; Splunk's sourcetype is `hagane:finding`.
+    - The enterprise's security settings link to Audit storage, where the classes are chosen.
 - **The Iceberg export** (siem-export.md) reads `hagane_signals` with its own cursor. It needs no change to this design.
 
 ## 3. Mapping
@@ -189,6 +193,8 @@ A principal's profile is the union of its credentials' sightings. Profiles are k
   - `HAGANE_ASN_TAGS` is `<asn> hosting|vpn` a line; `HAGANE_TOR_EXITS` is the Tor Project's exit list, or one address a line.
   - Each signal gets `asn`, and in `detail` `asn_name` and `network_tags`; `country` and `city` only at the enterprise's level.
   - The settings are `GET` and `PATCH /enterprises/{e}/signals/settings`: `retention_days`, `geo`, and `org_owners_see_addresses` (default on; off, an org's owners see the network, not the address). They also say whether the forge has each database.
+- **As built (city, 2026-12-25):** at `city`, a signal also gets `lat` and `lon`, rounded to a tenth of a degree (about 10 km). Sightings keep the city and that point (signals 0004), and clearing the addresses clears them too.
+  - The security pages draw them on a world map: Natural Earth's 1:110m land, public domain, drawn as one SVG path in the SPA. No tiles, and nothing is fetched from anyone else.
 
 ## 4. Detection
 
@@ -260,6 +266,10 @@ Defaults for every enterprise. Thresholds are starting points, to be tuned again
 | `agent-fan-out` | distinct `repo` per run | 20 | refuse in-line, enforce |
 | `impossible-travel` | needs geo `city`; two sign-ins further apart than 1,000 km/h | | notify, off unless geo is on |
 
+*As built (2026-12-25):*
+- `impossible-travel` is a rule kind of its own (`travel`): two located `credential.use` signals of a person more than 500 km apart, faster than the threshold in km/h (1,000), within a day. Its finding says from where to where, how far and how fast. notify.
+- `agent-trust-boundary` and `agent-fan-out` are kind `boundary`, checked as each agent's call is made (§6); the detector reads nothing for them. They are in the rules list, and their mode, threshold and exclusions are set there. Unlike the detector's built-ins they start in `enforce`, as decided ("refuse by default").
+
 A **freeze from a built-in rule** is the default response, as decided. Every freeze is reversible (§5.2), and an enterprise can set any rule to `notify` while it tunes. Exempt by default:
 - job tokens (bounded by their run);
 - Hagane's own workers;
@@ -274,6 +284,13 @@ A **freeze from a built-in rule** is the default response, as decided. Every fre
   - reading and testing rules is `allow`;
   - creating, changing and deleting rules is `approve`: the agent's human approves each change, with the usual digest-bound approval;
   - an agent can draft and tune detections, but only a person puts them in force.
+
+*As built (00182, 2026-12-25):*
+- A custom rule is a definition in the built-ins' shape: kind (threshold, distinct, first_seen of `asn`, sequence, travel), what it matches (classes, principal kinds, detail values), a field to count, one to eight limits (a window of a minute to a week), severity and response. `detect.Compile` checks it and says everything wrong with it at once. Rules are kept in `security_rules`, with mode and exclusions. An org's rule reads only the org's signals, and only the org changes it; the enterprise sees it.
+- The detector loads them once a minute. A rule that changes starts its counts again.
+- The test runner is `POST .../rules/test`, not `.../rules/{id}/test`, because it also tries a draft that isn't saved: a saved rule's id with thresholds to try, or a definition. It runs an engine of its own over the last 1–30 days (7 by default; at most 200,000 signals, the oldest first) and returns what it would have raised: at most 50, the newest.
+- Sigma is `GET .../rules/{id}/sigma` and `POST .../rules/sigma`, not `?format=sigma`. A rule goes out as base rules (logsource product `hagane`, category `signals`) and one correlation (`event_count`, `value_count` or `temporal_ordered`) for each limit. What Sigma has no field for goes in tags (`hagane.response.*`, `hagane.anonymous`). first_seen and travel rules, and sequences that start with a finding, have no Sigma form.
+- 14 operations, enterprise and org. The security pages try, tune, export, import and delete rules; the org page does so for the org's own rules.
 
 ### 4.5 gitdb and in-line git rules
 
@@ -358,6 +375,20 @@ The refusal names what tainted the run and what it read. It is also a finding (`
 **Scope fan-out.** `agent-fan-out` refuses a run's 21st distinct repo by default. A run that declares its repos when its token is minted (`repo_ids`, which agent tokens already take) is bounded by them anyway, so fan-out is for runs minted without a repo list.
 
 **Outside agents.** Agents on other platforms (Claude Managed Agents and others) reach Hagane with workload authorization grants ([WAG](wag.md)). Each one is an agent principal of its own, with a sponsor, so everything here applies to it. Their taint is kept per agent rather than per run, since their sessions share a token.
+
+*As built (00183, 2026-12-25):*
+- **The run's state** is in Valkey (`hagane:taint:<run>`), and in the process without one. It is kept for a day from its last change. The run is the credential, one per run for Hagane's agents; an outside agent's credential is per agent, as above.
+- **Untrusted:** reads marked `x-agent-taint: untrusted`. specgen requires every read an agent may make with `repo.contents.read`, `repo.issues.read`, `repo.pulls.read`, `repo.actions.read` or `repo.agenttasks.read` to say `untrusted` or `none`; 102 do, 18 of them `none` (labels, branches, environments, emergency overrides and the like).
+  - A read taints only when the repo's org isn't one of the agent's person's orgs. People outside an org can write in the org's own public repos, but refusing every agent that works on its own org's public repos after reading a private one would refuse nearly all of them.
+  - Search and other reads outside a repo don't taint yet.
+- **Private:** any read of a private or internal repo, or of a repo's secret alerts or findings, adds the repo's org. Confidential issues on public repos aren't counted yet.
+- **Wider:** a write to anything but a private repo, or an org, whose owner is the only one the run read; any body that sets `visibility` to something other than private; and writes outside repos and orgs, except the caller's own (`self`). A release on such a private repo is as narrow as the repo.
+- **The refusal** is a 403 `trust_boundary` or `agent_fan_out` with `approval_id`. Written apart from the request, which rolls back (`hagane_agent_refused`): the approval, the audit record (`security.refused.trust_boundary` or `security.refused.fan_out`), and the finding, marked refused, which tells the agent's person. The 403 is an `api.refused` signal like any other.
+  - The person approves it in the approvals queue. The agent repeats the identical call with `Approval-Id`, and only that call goes through.
+  - `x-agent: approve` calls already wait for their person, so they are counted but not checked.
+- **In notify,** the call is made, and the run has a finding at most once an hour.
+- **Fan-out** counts the distinct repos a run calls, refusing the next new one past the threshold (20); a credential with `repo_ids` isn't counted.
+- **Your page** shows these findings about your agents with what the run read, where it tried to write, and a link to the refused call's approval.
 
 **What this doesn't cover.** Egress from runners and agents' own hosts. That is the forge operator's (egress policy for agent runs) and the MCP gateway's network. The research's Codecov and tj-actions signals belong there, not here. This design records what agents do through Hagane.
 
@@ -483,11 +514,13 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
 4. **The pages.** Your security page, and the org and enterprise pages.
    - 4a, your page, and 4b, the org and enterprise pages and works-council mode (00174), built 2026-12-25 (§7.1, §7.2).
 5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.
+   - Built 2026-12-25 (00183, §6).
 6. **Custom rules.** CRUD over the API and MCP, the test runner, Sigma import and export.
+   - Built 2026-12-25 (00182, §4.4). The stream classes for findings, sign-ins and refusals came with them (00181, §2.6).
    Outside agents arrive through [WAG](wag.md), whose first two slices can land before this one.
 7. **Later:**
    - step-up at the IdP;
-   - city geo and `impossible-travel`;
+   - city geo and `impossible-travel` (built 2026-12-25 with the world map, signals 0004; §3.2, §4.3);
    - OpenID SSF: receive CAEP session-revoked and RISC credential-compromise from the IdP, and transmit our findings;
    - device-bound sessions (DBSC) for the SPA.
 

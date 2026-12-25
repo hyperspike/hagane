@@ -21,8 +21,10 @@ type Problem struct {
 	Title  string
 	Detail string
 	Errors []FieldError
-	SignIn string      // sso_required: where to sign in
-	Header http.Header // extra response headers, such as WWW-Authenticate
+	SignIn string // sso_required: where to sign in
+	// ApprovalID is the approval a trust-boundary refusal can be overridden with.
+	ApprovalID string
+	Header     http.Header // extra response headers, such as WWW-Authenticate
 }
 
 // FieldError is one invalid field in a 400.
@@ -61,6 +63,9 @@ func writeProblem(w http.ResponseWriter, r *http.Request, p *Problem) {
 	}
 	if p.SignIn != "" {
 		body["sign_in"] = p.SignIn
+	}
+	if p.ApprovalID != "" {
+		body["approval_id"] = p.ApprovalID
 	}
 	for k, v := range p.Header {
 		w.Header()[k] = v

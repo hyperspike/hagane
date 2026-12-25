@@ -67,6 +67,7 @@ const responses: Record<string, string> = {
   froze_credential: "Froze the credential",
   froze_principal: "Froze the account",
   throttled: "Throttled",
+  refused: "Call refused",
 };
 const title = (f: Finding) => f.rule.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
 const severityClass = (s: string) => (s === "critical" || s === "high" ? "text-danger" : s === "medium" ? "text-attention" : "muted");

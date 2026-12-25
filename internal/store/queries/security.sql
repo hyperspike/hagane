@@ -118,3 +118,9 @@ FROM hagane_security_rules_all() ORDER BY enterprise_id, id;
 SELECT rule_id::text AS rule_id, mode::text AS mode, thresholds::integer[] AS thresholds, exclusions::text[] AS exclusions,
   updated_at::timestamptz AS updated_at
 FROM hagane_security_rule_settings_for(sqlc.arg(org_id)::uuid);
+
+-- name: AgentRefused :one
+SELECT coalesce(hagane_agent_refused(sqlc.arg(principal)::uuid, sqlc.narg(credential)::uuid, sqlc.narg(org)::uuid, sqlc.arg(event)::text,
+  sqlc.arg(op)::text, sqlc.arg(method)::text, sqlc.arg(path)::text, sqlc.narg(body)::jsonb, sqlc.arg(digest)::text,
+  sqlc.arg(approve)::boolean, sqlc.arg(detail)::jsonb, sqlc.arg(ip)::text, sqlc.arg(user_agent)::text, sqlc.arg(at)::timestamptz,
+  sqlc.arg(expires)::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS approval_id;

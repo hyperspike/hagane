@@ -93,6 +93,17 @@ var Builtins = []Rule{
 		Limits: []Limit{{Group: GroupPrincipal, Window: 24 * time.Hour, Threshold: 1000}},
 	},
 	{
+		ID: "agent-trust-boundary", Name: "Agent trust boundary",
+		Description: "An agent's run that has read untrusted content (issues, pulls, files or runs of a repo outside its person's orgs) and someone's non-public data writes where more people would see it than could read that data: a public or internal repo, or another owner's. The call is refused; its person can approve that one call.",
+		Kind:        Boundary, Severity: High, Response: Refuse, DefaultMode: Enforce,
+	},
+	{
+		ID: "agent-fan-out", Name: "Agent fan-out",
+		Description: "An agent's run calls more distinct repos than this in a day, without having named its repos when its token was minted. The call on the next repo is refused; its person can approve that one call.",
+		Kind:        Boundary, Severity: Medium, Response: Refuse, DefaultMode: Enforce,
+		Limits: []Limit{{Group: GroupCredential, Window: 24 * time.Hour, Threshold: 20}},
+	},
+	{
 		ID: "token-probe", Name: "Token probing",
 		Description: "One address presents many different invalid tokens.",
 		Kind:        Distinct, Field: FieldTokenPrefix, Severity: High, Response: Throttle, DefaultMode: Enforce,

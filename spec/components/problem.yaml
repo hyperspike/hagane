@@ -20,6 +20,10 @@ Problem:
     sign_in:
       type: string
       description: 'Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.'
+    approval_id:
+      type: string
+      format: uuid
+      description: 'Set with trust_boundary and agent_fan_out: the approval the agent''s person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.'
 FieldError:
   type: object
   required: [field, message]

@@ -56,11 +56,18 @@ type catalogue struct {
 	} `yaml:"scopes"`
 }
 
+// taintedPerms are the permissions whose reads give an agent what people
+// wrote: a read of one says whether it marks the run untrusted.
+var taintedPerms = map[string]bool{
+	"repo.contents.read": true, "repo.issues.read": true, "repo.pulls.read": true,
+	"repo.actions.read": true, "repo.agenttasks.read": true,
+}
+
 type op struct {
 	Scopes                               []string // OAuth scopes that grant Permission
 	ID, Method, Path, Summary            string
 	Permission, Resource, Surface, Agent string
-	AuditEvent                           string
+	AuditEvent, Taint                    string
 	op                                   *openapi3.Operation
 	pathParams                           openapi3.Parameters
 }
@@ -284,6 +291,20 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 			if !slices.Contains([]string{"allow", "approve", "deny"}, x.Agent) {
 				bad("%s: x-agent %q", where, x.Agent)
 			}
+			// x-agent-taint (security-signals.md §6): an agent's read whose
+			// response carries what people wrote marks its run untrusted.
+			// Every read an agent can make of a repo's content, issues,
+			// pulls, runs or tasks says whether it does.
+			x.Taint = str("x-agent-taint")
+			if !slices.Contains([]string{"", "untrusted", "none"}, x.Taint) {
+				bad("%s: x-agent-taint %q is untrusted or none", where, x.Taint)
+			}
+			if x.Taint != "" && (method != "GET" || x.Agent == "deny") {
+				bad("%s: x-agent-taint is for reads agents may make", where)
+			}
+			if x.Taint == "" && method == "GET" && x.Agent != "deny" && taintedPerms[x.Permission] {
+				bad("%s: an agent's read of %s needs x-agent-taint (untrusted or none)", where, x.Permission)
+			}
 			if a, ok := o.Extensions["x-audit"].(map[string]any); ok {
 				x.AuditEvent, _ = a["event"].(string)
 			}
@@ -361,6 +382,7 @@ type Operation struct {
 	Surface          string // both, public or ui
 	AuditEvent       string // empty for reads
 	Agent            string // allow, approve or deny
+	Taint            string // x-agent-taint: untrusted, none or empty
 	Scopes           []string // OAuth scopes that grant Permission
 }
 
@@ -368,8 +390,8 @@ type Operation struct {
 var Operations = map[string]Operation{
 `)
 	for _, o := range ops {
-		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Scopes: %#v},\n",
-			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Scopes)
+		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Scopes: %#v},\n",
+			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Scopes)
 	}
 	b.WriteString("}\n\n// ByHandler maps the name oapi-codegen passes to strict middleware (the\n// operationId with its first letter upper-cased) to the operation.\nvar ByHandler = map[string]Operation{\n")
 	for _, o := range ops {

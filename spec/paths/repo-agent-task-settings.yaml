@@ -11,6 +11,7 @@ get:
   x-permission: repo.agenttasks.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: none
   responses:
     '200':
       description: The settings.

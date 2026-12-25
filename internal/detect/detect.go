@@ -31,6 +31,10 @@ const (
 	// Travel: two located signals of a group further apart than a
 	// threshold in km/h could go, within the window.
 	Travel Kind = "travel"
+	// Boundary: the agents' trust boundary (security-signals.md §6),
+	// checked by the server as each agent's call is made; the engine
+	// reads no signals for it.
+	Boundary Kind = "boundary"
 )
 
 // Mode is what a rule does when it fires.
@@ -50,6 +54,7 @@ const (
 	Throttle         Response = "throttle"
 	FreezeCredential Response = "freeze_credential"
 	FreezePrincipal  Response = "freeze_principal"
+	Refuse           Response = "refuse" // the call, as it's made (Boundary)
 )
 
 // Severity levels.
@@ -158,10 +163,14 @@ type Settings struct {
 }
 
 // ModeOf is the mode a rule runs in under s. Built-ins ship in notify for
-// a release (§9), whatever their DefaultMode.
+// a release (§9), whatever their DefaultMode; the trust boundary's
+// refuse from the start (§6).
 func (r *Rule) ModeOf(s Settings) Mode {
 	if s.Mode != "" {
 		return s.Mode
+	}
+	if r.Kind == Boundary {
+		return r.DefaultMode
 	}
 	return Notify
 }

@@ -2879,6 +2879,7 @@ func (e SecurityNoticeReason) Valid() bool {
 
 // Defines values for SecurityRuleKind.
 const (
+	Boundary  SecurityRuleKind = "boundary"
 	Distinct  SecurityRuleKind = "distinct"
 	FirstSeen SecurityRuleKind = "first_seen"
 	Sequence  SecurityRuleKind = "sequence"
@@ -2889,6 +2890,8 @@ const (
 // Valid indicates whether the value is a known member of the SecurityRuleKind enum.
 func (e SecurityRuleKind) Valid() bool {
 	switch e {
+	case Boundary:
+		return true
 	case Distinct:
 		return true
 	case FirstSeen:
@@ -2909,6 +2912,7 @@ const (
 	SecurityRuleResponseFreezeCredential SecurityRuleResponse = "freeze_credential"
 	SecurityRuleResponseFreezePrincipal  SecurityRuleResponse = "freeze_principal"
 	SecurityRuleResponseNotify           SecurityRuleResponse = "notify"
+	SecurityRuleResponseRefuse           SecurityRuleResponse = "refuse"
 	SecurityRuleResponseThrottle         SecurityRuleResponse = "throttle"
 )
 
@@ -2920,6 +2924,8 @@ func (e SecurityRuleResponse) Valid() bool {
 	case SecurityRuleResponseFreezePrincipal:
 		return true
 	case SecurityRuleResponseNotify:
+		return true
+	case SecurityRuleResponseRefuse:
 		return true
 	case SecurityRuleResponseThrottle:
 		return true
@@ -10930,6 +10936,9 @@ type PrincipalRefKind string
 
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
+	// ApprovalId Set with trust_boundary and agent_fan_out: the approval the agent's person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.
+	ApprovalId *openapi_types.UUID `json:"approval_id,omitempty"`
+
 	// Code A stable machine-readable code, e.g. `agent_approval_required`.
 	Code   *string       `json:"code,omitempty"`
 	Detail *string       `json:"detail,omitempty"`
@@ -12697,7 +12706,7 @@ type SecurityFinding struct {
 	// Org The org every signal was in; empty for none.
 	Org string `json:"org"`
 
-	// Response What was done: notified, froze_credential, froze_principal or throttled.
+	// Response What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary's).
 	Response string `json:"response"`
 
 	// Rule The rule's id: repo-fan-out, new-network...
@@ -12753,8 +12762,10 @@ type SecurityRule struct {
 	Exclusions []string `json:"exclusions"`
 
 	// Field What a distinct rule counts, or a first_seen rule compares.
-	Field  *string             `json:"field,omitempty"`
-	Id     string              `json:"id"`
+	Field *string `json:"field,omitempty"`
+	Id    string  `json:"id"`
+
+	// Kind How it counts. boundary is the agents' trust boundary's, checked as each agent's call is made rather than by the detector.
 	Kind   SecurityRuleKind    `json:"kind"`
 	Limits []SecurityRuleLimit `json:"limits"`
 
@@ -12774,7 +12785,7 @@ type SecurityRule struct {
 	UpdatedAt *time.Time         `json:"updated_at,omitempty"`
 }
 
-// SecurityRuleKind defines model for SecurityRule.Kind.
+// SecurityRuleKind How it counts. boundary is the agents' trust boundary's, checked as each agent's call is made rather than by the detector.
 type SecurityRuleKind string
 
 // SecurityRuleResponse defines model for SecurityRule.Response.

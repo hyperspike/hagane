@@ -110,7 +110,7 @@ const doImport = () =>
 const window = (s: number) => (s % 86400 === 0 ? `${s / 86400} d` : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`);
 const per: Record<string, string> = { principal: "per person", credential: "per credential", address: "per address", repo: "per repository" };
 const modes: Mode[] = ["off", "notify", "enforce"];
-const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || (r.kind === "sequence" && !r.match.classes.length);
+const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || r.kind === "boundary" || (r.kind === "sequence" && !r.match.classes.length);
 </script>
 
 <template>
@@ -164,7 +164,7 @@ const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || (
             <input v-model="draft.exclusions" class="input" placeholder="Never for: logins, comma-separated" aria-label="Exclusions" />
             <div class="field-row">
               <button type="submit" class="btn btn-small btn-primary" :disabled="busy">Save</button>
-              <button type="button" class="btn btn-small" :disabled="busy" @click="tryIt(r)">Try these thresholds</button>
+              <button v-if="r.kind !== 'boundary'" type="button" class="btn btn-small" :disabled="busy" @click="tryIt(r)">Try these thresholds</button>
               <button type="button" class="btn btn-small" @click="editing = ''">Cancel</button>
             </div>
           </form>
@@ -189,7 +189,7 @@ const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || (
           </div>
         </div>
         <div class="field-row actions">
-          <button v-if="editing !== r.id" type="button" class="btn btn-small" :disabled="busy" @click="tryIt(r)">Try it</button>
+          <button v-if="editing !== r.id && r.kind !== 'boundary'" type="button" class="btn btn-small" :disabled="busy" @click="tryIt(r)">Try it</button>
           <button v-if="!noSigma(r)" type="button" class="btn btn-small" :aria-expanded="sigma.has(r.id)" @click="showSigma(r)">Sigma</button>
           <template v-if="canWrite && mine(r)">
             <button v-if="editing !== r.id" type="button" class="btn btn-small" @click="edit(r)">Tune</button>

@@ -10,6 +10,7 @@ get:
   x-permission: repo.issues.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   responses:
     '200':
       description: The issues that block it.

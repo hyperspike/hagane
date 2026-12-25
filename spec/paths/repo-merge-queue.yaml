@@ -11,6 +11,7 @@ get:
   x-permission: repo.pulls.read
   x-surface: both
   x-agent: allow
+  x-agent-taint: untrusted
   parameters:
     - name: branch
       in: query

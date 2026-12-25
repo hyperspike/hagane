@@ -84,6 +84,7 @@ func requestDigest(operation string, r *http.Request, req any) (string, map[stri
 // agentPolicy applies x-agent to agent principals. deny is final. approve
 // either consumes a matching approved Approval (Approval-Id header) or
 // creates a pending one for the human the agent acts for and answers 202.
+// Every call it lets through is inside the trust boundary (boundary).
 //
 // It runs after authorize, so an agent can't use approvals to probe repos it
 // can't see, and an approval never stands in for a permission.
@@ -94,10 +95,13 @@ func (s *Server) agentPolicy(f StrictHandlerFunc, operationID string) StrictHand
 		if p == nil || p.Kind != "agent" {
 			return f(ctx, w, r, req)
 		}
-		switch meta.Agent {
-		case "deny":
+		if meta.Agent == "deny" {
 			return nil, problem(http.StatusForbidden, "agent_denied", "Agents may not call "+meta.ID+".")
-		case "approve":
+		}
+		return s.boundary(ctx, r, req, meta, p, func(ctx context.Context) (any, error) {
+			if meta.Agent != "approve" {
+				return f(ctx, w, r, req)
+			}
 			digest, body := requestDigest(meta.ID, r, req)
 			if id := r.Header.Get("Approval-Id"); id != "" {
 				a, err := s.useApproval(ctx, id, p, digest)
@@ -112,8 +116,7 @@ func (s *Server) agentPolicy(f StrictHandlerFunc, operationID string) StrictHand
 				return nil, err
 			}
 			return nil, &approvalPending{a}
-		}
-		return f(ctx, w, r, req)
+		})
 	}
 }
 

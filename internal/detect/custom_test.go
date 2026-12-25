@@ -25,7 +25,10 @@ func TestCompile(t *testing.T) {
 		"window":           func(d *Definition) string { d.Limits[0].WindowSeconds = 10; return "" },
 		"sequence no then": func(d *Definition) string { d.Kind, d.Field = Sequence, ""; return "" },
 		"anonymous user":   func(d *Definition) string { d.Limits[0].Anonymous = true; return "" },
-		"class_detail":     func(d *Definition) string { d.Match.ClassDetail = map[string]map[string][]string{"git.access": {"kind": {"clone"}}}; return "" },
+		"class_detail": func(d *Definition) string {
+			d.Match.ClassDetail = map[string]map[string][]string{"git.access": {"kind": {"clone"}}}
+			return ""
+		},
 	} {
 		var d Definition
 		b, _ := json.Marshal(good)
