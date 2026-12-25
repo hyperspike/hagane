@@ -27,6 +27,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Designed ([agent tasks](design/agent-tasks.md)), decided 2026-12-24: Actions first with a claim API, four triggers, `agent/<login>/<n>` branches, enforced budgets. T1 (the resource and API, 00152) and T2 (Actions dispatch and git push, 00155) built; T3 (triggers), T4 (budgets), T5 (SPA) next |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Check runs, annotations and Actions jobs as check runs done (00150, [design](design/check-runs.md)), and annotations in the diff; test and coverage reports next |
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Done: size, paths, extensions, path length, message and email patterns |
+| 19 | Chat: threads on work, org and team channels, direct messages, and agents in them, with attachments | Proposed 2026-12-25. No other forge has it, and talking to an agent while it works is what Hagane's permissions make safe. After agent tasks (#7), decided | L | Designed ([chat](design/chat.md)); four questions open. Not started |
 | **Before a first enterprise customer** | | | | |
 | 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Missing (bypass actors only) |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
@@ -53,7 +54,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Issue dependencies and sub-issues | M | Done (#6) |
 | Issue types and custom fields | M | Done (#6) |
 | Project boards | M | Done (#6); agents could use them as work queues |
-| Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later |
+| Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later; chat keeps its messages' edit history (#19) |
 | Iterations, roadmaps, time tracking | M | Later |
 | Wiki | M | Later; a repo plus Markdown |
 | Pull and push mirrors | M | Later; imports already fetch through gitdb |
@@ -66,6 +67,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | OAuth apps, for Woodpecker (T3) | M | When someone asks |
 | A CLI for users | M | Later; `tea` is not agreed (T4) |
 | GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
+| In-app chat, with attachments | L | Next (#19), after agent tasks |
 | Slack and chat notifications; Jira links | S each | Later |
 
 ### Pull requests and Actions
@@ -122,7 +124,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Clone and fetch auditing | M | Done (00139); security signals slice 1 |
 | SAML's other parts; SSH certificates | S | Before a first customer (#15) |
 | Admin impersonation, audited | S | Later |
-| User blocking, abuse reports | S | Later; needed for SaaS |
+| User blocking, abuse reports | S | Blocking comes with chat's direct messages (#19); abuse reports later, needed for SaaS |
 | Storage quotas per org | S | Later; LFS, cache and packages have their own |
 | An admin health and stats page | S | Later |
 | Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
