@@ -1,6 +1,6 @@
 # Chat: threads on work, channels, direct messages and agents (design, 2026-12-25)
 
-*Proposed by Dan, 2026-12-25. Decided: the first version has all four kinds of conversation, it is built after [agent tasks](agent-tasks.md) T3–T5, and messages are kept as comments are, with retention an org can set. Not built.*
+*Proposed by Dan, 2026-12-25. Decided: the first version has all four kinds of conversation, it is built after [agent tasks](agent-tasks.md) T3–T5, and messages are kept as comments are, with retention an org can set. No questions open. Not built.*
 
 No other forge has chat. GitHub has Discussions, which are asynchronous, and GitLab no longer bundles Mattermost. What Hagane can do that a chat product can't is hold the conversation where the work is, under the same permissions, and let people talk to the agents doing the work.
 
@@ -73,7 +73,7 @@ No other forge has chat. GitHub has Discussions, which are asynchronous, and Git
 | Private channel | Its members | Its members | Channel admins; the org's owners can archive and delete it, not read it |
 | Direct | Its members | Its members, while each other member hasn't blocked them | No one; each member can leave |
 
-- **New operations:** `org.channels.create` (members, by default) and `org.channels.admin` (owners). They go through `make policy` and need Dan's sign-off, as role grants do.
+- **New operations:** `org.channels.create` (members, by default) and `org.channels.admin` (owners), signed off by Dan (2026-12-25).
 - **Repo collaborators who aren't in the org** see only threads on what they can read. No org channels, and no direct messages unless an org owner lets them.
 - **Bots** write where their role lets them, through the API. **Agents** follow the rules in [Agents](#agents).
 - **Blocking:** a person can block another in the same enterprise. The blocked person can't start a direct conversation with them or add them to one, and the blocker doesn't see their messages in direct conversations. Blocking was a later item in the roadmap; direct messages bring it forward.
@@ -142,7 +142,7 @@ Agents take part through [agent tasks](agent-tasks.md). They don't sit in chat b
 | Move my read marker | Read |
 | Follow (`/user/chat/stream`) | Read, per conversation |
 | Block and unblock a person | Signed in |
-| Retention settings | Org owner; enterprise owner for direct conversations |
+| Retention settings; turning chat off for an org | Org owner; enterprise owner for direct conversations' retention |
 
 Every write declares `x-audit` and goes through the rate limits per principal. Chat writes get their own bucket, so a busy channel doesn't spend a person's API budget.
 
@@ -152,8 +152,8 @@ Each slice includes its API, SPA and tests, and lands on its own. Migration numb
 
 | Slice | What | Depends on |
 |---|---|---|
-| **CH1** | Conversations, messages, edits and reactions; threads on issues and pull requests; following live; attachments owned by conversations; the thread beside the timeline in the SPA | – |
-| **CH2** | Org and team channels: open and private, members, admins, archiving, moderation; the chat list in the SPA | CH1; `org.channels.*` signed off |
+| **CH1** | Conversations, messages, edits and reactions; threads on issues and pull requests; following live; attachments owned by conversations; the org's on and off switch; the thread beside the timeline in the SPA | – |
+| **CH2** | Org and team channels: open and private, members, admins, archiving, moderation; the chat list in the SPA | CH1 |
 | **CH3** | Direct conversations and blocking | CH1 |
 | **CH4** | Inbox subjects beyond issues; chat mentions and direct messages in the inbox and email; `@here` and `@channel` | CH1; also unblocks telling a token's owner |
 | **CH5** | Agents: a task's thread, posting and steering with the task token, mentions that start tasks in threads and channels, raising a budget from the thread | CH1, CH2; agent tasks T3 and T4 |
@@ -161,12 +161,13 @@ Each slice includes its API, SPA and tests, and lands on its own. Migration numb
 
 CH1 is the core. CH2 and CH3 can be built side by side. CH5 is what makes chat Hagane's rather than anyone's. CH6 must land before an enterprise turns chat on.
 
-## Questions for Dan
+## Decided after review (Dan, 2026-12-25)
 
-1. **Enterprise owners and direct conversations:** export only, for a legal hold, with a reason (proposed); or never?
-2. **Edit history:** visible to every reader, as GitHub shows comment edits (proposed); or only to the author and moderators?
-3. **Repo collaborators outside the org:** no direct messages unless an org owner allows them (proposed); or never?
-4. **A switch per org:** chat on by default (proposed), or off until an owner turns it on? Regulated customers may want it off until CH6 has been configured.
+1. **Enterprise owners and direct conversations:** export only, for a legal hold, with a reason, audited. Nobody reads direct conversations in the app who isn't in them.
+2. **Edit history** is visible to every reader of the message, as GitHub shows comment edits.
+3. **Repo collaborators outside the org** get no direct messages unless an org owner allows them.
+4. **Chat is on by default,** and an org's owners can turn it off (`PUT /orgs/{org}/chat`, audited). Turning it off hides the org's channels and threads and stops new messages; nothing is deleted, and retention and legal holds still apply.
+5. **`org.channels.create`** for members and **`org.channels.admin`** for owners are signed off.
 
 ## Not in v1
 
