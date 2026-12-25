@@ -121,6 +121,7 @@ func TestValkey(t *testing.T) {
 	}
 	defer c.Close()
 	shared(t, c)
+	settingsShared(t, c)
 }
 
 // A cluster (one node holding every slot) is found and used as one.
@@ -291,5 +292,32 @@ func TestValkeyRefused(t *testing.T) {
 	}
 	if first, _ := b.Refused(ctx, Bot, "x"); first {
 		t.Fatal("another process's refusal begins a window of its own")
+	}
+}
+
+// A change to the settings, told by one process, is seen by another.
+func settingsShared(t *testing.T, c *cache.Cache) {
+	t.Helper()
+	ctx := context.Background()
+	a, b := New(c), New(c)
+	v0, ok := b.SettingsVersion(ctx)
+	if !ok {
+		t.Fatal("no settings version with Valkey")
+	}
+	a.SettingsChanged(ctx)
+	if v, ok := b.SettingsVersion(ctx); !ok || v != v0+1 {
+		t.Fatalf("after a change: version %d (%v), want %d", v, ok, v0+1)
+	}
+}
+
+// Without Valkey there is no settings version, and telling of a change
+// does nothing.
+func TestSettingsVersionWithoutValkey(t *testing.T) {
+	ctx := context.Background()
+	for _, l := range []*Limiter{nil, New(nil)} {
+		l.SettingsChanged(ctx)
+		if _, ok := l.SettingsVersion(ctx); ok {
+			t.Fatal("a settings version without Valkey")
+		}
 	}
 }

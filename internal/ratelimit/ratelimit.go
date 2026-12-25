@@ -357,3 +357,44 @@ func (l *Limiter) Buckets() int {
 	defer l.local.mu.Unlock()
 	return len(l.local.buckets)
 }
+
+// settingsKey counts changes to the rate limit settings, so that every
+// process sees one within a second (docs/design/caching.md §3).
+const settingsKey = "hagane:ver:ratelimits"
+
+// settingsTimeout bounds a settings version call: a slow Valkey costs a
+// request at most this, and the settings fall back to their minute.
+const settingsTimeout = 250 * time.Millisecond
+
+// SettingsVersion is how many times the rate limit settings have changed,
+// as every process sees it. ok is false without Valkey or when it fails.
+func (l *Limiter) SettingsVersion(ctx context.Context) (v int64, ok bool) {
+	if l == nil || l.shared == nil {
+		return 0, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, settingsTimeout)
+	defer cancel()
+	v, err := l.shared.c.Do(ctx, l.shared.c.B().Get().Key(settingsKey).Build()).AsInt64()
+	if valkey.IsValkeyNil(err) {
+		return 0, true
+	}
+	if err != nil {
+		metrics.CacheError("ratelimit")
+		return 0, false
+	}
+	return v, true
+}
+
+// SettingsChanged tells every process that the rate limit settings
+// changed. Without Valkey, each sees it within the minute it keeps them.
+func (l *Limiter) SettingsChanged(ctx context.Context) {
+	if l == nil || l.shared == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	if err := l.shared.c.Do(ctx, l.shared.c.B().Incr().Key(settingsKey).Build()).Error(); err != nil {
+		metrics.CacheError("ratelimit")
+		slog.WarnContext(ctx, "rate limits: settings version", "err", err)
+	}
+}

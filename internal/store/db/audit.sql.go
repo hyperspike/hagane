@@ -599,7 +599,8 @@ func (q *Queries) ListAuditStreams(ctx context.Context, arg ListAuditStreamsPara
 const pendingAuditStreams = `-- name: PendingAuditStreams :many
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, slug::text AS slug, kind::text AS kind, url::text AS url,
   secret::text AS secret, delivered_seq::bigint AS delivered_seq, classes::text[] AS classes,
-  signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id
+  signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id,
+  coalesce(retry_after, 'epoch')::timestamptz AS retry_after
 FROM hagane_audit_pending_streams()
 `
 
@@ -614,6 +615,7 @@ type PendingAuditStreamsRow struct {
 	Classes      []string
 	SignalsAt    time.Time
 	SignalsID    int64
+	RetryAfter   time.Time
 }
 
 func (q *Queries) PendingAuditStreams(ctx context.Context) ([]PendingAuditStreamsRow, error) {
@@ -636,6 +638,7 @@ func (q *Queries) PendingAuditStreams(ctx context.Context) ([]PendingAuditStream
 			&i.Classes,
 			&i.SignalsAt,
 			&i.SignalsID,
+			&i.RetryAfter,
 		); err != nil {
 			return nil, err
 		}

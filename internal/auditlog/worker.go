@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,14 +69,6 @@ type Options struct {
 type Worker struct {
 	pool *pgxpool.Pool
 	opt  Options
-
-	mu      sync.Mutex
-	backoff map[uuid.UUID]retry
-}
-
-type retry struct {
-	after time.Time
-	wait  time.Duration
 }
 
 // New returns a worker on pool, connected as hagane_app.
@@ -103,7 +94,7 @@ func New(pool *pgxpool.Pool, opt Options) *Worker {
 	if opt.HTTP == nil {
 		opt.HTTP = StreamClient(opt.AllowPrivate)
 	}
-	return &Worker{pool: pool, opt: opt, backoff: map[uuid.UUID]retry{}}
+	return &Worker{pool: pool, opt: opt}
 }
 
 // StreamClient is the HTTP client for SIEM streams (internal/egress): a
@@ -225,7 +216,9 @@ func (w *Worker) Prune(ctx context.Context) ([]db.PruneAuditLogRow, error) {
 
 // Deliver sends each enabled stream its next records, in order, and
 // returns how many records it delivered. A stream that failed waits,
-// doubling from 10s up to 15 minutes, before it is tried again. A stream
+// doubling from 10s up to 15 minutes, before it is tried again: the wait is
+// kept in its row (00163), so every replica waits it out, and an owner
+// changing the stream ends it. A stream
 // carries the audit log if its classes have audit, and the signals of its
 // other classes (as OCSF events, ocsf.go) from the signals database. A
 // stream without audit still moves past each audit record, unsent, so
@@ -238,7 +231,7 @@ func (w *Worker) Deliver(ctx context.Context) (int, error) {
 	total := 0
 	var errs []error
 	for _, s := range streams {
-		if !w.due(s.ID) {
+		if w.opt.Now().Before(s.RetryAfter) {
 			continue
 		}
 		err := w.lock(ctx, "stream:"+s.ID.String(), func(q *db.Queries) error {
@@ -275,11 +268,9 @@ func (w *Worker) deliverAudit(ctx context.Context, q *db.Queries, s db.PendingAu
 		recs[i] = Row(r)
 	}
 	if derr := w.sendAudit(ctx, s, recs); derr != nil {
-		w.failed(s.ID)
 		slog.Warn("audit: stream delivery failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
 		return 0, true, q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Err: derr.Error(), At: now})
 	}
-	w.succeeded(s.ID)
 	return len(recs), false, q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Through: through, At: now})
 }
 
@@ -308,12 +299,10 @@ func (w *Worker) deliverSignals(ctx context.Context, q *db.Queries, s db.Pending
 	}
 	last := rows[len(rows)-1]
 	if derr := w.sendSignals(ctx, s, rows, names); derr != nil {
-		w.failed(s.ID)
 		slog.Warn("audit: stream delivery of signals failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
 		return 0, q.AuditStreamSignalsResult(ctx, db.AuditStreamSignalsResultParams{ID: s.ID, Err: derr.Error(), At: now,
 			ThroughAt: s.SignalsAt, ThroughID: s.SignalsID})
 	}
-	w.succeeded(s.ID)
 	return len(rows), q.AuditStreamSignalsResult(ctx, db.AuditStreamSignalsResultParams{ID: s.ID, ThroughAt: last.RecordedAt,
 		ThroughID: last.ID, At: now})
 }
@@ -349,27 +338,6 @@ func (w *Worker) names(ctx context.Context, q *db.Queries, rows []signals.Signal
 		}
 	}
 	return n, nil
-}
-
-func (w *Worker) due(id uuid.UUID) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return !w.opt.Now().Before(w.backoff[id].after)
-}
-
-func (w *Worker) failed(id uuid.UUID) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	r := w.backoff[id]
-	r.wait = min(max(2*r.wait, 10*time.Second), 15*time.Minute)
-	r.after = w.opt.Now().Add(r.wait)
-	w.backoff[id] = r
-}
-
-func (w *Worker) succeeded(id uuid.UUID) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	delete(w.backoff, id)
 }
 
 // streamEvent is a record as a stream carries it: the API's AuditEvent and

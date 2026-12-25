@@ -246,6 +246,8 @@ type AuditStream struct {
 	Classes       []string
 	SignalsAt     *time.Time
 	SignalsID     int64
+	RetryWait     pgtype.Interval
+	RetryAfter    *time.Time
 }
 
 type Avatar struct {

@@ -143,12 +143,14 @@ type sink struct {
 	lines   []map[string]any
 	headers []http.Header
 	status  int
+	hits    int
 }
 
 func (s *sink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
+	s.hits++
 	if s.status != 0 {
 		http.Error(w, "nope", s.status)
 		return
@@ -290,5 +292,70 @@ func TestStreamClientRefusesPrivate(t *testing.T) {
 		t.Fatalf("allowed: %v", err)
 	} else {
 		_ = r.Body.Close()
+	}
+}
+
+// A failing stream's backoff is the row's, so a second worker (another
+// replica) waits it out too; it doubles; and an owner changing the stream
+// ends it.
+func TestStreamBackoffShared(t *testing.T) {
+	d := seeded(t)
+	su := d.Super
+	record(t, su, fixture.Now, "a.one")
+	down := &sink{status: 503}
+	ts := httptest.NewTLSServer(down)
+	t.Cleanup(ts.Close)
+	broken := stream(t, su, "broken", "https", ts.URL, true)
+
+	now := fixture.Now.Add(time.Hour)
+	clock := func() time.Time { return now }
+	opts := auditlog.Options{HTTP: ts.Client(), Now: clock, Secrets: streamKey}
+	one, two := auditlog.New(d.App, opts), auditlog.New(d.App, opts)
+	hits := func() int {
+		down.mu.Lock()
+		defer down.mu.Unlock()
+		return down.hits
+	}
+	retry := func() (time.Duration, time.Time) {
+		var wait *time.Duration
+		var after *time.Time
+		if err := su.QueryRow(ctx, `SELECT retry_wait, retry_after FROM audit_streams WHERE id = $1`, broken).Scan(&wait, &after); err != nil {
+			t.Fatal(err)
+		}
+		if wait == nil || after == nil {
+			return 0, time.Time{}
+		}
+		return *wait, *after
+	}
+
+	if _, err := one.Deliver(ctx); err != nil || hits() != 1 {
+		t.Fatalf("first delivery: %d hits, %v", hits(), err)
+	}
+	if w, a := retry(); w != 10*time.Second || !a.Equal(now.Add(10*time.Second)) {
+		t.Fatalf("after one failure: wait %v until %v", w, a)
+	}
+	now = now.Add(5 * time.Second)
+	if _, err := two.Deliver(ctx); err != nil || hits() != 1 {
+		t.Fatalf("the other replica tried within the backoff: %d hits, %v", hits(), err)
+	}
+	now = now.Add(6 * time.Second)
+	if _, err := two.Deliver(ctx); err != nil || hits() != 2 {
+		t.Fatalf("after the backoff: %d hits, %v", hits(), err)
+	}
+	if w, a := retry(); w != 20*time.Second || !a.Equal(now.Add(20*time.Second)) {
+		t.Fatalf("after two failures: wait %v until %v, want doubled", w, a)
+	}
+	// Fixed and changed by an owner: tried at once, and the wait is over.
+	down.mu.Lock()
+	down.status = 0
+	down.mu.Unlock()
+	if _, err := su.Exec(ctx, `UPDATE audit_streams SET url = $2 WHERE id = $1`, broken, ts.URL+"/"); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := retry(); w != 0 {
+		t.Fatalf("an owner's change left a wait of %v", w)
+	}
+	if n, err := one.Deliver(ctx); err != nil || n != 1 || hits() != 3 {
+		t.Fatalf("after the change: %d delivered, %d hits, %v", n, hits(), err)
 	}
 }

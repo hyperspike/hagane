@@ -136,11 +136,18 @@ func (s *Server) auditRefusal(r *http.Request, class ratelimit.Class, id string,
 }
 
 // rateSettings is every enterprise's rate limit settings, read at most
-// once a minute (setEnterpriseRateLimits drops this process's copy).
+// once a minute. With Valkey, a change is seen sooner: at most once a
+// second, a copy compares the settings' version with the one it was read
+// at (setEnterpriseRateLimits raises it, and drops this process's copy).
 type rateSettings struct {
 	mu   sync.Mutex
 	at   time.Time
 	byID map[string]entRateLimits
+	// version is the settings' version when byID was read (hasVersion:
+	// there was one), and checked when it was last compared.
+	version    int64
+	hasVersion bool
+	checked    time.Time
 }
 
 type entRateLimits struct {
@@ -151,9 +158,13 @@ type entRateLimits struct {
 func (rs *rateSettings) get(ctx context.Context, s *Server) map[string]entRateLimits {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	if rs.byID != nil && time.Since(rs.at) < time.Minute {
+	if rs.byID != nil && time.Since(rs.at) < time.Minute && rs.current(ctx, s) {
 		return rs.byID
 	}
+	// The version first: a change made while the rows are read is then
+	// seen at the next comparison.
+	rs.version, rs.hasVersion = s.limiter.SettingsVersion(ctx)
+	rs.checked = time.Now()
 	rows, err := s.store.Queries().RateLimitSettings(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "rate limits: settings", "err", err)
@@ -170,6 +181,20 @@ func (rs *rateSettings) get(ctx context.Context, s *Server) map[string]entRateLi
 	}
 	rs.byID, rs.at = m, time.Now()
 	return m
+}
+
+// current says the copy is still the settings' latest, comparing versions
+// at most once a second; without a version to compare, it is.
+func (rs *rateSettings) current(ctx context.Context, s *Server) bool {
+	if !rs.hasVersion || time.Since(rs.checked) < time.Second {
+		return true
+	}
+	v, ok := s.limiter.SettingsVersion(ctx)
+	if !ok {
+		return true // Valkey failed: the minute stands
+	}
+	rs.checked = time.Now()
+	return v == rs.version
 }
 
 func (rs *rateSettings) drop() {
@@ -265,6 +290,7 @@ func (s *Server) SetEnterpriseRateLimits(ctx context.Context, req api.SetEnterpr
 		return nil, internalError(errors.New(res))
 	}
 	s.rateSettings.drop()
+	s.limiter.SettingsChanged(ctx)
 	out, err := s.rateLimits(ctx)
 	if err != nil {
 		return nil, err

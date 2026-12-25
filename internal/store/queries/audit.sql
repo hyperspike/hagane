@@ -108,7 +108,8 @@ SELECT hagane_audit_record_anchor(sqlc.arg(enterprise_id)::uuid, sqlc.arg(seq)::
 -- name: PendingAuditStreams :many
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, slug::text AS slug, kind::text AS kind, url::text AS url,
   secret::text AS secret, delivered_seq::bigint AS delivered_seq, classes::text[] AS classes,
-  signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id
+  signals_at::timestamptz AS signals_at, signals_id::bigint AS signals_id,
+  coalesce(retry_after, 'epoch')::timestamptz AS retry_after
 FROM hagane_audit_pending_streams();
 
 -- name: AuditStreamSignalsResult :exec

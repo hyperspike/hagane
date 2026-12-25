@@ -170,6 +170,7 @@ Two uses of Valkey that aren't a read-through cache, each with Postgres as its f
 - With Valkey, a write runs `INCR hagane:ver:ratelimits`, and each read compares the counter with the one its copy was made at. That is one round trip for a request that already makes one, to the bucket.
 - Without Valkey, the minute stays.
 - The same counter, one per kind, is how a cached result that depends on membership (CODEOWNERS teams) gets a version: the `hagane_authz` listener, which every replica runs, raises it.
+- As built (C5): `ratelimit.Limiter.SettingsChanged` runs `INCR hagane:ver:ratelimits` on the rate limits' own Valkey connection, after `setEnterpriseRateLimits` writes. A process's copy compares `SettingsVersion` with the one it was read at, at most once a second rather than per request, so a change reaches every replica within about a second. A slow (over 250ms) or failed Valkey leaves the minute in force.
 
 **Waking the pollers.**
 - Auto-merge, restacks, notifications, Actions triggers, push events and webhooks poll every 2 to 5 seconds on every replica. They are correct, but each idle tick is N queries, and each event is worked by every replica until one wins.
@@ -178,6 +179,8 @@ Two uses of Valkey that aren't a read-through cache, each with Postgres as its f
 - Either lowers the latency and the idle load. Neither stops replicas racing for an event: a Postgres advisory lock per poller would, and is worth it only for the triggers, which read workflows from gitdb for each event.
 
 **SIEM backoff.** `auditlog.Worker` keeps each stream's retry backoff in the process that last failed it. The advisory lock lets the next replica take the stream and retry at once, so a broken endpoint is retried at about the poll rate, not on the 10 seconds to 15 minutes backoff. The backoff belongs in the stream's row in Postgres (a `retry_after` column) rather than Valkey, by rule 1. It is listed here because the survey found it.
+
+As built (C5, 00163): `audit_streams` has `retry_wait` and `retry_after`, kept by a `BEFORE UPDATE` trigger from what the result functions already write, so none of them changed. An attempt that records an error doubles `retry_wait` (10 seconds to 15 minutes) and sets `retry_after` from the attempt's time; one without an error clears both, and so does an owner changing the stream's URL, secret, kind, classes or enabling, so a fixed stream is tried at once. `hagane_audit_pending_streams` returns `retry_after`, and the worker compares it with its own clock.
 
 ## 4. Authentication and authorization (later)
 
@@ -208,7 +211,7 @@ These are the largest cost per request, and the riskiest to cache.
 | C2 | The cache handed to `Server` and `gitdb.Git`; `cache.Get`, the do-nothing cache, metrics; `HAGANE_VALKEY_CACHE_URL` | Built |
 | C3 | Compare views, highlighting | Built |
 | C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | Built |
-| C5 | Rate-limit settings version; SIEM backoff in its row | C2 for the first; a migration for the second |
+| C5 | Rate-limit settings version; SIEM backoff in its row | Built (00163) |
 | C6 | Code graph reads, rendered Markdown, signature checks | C2 |
 | C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | – |
 | C8 | Credentials: the revoke notice, then `authenticate`; repo metadata | A migration, and its own review |
