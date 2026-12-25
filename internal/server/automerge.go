@@ -14,6 +14,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // Auto-merge (00046). Enabling records who asked, with which credential,
@@ -119,18 +120,17 @@ type autoMergeKey struct{}
 // autoMerging says the request is auto-merge's merge.
 func autoMerging(ctx context.Context) bool { return ctx.Value(autoMergeKey{}) != nil }
 
-// RunAutoMerge tries due auto-merges every interval until ctx ends.
+// RunAutoMerge tries due auto-merges until ctx ends: when one is enabled
+// or nudged (wake.AutoMerge), and every interval, or wake.Idle while the
+// notices arrive, for the retries.
 func (s *Server) RunAutoMerge(ctx context.Context, interval time.Duration) {
-	t := time.NewTicker(interval)
-	defer t.Stop()
+	p := s.wake.Subscribe(wake.AutoMerge)
 	for {
 		if err := metrics.Run(ctx, "auto_merge", func(ctx context.Context) error { _, err := s.AutoMerges(ctx); return err }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("auto-merge", "err", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !p.Wait(ctx, interval) {
 			return
-		case <-t.C:
 		}
 	}
 }

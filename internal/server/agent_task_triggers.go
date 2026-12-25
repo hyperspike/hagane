@@ -14,6 +14,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // Agent tasks' triggers (T3, 00161; docs/design/agent-tasks.md §Triggers).
@@ -28,14 +29,13 @@ var agentTaskTriggerTypes = []string{"issue.opened", "issue.assigned", "issue.un
 // RunAgentTaskTriggers starts and cancels tasks until ctx ends, every
 // interval.
 func (s *Server) RunAgentTaskTriggers(ctx context.Context, every time.Duration) {
+	p := s.wake.Subscribe(wake.Events)
 	for {
 		if err := metrics.Run(ctx, "agent_task_triggers", s.AgentTaskTriggers); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("agent task triggers", "err", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !p.Wait(ctx, every) {
 			return
-		case <-time.After(every):
 		}
 	}
 }

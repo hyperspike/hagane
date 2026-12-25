@@ -274,6 +274,7 @@ import (
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/tracing"
+	"github.com/hyperspike/hagane/internal/wake"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -972,9 +973,11 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer geo.Close()
+	// One listener wakes this process's pollers (NOTIFY hagane_wake).
+	wakes := wake.New()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1047,7 +1050,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	go worker.Run(ctx, 15*time.Second)
-	go webhook.New(pool, webhook.Options{AllowPrivate: os.Getenv("HAGANE_WEBHOOK_ALLOW_PRIVATE") == "1", Secrets: seal, URL: base}).
+	go webhook.New(pool, webhook.Options{AllowPrivate: os.Getenv("HAGANE_WEBHOOK_ALLOW_PRIVATE") == "1", Secrets: seal, URL: base, Wake: wakes}).
 		Run(ctx, 2*time.Second)
 	var purger purge.Git = fakePurge{}
 	if g, ok := git.(*gitdb.Git); ok {
@@ -1064,6 +1067,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunJobLogFeed(ctx)
 	// Chat: messages wake the streams and sockets following their conversations.
 	go srv.RunChatFeed(ctx)
+	go wakes.Listen(ctx, pool)
 	// Security signals: gitdb's git access stream, the writer, anchors and
 	// retention.
 	go srv.RunSignals(ctx)

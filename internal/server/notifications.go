@@ -18,6 +18,7 @@ import (
 	"github.com/hyperspike/hagane/internal/metrics"
 	mdrefs "github.com/hyperspike/hagane/internal/refs"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // The inbox (00103, docs/design/collaboration.md §3). A worker follows the
@@ -64,14 +65,13 @@ func notifyTypes() []string {
 
 // RunNotifications fills inboxes until ctx ends, every interval.
 func (s *Server) RunNotifications(ctx context.Context, every time.Duration) {
+	p := s.wake.Subscribe(wake.Events)
 	for {
 		if err := metrics.Run(ctx, "notifications", s.Notifications); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("notifications", "err", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !p.Wait(ctx, every) {
 			return
-		case <-time.After(every):
 		}
 	}
 }

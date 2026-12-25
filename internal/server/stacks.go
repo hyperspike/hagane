@@ -16,6 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // Stacked pull requests. One is stacked on another when its base is the
@@ -626,16 +627,13 @@ func (s *Server) MergePullStack(ctx context.Context, req api.MergePullStackReque
 // RunRestacks restacks after merges by the merge queue or by a push every
 // interval until ctx ends: mergePull restacks at once.
 func (s *Server) RunRestacks(ctx context.Context, interval time.Duration) {
-	t := time.NewTicker(interval)
-	defer t.Stop()
+	p := s.wake.Subscribe(wake.Restacks)
 	for {
 		if err := metrics.Run(ctx, "restacks", func(ctx context.Context) error { _, err := s.Restacks(ctx); return err }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("restack", "err", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !p.Wait(ctx, interval) {
 			return
-		case <-t.C:
 		}
 	}
 }

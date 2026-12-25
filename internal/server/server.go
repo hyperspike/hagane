@@ -39,6 +39,7 @@ import (
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 type (
@@ -92,7 +93,9 @@ type Server struct {
 	limiter *ratelimit.Limiter
 	// results is the read-through cache of results that can be computed
 	// again; nil for none (docs/design/caching.md).
-	results      *cache.Results
+	results *cache.Results
+	// wake wakes the pollers when the database says there's work.
+	wake         *wake.Hub
 	rateSettings rateSettings
 	// sigStore is the signals database, and signals its writer; nil for
 	// none, when nothing is recorded (security-signals.md §2).
@@ -164,6 +167,9 @@ type Options struct {
 	// Results is the read-through cache; without it, everything is
 	// computed each time.
 	Results *cache.Results
+	// Wake, when set, wakes the pollers on NOTIFY hagane_wake; serve runs
+	// its listener (wake.Hub.Listen).
+	Wake *wake.Hub
 	// Signals is the security signals database; without it, no signals are
 	// recorded. RunSignals runs its workers.
 	Signals *signals.Store
@@ -192,6 +198,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
 	s.results = opts.Results
+	s.wake = opts.Wake
 	s.listens = cache.NewLocal(opts.Results, listensKind, maxListens)
 	s.policies, _ = lru.New[string, policyState](maxPolicies)
 	s.geo = opts.Geo

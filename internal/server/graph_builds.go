@@ -11,6 +11,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // The graph builder (S5, G5; 00074). Hagane builds the graph of every
@@ -31,8 +32,8 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 	if !ok || workers < 1 {
 		return
 	}
-	wake := make(chan struct{}, workers)
-	run := func(name string, step func(ctx context.Context, b GraphBuilder) (bool, error), wake <-chan struct{}) {
+	queued := make(chan struct{}, workers)
+	run := func(name string, step func(ctx context.Context, b GraphBuilder) (bool, error), woken <-chan struct{}) {
 		for ctx.Err() == nil {
 			var did bool
 			err := metrics.Run(ctx, name, func(ctx context.Context) (err error) { did, err = step(ctx, b); return err })
@@ -44,13 +45,13 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 			}
 			select {
 			case <-ctx.Done():
-			case <-wake:
+			case <-woken:
 			case <-time.After(every):
 			}
 		}
 	}
 	for range workers {
-		go run("graph_builds", s.BuildGraph, wake)
+		go run("graph_builds", s.BuildGraph, queued)
 	}
 	// Planning rewrites have workers of their own, each on another repo,
 	// so one that takes a confidential issue out never waits behind code
@@ -59,6 +60,8 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 	for range graphPlanningWorkers {
 		go run("graph_planning", s.WriteGraphPlanning, planWake)
 	}
+	// Pushes are events: the queue looks when one is recorded.
+	p := s.wake.Subscribe(wake.Events)
 	for ctx.Err() == nil {
 		var n int
 		err := metrics.Run(ctx, "graph_queue", func(ctx context.Context) (err error) { n, err = s.QueueGraphBuilds(ctx); return err })
@@ -67,7 +70,7 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 		}
 		for range min(n, workers) {
 			select {
-			case wake <- struct{}{}:
+			case queued <- struct{}{}:
 			default:
 			}
 		}
@@ -77,10 +80,7 @@ func (s *Server) RunGraphBuilds(ctx context.Context, workers int, every time.Dur
 			default:
 			}
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(every):
-		}
+		p.Wait(ctx, every)
 	}
 }
 

@@ -185,6 +185,17 @@ Two uses of Valkey that aren't a read-through cache, each with Postgres as its f
 - The writes that make work `NOTIFY hagane_wake, '<worker>'`, and one listener per process wakes its workers. Each worker waits for a wake-up or its tick, whichever comes first, and the tick grows to 30 seconds as a fallback. `NOTIFY` needs no Valkey and is already used for authz and job logs, so it is built first.
 - Valkey pub/sub (`PUBLISH hagane:wake:<worker>`) is a switch for later, for when Postgres's load from `NOTIFY` is measured to matter.
 - Either lowers the latency and the idle load. Neither stops replicas racing for an event: a Postgres advisory lock per poller would, and is worth it only for the triggers, which read workflows from gitdb for each event.
+- As built (C7, 00180):
+  - Triggers send the notices, so no write path can forget one. `NOTIFY` is sent at commit, and a transaction's identical notices are sent once, so a statement of many rows sends one.
+    - `events` (statement-level, on insert): notifications, agent task triggers, Actions triggers, webhooks and the graph queue.
+    - `auto_merge` and `restacks`: a row inserted, or moved earlier with the same `attempts`, which is a nudge. The claim leases a row by moving it later, and a retry counts an attempt and may move it back from the lease, so the worker's own writes wake nothing.
+    - `actions`: a reusable workflow's call job queued, or a job of a call finished (what `hagane_actions_calls` finds).
+    - `webhooks`: a delivery set back to pending (a redelivery). The worker makes the others itself, from events.
+  - `internal/wake`: one listener per process (`Hub.Listen`, a hijacked connection like the job logs') and `Poller.Wait`. While the listener is connected, a poller's tick grows to 30 seconds, for the retries and backoffs no write announces. While it isn't, the old ticks stand, and a reconnect wakes every poller.
+  - A woken poller runs at most every 250 ms, so a burst of writes is one run, and steady writes don't turn each replica's pollers into a loop.
+  - Schedules are announced by nothing, so the Actions loop also ticks a second after each minute, when a cron schedule may come due.
+  - Left as they were: the merge queue (5 seconds), emails (10 seconds) and the push stream, which follows gitdb's stream and isn't a poll of Postgres.
+  - The cost: committing transactions that notify take a lock on Postgres's notification queue in turn, and nearly every write records an event. At a forge's write rates that's small. If it is ever measured to matter, Valkey pub/sub is the switch (`hagane:wake:<name>`), with `internal/wake` unchanged for the pollers.
 
 **SIEM backoff.** `auditlog.Worker` keeps each stream's retry backoff in the process that last failed it. The advisory lock lets the next replica take the stream and retry at once, so a broken endpoint is retried at about the poll rate, not on the 10 seconds to 15 minutes backoff. The backoff belongs in the stream's row in Postgres (a `retry_after` column) rather than Valkey, by rule 1. It is listed here because the survey found it.
 
@@ -221,7 +232,7 @@ These are the largest cost per request, and the riskiest to cache.
 | C4 | Tree, blame, languages, and the per-commit process caches moved to an LRU over Valkey | Built |
 | C5 | Rate-limit settings version; SIEM backoff in its row | Built (00163) |
 | C6 | Code graph reads, rendered Markdown, signature checks | Built |
-| C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | – |
+| C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | Built (00180), `NOTIFY` only |
 | C8 | Credentials: the revoke notice, then `authenticate`; repo metadata | A migration, and its own review |
 
 ## Decided

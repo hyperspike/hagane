@@ -22,6 +22,7 @@ import (
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // The Actions trigger worker (S4 A2): it reads the event outbox and runs
@@ -30,7 +31,12 @@ import (
 // has a trigger key.
 
 // RunActions triggers workflows until ctx ends, every interval.
+//
+// Events and reusable workflows' calls wake it (wake.Events, wake.Actions);
+// schedules don't, so it ticks by the next minute too, when a schedule may
+// come due.
 func (s *Server) RunActions(ctx context.Context, svc *actions.Service, every time.Duration) {
+	p := s.wake.Subscribe(wake.Events, wake.Actions)
 	for {
 		if err := metrics.Run(ctx, "actions_trigger", func(ctx context.Context) error { return s.TriggerActions(ctx, svc) }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: triggering", "err", err)
@@ -41,10 +47,8 @@ func (s *Server) RunActions(ctx context.Context, svc *actions.Service, every tim
 		if err := metrics.Run(ctx, "actions_calls", func(ctx context.Context) error { return s.ExpandCalls(ctx, svc) }); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("actions: called workflows", "err", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !p.WaitBy(ctx, every, time.Now().Truncate(time.Minute).Add(time.Minute+time.Second)) {
 			return
-		case <-time.After(every):
 		}
 	}
 }

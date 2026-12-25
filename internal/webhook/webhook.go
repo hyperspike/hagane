@@ -36,6 +36,7 @@ import (
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wake"
 )
 
 // Backoff is the wait after each failed attempt: the last attempt is the
@@ -45,6 +46,9 @@ var Backoff = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute, 30
 
 // Options configure a Worker.
 type Options struct {
+	// Wake, when set, wakes the worker when an event is recorded or a
+	// delivery asked for again (wake.Events, wake.Webhooks).
+	Wake *wake.Hub
 	// HTTP sends deliveries. Nil uses Client(AllowPrivate).
 	HTTP         *http.Client
 	AllowPrivate bool
@@ -105,11 +109,11 @@ func Client(allowPrivate bool) *http.Client {
 	return egress.Client(allowPrivate, 10*time.Second)
 }
 
-// Run delivers every tick, and prunes old deliveries daily, until ctx ends.
+// Run delivers when woken and every tick (wake.Idle while the notices
+// arrive, for retries), and prunes old deliveries daily, until ctx ends.
 func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 	var lastPrune time.Time
-	t := time.NewTicker(tick)
-	defer t.Stop()
+	p := w.opt.Wake.Subscribe(wake.Events, wake.Webhooks)
 	for {
 		for {
 			var n int
@@ -132,10 +136,8 @@ func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 				}
 			}
 		}
-		select {
-		case <-ctx.Done():
+		if !p.Wait(ctx, tick) {
 			return
-		case <-t.C:
 		}
 	}
 }
