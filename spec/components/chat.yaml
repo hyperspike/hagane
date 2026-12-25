@@ -120,3 +120,45 @@ ChatEvent:
     message: {$ref: '#/ChatMessage'}
     conversation_id: {type: string, format: uuid}
     read_pos: {type: integer, format: int64}
+Conversation:
+  type: object
+  description: |
+    A conversation: a thread on an issue or pull request, or a channel of an
+    org or a team. An org's owners see the private channels they manage but
+    can't read: read is false for them.
+  required: [id, kind, name, topic, private, archived, last_pos, read_pos, unread, created_at, viewer_can]
+  properties:
+    id: {type: string, format: uuid, description: "A thread's is its issue's."}
+    kind: {type: string, enum: [thread, channel, direct], x-enum-varnames: [ConversationKindThread, ConversationKindChannel, ConversationKindDirect]}
+    org: {type: string, description: "The org's login: a thread's repo's, or a channel's."}
+    team: {type: string, description: "A team's channel: the team's slug."}
+    repository: {type: string, description: "owner/name: a thread's repo, or a channel's default repo for agent tasks, when you can see it."}
+    issue_number: {type: integer, format: int64, description: "A thread's issue or pull request."}
+    name: {type: string, description: "A channel's, such as releases; empty for a thread."}
+    topic: {type: string}
+    private: {type: boolean, description: 'A channel only its members read.'}
+    archived: {type: boolean, description: 'An archived channel is read, not written.'}
+    archived_at: {type: string, format: date-time}
+    created_at: {type: string, format: date-time}
+    last_pos: {type: integer, format: int64, description: "The newest message's position, from 1; 0 before any."}
+    last_message_at: {type: string, format: date-time}
+    read_pos: {type: integer, format: int64, description: 'How far you have read.'}
+    unread: {type: integer, format: int64}
+    members: {type: integer, description: "A channel's members: who joined an open one, or the people of a private one."}
+    role: {type: string, enum: [member, admin], x-enum-varnames: [ConversationRoleMember, ConversationRoleAdmin], description: "Yours, when you're a member."}
+    viewer_can:
+      type: object
+      required: [read, write, moderate, manage, join]
+      properties:
+        read: {type: boolean}
+        write: {type: boolean, description: 'Post and react, and edit or delete your own.'}
+        moderate: {type: boolean, description: "Delete others' messages."}
+        manage: {type: boolean, description: 'Rename, archive or delete it, and add and remove its people.'}
+        join: {type: boolean, description: "An open channel you read and aren't a member of."}
+ConversationPage:
+  type: object
+  description: Most recently active first.
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Conversation'}}
+    next_cursor: {type: string, description: 'Where the next page starts; absent on the last.'}

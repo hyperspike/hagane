@@ -21,7 +21,10 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		repo := s.repoFrom(ctx)
 		if repo == nil {
-			return resp, nil
+			repo = stateFrom(ctx).renderRepo
+		}
+		if repo == nil {
+			return s.renderConversation(ctx, resp)
 		}
 		at := mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name)
 		base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: repo.DefaultBranch, Raw: at + "/raw", Attachments: at + "/attachments/"}
@@ -62,9 +65,17 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
+		case api.ListConversationMessages200JSONResponse:
+			for i := range v.Items {
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
+			}
 		case api.CreateIssueChatMessage201JSONResponse:
 			chat = (*api.ChatMessage)(&v)
 		case api.UpdateIssueChatMessage200JSONResponse:
+			chat = (*api.ChatMessage)(&v)
+		case api.CreateConversationMessage201JSONResponse:
+			chat = (*api.ChatMessage)(&v)
+		case api.UpdateConversationMessage200JSONResponse:
 			chat = (*api.ChatMessage)(&v)
 		case api.ListPullReviewComments200JSONResponse:
 			for i := range v.Items {
@@ -107,6 +118,10 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			return api.CreateIssueChatMessage201JSONResponse(*chat), nil
 		case api.UpdateIssueChatMessage200JSONResponse:
 			return api.UpdateIssueChatMessage200JSONResponse(*chat), nil
+		case api.CreateConversationMessage201JSONResponse:
+			return api.CreateConversationMessage201JSONResponse(*chat), nil
+		case api.UpdateConversationMessage200JSONResponse:
+			return api.UpdateConversationMessage200JSONResponse(*chat), nil
 		case api.GetRelease200JSONResponse:
 			return api.GetRelease200JSONResponse(*release), nil
 		case api.GetLatestRelease200JSONResponse:
@@ -116,4 +131,41 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		return resp, nil
 	}
+}
+
+// renderConversation renders the messages of a conversation that is no
+// repo's (a channel's): Markdown with no repo to resolve paths, issue
+// references or attachments against.
+func (s *Server) renderConversation(ctx context.Context, resp any) (any, error) {
+	var ms []*api.ChatMessage
+	switch v := resp.(type) {
+	case api.ListConversationMessages200JSONResponse:
+		for i := range v.Items {
+			ms = append(ms, &v.Items[i])
+		}
+	case api.CreateConversationMessage201JSONResponse:
+		ms = append(ms, (*api.ChatMessage)(&v))
+	case api.UpdateConversationMessage200JSONResponse:
+		ms = append(ms, (*api.ChatMessage)(&v))
+	default:
+		return resp, nil
+	}
+	xs := make([]markupSource, len(ms))
+	for i, m := range ms {
+		xs[i] = markupSource{m.Body, markup.Base{}}
+	}
+	html, err := s.renderAll(ctx, xs)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	for i, m := range ms {
+		m.BodyHtml = html[i]
+	}
+	switch resp.(type) {
+	case api.CreateConversationMessage201JSONResponse:
+		return api.CreateConversationMessage201JSONResponse(*ms[0]), nil
+	case api.UpdateConversationMessage200JSONResponse:
+		return api.UpdateConversationMessage200JSONResponse(*ms[0]), nil
+	}
+	return resp, nil
 }

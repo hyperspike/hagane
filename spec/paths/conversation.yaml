@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+get:
+  operationId: getConversation
+  summary: See a conversation
+  description: |
+    Any kind, by id: a thread's is its issue's. How far you have read it
+    and what you may do in it. 404 when you can neither read nor manage it.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The conversation.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Conversation'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

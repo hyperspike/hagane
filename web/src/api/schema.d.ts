@@ -8153,6 +8153,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your conversations
+         * @description The channels you are a member of (and, with CH3, your direct
+         *     conversations), most recently active first, each with how much of it
+         *     you haven't read. Threads are on their issues and pull requests.
+         */
+        get: operations["listUserConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See a conversation
+         * @description Any kind, by id: a thread's is its issue's. How far you have read it
+         *     and what you may do in it. 404 when you can neither read nor manage it.
+         */
+        get: operations["getConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a conversation
+         * @description Oldest first. Without before or after, the newest messages; before pos,
+         *     the ones before it (older); after pos, the ones after it (newer). An
+         *     org's owner who manages a private channel can't read it: 403.
+         */
+        get: operations["listConversationMessages"];
+        put?: never;
+        /**
+         * Write in a conversation
+         * @description In a thread, commenting's permission, as createIssueChatMessage; in a
+         *     channel, its readers'. 409 archived in an archived channel or a thread
+         *     on an archived repo, locked in a locked issue's thread unless you can
+         *     triage. Closing keywords in chat close nothing: chat is not the record.
+         */
+        post: operations["createConversationMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a message in a conversation
+         * @description Your own, or anyone's when you moderate: a thread's triagers, a
+         *     channel's admins, its team's maintainers and the org's owners. Its text
+         *     is hidden at once; it is kept for legal holds and retention.
+         */
+        delete: operations["deleteConversationMessage"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit your message in a conversation
+         * @description Only your own, while you may write there. What it said before is kept,
+         *     and its readers can see it.
+         */
+        patch: operations["updateConversationMessage"];
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages/{message_id}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See what a message said before its edits
+         * @description Oldest first. Nothing for a deleted message.
+         */
+        get: operations["listConversationMessageEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages/{message_id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** React to a message in a conversation */
+        post: operations["addConversationReaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages/{message_id}/reactions/{content}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+                content: components["parameters"]["ReactionContentParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take back your reaction to a message in a conversation */
+        delete: operations["removeConversationReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a conversation read up to a message
+         * @description The marker only moves forward, and only you see it. Your other devices
+         *     hear of it through streamChat.
+         */
+        put: operations["markConversationRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/subscription": {
         parameters: {
             query?: never;
@@ -12925,6 +13125,80 @@ export interface components {
             conversation_id?: string;
             /** Format: int64 */
             read_pos?: number;
+        };
+        /**
+         * @description A conversation: a thread on an issue or pull request, or a channel of an
+         *     org or a team. An org's owners see the private channels they manage but
+         *     can't read: read is false for them.
+         */
+        Conversation: {
+            /**
+             * Format: uuid
+             * @description A thread's is its issue's.
+             */
+            id: string;
+            /** @enum {string} */
+            kind: "thread" | "channel" | "direct";
+            /** @description The org's login: a thread's repo's, or a channel's. */
+            org?: string;
+            /** @description A team's channel: the team's slug. */
+            team?: string;
+            /** @description owner/name: a thread's repo, or a channel's default repo for agent tasks, when you can see it. */
+            repository?: string;
+            /**
+             * Format: int64
+             * @description A thread's issue or pull request.
+             */
+            issue_number?: number;
+            /** @description A channel's, such as releases; empty for a thread. */
+            name: string;
+            topic: string;
+            /** @description A channel only its members read. */
+            private: boolean;
+            /** @description An archived channel is read, not written. */
+            archived: boolean;
+            /** Format: date-time */
+            archived_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description The newest message's position, from 1; 0 before any.
+             */
+            last_pos: number;
+            /** Format: date-time */
+            last_message_at?: string;
+            /**
+             * Format: int64
+             * @description How far you have read.
+             */
+            read_pos: number;
+            /** Format: int64 */
+            unread: number;
+            /** @description A channel's members: who joined an open one, or the people of a private one. */
+            members?: number;
+            /**
+             * @description Yours, when you're a member.
+             * @enum {string}
+             */
+            role?: "member" | "admin";
+            viewer_can: {
+                read: boolean;
+                /** @description Post and react, and edit or delete your own. */
+                write: boolean;
+                /** @description Delete others' messages. */
+                moderate: boolean;
+                /** @description Rename, archive or delete it, and add and remove its people. */
+                manage: boolean;
+                /** @description An open channel you read and aren't a member of. */
+                join: boolean;
+            };
+        };
+        /** @description Most recently active first. */
+        ConversationPage: {
+            items: components["schemas"]["Conversation"][];
+            /** @description Where the next page starts; absent on the last. */
+            next_cursor?: string;
         };
         AgentTaskUsageReport: {
             model: string;
@@ -19114,6 +19388,8 @@ export interface components {
         IdempotencyKeyParam: string;
         IssueNumberParam: number;
         ChatMessageIDParam: string;
+        /** @description A conversation's id; a thread's is its issue's. */
+        ConversationIDParam: string;
         IssueCommentIDParam: string;
         /** @description The other issue's id. */
         LinkedIssueIDParam: string;
@@ -32780,6 +33056,322 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserConversations: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listConversationMessages: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+                limit?: components["parameters"]["LimitParam"];
+                before?: number;
+                after?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessagePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createConversationMessage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChatMessage"];
+            };
+        };
+        responses: {
+            /** @description Posted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteConversationMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateConversationMessage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditChatMessage"];
+            };
+        };
+        responses: {
+            /** @description Edited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listConversationMessageEdits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its earlier texts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageEditList"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addConversationReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReaction"];
+            };
+        };
+        responses: {
+            /** @description The message's reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reactions"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeConversationReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+                content: components["parameters"]["ReactionContentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reactions"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    markConversationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatReadMarker"];
+            };
+        };
+        responses: {
+            /** @description Where the marker is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatReadMarker"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

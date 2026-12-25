@@ -28,7 +28,7 @@ tags:
   - name: chat
     description: |
       Chat (docs/design/chat.md): threads on issues and pull requests, beside
-      the comments, followed live. Chat is not the record: decisions go in
+      the comments, and the channels of orgs and teams, followed live. Chat is not the record: decisions go in
       comments, which copyIssueChatToComment makes from messages.
   - name: repos
     description: Repositories
@@ -775,6 +775,22 @@ paths:
     $ref: paths/user-chat-settings.yaml
   /user/chat/stream:
     $ref: paths/user-chat-stream.yaml
+  /user/conversations:
+    $ref: paths/user-conversations.yaml
+  /conversations/{conversation_id}:
+    $ref: paths/conversation.yaml
+  /conversations/{conversation_id}/messages:
+    $ref: paths/conversation-messages.yaml
+  /conversations/{conversation_id}/messages/{message_id}:
+    $ref: paths/conversation-message.yaml
+  /conversations/{conversation_id}/messages/{message_id}/edits:
+    $ref: paths/conversation-message-edits.yaml
+  /conversations/{conversation_id}/messages/{message_id}/reactions:
+    $ref: paths/conversation-message-reactions.yaml
+  /conversations/{conversation_id}/messages/{message_id}/reactions/{content}:
+    $ref: paths/conversation-message-reaction.yaml
+  /conversations/{conversation_id}/read:
+    $ref: paths/conversation-read.yaml
   /repos/{owner}/{repo}/subscription:
     $ref: paths/repo-subscription.yaml
   /repos/{owner}/{repo}/star:
@@ -1052,7 +1068,9 @@ components:
             audit:admin: Stream the enterprise's audit log and set its retention.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
-            org:chat: Turn the chat of orgs you own on or off.
+            org:chat: Turn the chat of orgs you own on or off, and manage their channels.
+            chat:read: Read and follow the conversations you may, and move your read markers.
+            chat:write: Write in the conversations you may, create channels, join, leave and manage them, and answer invitations.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -1371,6 +1389,12 @@ components:
       name: message_id
       in: path
       required: true
+      schema: {type: string, format: uuid}
+    ConversationIDParam:
+      name: conversation_id
+      in: path
+      required: true
+      description: A conversation's id; a thread's is its issue's.
       schema: {type: string, format: uuid}
     IssueCommentIDParam:
       name: comment_id
@@ -1956,6 +1980,10 @@ components:
       $ref: components/chat.yaml#/ChatSettings
     ChatEvent:
       $ref: components/chat.yaml#/ChatEvent
+    Conversation:
+      $ref: components/chat.yaml#/Conversation
+    ConversationPage:
+      $ref: components/chat.yaml#/ConversationPage
     AgentTaskUsageReport:
       $ref: components/agent-tasks.yaml#/AgentTaskUsageReport
     AgentTaskUsage:

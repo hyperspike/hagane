@@ -33,9 +33,9 @@ func chatOff() error {
 func chatRefused(err error) error {
 	switch {
 	case store.IsCode(err, "42501"):
-		return problem(http.StatusForbidden, "forbidden", "You can't do that in this thread.")
+		return problem(http.StatusForbidden, "forbidden", "You can't do that in this conversation.")
 	case store.IsCode(err, "22023"):
-		return invalid("reply_to", "Not a message of this thread.")
+		return invalid("reply_to", "Not a message of this conversation.")
 	}
 	return internalError(err)
 }
@@ -103,7 +103,7 @@ func (t thread) getMessage(ctx context.Context, id uuid.UUID) (chatRow, error) {
 
 // chatMessagesAPI renders messages with their bylines, replies and
 // reactions in a few queries for the lot; access is what the caller may do
-// in their thread.
+// in their conversation: nothing (""), write, or moderate (a thread's triage).
 func chatMessagesAPI(ctx context.Context, sc scope, access string, rows []chatRow) ([]api.ChatMessage, error) {
 	out := make([]api.ChatMessage, 0, len(rows))
 	if len(rows) == 0 {
@@ -163,7 +163,7 @@ func chatMessagesAPI(ctx context.Context, sc scope, access string, rows []chatRo
 		if m.DeletedAt == nil {
 			mine := sc.mine(m.AuthorID, m.OnBehalfOf)
 			a.ViewerCan.Edit = mine && access != ""
-			a.ViewerCan.Delete = (mine && access != "") || access == "triage"
+			a.ViewerCan.Delete = (mine && access != "") || access == "triage" || access == "moderate"
 		}
 		out = append(out, a)
 	}
@@ -270,7 +270,7 @@ func (s *Server) CreateIssueChatMessage(ctx context.Context, req api.CreateIssue
 	if req.Body.ReplyTo != uuid.Nil {
 		reply = &req.Body.ReplyTo
 	}
-	m, err := q(ctx).ChatPost(ctx, db.ChatPostParams{Issue: t.issue.ID, Body: req.Body.Body, ReplyTo: reply, At: s.now()})
+	m, err := q(ctx).ChatPost(ctx, db.ChatPostParams{Conversation: t.issue.ID, Body: req.Body.Body, ReplyTo: reply, At: s.now()})
 	if err != nil {
 		return nil, chatRefused(err)
 	}

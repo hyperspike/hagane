@@ -1,5 +1,72 @@
 [
   {
+    "name": "add_conversation_reaction",
+    "title": "React to a message in a conversation",
+    "description": "React to a message in a conversation.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "content": {
+              "enum": [
+                "+1",
+                "-1",
+                "laugh",
+                "hooray",
+                "confused",
+                "heart",
+                "rocket",
+                "eyes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "type": "object"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "conversation_id",
+        "message_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        }
+      },
+      "id": "addConversationReaction",
+      "method": "POST",
+      "path": "/conversations/{conversation_id}/messages/{message_id}/reactions"
+    }
+  },
+  {
     "name": "add_issue_assignees",
     "title": "Assign people to an issue",
     "description": "Assign people to an issue. Each must be able to read the repo's issues; at most 10 per issue (400).",
@@ -1924,6 +1991,72 @@
       "id": "createCommitStatus",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/statuses/{sha}"
+    }
+  },
+  {
+    "name": "create_conversation_message",
+    "title": "Write in a conversation",
+    "description": "Write in a conversation. In a thread, commenting's permission, as createIssueChatMessage; in a\nchannel, its readers'. 409 archived in an archived channel or a thread\non an archived repo, locked in a locked issue's thread unless you can\ntriage. Closing keywords in chat close nothing: chat is not the record.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 16384,
+              "minLength": 1,
+              "type": "string"
+            },
+            "reply_to": {
+              "description": "A message of the same thread that this answers.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        }
+      },
+      "id": "createConversationMessage",
+      "method": "POST",
+      "path": "/conversations/{conversation_id}/messages"
     }
   },
   {
@@ -4164,6 +4297,51 @@
       "id": "deleteBranch",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "delete_conversation_message",
+    "title": "Delete a message in a conversation",
+    "description": "Delete a message in a conversation. Your own, or anyone's when you moderate: a thread's triagers, a\nchannel's admins, its team's maintainers and the org's owners. Its text\nis hidden at once; it is kept for legal holds and retention.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "message_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        }
+      },
+      "id": "deleteConversationMessage",
+      "method": "DELETE",
+      "path": "/conversations/{conversation_id}/messages/{message_id}"
     }
   },
   {
@@ -6999,6 +7177,42 @@
       "id": "getCommit",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/commits/{sha}"
+    }
+  },
+  {
+    "name": "get_conversation",
+    "title": "See a conversation",
+    "description": "See a conversation. Any kind, by id: a thread's is its issue's. How far you have read it\nand what you may do in it. 404 when you can neither read nor manage it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        }
+      },
+      "id": "getConversation",
+      "method": "GET",
+      "path": "/conversations/{conversation_id}"
     }
   },
   {
@@ -11775,6 +11989,126 @@
       "id": "listCompareFiles",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/compare/files"
+    }
+  },
+  {
+    "name": "list_conversation_message_edits",
+    "title": "See what a message said before its edits",
+    "description": "See what a message said before its edits. Oldest first. Nothing for a deleted message.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "message_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        }
+      },
+      "id": "listConversationMessageEdits",
+      "method": "GET",
+      "path": "/conversations/{conversation_id}/messages/{message_id}/edits"
+    }
+  },
+  {
+    "name": "list_conversation_messages",
+    "title": "Read a conversation",
+    "description": "Read a conversation. Oldest first. Without before or after, the newest messages; before pos,\nthe ones before it (older); after pos, the ones after it (newer). An\norg's owner who manages a private channel can't read it: 403.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "before": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "after": {
+          "in": "query",
+          "name": "after"
+        },
+        "before": {
+          "in": "query",
+          "name": "before"
+        },
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        }
+      },
+      "id": "listConversationMessages",
+      "method": "GET",
+      "path": "/conversations/{conversation_id}/messages"
     }
   },
   {
@@ -17524,6 +17858,49 @@
     }
   },
   {
+    "name": "list_user_conversations",
+    "title": "List your conversations",
+    "description": "List your conversations. The channels you are a member of (and, with CH3, your direct\nconversations), most recently active first, each with how much of it\nyou haven't read. Threads are on their issues and pull requests.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listUserConversations",
+      "method": "GET",
+      "path": "/user/conversations"
+    }
+  },
+  {
     "name": "list_user_issue_fields",
     "title": "List your own issue fields",
     "description": "List your own issue fields. Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).",
@@ -18048,6 +18425,57 @@
     }
   },
   {
+    "name": "mark_conversation_read",
+    "title": "Mark a conversation read up to a message",
+    "description": "Mark a conversation read up to a message. The marker only moves forward, and only you see it. Your other devices\nhear of it through streamChat.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "pos": {
+              "description": "The last message read. A marker only moves forward.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pos"
+          ],
+          "type": "object"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        }
+      },
+      "id": "markConversationRead",
+      "method": "PUT",
+      "path": "/conversations/{conversation_id}/read"
+    }
+  },
+  {
     "name": "mark_issue_chat_read",
     "title": "Mark an issue's chat thread read up to a message",
     "description": "Mark an issue's chat thread read up to a message. The marker only moves forward, and only you see it. Your other devices\nhear of it through streamChat.",
@@ -18539,6 +18967,69 @@
       "id": "queryGraph",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/query"
+    }
+  },
+  {
+    "name": "remove_conversation_reaction",
+    "title": "Take back your reaction to a message in a conversation",
+    "description": "Take back your reaction to a message in a conversation.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "enum": [
+            "+1",
+            "-1",
+            "laugh",
+            "hooray",
+            "confused",
+            "heart",
+            "rocket",
+            "eyes"
+          ],
+          "type": "string"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content",
+        "conversation_id",
+        "message_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "content": {
+          "in": "path",
+          "name": "content"
+        },
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        }
+      },
+      "id": "removeConversationReaction",
+      "method": "DELETE",
+      "path": "/conversations/{conversation_id}/messages/{message_id}/reactions/{content}"
     }
   },
   {
@@ -21502,6 +21993,76 @@
       "id": "updateCheckRun",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}"
+    }
+  },
+  {
+    "name": "update_conversation_message",
+    "title": "Edit your message in a conversation",
+    "description": "Edit your message in a conversation. Only your own, while you may write there. What it said before is kept,\nand its readers can see it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 16384,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "conversation_id",
+        "message_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        }
+      },
+      "id": "updateConversationMessage",
+      "method": "PATCH",
+      "path": "/conversations/{conversation_id}/messages/{message_id}"
     }
   },
   {

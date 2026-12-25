@@ -253,7 +253,7 @@ func (s *Server) readChat(ctx context.Context, caller store.Caller, f *chatFollo
 	for _, r := range rows {
 		a, ok := access[r.ConversationID]
 		if !ok {
-			if a, err = qs.ChatThreadAccess(ctx, r.ConversationID); err != nil {
+			if a, err = qs.ChatAccess(ctx, r.ConversationID); err != nil {
 				return nil, false, err
 			}
 			access[r.ConversationID] = a

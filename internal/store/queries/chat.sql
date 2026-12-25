@@ -88,7 +88,7 @@ SELECT e.body, e.replaced_at FROM chat_message_edits e
 WHERE e.message_id = sqlc.arg(message)::uuid ORDER BY e.replaced_at;
 
 -- name: ChatPost :one
-SELECT m.id, m.conversation_id, m.pos FROM hagane_chat_post(sqlc.arg(issue)::uuid, sqlc.arg(body)::text,
+SELECT m.id, m.conversation_id, m.pos FROM hagane_chat_post(sqlc.arg(conversation)::uuid, sqlc.arg(body)::text,
   sqlc.narg(reply_to)::uuid, sqlc.arg(at)::timestamptz) m;
 
 -- name: ChatEdit :one

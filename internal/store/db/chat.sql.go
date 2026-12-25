@@ -459,10 +459,10 @@ SELECT m.id, m.conversation_id, m.pos FROM hagane_chat_post($1::uuid, $2::text,
 `
 
 type ChatPostParams struct {
-	Issue   uuid.UUID
-	Body    string
-	ReplyTo *uuid.UUID
-	At      time.Time
+	Conversation uuid.UUID
+	Body         string
+	ReplyTo      *uuid.UUID
+	At           time.Time
 }
 
 type ChatPostRow struct {
@@ -473,7 +473,7 @@ type ChatPostRow struct {
 
 func (q *Queries) ChatPost(ctx context.Context, arg ChatPostParams) (ChatPostRow, error) {
 	row := q.db.QueryRow(ctx, chatPost,
-		arg.Issue,
+		arg.Conversation,
 		arg.Body,
 		arg.ReplyTo,
 		arg.At,

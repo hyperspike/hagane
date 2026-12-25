@@ -226,6 +226,9 @@ permissions:
   org.channels.admin:
     resource: org
     description: Turn the org's chat on or off; manage its channels (CH2). Signed off by Dan, 2026-12-25.
+  org.channels.create:
+    resource: org
+    description: Create the org's channels, open or private, and its teams' you are of (CH2). Members, by default; signed off by Dan, 2026-12-25.
   org.imports.read:
     resource: org
     description: See the org's imports from other forges, and what each will bring or brought.
@@ -437,6 +440,16 @@ permissions:
   user.tokens.write:
     resource: self
     description: Revoke your personal tokens and, signed in, create them and end your sessions.
+  chat.read:
+    resource: self
+    description: >-
+      Read the conversations you may (threads on what you read, channels of your orgs, your direct ones), follow
+      them, and move your read markers. What each conversation allows is still checked.
+  chat.write:
+    resource: self
+    description: >-
+      Write in the conversations you may, react, edit and delete your messages, and manage the channels you
+      manage, join and leave them, and answer invitations. What each conversation allows is still checked.
   approvals.read:
     resource: self
     description: See approval requests you made (agents) or must decide (humans).
@@ -584,6 +597,11 @@ scopes:
     permissions: [org.email.write]
   org:chat:
     permissions: [org.channels.admin]
+  chat:read:
+    permissions: [chat.read]
+  chat:write:
+    extends: chat:read
+    permissions: [chat.write, org.channels.create]
   org:delete:
     permissions: [org.delete]
   legal:read:
@@ -624,7 +642,8 @@ roles:
     # A team member is a member of the team's org too.
     member:
       extends: viewer
-      permissions: [org.teams.read, org.members.read, org.bots.read, org.agents.read, org.agents.create, org.projects.create]
+      permissions: [org.teams.read, org.members.read, org.bots.read, org.agents.read, org.agents.create, org.projects.create,
+                    org.channels.create]
     owner:
       extends: member
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,

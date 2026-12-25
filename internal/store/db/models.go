@@ -275,6 +275,18 @@ type CacheChunk struct {
 	BlobKey string
 }
 
+type ChatInvitation struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	InviteeID      uuid.UUID
+	InviterID      *uuid.UUID
+	Role           string
+	State          string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	DecidedAt      *time.Time
+}
+
 type ChatMessage struct {
 	ID             uuid.UUID
 	ConversationID uuid.UUID
@@ -428,6 +440,17 @@ type Conversation struct {
 	LastPos      int64
 	CreatedAt    time.Time
 	ArchivedAt   *time.Time
+	DeletedAt    *time.Time
+	DeletedBy    *uuid.UUID
+	CreatedBy    *uuid.UUID
+}
+
+type ConversationMember struct {
+	ConversationID uuid.UUID
+	PrincipalID    uuid.UUID
+	Role           string
+	JoinedAt       time.Time
+	AddedBy        *uuid.UUID
 }
 
 type Credential struct {

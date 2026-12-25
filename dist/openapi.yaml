@@ -28,7 +28,7 @@ tags:
   - name: chat
     description: |
       Chat (docs/design/chat.md): threads on issues and pull requests, beside
-      the comments, followed live. Chat is not the record: decisions go in
+      the comments, and the channels of orgs and teams, followed live. Chat is not the record: decisions go in
       comments, which copyIssueChatToComment makes from messages.
   - name: repos
     description: Repositories
@@ -14369,6 +14369,341 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/conversations:
+    get:
+      operationId: listUserConversations
+      summary: List your conversations
+      description: |
+        The channels you are a member of (and, with CH3, your direct
+        conversations), most recently active first, each with how much of it
+        you haven't read. Threads are on their issues and pull requests.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of conversations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    get:
+      operationId: getConversation
+      summary: See a conversation
+      description: |
+        Any kind, by id: a thread's is its issue's. How far you have read it
+        and what you may do in it. 404 when you can neither read nor manage it.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    get:
+      operationId: listConversationMessages
+      summary: Read a conversation
+      description: |
+        Oldest first. Without before or after, the newest messages; before pos,
+        the ones before it (older); after pos, the ones after it (newer). An
+        org's owner who manages a private channel can't read it: 403.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: before
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: after
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        '200':
+          description: A page of messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessagePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createConversationMessage
+      summary: Write in a conversation
+      description: |
+        In a thread, commenting's permission, as createIssueChatMessage; in a
+        channel, its readers'. 409 archived in an archived channel or a thread
+        on an archived repo, locked in a locked issue's thread unless you can
+        triage. Closing keywords in chat close nothing: chat is not the record.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.message.created
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChatMessage'
+      responses:
+        '201':
+          description: Posted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/messages/{message_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+    patch:
+      operationId: updateConversationMessage
+      summary: Edit your message in a conversation
+      description: |
+        Only your own, while you may write there. What it said before is kept,
+        and its readers can see it.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.message.updated
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditChatMessage'
+      responses:
+        '200':
+          description: Edited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteConversationMessage
+      summary: Delete a message in a conversation
+      description: |
+        Your own, or anyone's when you moderate: a thread's triagers, a
+        channel's admins, its team's maintainers and the org's owners. Its text
+        is hidden at once; it is kept for legal holds and retention.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.message.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/messages/{message_id}/edits:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+    get:
+      operationId: listConversationMessageEdits
+      summary: See what a message said before its edits
+      description: |
+        Oldest first. Nothing for a deleted message.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Its earlier texts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageEditList'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/messages/{message_id}/reactions:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+    post:
+      operationId: addConversationReaction
+      summary: React to a message in a conversation
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.reaction.added
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReaction'
+      responses:
+        '200':
+          description: The message's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/messages/{message_id}/reactions/{content}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+      - $ref: '#/components/parameters/ReactionContentParam'
+    delete:
+      operationId: removeConversationReaction
+      summary: Take back your reaction to a message in a conversation
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.reaction.removed
+      responses:
+        '200':
+          description: The message's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/read:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    put:
+      operationId: markConversationRead
+      summary: Mark a conversation read up to a message
+      description: |
+        The marker only moves forward, and only you see it. Your other devices
+        hear of it through streamChat.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.read.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatReadMarker'
+      responses:
+        '200':
+          description: Where the marker is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatReadMarker'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/subscription:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -20345,7 +20680,9 @@ components:
             audit:admin: Stream the enterprise's audit log and set its retention.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
-            org:chat: Turn the chat of orgs you own on or off.
+            org:chat: Turn the chat of orgs you own on or off, and manage their channels.
+            chat:read: Read and follow the conversations you may, and move your read markers.
+            chat:write: Write in the conversations you may, create channels, join, leave and manage them, and answer invitations.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -20775,6 +21112,14 @@ components:
       name: message_id
       in: path
       required: true
+      schema:
+        type: string
+        format: uuid
+    ConversationIDParam:
+      name: conversation_id
+      in: path
+      required: true
+      description: A conversation's id; a thread's is its issue's.
       schema:
         type: string
         format: uuid
@@ -24610,6 +24955,131 @@ components:
         read_pos:
           type: integer
           format: int64
+    Conversation:
+      type: object
+      description: |
+        A conversation: a thread on an issue or pull request, or a channel of an
+        org or a team. An org's owners see the private channels they manage but
+        can't read: read is false for them.
+      required:
+        - id
+        - kind
+        - name
+        - topic
+        - private
+        - archived
+        - last_pos
+        - read_pos
+        - unread
+        - created_at
+        - viewer_can
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: A thread's is its issue's.
+        kind:
+          type: string
+          enum:
+            - thread
+            - channel
+            - direct
+          x-enum-varnames:
+            - ConversationKindThread
+            - ConversationKindChannel
+            - ConversationKindDirect
+        org:
+          type: string
+          description: 'The org''s login: a thread''s repo''s, or a channel''s.'
+        team:
+          type: string
+          description: 'A team''s channel: the team''s slug.'
+        repository:
+          type: string
+          description: 'owner/name: a thread''s repo, or a channel''s default repo for agent tasks, when you can see it.'
+        issue_number:
+          type: integer
+          format: int64
+          description: A thread's issue or pull request.
+        name:
+          type: string
+          description: A channel's, such as releases; empty for a thread.
+        topic:
+          type: string
+        private:
+          type: boolean
+          description: A channel only its members read.
+        archived:
+          type: boolean
+          description: An archived channel is read, not written.
+        archived_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        last_pos:
+          type: integer
+          format: int64
+          description: The newest message's position, from 1; 0 before any.
+        last_message_at:
+          type: string
+          format: date-time
+        read_pos:
+          type: integer
+          format: int64
+          description: How far you have read.
+        unread:
+          type: integer
+          format: int64
+        members:
+          type: integer
+          description: 'A channel''s members: who joined an open one, or the people of a private one.'
+        role:
+          type: string
+          enum:
+            - member
+            - admin
+          x-enum-varnames:
+            - ConversationRoleMember
+            - ConversationRoleAdmin
+          description: Yours, when you're a member.
+        viewer_can:
+          type: object
+          required:
+            - read
+            - write
+            - moderate
+            - manage
+            - join
+          properties:
+            read:
+              type: boolean
+            write:
+              type: boolean
+              description: Post and react, and edit or delete your own.
+            moderate:
+              type: boolean
+              description: Delete others' messages.
+            manage:
+              type: boolean
+              description: Rename, archive or delete it, and add and remove its people.
+            join:
+              type: boolean
+              description: An open channel you read and aren't a member of.
+    ConversationPage:
+      type: object
+      description: Most recently active first.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+        next_cursor:
+          type: string
+          description: Where the next page starts; absent on the last.
     AgentTaskUsageReport:
       type: object
       required:

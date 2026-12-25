@@ -135,6 +135,9 @@ type requestState struct {
 	// orgID is the org the record is about, when its login no longer
 	// finds it (it was deleted) or the path doesn't name it.
 	orgID uuid.UUID
+	// renderRepo is the repo a conversation's messages render against when
+	// the path names none: a thread's, found by the handler.
+	renderRepo *repoRow
 }
 
 func stateFrom(ctx context.Context) *requestState {
