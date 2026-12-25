@@ -1,0 +1,393 @@
+package server_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+
+	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/server/servertest"
+)
+
+// Workload authorization grants (docs/design/wag.md): a fake agent
+// platform's issuer signs grants for its agents.
+
+const wagIssuer = "https://platform.example/issuers/acme"
+
+func wagKeys(t *testing.T, ss ...signer) *client.JWKS {
+	t.Helper()
+	set := jose.JSONWebKeySet{}
+	for _, s := range ss {
+		set.Keys = append(set.Keys, jose.JSONWebKey{Key: &s.key.PublicKey, KeyID: s.kid, Algorithm: "ES256", Use: "sig"})
+	}
+	raw, _ := json.Marshal(set)
+	var out client.JWKS
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return &out
+}
+
+// grantClaims are a grant's claims; edit to break one.
+type grantClaims struct {
+	jwt.Claims
+	Tenant    string `json:"tenant,omitempty"`
+	AudTenant string `json:"aud_tenant,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
+	AgentID   string `json:"agent_id,omitempty"`
+	Nickname  string `json:"nickname,omitempty"`
+	Scope     string `json:"scope,omitempty"`
+}
+
+func (h *harness) grantClaims(agent, jti string) grantClaims {
+	now := h.now()
+	return grantClaims{
+		Claims: jwt.Claims{Issuer: wagIssuer, Subject: "wimse://platform.example/agent/" + agent, Audience: jwt.Audience{servertest.BaseURL},
+			IssuedAt: jwt.NewNumericDate(now), NotBefore: jwt.NewNumericDate(now.Add(-15 * time.Second)),
+			Expiry: jwt.NewNumericDate(now.Add(45 * time.Second)), ID: jti},
+		Workspace: "wrkspc_1", AgentID: agent, Nickname: "Triage",
+	}
+}
+
+func (s signer) grant(t *testing.T, c grantClaims, typ string) string {
+	t.Helper()
+	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: s.key},
+		(&jose.SignerOptions{}).WithType(jose.ContentType(typ)).WithHeader("kid", s.kid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := jwt.Signed(sig).Claims(c).Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
+type tokenAnswer struct {
+	status int
+	Token  string `json:"access_token"`
+	Type   string `json:"token_type"`
+	Expiry int    `json:"expires_in"`
+	Scope  string `json:"scope"`
+	Error  string `json:"error"`
+	Desc   string `json:"error_description"`
+}
+
+// exchange posts a grant to the token endpoint.
+func (h *harness) exchange(t *testing.T, form url.Values) tokenAnswer {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, server.OAuthTokenPath, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.srv.OAuthToken().ServeHTTP(rec, req)
+	var out tokenAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("token endpoint: %d %s", rec.Code, rec.Body)
+	}
+	out.status = rec.Code
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("token endpoint without no-store: %v", rec.Header())
+	}
+	return out
+}
+
+func grantForm(assertion, scope string) url.Values {
+	f := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {assertion},
+		"resource": {servertest.BaseURL + "/mcp"}}
+	if scope != "" {
+		f.Set("scope", scope)
+	}
+	return f
+}
+
+// bobCoder is bob's agent in acme, with write on widgets.
+func (h *harness) bobCoder(t *testing.T) {
+	t.Helper()
+	r, err := h.as(fixture.TokenBob).CreateAgentWithResponse(ctx, "acme", client.CreateAgent{Login: "bob-coder",
+		Repositories: ptr([]client.AgentRepository{{Repository: "widgets", Role: "write"}})})
+	want(t, "bob creates an agent", r, err, 201)
+}
+
+func (h *harness) trustIssuer(t *testing.T, ss ...signer) client.AgentIssuer {
+	t.Helper()
+	r, err := h.as(fixture.TokenAlice).CreateAgentIssuerWithResponse(ctx, "acme", client.CreateAgentIssuer{Issuer: wagIssuer,
+		Platform: client.AgentIssuerPlatform("other"), Jwks: wagKeys(t, ss...)})
+	want(t, "trust the issuer", r, err, 201)
+	return *r.JSON201
+}
+
+func TestAgentIssuers(t *testing.T) {
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	k1 := newSigner(t, "k1")
+
+	is := h.trustIssuer(t, k1)
+	if !is.Pasted || len(is.Keys) != 1 || is.Keys[0].Kid != "k1" || is.Platform != "other" {
+		t.Fatalf("issuer %+v", is)
+	}
+	if a := h.srv.Last(t); a.Event != "enterprise.agentissuer.created" {
+		t.Fatalf("audit %+v", a)
+	}
+	r, err := alice.CreateAgentIssuerWithResponse(ctx, "acme", client.CreateAgentIssuer{Issuer: wagIssuer,
+		Platform: client.AgentIssuerPlatform("other"), Jwks: wagKeys(t, k1)})
+	want(t, "trust it again", r, err, 409)
+	r, err = alice.CreateAgentIssuerWithResponse(ctx, "acme", client.CreateAgentIssuer{Issuer: "https://evil.example/issuers/x",
+		Platform: client.AgentIssuerPlatform("anthropic"), Jwks: wagKeys(t, k1)})
+	want(t, "an Anthropic issuer elsewhere", r, err, 400)
+	r, err = h.as(fixture.TokenBob).CreateAgentIssuerWithResponse(ctx, "acme", client.CreateAgentIssuer{Issuer: "https://b.example/i",
+		Platform: client.AgentIssuerPlatform("other"), Jwks: wagKeys(t, k1)})
+	if err != nil || r.StatusCode() != 403 && r.StatusCode() != 404 {
+		t.Fatalf("bob trusts an issuer: %v %v", r.StatusCode(), err)
+	}
+
+	// An Anthropic issuer's tenant is its last segment; its keys are discovered.
+	k2 := newSigner(t, "k2")
+	serve := []signer{k2}
+	var ep *httptest.Server
+	confIssuer := ""
+	ep = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/issuers/iss_1/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(map[string]string{"issuer": confIssuer, "jwks_uri": ep.URL + "/jwks"})
+		case "/jwks":
+			_ = json.NewEncoder(w).Encode(wagKeys(t, serve...))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ep.Close)
+	h.srv.SPIFFEClient.Transport = ep.Client().Transport
+	found := ep.URL + "/issuers/iss_1"
+	confIssuer = "https://someone.else/"
+	r, err = alice.CreateAgentIssuerWithResponse(ctx, "acme", client.CreateAgentIssuer{Issuer: found, Platform: client.AgentIssuerPlatform("other")})
+	want(t, "an issuer whose configuration names another", r, err, 400)
+	confIssuer = found
+	r, err = alice.CreateAgentIssuerWithResponse(ctx, "acme", client.CreateAgentIssuer{Issuer: found, Platform: client.AgentIssuerPlatform("other"),
+		Tenant: ptr("iss_1")})
+	want(t, "a discovered issuer", r, err, 201)
+	if d := r.JSON201; d.Pasted || len(d.Keys) != 1 || d.Keys[0].Kid != "k2" || d.RefreshedAt == nil || d.Tenant != "iss_1" {
+		t.Fatalf("issuer %+v", d)
+	}
+
+	// The issuer rotates its keys: a grant with a new kid fetches them again.
+	h.bobCoder(t)
+	b, err := h.as(fixture.TokenBob).SetAgentWagWithResponse(ctx, "acme", "bob-coder", client.SetWagBinding{Issuer: found, AgentId: "agent_9"})
+	want(t, "bind", b, err, 200)
+	k3 := newSigner(t, "k3")
+	serve = []signer{k3}
+	c := h.grantClaims("agent_9", "jti-rot")
+	c.Issuer, c.Tenant = found, "iss_1"
+	if a := h.exchange(t, grantForm(k3.grant(t, c, "oauth-wag+jwt"), "")); a.status != 200 {
+		t.Fatalf("a grant after rotation: %+v", a)
+	}
+	c.ID, c.Tenant = "jti-ten", "iss_2"
+	if a := h.exchange(t, grantForm(k3.grant(t, c, "oauth-wag+jwt"), "")); a.status != 400 || a.Error != "invalid_grant" {
+		t.Fatalf("another tenant: %+v", a)
+	}
+
+	l, err := alice.ListAgentIssuersWithResponse(ctx, "acme")
+	want(t, "list", l, err, 200)
+	if len(l.JSON200.Items) != 2 {
+		t.Fatalf("issuers %+v", l.JSON200.Items)
+	}
+	d, err := alice.DeleteAgentIssuerWithResponse(ctx, "acme", r.JSON201.Id)
+	want(t, "stop trusting it", d, err, 204)
+	if a := h.srv.Last(t); a.Event != "enterprise.agentissuer.deleted" {
+		t.Fatalf("audit %+v", a)
+	}
+	g, err := alice.GetAgentIssuerWithResponse(ctx, "acme", r.JSON201.Id)
+	want(t, "get it", g, err, 404)
+}
+
+func TestWagGrant(t *testing.T) {
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	k1, other := newSigner(t, "k1"), newSigner(t, "k1")
+	h.trustIssuer(t, k1)
+	h.bobCoder(t)
+
+	b, err := bob.SetAgentWagWithResponse(ctx, "acme", "bob-coder", client.SetWagBinding{Issuer: "https://nobody.example/", AgentId: "agent_1"})
+	want(t, "bind to an untrusted issuer", b, err, 400)
+	b, err = bob.SetAgentWagWithResponse(ctx, "acme", "bob-coder", client.SetWagBinding{Issuer: wagIssuer, AgentId: "agent_1",
+		Scopes: &[]string{"repo:read", "issues:read"}, Repositories: &[]string{"widgets"}})
+	want(t, "bob binds his agent", b, err, 200)
+	if a := h.srv.Last(t); a.Event != "agent.wag.bound" {
+		t.Fatalf("audit %+v", a)
+	}
+	ag, err := bob.GetAgentWithResponse(ctx, "acme", "bob-coder")
+	want(t, "get the agent", ag, err, 200)
+	if w := ag.JSON200.Wag; w.AgentId != "agent_1" || w.Issuer != wagIssuer || w.Repositories == nil || len(*w.Repositories) != 1 || (*w.Repositories)[0] != "widgets" {
+		t.Fatalf("binding %+v", w)
+	}
+	cb, err := h.as(fixture.TokenAlice).CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "triage"})
+	want(t, "a bot", cb, err, 201)
+	bb, err := h.as(fixture.TokenAlice).SetBotWagWithResponse(ctx, "acme", "triage", client.SetWagBinding{Issuer: wagIssuer, AgentId: "agent_1"})
+	want(t, "bind a second principal to agent_1", bb, err, 409)
+
+	// A grant becomes a 15-minute token of the agent's.
+	c := h.grantClaims("agent_1", "jti-1")
+	g1 := k1.grant(t, c, "oauth-wag+jwt")
+	tok := h.exchange(t, grantForm(g1, "repo:read"))
+	if tok.status != 200 || tok.Type != "Bearer" || tok.Expiry != 900 || tok.Scope != "repo:read" || tok.Token == "" {
+		t.Fatalf("token %+v", tok)
+	}
+	if strings.Contains(tok.Token, ".") {
+		t.Fatal("a wag token is opaque")
+	}
+	rp, err := h.as(tok.Token).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "read widgets as the outside agent", rp, err, 200)
+	var kind, run string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT kind, run FROM credentials WHERE principal_id = (SELECT id FROM principals WHERE login = 'bob-coder') AND kind = 'wag'`).Scan(&kind, &run); err != nil || run != "wag:agent_1" {
+		t.Fatalf("credential %s %s %v", kind, run, err)
+	}
+	var sub string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT sub FROM agent_wag_bindings WHERE agent_id = 'agent_1'`).Scan(&sub); err != nil ||
+		sub != c.Subject {
+		t.Fatalf("sub %q %v", sub, err)
+	}
+
+	// Each check refuses.
+	refused := func(what string, form url.Values, code string) {
+		t.Helper()
+		if a := h.exchange(t, form); a.status != 400 || a.Error != code {
+			t.Fatalf("%s: %+v", what, a)
+		}
+	}
+	refused("a replayed grant", grantForm(g1, ""), "invalid_grant")
+	refused("a scope outside the binding", grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-s"), "oauth-wag+jwt"), "pulls:write"), "invalid_scope")
+	refused("an unknown scope", grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-u"), "oauth-wag+jwt"), "nope"), "invalid_scope")
+	refused("an unbound agent", grantForm(k1.grant(t, h.grantClaims("agent_2", "jti-2"), "oauth-wag+jwt"), ""), "invalid_grant")
+	refused("another key", grantForm(other.grant(t, h.grantClaims("agent_1", "jti-k"), "oauth-wag+jwt"), ""), "invalid_grant")
+	refused("a plain JWT", grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-t"), "JWT"), ""), "invalid_grant")
+	bad := h.grantClaims("agent_1", "jti-a")
+	bad.Audience = jwt.Audience{servertest.BaseURL + "/mcp"}
+	refused("another audience", grantForm(k1.grant(t, bad, "oauth-wag+jwt"), ""), "invalid_grant")
+	bad = h.grantClaims("agent_1", "jti-a2")
+	bad.Audience = jwt.Audience{servertest.BaseURL, "https://other.example"}
+	refused("two audiences", grantForm(k1.grant(t, bad, "oauth-wag+jwt"), ""), "invalid_grant")
+	bad = h.grantClaims("agent_1", "jti-e")
+	bad.Expiry = jwt.NewNumericDate(h.now().Add(-10 * time.Second))
+	refused("an expired grant", grantForm(k1.grant(t, bad, "oauth-wag+jwt"), ""), "invalid_grant")
+	bad = h.grantClaims("agent_1", "jti-l")
+	bad.Expiry = jwt.NewNumericDate(h.now().Add(5 * time.Minute))
+	refused("a long grant", grantForm(k1.grant(t, bad, "oauth-wag+jwt"), ""), "invalid_grant")
+	bad = h.grantClaims("agent_1", "jti-i")
+	bad.Issuer = "https://platform.example/issuers/other"
+	refused("an untrusted issuer", grantForm(k1.grant(t, bad, "oauth-wag+jwt"), ""), "invalid_grant")
+	bad = h.grantClaims("agent_1", "jti-at")
+	bad.AudTenant = "other"
+	refused("another enterprise's aud_tenant", grantForm(k1.grant(t, bad, "oauth-wag+jwt"), ""), "invalid_grant")
+	f := grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-r"), "oauth-wag+jwt"), "")
+	f.Set("resource", "https://elsewhere.example/mcp")
+	refused("another resource", f, "invalid_target")
+	f.Set("grant_type", "client_credentials")
+	refused("another grant type", f, "unsupported_grant_type")
+
+	// Renewals overlap: the token before stays good until it expires.
+	tok2 := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-3"), "oauth-wag+jwt"), ""))
+	if tok2.status != 200 || tok2.Scope != "issues:read repo:read" && tok2.Scope != "repo:read issues:read" {
+		t.Fatalf("renewed %+v", tok2)
+	}
+	for _, s := range []string{tok.Token, tok2.Token} {
+		rp, err := h.as(s).GetRepositoryWithResponse(ctx, "acme", "widgets")
+		want(t, "both tokens are good", rp, err, 200)
+	}
+	// The binding's repositories narrow it (as any token: what a repo's
+	// visibility gives everyone, it keeps).
+	var narrowed bool
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT bool_and(repo_ids = ARRAY[$1::uuid]) FROM credentials WHERE kind = 'wag'`,
+		fixture.RepoWidgets).Scan(&narrowed); err != nil || !narrowed {
+		t.Fatalf("wag tokens' repos: %v %v", narrowed, err)
+	}
+
+	// The MCP gateway wants a token, and says where to get one.
+	mcp := h.srv.MCPAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	for _, auth := range []string{"", "Bearer nope", "Bearer " + tok2.Token} {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		rec := httptest.NewRecorder()
+		mcp.ServeHTTP(rec, req)
+		if auth == "Bearer "+tok2.Token {
+			if rec.Code != 204 {
+				t.Fatalf("mcp with a wag token: %d", rec.Code)
+			}
+			continue
+		}
+		if rec.Code != 401 || !strings.Contains(rec.Header().Get("WWW-Authenticate"),
+			`resource_metadata="`+servertest.BaseURL+server.MCPResourceMetadataPath+`"`) {
+			t.Fatalf("mcp %q: %d %v", auth, rec.Code, rec.Header())
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.srv.OAuthMetadata().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil))
+	var md map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &md)
+	if md["issuer"] != servertest.BaseURL || md["token_endpoint"] != servertest.BaseURL+"/oauth/token" {
+		t.Fatalf("metadata %v", md)
+	}
+	rec = httptest.NewRecorder()
+	h.srv.MCPResourceMetadata().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, server.MCPResourceMetadataPath, nil))
+	md = nil
+	_ = json.Unmarshal(rec.Body.Bytes(), &md)
+	if md["resource"] != servertest.BaseURL+"/mcp" {
+		t.Fatalf("resource metadata %v", md)
+	}
+
+	// A frozen agent gets no token.
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET frozen_at = now(), frozen_reason = 'test' WHERE login = 'bob-coder'`); err != nil {
+		t.Fatal(err)
+	}
+	refused("a frozen agent", grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-f"), "oauth-wag+jwt"), ""), "invalid_grant")
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET frozen_at = NULL, frozen_reason = '' WHERE login = 'bob-coder'`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Unbinding revokes its tokens at once.
+	d, err := bob.DeleteAgentWagWithResponse(ctx, "acme", "bob-coder")
+	want(t, "unbind", d, err, 204)
+	if a := h.srv.Last(t); a.Event != "agent.wag.unbound" {
+		t.Fatalf("audit %+v", a)
+	}
+	rp, err = h.as(tok2.Token).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "an unbound agent's token", rp, err, 401)
+	refused("an unbound agent", grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-4"), "oauth-wag+jwt"), ""), "invalid_grant")
+	d, err = bob.DeleteAgentWagWithResponse(ctx, "acme", "bob-coder")
+	want(t, "unbind again", d, err, 404)
+}
+
+// TestWagIssuerDeleted: no longer trusting an issuer unbinds its agents
+// and revokes their tokens.
+func TestWagIssuerDeleted(t *testing.T) {
+	h := newHarness(t)
+	k1 := newSigner(t, "k1")
+	is := h.trustIssuer(t, k1)
+	h.bobCoder(t)
+	b, err := h.as(fixture.TokenBob).SetAgentWagWithResponse(ctx, "acme", "bob-coder", client.SetWagBinding{Issuer: wagIssuer, AgentId: "agent_1"})
+	want(t, "bind", b, err, 200)
+	tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-1"), "oauth-wag+jwt"), ""))
+	if tok.status != 200 || tok.Scope != "" {
+		t.Fatalf("token %+v", tok)
+	}
+	rp, err := h.as(tok.Token).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "read widgets", rp, err, 200)
+	d, err := h.as(fixture.TokenAlice).DeleteAgentIssuerWithResponse(ctx, "acme", is.Id)
+	want(t, "stop trusting the issuer", d, err, 204)
+	rp, err = h.as(tok.Token).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "its agent's token", rp, err, 401)
+	ag, err := h.as(fixture.TokenBob).GetAgentWithResponse(ctx, "acme", "bob-coder")
+	want(t, "get the agent", ag, err, 200)
+	if ag.JSON200.Wag != nil {
+		t.Fatalf("still bound: %+v", ag.JSON200.Wag)
+	}
+}

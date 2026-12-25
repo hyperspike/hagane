@@ -24,11 +24,15 @@ func headerSecret(r *http.Request) (secret string, ok bool) {
 	return secret, secret != ""
 }
 
+// bearerKind says a credential of kind is a bearer token: an API token,
+// a JWT-SVID, or an outside agent's wag token.
+func bearerKind(kind string) bool { return kind == "token" || kind == "svid" || kind == "wag" }
+
 // tokenCaller is the caller an API token (a job's too) or a JWT-SVID is
 // for; nil for any other secret, a session's among them.
 func (s *Server) tokenCaller(ctx context.Context, secret string) (*Principal, *Credential, error) {
 	p, c, err := s.authenticate(ctx, secret)
-	if err != nil || p == nil || c.Kind != "token" && c.Kind != "svid" {
+	if err != nil || p == nil || !bearerKind(c.Kind) {
 		return nil, nil, err
 	}
 	return p, c, nil

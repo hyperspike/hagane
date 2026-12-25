@@ -40,6 +40,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/taint"
+	"github.com/hyperspike/hagane/internal/wag"
 	"github.com/hyperspike/hagane/internal/wake"
 )
 
@@ -76,6 +77,7 @@ type Server struct {
 	lfsUploads      atomic.Bool // and it checks what they send
 	mail            mail.Sender
 	spiffe          *spiffe.Verifier
+	wag             *wag.Verifier
 	seal            secrets.Sealer
 	graph           Graph
 	// policies caches policy files read, by policy repo and commit, in
@@ -124,6 +126,9 @@ type Options struct {
 	Issuer *issuer.Issuer
 	// SPIFFE verifies bots' JWT-SVIDs; without one, none is accepted.
 	SPIFFE *spiffe.Verifier
+	// WAG verifies outside agents' workload authorization grants; without
+	// one, POST /oauth/token is 503.
+	WAG *wag.Verifier
 	// Secrets seals the secrets the API is given (client secrets, stream
 	// secrets); without one, setting any is 503.
 	Secrets secrets.Sealer
@@ -187,7 +192,7 @@ type Options struct {
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import,
 		planWake: make(chan struct{}, graphPlanningWorkers)}
@@ -381,7 +386,7 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 				return
 			}
 			// A session cookie's secret is not a bearer token.
-			if p == nil || (c.Kind != "token" && c.Kind != "svid") {
+			if p == nil || !bearerKind(c.Kind) {
 				pr := problem(http.StatusUnauthorized, "unauthenticated", "Invalid token.")
 				s.refusedUnauthenticated(r, tok, pr)
 				writeProblem(w, r, pr)

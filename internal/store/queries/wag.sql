@@ -1,0 +1,55 @@
+-- Workload authorization grants (00187, 00188).
+
+-- name: ListAgentIssuers :many
+SELECT id, issuer, platform, tenant, jwks, pasted, refreshed_at, refresh_error, created_at FROM agent_issuers
+WHERE enterprise_id = sqlc.arg(enterprise_id) AND (sqlc.narg(id)::uuid IS NULL OR id = sqlc.narg(id)::uuid)
+ORDER BY issuer, id;
+
+-- name: CreateAgentIssuer :one
+INSERT INTO agent_issuers (enterprise_id, issuer, platform, tenant, jwks, pasted, refreshed_at, created_by, created_at)
+VALUES (sqlc.arg(enterprise_id), sqlc.arg(issuer), sqlc.arg(platform), sqlc.arg(tenant), sqlc.arg(jwks), sqlc.arg(pasted),
+  sqlc.narg(refreshed_at), hagane_current_principal(), sqlc.arg(at))
+RETURNING id;
+
+-- name: DeleteAgentIssuer :one
+DELETE FROM agent_issuers WHERE enterprise_id = sqlc.arg(enterprise_id) AND id = sqlc.arg(id)
+RETURNING issuer;
+
+-- name: WagBindings :many
+SELECT principal_id::uuid AS principal_id, issuer::text AS issuer, agent_id::text AS agent_id, scopes::text[] AS scopes,
+  repo_ids::uuid[] AS repo_ids, sub::text AS sub, nickname::text AS nickname
+FROM hagane_wag_bindings(sqlc.arg(principals)::uuid[]);
+
+-- name: SetWagBinding :one
+SELECT hagane_set_wag_binding(sqlc.arg(principal_id)::uuid, sqlc.arg(issuer)::text, sqlc.arg(agent_id)::text,
+  sqlc.narg(scopes)::text[], sqlc.narg(repo_ids)::uuid[], sqlc.arg(at)::timestamptz)::text AS problem;
+
+-- name: UnsetWagBinding :one
+SELECT hagane_unset_wag_binding(sqlc.arg(principal_id)::uuid, sqlc.arg(at)::timestamptz)::text AS problem;
+
+-- ---- the token endpoint and key refresh (no principal) ----
+
+-- name: AgentIssuerKeys :many
+SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, enterprise_slug::text AS enterprise_slug,
+  platform::text AS platform, tenant::text AS tenant, jwks::jsonb AS jwks, pasted::boolean AS pasted
+FROM hagane_agent_issuer_keys(sqlc.arg(issuer)::text);
+
+-- name: AgentIssuerStore :exec
+SELECT hagane_agent_issuer_store(sqlc.arg(id)::uuid, sqlc.narg(jwks)::jsonb, sqlc.arg(err)::text, sqlc.arg(at)::timestamptz);
+
+-- name: AgentIssuersDue :many
+SELECT id::uuid AS id, issuer::text AS issuer FROM hagane_agent_issuers_due(sqlc.arg(at)::timestamptz);
+
+-- name: WagBindingFor :one
+SELECT problem::text AS problem, principal_id::uuid AS principal_id, coalesce(kind, '')::text AS kind, coalesce(login, '')::text AS login,
+  org_id::uuid AS org_id, enterprise_id::uuid AS enterprise_id, scopes::text[] AS scopes, repo_ids::uuid[] AS repo_ids
+FROM hagane_wag_binding_for(sqlc.arg(issuer_id)::uuid, sqlc.arg(agent_id)::text);
+
+-- name: MintWag :one
+SELECT problem::text AS problem, credential::uuid AS credential
+FROM hagane_mint_wag(sqlc.arg(principal_id)::uuid, sqlc.arg(issuer_id)::uuid, sqlc.arg(agent_id)::text, sqlc.arg(jti)::text,
+  sqlc.arg(jti_expires)::timestamptz, sqlc.arg(sub)::text, sqlc.arg(nickname)::text, sqlc.arg(secret_hash)::bytea,
+  sqlc.narg(permissions)::text[], sqlc.narg(repo_ids)::uuid[], sqlc.arg(expires_at)::timestamptz, sqlc.arg(at)::timestamptz);
+
+-- name: WagGC :one
+SELECT hagane_wag_gc(sqlc.arg(at)::timestamptz)::bigint AS removed;

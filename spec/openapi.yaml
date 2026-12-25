@@ -189,6 +189,8 @@ paths:
     $ref: paths/org-bots.yaml
   /orgs/{org}/bots/{login}:
     $ref: paths/org-bot.yaml
+  /orgs/{org}/bots/{login}/wag:
+    $ref: paths/org-bot-wag.yaml
   /orgs/{org}/bots/{login}/tokens:
     $ref: paths/org-bot-tokens.yaml
   /orgs/{org}/bots/{login}/tokens/{token_id}:
@@ -201,6 +203,8 @@ paths:
     $ref: paths/org-agent-usage.yaml
   /orgs/{org}/agents/{login}:
     $ref: paths/org-agent.yaml
+  /orgs/{org}/agents/{login}/wag:
+    $ref: paths/org-agent-wag.yaml
   /orgs/{org}/agents/{login}/tokens:
     $ref: paths/org-agent-tokens.yaml
   /orgs/{org}/agents/{login}/tokens/{token_id}:
@@ -327,6 +331,10 @@ paths:
     $ref: paths/user-security-signals.yaml
   /user/security/summary:
     $ref: paths/user-security-summary.yaml
+  /enterprises/{enterprise}/agent-issuers:
+    $ref: paths/enterprise-agent-issuers.yaml
+  /enterprises/{enterprise}/agent-issuers/{issuer_id}:
+    $ref: paths/enterprise-agent-issuer.yaml
   /enterprises/{enterprise}/trust-domains:
     $ref: paths/enterprise-trust-domains.yaml
   /enterprises/{enterprise}/trust-domains/{trust_domain}:
@@ -1216,6 +1224,11 @@ components:
       schema: {type: string, format: uuid}
     LegalHoldParam:
       name: hold_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AgentIssuerParam:
+      name: issuer_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3137,6 +3150,18 @@ components:
       $ref: components/legal.yaml#/UpdateRetention
     TrustDomain:
       $ref: components/spiffe.yaml#/TrustDomain
+    AgentIssuerPlatform:
+      $ref: components/wag.yaml#/AgentIssuerPlatform
+    AgentIssuer:
+      $ref: components/wag.yaml#/AgentIssuer
+    AgentIssuerPage:
+      $ref: components/wag.yaml#/AgentIssuerPage
+    CreateAgentIssuer:
+      $ref: components/wag.yaml#/CreateAgentIssuer
+    WagBinding:
+      $ref: components/wag.yaml#/WagBinding
+    SetWagBinding:
+      $ref: components/wag.yaml#/SetWagBinding
     TrustDomainKey:
       $ref: components/spiffe.yaml#/TrustDomainKey
     TrustDomainPage:

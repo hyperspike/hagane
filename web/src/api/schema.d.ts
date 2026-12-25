@@ -570,6 +570,37 @@ export interface paths {
         patch: operations["updateBot"];
         trace?: never;
     };
+    "/orgs/{org}/bots/{login}/wag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bind the bot to an outside agent
+         * @description The outside agent, on a platform whose issuer the enterprise trusts,
+         *     may then trade a workload authorization grant for a 15-minute token
+         *     of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+         *     An outside agent is bound to one principal at most.
+         */
+        put: operations["setBotWag"];
+        post?: never;
+        /**
+         * Unbind the bot from its outside agent
+         * @description Revokes the tokens the outside agent holds as it, at once.
+         */
+        delete: operations["deleteBotWag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/bots/{login}/tokens": {
         parameters: {
             query?: never;
@@ -720,6 +751,37 @@ export interface paths {
          *     and a task's cap unless it asks for less; what isn't given stays.
          */
         patch: operations["updateAgent"];
+        trace?: never;
+    };
+    "/orgs/{org}/agents/{login}/wag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bind the agent to an outside agent
+         * @description The outside agent, on a platform whose issuer the enterprise trusts,
+         *     may then trade a workload authorization grant for a 15-minute token
+         *     of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+         *     An outside agent is bound to one principal at most.
+         */
+        put: operations["setAgentWag"];
+        post?: never;
+        /**
+         * Unbind the agent from its outside agent
+         * @description Revokes the tokens the outside agent holds as it, at once.
+         */
+        delete: operations["deleteAgentWag"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/orgs/{org}/agents/{login}/tokens": {
@@ -2265,6 +2327,58 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/agent-issuers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the agent platforms' issuers the enterprise trusts */
+        get: operations["listAgentIssuers"];
+        put?: never;
+        /**
+         * Trust an agent platform's issuer
+         * @description Its orgs may then bind their agents and bots to the platform's agents,
+         *     which call Hagane with workload authorization grants the issuer signs.
+         *     The issuer must resolve to a public address unless the operator allows
+         *     private ones.
+         */
+        post: operations["createAgentIssuer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/agent-issuers/{issuer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                issuer_id: components["parameters"]["AgentIssuerParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an agent platform's issuer */
+        get: operations["getAgentIssuer"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop trusting an agent platform's issuer
+         * @description Unbinds its agents and revokes their tokens at once.
+         */
+        delete: operations["deleteAgentIssuer"];
         options?: never;
         head?: never;
         patch?: never;
@@ -18977,6 +19091,7 @@ export interface components {
             member_of?: string[];
             /** @description The SPIFFE ID it is bound to, for workload identity. */
             spiffe_id?: string | null;
+            wag?: components["schemas"]["WagBinding"];
             /** Format: date-time */
             created_at: string;
         };
@@ -19006,6 +19121,7 @@ export interface components {
             on_behalf_of: string;
             repositories: components["schemas"]["AgentRepository"][];
             task_budget?: components["schemas"]["AgentTaskBudget"];
+            wag?: components["schemas"]["WagBinding"];
             /** Format: date-time */
             created_at: string;
         };
@@ -19752,6 +19868,64 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @enum {string} */
+        AgentIssuerPlatform: "anthropic" | "other";
+        AgentIssuer: {
+            /** Format: uuid */
+            id: string;
+            /** @description The exact issuer URL its grants name (iss). */
+            issuer: string;
+            platform: components["schemas"]["AgentIssuerPlatform"];
+            /** @description The tenant claim its grants must carry; empty for none. */
+            tenant: string;
+            keys: components["schemas"]["TrustDomainKey"][];
+            /** @description Its keys were given, not discovered, and are never refreshed. */
+            pasted: boolean;
+            /** Format: date-time */
+            refreshed_at?: string | null;
+            /** @description Why the last refresh failed; the keys stay as they were. Empty once one succeeds. */
+            refresh_error: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentIssuerPage: {
+            items: components["schemas"]["AgentIssuer"][];
+        };
+        /**
+         * @description Without jwks, the keys are discovered from the issuer's
+         *     /.well-known/openid-configuration first, so it must answer. With
+         *     platform anthropic, the issuer must be under
+         *     https://identity.anthropic.com/issuers/ and the tenant is its last
+         *     segment.
+         */
+        CreateAgentIssuer: {
+            issuer: string;
+            platform: components["schemas"]["AgentIssuerPlatform"];
+            tenant?: string;
+            jwks?: components["schemas"]["JWKS"];
+        };
+        /** @description The outside agent it is bound to, by a workload authorization grant. */
+        WagBinding: {
+            issuer: string;
+            agent_id: string;
+            /** @description The most its tokens may carry; absent for any. */
+            scopes?: string[] | null;
+            /** @description The repositories it may touch; absent for any. */
+            repositories?: string[] | null;
+            /** @description The platform's subject, as last seen; shown, never decided on. */
+            sub?: string;
+            /** @description The platform's label for it, as last seen. */
+            nickname?: string;
+        };
+        /** @description Changing a binding revokes the tokens it had. */
+        SetWagBinding: {
+            /** @description An issuer the enterprise trusts. */
+            issuer: string;
+            agent_id: string;
+            scopes?: string[];
+            /** @description Repositories of its org, by name. */
+            repositories?: string[];
+        };
         TrustDomainKey: {
             kid: string;
             kty: string;
@@ -19945,6 +20119,7 @@ export interface components {
         DeletedOrgParam: string;
         OverrideIDParam: string;
         LegalHoldParam: string;
+        AgentIssuerParam: string;
         TrustDomainParam: string;
         StreamIDParam: string;
         SessionIDParam: string;
@@ -21288,6 +21463,62 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    setBotWag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWagBinding"];
+            };
+        };
+        responses: {
+            /** @description The binding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WagBinding"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteBotWag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unbound. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listBotTokens: {
         parameters: {
             query?: never;
@@ -21588,6 +21819,62 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setAgentWag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWagBinding"];
+            };
+        };
+        responses: {
+            /** @description The binding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WagBinding"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAgentWag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unbound. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -24003,6 +24290,112 @@ export interface operations {
             401: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAgentIssuers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its issuers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIssuerPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAgentIssuer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentIssuer"];
+            };
+        };
+        responses: {
+            /** @description Trusted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIssuer"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAgentIssuer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                issuer_id: components["parameters"]["AgentIssuerParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issuer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIssuer"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAgentIssuer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                issuer_id: components["parameters"]["AgentIssuerParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No longer trusted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -176,6 +176,9 @@
 //	                             HAGANE_BASE_URL)
 //	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
 //	                             loopback addresses (otherwise refused)
+//	HAGANE_WAG_ALLOW_PRIVATE     "1" lets agent platforms' issuers (workload
+//	                             authorization grants) be private or loopback
+//	                             addresses (otherwise refused)
 //	HAGANE_BLOB_URL              where attachments, release files and Actions artifacts are
 //	                             kept: s3://bucket/
 //	                             prefix (AWS_* configure the client), or
@@ -307,6 +310,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/taint"
+	"github.com/hyperspike/hagane/internal/wag"
 	"github.com/hyperspike/hagane/internal/webhook"
 	"github.com/hyperspike/hagane/web"
 )
@@ -879,6 +883,10 @@ func serve(ctx context.Context, args []string) error {
 	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
 		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
 	go refreshBundles(ctx, sv)
+	// Outside agents' grants are addressed to Hagane's issuer, its base URL.
+	wv := wag.New(pool, wag.Options{Audience: base,
+		HTTP: egress.Client(os.Getenv("HAGANE_WAG_ALLOW_PRIVATE") == "1", 15*time.Second)})
+	go refreshIssuers(ctx, wv)
 	var gitURL string // Hagane's, when it serves git (below)
 	if os.Getenv("HAGANE_GITDB_GIT_URL") != "" {
 		gitURL = base
@@ -976,7 +984,7 @@ func serve(ctx context.Context, args []string) error {
 	defer geo.Close()
 	// One listener wakes this process's pollers (NOTIFY hagane_wake).
 	wakes := wake.New()
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Taint: taint.New(valkeyState)})
 	if lfsDirect {
@@ -1009,7 +1017,12 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil))
+	mux.Handle("/mcp", srv.MCPAuth(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil)))
+	// Outside agents' workload authorization grants (docs/design/wag.md).
+	mux.Handle(server.OAuthTokenPath, srv.OAuthToken())
+	mux.Handle("/.well-known/oauth-authorization-server", srv.OAuthMetadata())
+	mux.Handle(server.MCPResourceMetadataPath, srv.MCPResourceMetadata())
+	mux.Handle("/.well-known/oauth-protected-resource", srv.MCPResourceMetadata())
 	// The SPA owns every path the mounts above don't claim, but git's
 	// (/{owner}/{repo}.git/...), proxied to gitdb's router when it's set, and
 	// git-lfs's below it, which are Hagane's own.
@@ -1161,6 +1174,23 @@ func refreshBundles(ctx context.Context, sv *spiffe.Verifier) {
 	for {
 		if _, err := sv.Refresh(ctx); err != nil {
 			slog.Error("spiffe: refresh", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// refreshIssuers keeps the agent platforms' issuers' keys fresh (every 5
+// minutes), until ctx ends.
+func refreshIssuers(ctx context.Context, wv *wag.Verifier) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if _, err := wv.Refresh(ctx); err != nil {
+			slog.Error("wag: refresh", "err", err)
 		}
 		select {
 		case <-ctx.Done():

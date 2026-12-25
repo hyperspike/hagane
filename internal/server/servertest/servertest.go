@@ -26,6 +26,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
+	"github.com/hyperspike/hagane/internal/wag"
 )
 
 // BaseURL is the test server's own URL, as references are written with it.
@@ -47,6 +48,9 @@ type Fixture struct {
 	SPIFFEClient *http.Client
 	// SPIFFE is the server's verifier, for refreshing bundles.
 	SPIFFE *spiffe.Verifier
+	// WAG is the server's grant verifier, which fetches issuers' keys
+	// with SPIFFEClient too; its audience is BaseURL.
+	WAG *wag.Verifier
 	// Secrets is the server's secret store: a key of the test's own.
 	Secrets *secrets.KeyFile
 	// Blobs keeps artifacts: a directory of the test's own.
@@ -130,6 +134,7 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	}
 	hc := &http.Client{Timeout: 10 * time.Second}
 	v := spiffe.New(d.App, spiffe.Options{Audience: SPIFFEAudience, HTTP: hc, Now: now})
+	wv := wag.New(d.App, wag.Options{Audience: BaseURL, HTTP: hc, Now: now})
 	sk := secrets.RandomKey()
 	bs, err := blobstore.NewDir(t.TempDir())
 	if err != nil {
@@ -148,9 +153,9 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	ho := secrets.FileHandoff{Dir: t.TempDir(), Prefix: "mirrors"}
 	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
 	rc := cache.NewMemoryResults(10000, 0)
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
 		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc})
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc}
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

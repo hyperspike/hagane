@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+put:
+  operationId: setAgentWag
+  summary: Bind the agent to an outside agent
+  description: |
+    The outside agent, on a platform whose issuer the enterprise trusts,
+    may then trade a workload authorization grant for a 15-minute token
+    of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+    An outside agent is bound to one principal at most.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.bound}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetWagBinding'}
+  responses:
+    '200':
+      description: The binding.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WagBinding'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteAgentWag
+  summary: Unbind the agent from its outside agent
+  description: |
+    Revokes the tokens the outside agent holds as it, at once.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.unbound}
+  responses:
+    '204': {description: Unbound.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

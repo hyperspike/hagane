@@ -111,6 +111,24 @@ func (e ActivitySubjectRefKind) Valid() bool {
 	}
 }
 
+// Defines values for AgentIssuerPlatform.
+const (
+	Anthropic AgentIssuerPlatform = "anthropic"
+	Other     AgentIssuerPlatform = "other"
+)
+
+// Valid indicates whether the value is a known member of the AgentIssuerPlatform enum.
+func (e AgentIssuerPlatform) Valid() bool {
+	switch e {
+	case Anthropic:
+		return true
+	case Other:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentTaskRunner.
 const (
 	Actions  AgentTaskRunner = "actions"
@@ -5906,6 +5924,9 @@ type Agent struct {
 
 	// TaskBudget What an agent's tasks may spend.
 	TaskBudget *AgentTaskBudget `json:"task_budget,omitempty"`
+
+	// Wag The outside agent it is bound to, by a workload authorization grant.
+	Wag *WagBinding `json:"wag,omitempty"`
 }
 
 // AgentBudgets defines model for AgentBudgets.
@@ -5919,6 +5940,35 @@ type AgentBudgets struct {
 	// Spent What its tasks reported spending this month.
 	Spent int64 `json:"spent"`
 }
+
+// AgentIssuer defines model for AgentIssuer.
+type AgentIssuer struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Issuer The exact issuer URL its grants name (iss).
+	Issuer string           `json:"issuer"`
+	Keys   []TrustDomainKey `json:"keys"`
+
+	// Pasted Its keys were given, not discovered, and are never refreshed.
+	Pasted   bool                `json:"pasted"`
+	Platform AgentIssuerPlatform `json:"platform"`
+
+	// RefreshError Why the last refresh failed; the keys stay as they were. Empty once one succeeds.
+	RefreshError string     `json:"refresh_error"`
+	RefreshedAt  *time.Time `json:"refreshed_at"`
+
+	// Tenant The tenant claim its grants must carry; empty for none.
+	Tenant string `json:"tenant"`
+}
+
+// AgentIssuerPage defines model for AgentIssuerPage.
+type AgentIssuerPage struct {
+	Items []AgentIssuer `json:"items"`
+}
+
+// AgentIssuerPlatform defines model for AgentIssuerPlatform.
+type AgentIssuerPlatform string
 
 // AgentPage defines model for AgentPage.
 type AgentPage struct {
@@ -6457,6 +6507,9 @@ type Bot struct {
 
 	// SpiffeId The SPIFFE ID it is bound to, for workload identity.
 	SpiffeId *string `json:"spiffe_id"`
+
+	// Wag The outside agent it is bound to, by a workload authorization grant.
+	Wag *WagBinding `json:"wag,omitempty"`
 }
 
 // BotPage defines model for BotPage.
@@ -7245,6 +7298,20 @@ type CreateAgent struct {
 	DisplayName  *string            `json:"display_name,omitempty"`
 	Login        string             `json:"login"`
 	Repositories *[]AgentRepository `json:"repositories,omitempty"`
+}
+
+// CreateAgentIssuer Without jwks, the keys are discovered from the issuer's
+// /.well-known/openid-configuration first, so it must answer. With
+// platform anthropic, the issuer must be under
+// https://identity.anthropic.com/issuers/ and the tenant is its last
+// segment.
+type CreateAgentIssuer struct {
+	Issuer string `json:"issuer"`
+
+	// Jwks A JWK set or a SPIFFE bundle: public keys only. Keys whose use is x509-svid are ignored.
+	Jwks     *JWKS               `json:"jwks,omitempty"`
+	Platform AgentIssuerPlatform `json:"platform"`
+	Tenant   *string             `json:"tenant,omitempty"`
 }
 
 // CreateAgentTask defines model for CreateAgentTask.
@@ -13553,6 +13620,18 @@ type SetTokenPolicy struct {
 	RestrictScopes  *bool `json:"restrict_scopes,omitempty"`
 }
 
+// SetWagBinding Changing a binding revokes the tokens it had.
+type SetWagBinding struct {
+	AgentId string `json:"agent_id"`
+
+	// Issuer An issuer the enterprise trusts.
+	Issuer string `json:"issuer"`
+
+	// Repositories Repositories of its org, by name.
+	Repositories *[]string `json:"repositories,omitempty"`
+	Scopes       *[]string `json:"scopes,omitempty"`
+}
+
 // Sighting defines model for Sighting.
 type Sighting struct {
 	// Actor The principal's login now.
@@ -14854,6 +14933,24 @@ type UserSessionList struct {
 // member of the enterprise. private: org members with a role on the repo.
 type Visibility string
 
+// WagBinding The outside agent it is bound to, by a workload authorization grant.
+type WagBinding struct {
+	AgentId string `json:"agent_id"`
+	Issuer  string `json:"issuer"`
+
+	// Nickname The platform's label for it, as last seen.
+	Nickname *string `json:"nickname,omitempty"`
+
+	// Repositories The repositories it may touch; absent for any.
+	Repositories *[]string `json:"repositories"`
+
+	// Scopes The most its tokens may carry; absent for any.
+	Scopes *[]string `json:"scopes"`
+
+	// Sub The platform's subject, as last seen; shown, never decided on.
+	Sub *string `json:"sub,omitempty"`
+}
+
 // Webhook defines model for Webhook.
 type Webhook struct {
 	Active bool `json:"active"`
@@ -15154,6 +15251,9 @@ type ActivityBeforeParam = string
 
 // ActivityTypesParam defines model for ActivityTypesParam.
 type ActivityTypesParam = string
+
+// AgentIssuerParam defines model for AgentIssuerParam.
+type AgentIssuerParam = openapi_types.UUID
 
 // AgentTaskNumberParam defines model for AgentTaskNumberParam.
 type AgentTaskNumberParam = int64
@@ -17769,6 +17869,9 @@ type AddConversationReactionJSONRequestBody = CreateReaction
 // MarkConversationReadJSONRequestBody defines body for MarkConversationRead for application/json ContentType.
 type MarkConversationReadJSONRequestBody = ChatReadMarker
 
+// CreateAgentIssuerJSONRequestBody defines body for CreateAgentIssuer for application/json ContentType.
+type CreateAgentIssuerJSONRequestBody = CreateAgentIssuer
+
 // UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
 type UpdateAuditSettingsJSONRequestBody = UpdateAuditSettings
 
@@ -17934,6 +18037,9 @@ type SetAgentRepositoryJSONRequestBody = SetAgentRepository
 // CreateAgentTokenJSONRequestBody defines body for CreateAgentToken for application/json ContentType.
 type CreateAgentTokenJSONRequestBody = CreateWorkloadToken
 
+// SetAgentWagJSONRequestBody defines body for SetAgentWag for application/json ContentType.
+type SetAgentWagJSONRequestBody = SetWagBinding
+
 // CreateBotJSONRequestBody defines body for CreateBot for application/json ContentType.
 type CreateBotJSONRequestBody = CreateBot
 
@@ -17942,6 +18048,9 @@ type UpdateBotJSONRequestBody = UpdateBot
 
 // CreateBotTokenJSONRequestBody defines body for CreateBotToken for application/json ContentType.
 type CreateBotTokenJSONRequestBody = CreateWorkloadToken
+
+// SetBotWagJSONRequestBody defines body for SetBotWag for application/json ContentType.
+type SetBotWagJSONRequestBody = SetWagBinding
 
 // CreateOrgChannelJSONRequestBody defines body for CreateOrgChannel for application/json ContentType.
 type CreateOrgChannelJSONRequestBody = CreateChannel
@@ -18895,6 +19004,47 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 	MarkConversationRead(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAgentIssuers List the agent platforms' issuers the enterprise trusts
+	//
+	// Corresponds with GET /enterprises/{enterprise}/agent-issuers (the `ListAgentIssuers` operationId).
+	ListAgentIssuers(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentIssuerWithBody Trust an agent platform's issuer
+	//
+	// Its orgs may then bind their agents and bots to the platform's agents,
+	// which call Hagane with workload authorization grants the issuer signs.
+	// The issuer must resolve to a public address unless the operator allows
+	// private ones.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+	CreateAgentIssuerWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentIssuer Trust an agent platform's issuer
+	//
+	// Its orgs may then bind their agents and bots to the platform's agents,
+	// which call Hagane with workload authorization grants the issuer signs.
+	// The issuer must resolve to a public address unless the operator allows
+	// private ones.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+	CreateAgentIssuer(ctx context.Context, enterprise EnterpriseParam, body CreateAgentIssuerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteAgentIssuer Stop trusting an agent platform's issuer
+	//
+	// Unbinds its agents and revokes their tokens at once.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `DeleteAgentIssuer` operationId).
+	DeleteAgentIssuer(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentIssuer Get an agent platform's issuer
+	//
+	// Corresponds with GET /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `GetAgentIssuer` operationId).
+	GetAgentIssuer(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseAuditLog Read the enterprise's audit log
 	//
@@ -20570,6 +20720,37 @@ type ClientInterface interface {
 	// Corresponds with DELETE /orgs/{org}/agents/{login}/tokens/{token_id} (the `RevokeAgentToken` operationId).
 	RevokeAgentToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteAgentWag Unbind the agent from its outside agent
+	//
+	// Revokes the tokens the outside agent holds as it, at once.
+	//
+	// Corresponds with DELETE /orgs/{org}/agents/{login}/wag (the `DeleteAgentWag` operationId).
+	DeleteAgentWag(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentWagWithBody Bind the agent to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+	SetAgentWagWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentWag Bind the agent to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+	SetAgentWag(ctx context.Context, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgAuditLog Read an org's audit log
 	//
 	// The records about the org: its members, teams, rulesets and transfers,
@@ -20690,6 +20871,37 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteBotWag Unbind the bot from its outside agent
+	//
+	// Revokes the tokens the outside agent holds as it, at once.
+	//
+	// Corresponds with DELETE /orgs/{org}/bots/{login}/wag (the `DeleteBotWag` operationId).
+	DeleteBotWag(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetBotWagWithBody Bind the bot to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+	SetBotWagWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetBotWag Bind the bot to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+	SetBotWag(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgChannels List an org's channels
 	//
@@ -26940,6 +27152,97 @@ func (c *Client) MarkConversationRead(ctx context.Context, conversationId Conver
 	return c.Client.Do(req)
 }
 
+// ListAgentIssuers List the agent platforms' issuers the enterprise trusts
+//
+// Corresponds with GET /enterprises/{enterprise}/agent-issuers (the `ListAgentIssuers` operationId).
+func (c *Client) ListAgentIssuers(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAgentIssuersRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentIssuerWithBody Trust an agent platform's issuer
+//
+// Its orgs may then bind their agents and bots to the platform's agents,
+// which call Hagane with workload authorization grants the issuer signs.
+// The issuer must resolve to a public address unless the operator allows
+// private ones.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+func (c *Client) CreateAgentIssuerWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentIssuerRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentIssuer Trust an agent platform's issuer
+//
+// Its orgs may then bind their agents and bots to the platform's agents,
+// which call Hagane with workload authorization grants the issuer signs.
+// The issuer must resolve to a public address unless the operator allows
+// private ones.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+func (c *Client) CreateAgentIssuer(ctx context.Context, enterprise EnterpriseParam, body CreateAgentIssuerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentIssuerRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteAgentIssuer Stop trusting an agent platform's issuer
+//
+// Unbinds its agents and revokes their tokens at once.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `DeleteAgentIssuer` operationId).
+func (c *Client) DeleteAgentIssuer(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAgentIssuerRequest(c.Server, enterprise, issuerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentIssuer Get an agent platform's issuer
+//
+// Corresponds with GET /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `GetAgentIssuer` operationId).
+func (c *Client) GetAgentIssuer(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentIssuerRequest(c.Server, enterprise, issuerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListEnterpriseAuditLog Read the enterprise's audit log
 //
 // Every record of the enterprise: API writes, sign-ins, SCIM, git rule
@@ -30504,6 +30807,67 @@ func (c *Client) RevokeAgentToken(ctx context.Context, org OrgParam, login Login
 	return c.Client.Do(req)
 }
 
+// DeleteAgentWag Unbind the agent from its outside agent
+//
+// Revokes the tokens the outside agent holds as it, at once.
+//
+// Corresponds with DELETE /orgs/{org}/agents/{login}/wag (the `DeleteAgentWag` operationId).
+func (c *Client) DeleteAgentWag(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAgentWagRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentWagWithBody Bind the agent to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+// An outside agent is bound to one principal at most.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+func (c *Client) SetAgentWagWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentWagRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentWag Bind the agent to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+// An outside agent is bound to one principal at most.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+func (c *Client) SetAgentWag(ctx context.Context, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentWagRequest(c.Server, org, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgAuditLog Read an org's audit log
 //
 // The records about the org: its members, teams, rulesets and transfers,
@@ -30775,6 +31139,67 @@ func (c *Client) CreateBotToken(ctx context.Context, org OrgParam, login LoginPa
 // Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeBotTokenRequest(c.Server, org, login, tokenId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteBotWag Unbind the bot from its outside agent
+//
+// Revokes the tokens the outside agent holds as it, at once.
+//
+// Corresponds with DELETE /orgs/{org}/bots/{login}/wag (the `DeleteBotWag` operationId).
+func (c *Client) DeleteBotWag(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteBotWagRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetBotWagWithBody Bind the bot to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+// An outside agent is bound to one principal at most.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+func (c *Client) SetBotWagWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetBotWagRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetBotWag Bind the bot to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+// An outside agent is bound to one principal at most.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+func (c *Client) SetBotWag(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetBotWagRequest(c.Server, org, login, body)
 	if err != nil {
 		return nil, err
 	}
@@ -43730,6 +44155,169 @@ func NewMarkConversationReadRequestWithBody(server string, conversationId Conver
 	return req, nil
 }
 
+// NewListAgentIssuersRequest constructs an http.Request for the ListAgentIssuers method
+func NewListAgentIssuersRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/agent-issuers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAgentIssuerRequest calls the generic CreateAgentIssuer builder with application/json body
+func NewCreateAgentIssuerRequest(server string, enterprise EnterpriseParam, body CreateAgentIssuerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAgentIssuerRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateAgentIssuerRequestWithBody constructs an http.Request for the CreateAgentIssuer method, with any body, and a specified content type
+func NewCreateAgentIssuerRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/agent-issuers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteAgentIssuerRequest constructs an http.Request for the DeleteAgentIssuer method
+func NewDeleteAgentIssuerRequest(server string, enterprise EnterpriseParam, issuerId AgentIssuerParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "issuer_id", issuerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/agent-issuers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAgentIssuerRequest constructs an http.Request for the GetAgentIssuer method
+func NewGetAgentIssuerRequest(server string, enterprise EnterpriseParam, issuerId AgentIssuerParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "issuer_id", issuerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/agent-issuers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListEnterpriseAuditLogRequest constructs an http.Request for the ListEnterpriseAuditLog method
 func NewListEnterpriseAuditLogRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseAuditLogParams) (*http.Request, error) {
 	var err error
@@ -50620,6 +51208,101 @@ func NewRevokeAgentTokenRequest(server string, org OrgParam, login LoginParam, t
 	return req, nil
 }
 
+// NewDeleteAgentWagRequest constructs an http.Request for the DeleteAgentWag method
+func NewDeleteAgentWagRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agents/" + pathParam1 + "/wag"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetAgentWagRequest calls the generic SetAgentWag builder with application/json body
+func NewSetAgentWagRequest(server string, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentWagRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewSetAgentWagRequestWithBody constructs an http.Request for the SetAgentWag method, with any body, and a specified content type
+func NewSetAgentWagRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agents/" + pathParam1 + "/wag"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListOrgAuditLogRequest constructs an http.Request for the ListOrgAuditLog method
 func NewListOrgAuditLogRequest(server string, org OrgParam, params *ListOrgAuditLogParams) (*http.Request, error) {
 	var err error
@@ -51463,6 +52146,101 @@ func NewRevokeBotTokenRequest(server string, org OrgParam, login LoginParam, tok
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDeleteBotWagRequest constructs an http.Request for the DeleteBotWag method
+func NewDeleteBotWagRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/bots/" + pathParam1 + "/wag"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetBotWagRequest calls the generic SetBotWag builder with application/json body
+func NewSetBotWagRequest(server string, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetBotWagRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewSetBotWagRequestWithBody constructs an http.Request for the SetBotWag method, with any body, and a specified content type
+func NewSetBotWagRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/bots/" + pathParam1 + "/wag"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -81523,6 +82301,53 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 	MarkConversationReadWithResponse(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkConversationReadResponse, error)
 
+	// ListAgentIssuersWithResponse List the agent platforms' issuers the enterprise trusts
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/agent-issuers (the `ListAgentIssuers` operationId).
+	ListAgentIssuersWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAgentIssuersResponse, error)
+
+	// CreateAgentIssuerWithBodyWithResponse Trust an agent platform's issuer
+	//
+	// Its orgs may then bind their agents and bots to the platform's agents,
+	// which call Hagane with workload authorization grants the issuer signs.
+	// The issuer must resolve to a public address unless the operator allows
+	// private ones.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+	CreateAgentIssuerWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentIssuerResponse, error)
+
+	// CreateAgentIssuerWithResponse Trust an agent platform's issuer
+	//
+	// Its orgs may then bind their agents and bots to the platform's agents,
+	// which call Hagane with workload authorization grants the issuer signs.
+	// The issuer must resolve to a public address unless the operator allows
+	// private ones.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+	CreateAgentIssuerWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateAgentIssuerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentIssuerResponse, error)
+
+	// DeleteAgentIssuerWithResponse Stop trusting an agent platform's issuer
+	//
+	// Unbinds its agents and revokes their tokens at once.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `DeleteAgentIssuer` operationId).
+	DeleteAgentIssuerWithResponse(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*DeleteAgentIssuerResponse, error)
+
+	// GetAgentIssuerWithResponse Get an agent platform's issuer
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `GetAgentIssuer` operationId).
+	GetAgentIssuerWithResponse(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*GetAgentIssuerResponse, error)
+
 	// ListEnterpriseAuditLogWithResponse Read the enterprise's audit log
 	//
 	// Every record of the enterprise: API writes, sign-ins, SCIM, git rule
@@ -83355,6 +84180,39 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/agents/{login}/tokens/{token_id} (the `RevokeAgentToken` operationId).
 	RevokeAgentTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeAgentTokenResponse, error)
 
+	// DeleteAgentWagWithResponse Unbind the agent from its outside agent
+	//
+	// Revokes the tokens the outside agent holds as it, at once.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/agents/{login}/wag (the `DeleteAgentWag` operationId).
+	DeleteAgentWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteAgentWagResponse, error)
+
+	// SetAgentWagWithBodyWithResponse Bind the agent to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+	SetAgentWagWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentWagResponse, error)
+
+	// SetAgentWagWithResponse Bind the agent to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+	SetAgentWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentWagResponse, error)
+
 	// ListOrgAuditLogWithResponse Read an org's audit log
 	//
 	// The records about the org: its members, teams, rulesets and transfers,
@@ -83493,6 +84351,39 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeBotTokenResponse, error)
+
+	// DeleteBotWagWithResponse Unbind the bot from its outside agent
+	//
+	// Revokes the tokens the outside agent holds as it, at once.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/bots/{login}/wag (the `DeleteBotWag` operationId).
+	DeleteBotWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteBotWagResponse, error)
+
+	// SetBotWagWithBodyWithResponse Bind the bot to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+	SetBotWagWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetBotWagResponse, error)
+
+	// SetBotWagWithResponse Bind the bot to an outside agent
+	//
+	// The outside agent, on a platform whose issuer the enterprise trusts,
+	// may then trade a workload authorization grant for a 15-minute token
+	// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+	// An outside agent is bound to one principal at most.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+	SetBotWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetBotWagResponse, error)
 
 	// ListOrgChannelsWithResponse List an org's channels
 	//
@@ -91117,6 +92008,233 @@ func (r MarkConversationReadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MarkConversationReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAgentIssuersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentIssuerPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAgentIssuersResponse) GetJSON200() *AgentIssuerPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAgentIssuersResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAgentIssuersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAgentIssuersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAgentIssuersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAgentIssuersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAgentIssuersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAgentIssuerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AgentIssuer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAgentIssuerResponse) GetJSON201() *AgentIssuer {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateAgentIssuerResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateAgentIssuerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateAgentIssuerResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAgentIssuerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAgentIssuerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAgentIssuerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAgentIssuerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAgentIssuerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteAgentIssuerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteAgentIssuerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteAgentIssuerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAgentIssuerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAgentIssuerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAgentIssuerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAgentIssuerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentIssuerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentIssuer
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentIssuerResponse) GetJSON200() *AgentIssuer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAgentIssuerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentIssuerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentIssuerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentIssuerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentIssuerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentIssuerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -99179,6 +100297,123 @@ func (r RevokeAgentTokenResponse) ContentType() string {
 	return ""
 }
 
+type DeleteAgentWagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteAgentWagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteAgentWagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAgentWagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAgentWagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAgentWagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAgentWagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAgentWagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WagBinding
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentWagResponse) GetJSON200() *WagBinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetAgentWagResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetAgentWagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetAgentWagResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentWagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentWagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentWagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentWagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentWagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgAuditLogResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -99959,6 +101194,123 @@ func (r RevokeBotTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeBotTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteBotWagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteBotWagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteBotWagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteBotWagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteBotWagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteBotWagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteBotWagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetBotWagResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WagBinding
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetBotWagResponse) GetJSON200() *WagBinding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetBotWagResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetBotWagResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetBotWagResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetBotWagResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetBotWagResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetBotWagResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetBotWagResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetBotWagResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -129997,6 +131349,83 @@ func (c *ClientWithResponses) MarkConversationReadWithResponse(ctx context.Conte
 	return ParseMarkConversationReadResponse(rsp)
 }
 
+// ListAgentIssuersWithResponse List the agent platforms' issuers the enterprise trusts
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/agent-issuers (the `ListAgentIssuers` operationId).
+func (c *ClientWithResponses) ListAgentIssuersWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAgentIssuersResponse, error) {
+	rsp, err := c.ListAgentIssuers(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAgentIssuersResponse(rsp)
+}
+
+// CreateAgentIssuerWithBodyWithResponse Trust an agent platform's issuer
+//
+// Its orgs may then bind their agents and bots to the platform's agents,
+// which call Hagane with workload authorization grants the issuer signs.
+// The issuer must resolve to a public address unless the operator allows
+// private ones.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+func (c *ClientWithResponses) CreateAgentIssuerWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentIssuerResponse, error) {
+	rsp, err := c.CreateAgentIssuerWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentIssuerResponse(rsp)
+}
+
+// CreateAgentIssuerWithResponse Trust an agent platform's issuer
+//
+// Its orgs may then bind their agents and bots to the platform's agents,
+// which call Hagane with workload authorization grants the issuer signs.
+// The issuer must resolve to a public address unless the operator allows
+// private ones.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/agent-issuers (the `CreateAgentIssuer` operationId).
+func (c *ClientWithResponses) CreateAgentIssuerWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateAgentIssuerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentIssuerResponse, error) {
+	rsp, err := c.CreateAgentIssuer(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentIssuerResponse(rsp)
+}
+
+// DeleteAgentIssuerWithResponse Stop trusting an agent platform's issuer
+//
+// Unbinds its agents and revokes their tokens at once.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `DeleteAgentIssuer` operationId).
+func (c *ClientWithResponses) DeleteAgentIssuerWithResponse(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*DeleteAgentIssuerResponse, error) {
+	rsp, err := c.DeleteAgentIssuer(ctx, enterprise, issuerId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAgentIssuerResponse(rsp)
+}
+
+// GetAgentIssuerWithResponse Get an agent platform's issuer
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/agent-issuers/{issuer_id} (the `GetAgentIssuer` operationId).
+func (c *ClientWithResponses) GetAgentIssuerWithResponse(ctx context.Context, enterprise EnterpriseParam, issuerId AgentIssuerParam, reqEditors ...RequestEditorFn) (*GetAgentIssuerResponse, error) {
+	rsp, err := c.GetAgentIssuer(ctx, enterprise, issuerId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentIssuerResponse(rsp)
+}
+
 // ListEnterpriseAuditLogWithResponse Read the enterprise's audit log
 //
 // Every record of the enterprise: API writes, sign-ins, SCIM, git rule
@@ -132963,6 +134392,57 @@ func (c *ClientWithResponses) RevokeAgentTokenWithResponse(ctx context.Context, 
 	return ParseRevokeAgentTokenResponse(rsp)
 }
 
+// DeleteAgentWagWithResponse Unbind the agent from its outside agent
+//
+// Revokes the tokens the outside agent holds as it, at once.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/agents/{login}/wag (the `DeleteAgentWag` operationId).
+func (c *ClientWithResponses) DeleteAgentWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteAgentWagResponse, error) {
+	rsp, err := c.DeleteAgentWag(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAgentWagResponse(rsp)
+}
+
+// SetAgentWagWithBodyWithResponse Bind the agent to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+// An outside agent is bound to one principal at most.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+func (c *ClientWithResponses) SetAgentWagWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentWagResponse, error) {
+	rsp, err := c.SetAgentWagWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentWagResponse(rsp)
+}
+
+// SetAgentWagWithResponse Bind the agent to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the agent's (POST /oauth/token). Its human, or the org's owners. The agent acts for its human, as any agent does.
+// An outside agent is bound to one principal at most.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
+func (c *ClientWithResponses) SetAgentWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentWagResponse, error) {
+	rsp, err := c.SetAgentWag(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentWagResponse(rsp)
+}
+
 // ListOrgAuditLogWithResponse Read an org's audit log
 //
 // The records about the org: its members, teams, rulesets and transfers,
@@ -133196,6 +134676,57 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 		return nil, err
 	}
 	return ParseRevokeBotTokenResponse(rsp)
+}
+
+// DeleteBotWagWithResponse Unbind the bot from its outside agent
+//
+// Revokes the tokens the outside agent holds as it, at once.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/bots/{login}/wag (the `DeleteBotWag` operationId).
+func (c *ClientWithResponses) DeleteBotWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteBotWagResponse, error) {
+	rsp, err := c.DeleteBotWag(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBotWagResponse(rsp)
+}
+
+// SetBotWagWithBodyWithResponse Bind the bot to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+// An outside agent is bound to one principal at most.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+func (c *ClientWithResponses) SetBotWagWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetBotWagResponse, error) {
+	rsp, err := c.SetBotWagWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetBotWagResponse(rsp)
+}
+
+// SetBotWagWithResponse Bind the bot to an outside agent
+//
+// The outside agent, on a platform whose issuer the enterprise trusts,
+// may then trade a workload authorization grant for a 15-minute token
+// of the bot's (POST /oauth/token). The org's owners. The bot acts for no one: an operation that needs a human's approval is refused.
+// An outside agent is bound to one principal at most.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
+func (c *ClientWithResponses) SetBotWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetBotWagResponse, error) {
+	rsp, err := c.SetBotWag(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetBotWagResponse(rsp)
 }
 
 // ListOrgChannelsWithResponse List an org's channels
@@ -144306,6 +145837,176 @@ func ParseMarkConversationReadResponse(rsp *http.Response) (*MarkConversationRea
 	return response, nil
 }
 
+// ParseListAgentIssuersResponse parses an HTTP response from a ListAgentIssuersWithResponse call
+func ParseListAgentIssuersResponse(rsp *http.Response) (*ListAgentIssuersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAgentIssuersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentIssuerPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAgentIssuerResponse parses an HTTP response from a CreateAgentIssuerWithResponse call
+func ParseCreateAgentIssuerResponse(rsp *http.Response) (*CreateAgentIssuerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAgentIssuerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AgentIssuer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteAgentIssuerResponse parses an HTTP response from a DeleteAgentIssuerWithResponse call
+func ParseDeleteAgentIssuerResponse(rsp *http.Response) (*DeleteAgentIssuerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAgentIssuerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentIssuerResponse parses an HTTP response from a GetAgentIssuerWithResponse call
+func ParseGetAgentIssuerResponse(rsp *http.Response) (*GetAgentIssuerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentIssuerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentIssuer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListEnterpriseAuditLogResponse parses an HTTP response from a ListEnterpriseAuditLogWithResponse call
 func ParseListEnterpriseAuditLogResponse(rsp *http.Response) (*ListEnterpriseAuditLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -150454,6 +152155,96 @@ func ParseRevokeAgentTokenResponse(rsp *http.Response) (*RevokeAgentTokenRespons
 	return response, nil
 }
 
+// ParseDeleteAgentWagResponse parses an HTTP response from a DeleteAgentWagWithResponse call
+func ParseDeleteAgentWagResponse(rsp *http.Response) (*DeleteAgentWagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAgentWagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentWagResponse parses an HTTP response from a SetAgentWagWithResponse call
+func ParseSetAgentWagResponse(rsp *http.Response) (*SetAgentWagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentWagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WagBinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgAuditLogResponse parses an HTTP response from a ListOrgAuditLogWithResponse call
 func ParseListOrgAuditLogResponse(rsp *http.Response) (*ListOrgAuditLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -151065,6 +152856,96 @@ func ParseRevokeBotTokenResponse(rsp *http.Response) (*RevokeBotTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteBotWagResponse parses an HTTP response from a DeleteBotWagWithResponse call
+func ParseDeleteBotWagResponse(rsp *http.Response) (*DeleteBotWagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteBotWagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetBotWagResponse parses an HTTP response from a SetBotWagWithResponse call
+func ParseSetBotWagResponse(rsp *http.Response) (*SetBotWagResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetBotWagResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WagBinding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -1,0 +1,55 @@
+AgentIssuerPlatform:
+  type: string
+  enum: [anthropic, other]
+AgentIssuer:
+  type: object
+  required: [id, issuer, platform, tenant, keys, pasted, refresh_error, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    issuer: {type: string, description: 'The exact issuer URL its grants name (iss).'}
+    platform: {$ref: '#/AgentIssuerPlatform'}
+    tenant: {type: string, description: 'The tenant claim its grants must carry; empty for none.'}
+    keys: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/TrustDomainKey'}}
+    pasted: {type: boolean, description: 'Its keys were given, not discovered, and are never refreshed.'}
+    refreshed_at: {type: string, format: date-time, nullable: true}
+    refresh_error: {type: string, description: 'Why the last refresh failed; the keys stay as they were. Empty once one succeeds.'}
+    created_at: {type: string, format: date-time}
+AgentIssuerPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/AgentIssuer'}}
+CreateAgentIssuer:
+  type: object
+  required: [issuer, platform]
+  description: |
+    Without jwks, the keys are discovered from the issuer's
+    /.well-known/openid-configuration first, so it must answer. With
+    platform anthropic, the issuer must be under
+    https://identity.anthropic.com/issuers/ and the tenant is its last
+    segment.
+  properties:
+    issuer: {type: string, maxLength: 2048, pattern: '^https://[^\s]+$'}
+    platform: {$ref: '#/AgentIssuerPlatform'}
+    tenant: {type: string, maxLength: 255}
+    jwks: {$ref: '../openapi.yaml#/components/schemas/JWKS'}
+WagBinding:
+  type: object
+  required: [issuer, agent_id]
+  description: The outside agent it is bound to, by a workload authorization grant.
+  properties:
+    issuer: {type: string}
+    agent_id: {type: string}
+    scopes: {type: array, nullable: true, items: {type: string}, description: 'The most its tokens may carry; absent for any.'}
+    repositories: {type: array, nullable: true, items: {type: string}, description: 'The repositories it may touch; absent for any.'}
+    sub: {type: string, description: 'The platform''s subject, as last seen; shown, never decided on.'}
+    nickname: {type: string, description: 'The platform''s label for it, as last seen.'}
+SetWagBinding:
+  type: object
+  required: [issuer, agent_id]
+  description: Changing a binding revokes the tokens it had.
+  properties:
+    issuer: {type: string, maxLength: 2048, description: 'An issuer the enterprise trusts.'}
+    agent_id: {type: string, minLength: 1, maxLength: 255}
+    scopes: {type: array, maxItems: 100, items: {type: string}}
+    repositories: {type: array, maxItems: 100, items: {type: string}, description: 'Repositories of its org, by name.'}

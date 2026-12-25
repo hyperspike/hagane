@@ -6,6 +6,18 @@ This design makes Hagane the authorization server and MCP server those agents ca
 
 Status: agreed 2026-12-24, with the answers under [Decided](#decided).
 
+Built 2026-12-25: slices 1 and 2 (00187, 00188), tested against a fake issuer only. They differ from the text below in these ways:
+- **Permissions** are `enterprise.agentissuers.read` and `.write`, held by the enterprise's owners. `enterprise.agents.write` didn't exist.
+- **Binding** is `PUT` and `DELETE /orgs/{org}/agents/{login}/wag`, or `.../bots/{login}/wag` for a bot, not a field of `POST /orgs/{org}/agents`. Which endpoint you use is the `as`. `GET` of an agent or bot shows its `wag`. Rebinding revokes the tokens the old binding had.
+- **`aud_tenant`** is required only when several enterprises trust one issuer. When it's present, it must name the issuer's enterprise by slug.
+- **The jti** is kept in the `wag_jtis` table, in the same transaction that mints the token. Valkey isn't used for it.
+- **The default scope** (no `scope` in the request) is the grant's own `scope` claim, then the binding's `scopes`. With neither, the token isn't narrowed beyond the agent's own permissions.
+- **`/mcp` now needs a bearer token Hagane accepts.** Without one it answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`. The metadata is at `/.well-known/oauth-protected-resource/mcp`, and also at the bare path. Tool failures were already tool errors.
+- **Renewals overlap.** A wag token isn't revoked when the next one is minted, so for up to 15 minutes two live tokens share the run `wag:<agent_id>`. The `credentials_run` index leaves out kind `wag` to allow this.
+- **Grants are audited** as `agent.wag.granted` until slice 3's `auth.grant` signals exist. Refused grants are logged at debug level only.
+- **Task claims** with a wag token work, but the task token is capped at the wag token's expiry, at most 15 minutes. The agent then needs a new grant, and a new task token from it, which the claim API doesn't offer yet.
+- **No SPA** for issuers or bindings yet.
+
 ## How a grant works
 
 1. A customer adds a `wag` credential for Hagane's MCP URL on their agent platform. The platform gives them an **issuer URL** for their organization, such as `https://identity.anthropic.com/issuers/iss_…`. The customer registers that issuer with Hagane.

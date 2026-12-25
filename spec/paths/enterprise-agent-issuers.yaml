@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listAgentIssuers
+  summary: List the agent platforms' issuers the enterprise trusts
+  tags: [workloads]
+  x-permission: enterprise.agentissuers.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its issuers.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentIssuerPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createAgentIssuer
+  summary: Trust an agent platform's issuer
+  description: |
+    Its orgs may then bind their agents and bots to the platform's agents,
+    which call Hagane with workload authorization grants the issuer signs.
+    The issuer must resolve to a public address unless the operator allows
+    private ones.
+  tags: [workloads]
+  x-permission: enterprise.agentissuers.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: enterprise.agentissuer.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAgentIssuer'}
+  responses:
+    '201':
+      description: Trusted.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentIssuer'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

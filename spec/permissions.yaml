@@ -313,6 +313,12 @@ permissions:
   enterprise.spiffe.write:
     resource: enterprise
     description: Trust a SPIFFE trust domain, change its bundle, or stop trusting it.
+  enterprise.agentissuers.read:
+    resource: enterprise
+    description: See the agent platforms' issuers the enterprise trusts, and their keys.
+  enterprise.agentissuers.write:
+    resource: enterprise
+    description: Trust an agent platform's issuer, so its orgs may bind outside agents, or stop trusting one.
   enterprise.audit.write:
     resource: enterprise
     description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
@@ -566,11 +572,11 @@ scopes:
     extends: org:teams:read
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
-    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.retention.read,
+    permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.agentissuers.read, enterprise.retention.read,
                   enterprise.properties.read, enterprise.bots.read, enterprise.idps.read]
   enterprise:admin:
     extends: enterprise:read
-    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write,
+    permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write, enterprise.agentissuers.write,
                   enterprise.retention.write, enterprise.orgs.restore, enterprise.orgs.create, enterprise.properties.write]
   user:read:
     permissions: [user.read]
@@ -678,7 +684,8 @@ roles:
     owner:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
-                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.holds.read,
+                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.agentissuers.read,
+                    enterprise.agentissuers.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,

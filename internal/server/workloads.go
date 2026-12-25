@@ -178,6 +178,13 @@ func (s *Server) botAPI(ctx context.Context, h home, r db.ListWorkloadsRow) (api
 	if r.SpiffeID != nil {
 		b.SpiffeId = *r.SpiffeID
 	}
+	if !h.enterprise() {
+		bound, err := wagBindings(ctx, h, []uuid.UUID{r.ID})
+		if err != nil {
+			return api.Bot{}, err
+		}
+		b.Wag = bound[r.ID]
+	}
 	if h.enterprise() {
 		orgs, err := q(ctx).BotOrgs(ctx, r.ID)
 		if err != nil {
@@ -751,10 +758,14 @@ func (s *Server) agentsAPI(ctx context.Context, org string, rows []db.ListWorklo
 	if err != nil {
 		return nil, internalError(err)
 	}
+	bound, err := wagBindings(ctx, home{org: org}, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]api.Agent, len(rows))
 	for i, r := range rows {
 		out[i] = api.Agent{Login: r.Login, DisplayName: r.DisplayName, Description: r.Description, Org: org,
-			OnBehalfOf: r.OnBehalfLogin, CreatedAt: r.CreatedAt, Repositories: []api.AgentRepository{}}
+			OnBehalfOf: r.OnBehalfLogin, CreatedAt: r.CreatedAt, Repositories: []api.AgentRepository{}, Wag: bound[r.ID]}
 		for _, l := range limits {
 			if l.AgentID == r.ID {
 				out[i].TaskBudget = api.AgentTaskBudget{MonthlyCost: l.MonthlyCost, MaxRunning: int(l.MaxRunning), MaxCost: l.MaxCost}

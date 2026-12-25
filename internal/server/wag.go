@@ -1,0 +1,594 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/ratelimit"
+	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/wag"
+)
+
+// Workload authorization grants (docs/design/wag.md; 00187, 00188). An
+// enterprise trusts agent platforms' issuers; its orgs bind agents and
+// bots to the platforms' agents; a bound outside agent trades a grant at
+// POST /oauth/token for a 15-minute wag token of the principal's.
+
+// WagTokenLife is how long a wag token lives.
+const WagTokenLife = 15 * time.Minute
+
+// --- issuers ---
+
+func agentIssuerAPI(r db.ListAgentIssuersRow) api.AgentIssuer {
+	out := api.AgentIssuer{Id: r.ID, Issuer: r.Issuer, Platform: api.AgentIssuerPlatform(r.Platform), Tenant: r.Tenant,
+		Pasted: r.Pasted, RefreshError: r.RefreshError, CreatedAt: r.CreatedAt, Keys: []api.TrustDomainKey{}}
+	if r.RefreshedAt != nil {
+		out.RefreshedAt = *r.RefreshedAt
+	}
+	var set jose.JSONWebKeySet
+	_ = json.Unmarshal(r.Jwks, &set)
+	for _, k := range set.Keys {
+		out.Keys = append(out.Keys, api.TrustDomainKey{Kid: k.KeyID, Kty: ktyOf(k), Alg: k.Algorithm})
+	}
+	return out
+}
+
+func agentIssuer(ctx context.Context, eid, id uuid.UUID) (api.AgentIssuer, error) {
+	rows, err := q(ctx).ListAgentIssuers(ctx, db.ListAgentIssuersParams{EnterpriseID: eid, ID: &id})
+	if err != nil {
+		return api.AgentIssuer{}, internalError(err)
+	}
+	if len(rows) == 0 {
+		return api.AgentIssuer{}, problem(http.StatusNotFound, "not_found", "The enterprise doesn't trust that issuer.")
+	}
+	return agentIssuerAPI(rows[0]), nil
+}
+
+func (s *Server) ListAgentIssuers(ctx context.Context, req api.ListAgentIssuersRequestObject) (api.ListAgentIssuersResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q(ctx).ListAgentIssuers(ctx, db.ListAgentIssuersParams{EnterpriseID: eid})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	page := api.AgentIssuerPage{Items: []api.AgentIssuer{}}
+	for _, r := range rows {
+		page.Items = append(page.Items, agentIssuerAPI(r))
+	}
+	return api.ListAgentIssuers200JSONResponse(page), nil
+}
+
+func (s *Server) GetAgentIssuer(ctx context.Context, req api.GetAgentIssuerRequestObject) (api.GetAgentIssuerResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	out, err := agentIssuer(ctx, eid, req.IssuerId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetAgentIssuer200JSONResponse(out), nil
+}
+
+func issuerField(field, detail string) *Problem {
+	return &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: detail,
+		Errors: []FieldError{{Field: field, Message: detail}}}
+}
+
+func (s *Server) CreateAgentIssuer(ctx context.Context, req api.CreateAgentIssuerRequestObject) (api.CreateAgentIssuerResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	body := req.Body
+	tenant := body.Tenant
+	if body.Platform == api.Anthropic {
+		last, ok := strings.CutPrefix(body.Issuer, wag.AnthropicPrefix)
+		if !ok || last == "" || strings.Contains(last, "/") {
+			return nil, issuerField("issuer", "An Anthropic issuer is "+wag.AnthropicPrefix+"<id>.")
+		}
+		if tenant != "" && tenant != last {
+			return nil, issuerField("tenant", "An Anthropic issuer's tenant is the last segment of its URL.")
+		}
+		tenant = last
+	}
+	var keys jose.JSONWebKeySet
+	pasted := body.Jwks.Keys != nil
+	if pasted {
+		raw, _ := json.Marshal(body.Jwks)
+		if keys, err = wag.ParseKeys(raw); err != nil {
+			return nil, issuerField("jwks", err.Error())
+		}
+	} else {
+		if s.wag == nil {
+			return nil, problem(http.StatusServiceUnavailable, "not_configured", "Hagane doesn't accept workload authorization grants here.")
+		}
+		fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if keys, err = wag.Fetch(fctx, s.wag.HTTP(), body.Issuer); err != nil {
+			return nil, issuerField("issuer", err.Error())
+		}
+	}
+	jwks, _ := json.Marshal(keys)
+	arg := db.CreateAgentIssuerParams{EnterpriseID: eid, Issuer: body.Issuer, Platform: string(body.Platform), Tenant: tenant,
+		Jwks: jwks, Pasted: pasted, At: s.now()}
+	if !pasted {
+		arg.RefreshedAt = &arg.At
+	}
+	id, err := q(ctx).CreateAgentIssuer(ctx, arg)
+	if store.IsUniqueViolation(err, "agent_issuers_issuer") {
+		return nil, problem(http.StatusConflict, "already_trusted", "The enterprise already trusts that issuer.")
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	kids := []string{}
+	for _, k := range keys.Keys {
+		kids = append(kids, k.KeyID)
+	}
+	st := stateFrom(ctx)
+	st.resource = "agent_issuer:" + id.String()
+	st.detail = map[string]any{"issuer": body.Issuer, "platform": body.Platform, "tenant": tenant, "pasted": pasted, "keys": kids}
+	out, err := agentIssuer(ctx, eid, id)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateAgentIssuer201JSONResponse(out), nil
+}
+
+func (s *Server) DeleteAgentIssuer(ctx context.Context, req api.DeleteAgentIssuerRequestObject) (api.DeleteAgentIssuerResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	iss, err := q(ctx).DeleteAgentIssuer(ctx, db.DeleteAgentIssuerParams{EnterpriseID: eid, ID: req.IssuerId})
+	if store.NotFound(err) {
+		return nil, problem(http.StatusNotFound, "not_found", "The enterprise doesn't trust that issuer.")
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	st := stateFrom(ctx)
+	st.resource = "agent_issuer:" + req.IssuerId.String()
+	st.detail = map[string]any{"issuer": iss}
+	return api.DeleteAgentIssuer204Response{}, nil
+}
+
+// --- bindings ---
+
+// wagBindings are ps' bindings the caller may see, by principal.
+func wagBindings(ctx context.Context, h home, ps []uuid.UUID) (map[uuid.UUID]api.WagBinding, error) {
+	rows, err := q(ctx).WagBindings(ctx, ps)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := map[uuid.UUID]api.WagBinding{}
+	for _, r := range rows {
+		b := api.WagBinding{Issuer: r.Issuer, AgentId: r.AgentID, Scopes: r.Scopes, Sub: r.Sub, Nickname: r.Nickname}
+		if r.RepoIds != nil {
+			if b.Repositories, err = repoNames(ctx, h, r.RepoIds); err != nil {
+				return nil, err
+			}
+		}
+		out[r.PrincipalID] = b
+	}
+	return out, nil
+}
+
+func (s *Server) setWag(ctx context.Context, org, kind, login string, body api.SetWagBinding) (api.WagBinding, error) {
+	h, err := orgHome(ctx, org)
+	if err != nil {
+		return api.WagBinding{}, err
+	}
+	w, err := managed(ctx, h, kind, login)
+	if err != nil {
+		return api.WagBinding{}, err
+	}
+	var scopes []string
+	if len(body.Scopes) > 0 {
+		for _, sc := range body.Scopes {
+			if _, ok := specmeta.Scopes[sc]; !ok {
+				return api.WagBinding{}, issuerField("scopes", "No scope is called "+sc+".")
+			}
+		}
+		scopes = slices.Compact(slices.Sorted(slices.Values(body.Scopes)))
+	}
+	var repos []uuid.UUID
+	for _, name := range body.Repositories {
+		id, err := tokenRepo(ctx, h, name)
+		if err != nil {
+			return api.WagBinding{}, err
+		}
+		repos = append(repos, id)
+	}
+	pr, err := q(ctx).SetWagBinding(ctx, db.SetWagBindingParams{PrincipalID: w.ID, Issuer: body.Issuer, AgentID: body.AgentId,
+		Scopes: scopes, RepoIds: repos, At: s.now()})
+	if err != nil {
+		return api.WagBinding{}, internalError(err)
+	}
+	switch pr {
+	case "":
+	case "forbidden":
+		return api.WagBinding{}, cannotManage(h, kind)
+	case "issuer":
+		return api.WagBinding{}, issuerField("issuer", "The enterprise doesn't trust that issuer.")
+	case "repo":
+		return api.WagBinding{}, issuerField("repositories", "Name repositories of the org.")
+	case "taken":
+		return api.WagBinding{}, problem(http.StatusConflict, "already_bound", "That outside agent is bound to another principal.")
+	default:
+		return api.WagBinding{}, problem(http.StatusBadRequest, pr, "It can't be bound.")
+	}
+	st := stateFrom(ctx)
+	st.resource = "principal:" + w.ID.String()
+	st.detail = map[string]any{"login": w.Login, "kind": kind, "issuer": body.Issuer, "agent_id": body.AgentId,
+		"scopes": scopes, "repositories": body.Repositories}
+	bs, err := wagBindings(ctx, h, []uuid.UUID{w.ID})
+	if err != nil {
+		return api.WagBinding{}, err
+	}
+	return bs[w.ID], nil
+}
+
+func (s *Server) unsetWag(ctx context.Context, org, kind, login string) error {
+	h, err := orgHome(ctx, org)
+	if err != nil {
+		return err
+	}
+	w, err := managed(ctx, h, kind, login)
+	if err != nil {
+		return err
+	}
+	bs, err := wagBindings(ctx, h, []uuid.UUID{w.ID})
+	if err != nil {
+		return err
+	}
+	pr, err := q(ctx).UnsetWagBinding(ctx, db.UnsetWagBindingParams{PrincipalID: w.ID, At: s.now()})
+	if err != nil {
+		return internalError(err)
+	}
+	if pr != "" {
+		return cannotManage(h, kind)
+	}
+	b, ok := bs[w.ID]
+	if !ok {
+		return problem(http.StatusNotFound, "not_found", "It isn't bound to an outside agent.")
+	}
+	st := stateFrom(ctx)
+	st.resource = "principal:" + w.ID.String()
+	st.detail = map[string]any{"login": w.Login, "kind": kind, "issuer": b.Issuer, "agent_id": b.AgentId}
+	return nil
+}
+
+func (s *Server) SetAgentWag(ctx context.Context, req api.SetAgentWagRequestObject) (api.SetAgentWagResponseObject, error) {
+	b, err := s.setWag(ctx, req.Org, "agent", req.Login, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetAgentWag200JSONResponse(b), nil
+}
+
+func (s *Server) DeleteAgentWag(ctx context.Context, req api.DeleteAgentWagRequestObject) (api.DeleteAgentWagResponseObject, error) {
+	if err := s.unsetWag(ctx, req.Org, "agent", req.Login); err != nil {
+		return nil, err
+	}
+	return api.DeleteAgentWag204Response{}, nil
+}
+
+func (s *Server) SetBotWag(ctx context.Context, req api.SetBotWagRequestObject) (api.SetBotWagResponseObject, error) {
+	b, err := s.setWag(ctx, req.Org, "bot", req.Login, *req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetBotWag200JSONResponse(b), nil
+}
+
+func (s *Server) DeleteBotWag(ctx context.Context, req api.DeleteBotWagRequestObject) (api.DeleteBotWagResponseObject, error) {
+	if err := s.unsetWag(ctx, req.Org, "bot", req.Login); err != nil {
+		return nil, err
+	}
+	return api.DeleteBotWag204Response{}, nil
+}
+
+// --- the token endpoint ---
+
+// OAuthTokenPath is the token endpoint's path.
+const OAuthTokenPath = "/oauth/token"
+
+const jwtBearer = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+
+// oauthError is an RFC 6749 §5.2 error.
+func oauthError(w http.ResponseWriter, status int, code, desc string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "error_description": desc})
+}
+
+// WagResources are the resources a grant may ask a token for: the MCP
+// gateway and the API.
+func (s *Server) WagResources() []string {
+	return []string{s.baseURL + "/mcp", s.baseURL + "/api/v1"}
+}
+
+// OAuthToken is POST /oauth/token: a workload authorization grant
+// (RFC 7523 jwt-bearer, no client authentication) for a wag token. No
+// CORS, no cookies.
+func (s *Server) OAuthToken() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			oauthError(w, http.StatusMethodNotAllowed, "invalid_request", "POST a token request.")
+			return
+		}
+		if s.wag == nil {
+			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "Hagane doesn't accept workload authorization grants here.")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		if ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(ct) != "application/x-www-form-urlencoded" {
+			oauthError(w, http.StatusBadRequest, "invalid_request", "The request must be a form (application/x-www-form-urlencoded).")
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			oauthError(w, http.StatusBadRequest, "invalid_request", "The form can't be read.")
+			return
+		}
+		form := r.PostForm
+		if form.Get("grant_type") != jwtBearer {
+			oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "Only "+jwtBearer+" (a workload authorization grant) is served.")
+			return
+		}
+		assertion := form.Get("assertion")
+		if assertion == "" {
+			oauthError(w, http.StatusBadRequest, "invalid_request", "assertion is required.")
+			return
+		}
+		if form.Get("client_id") != "" || form.Get("client_secret") != "" || r.Header.Get("Authorization") != "" {
+			oauthError(w, http.StatusBadRequest, "invalid_request", "A grant needs no client authentication.")
+			return
+		}
+		if !s.takeGrantBudget(w, r, wag.UnverifiedIssuer(assertion)) {
+			return
+		}
+		tok, scope, oerr := s.grant(r, assertion, form.Get("resource"), form.Get("scope"))
+		if oerr != nil {
+			slog.Debug("wag: refused a grant", "check", oerr.Check, "detail", oerr.Detail)
+			oauthError(w, http.StatusBadRequest, oerr.Code, oerr.Detail)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		out := map[string]any{"access_token": tok, "token_type": "Bearer", "expires_in": int(WagTokenLife / time.Second)}
+		if scope != "" {
+			out["scope"] = scope
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	})
+}
+
+// takeGrantBudget spends the anonymous class's budget, by address and
+// then by the issuer the grant claims; false when it's spent, with the
+// 429 written.
+func (s *Server) takeGrantBudget(w http.ResponseWriter, r *http.Request, iss string) bool {
+	if s.limiter == nil {
+		return true
+	}
+	ids := []string{"ip:" + clientIP(r)}
+	if iss != "" {
+		ids = append(ids, "wag:"+iss)
+	}
+	for _, id := range ids {
+		if res := s.limiter.Take(r.Context(), ratelimit.Anonymous, id, 1); !res.Allowed {
+			w.Header().Set("Retry-After", retryAfter(res.RetryAfter))
+			oauthError(w, http.StatusTooManyRequests, "slow_down", "Too many token requests; try again later.")
+			return false
+		}
+	}
+	return true
+}
+
+func retryAfter(d time.Duration) string {
+	return strings.TrimSuffix((max(d, time.Second) + time.Second - 1).Truncate(time.Second).String(), "s")
+}
+
+// grant checks a grant (wag.Verify's checks, then resource, binding,
+// scope and jti) and mints its token; it returns the token and the
+// scopes it carries.
+func (s *Server) grant(r *http.Request, assertion, resource, scope string) (string, string, *wag.Error) {
+	g, err := s.wag.Verify(r.Context(), assertion)
+	var werr *wag.Error
+	if errors.As(err, &werr) {
+		return "", "", werr
+	}
+	if err != nil {
+		slog.Error("wag: verifying a grant", "err", err)
+		return "", "", &wag.Error{Code: "server_error", Check: "store", Detail: "Try again."}
+	}
+	// 6. The resource.
+	if !slices.Contains(s.WagResources(), strings.TrimRight(resource, "/")) {
+		return "", "", &wag.Error{Code: "invalid_target", Check: "resource", Detail: "resource must be " + strings.Join(s.WagResources(), " or ")}
+	}
+	if scope == "" {
+		scope = g.Scope
+	}
+	var token, granted string
+	var out *wag.Error
+	err = s.callerTx(r, nil, nil, func(ctx context.Context, qs *db.Queries) error {
+		// 8. The binding, and who it's for.
+		b, err := qs.WagBindingFor(ctx, db.WagBindingForParams{IssuerID: g.Issuer.ID, AgentID: g.AgentID})
+		if err != nil {
+			return err
+		}
+		switch b.Problem {
+		case "":
+		case "unbound":
+			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "That agent isn't bound to a principal of Hagane's."}
+			return nil
+		default:
+			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "The principal it's bound to can't act now."}
+			return nil
+		}
+		// 9. The scope: within the binding's, and the token policy's.
+		scopes := strings.Fields(scope)
+		if len(scopes) == 0 {
+			scopes = b.Scopes
+		}
+		var perms []string
+		if scopes != nil {
+			perms = []string{}
+			for _, sc := range scopes {
+				ps, ok := specmeta.Scopes[sc]
+				if !ok || b.Scopes != nil && !slices.Contains(b.Scopes, sc) {
+					out = &wag.Error{Code: "invalid_scope", Check: "scope", Detail: "The agent may not have scope " + sc + "."}
+					return nil
+				}
+				for _, p := range ps {
+					if !slices.Contains(perms, p) {
+						perms = append(perms, p)
+					}
+				}
+			}
+			slices.Sort(perms)
+			granted = strings.Join(scopes, " ")
+		}
+		h := home{org: "", oid: b.OrgID, eid: b.EnterpriseID}
+		if err := meetsTokenPolicy(ctx, h, b.Kind, WagTokenLife, perms); err != nil {
+			var p *Problem
+			if errors.As(err, &p) {
+				out = &wag.Error{Code: "invalid_scope", Check: "scope", Detail: p.Detail}
+				return nil
+			}
+			return err
+		}
+		// 10. The jti, recorded as the token is minted.
+		secret, err := newTokenSecret("wag")
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		m, err := qs.MintWag(ctx, db.MintWagParams{PrincipalID: b.PrincipalID, IssuerID: g.Issuer.ID, AgentID: g.AgentID,
+			Jti: g.JTI, JtiExpires: g.Expires.Add(wag.Skew), Sub: g.Subject, Nickname: g.Nickname, SecretHash: hashSecret(secret),
+			Permissions: perms, RepoIds: b.RepoIds, ExpiresAt: now.Add(WagTokenLife), At: now})
+		if err != nil {
+			return err
+		}
+		switch m.Problem {
+		case "":
+			token = secret
+		case "replay":
+			out = &wag.Error{Code: "invalid_grant", Check: "jti", Detail: "That grant was used already."}
+		default:
+			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "That agent isn't bound to a principal of Hagane's."}
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Error("wag: minting a token", "err", err)
+		return "", "", &wag.Error{Code: "server_error", Check: "store", Detail: "Try again."}
+	}
+	if out != nil {
+		return "", "", out
+	}
+	return token, granted, nil
+}
+
+// --- metadata ---
+
+// OAuthMetadata is /.well-known/oauth-authorization-server (RFC 8414).
+func (s *Server) OAuthMetadata() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		writeMetadata(w, map[string]any{
+			"issuer":                                 s.baseURL,
+			"token_endpoint":                         s.baseURL + OAuthTokenPath,
+			"grant_types_supported":                  []string{jwtBearer},
+			"token_endpoint_auth_methods_supported":  []string{"none"},
+			"authorization_grant_profiles_supported": []string{"urn:ietf:params:oauth:grant-profile:wag"},
+			"scopes_supported":                       scopeNames(),
+		})
+	})
+}
+
+func scopeNames() []string {
+	out := make([]string, 0, len(specmeta.Scopes))
+	for k := range specmeta.Scopes {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func writeMetadata(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "max-age=300")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// MCPResourceMetadataPath is the MCP gateway's protected resource metadata
+// (RFC 9728), at the well-known path for the resource /mcp.
+const MCPResourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
+
+// MCPResourceMetadata is the gateway's RFC 9728 metadata.
+func (s *Server) MCPResourceMetadata() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		writeMetadata(w, map[string]any{
+			"resource":                 s.baseURL + "/mcp",
+			"authorization_servers":    []string{s.baseURL},
+			"bearer_methods_supported": []string{"header"},
+			"scopes_supported":         scopeNames(),
+		})
+	})
+}
+
+// MCPAuth guards the MCP gateway: a request without a bearer token Hagane
+// accepts is a 401 that points at the metadata, so a platform signs a new
+// grant. Once a request is in, a tool's failure is a tool error (the
+// gateway's), never a 401 or 403, so no call runs twice.
+func (s *Server) MCPAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if ok && tok != "" {
+			p, c, err := s.lookup(r.Context(), tok)
+			if err != nil {
+				http.Error(w, "Try again.", http.StatusInternalServerError)
+				return
+			}
+			if p != nil && bearerKind(c.Kind) && p.Frozen == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		challenge := `Bearer resource_metadata="` + s.baseURL + MCPResourceMetadataPath + `"`
+		if ok {
+			challenge += `, error="invalid_token"`
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_token", "error_description": "A bearer token is required."})
+	})
+}

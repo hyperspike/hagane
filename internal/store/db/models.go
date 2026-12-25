@@ -75,6 +75,20 @@ type AgentBudget struct {
 	UpdatedAt   time.Time
 }
 
+type AgentIssuer struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Issuer       string
+	Platform     string
+	Tenant       string
+	Jwks         []byte
+	Pasted       bool
+	RefreshedAt  *time.Time
+	RefreshError string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+}
+
 type AgentTask struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -140,6 +154,18 @@ type AgentTaskUsage struct {
 	Cost         int64
 	Reports      int32
 	UpdatedAt    time.Time
+}
+
+type AgentWagBinding struct {
+	PrincipalID uuid.UUID
+	IssuerID    uuid.UUID
+	AgentID     string
+	Scopes      []string
+	RepoIds     []uuid.UUID
+	Sub         string
+	Nickname    string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
 }
 
 type Approval struct {
@@ -2063,6 +2089,12 @@ type UserSshKey struct {
 	FrozenBy      *uuid.UUID
 	FrozenFinding *uuid.UUID
 	FrozenReason  string
+}
+
+type WagJti struct {
+	IssuerID  uuid.UUID
+	Jti       string
+	ExpiresAt time.Time
 }
 
 type Webhook struct {

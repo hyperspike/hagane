@@ -27,7 +27,7 @@ func (l NumLookup) as(r *http.Request, f func(ctx context.Context, qs *db.Querie
 		if err != nil {
 			return err
 		}
-		if p != nil && (c.Kind == "token" || c.Kind == "svid") {
+		if p != nil && bearerKind(c.Kind) {
 			caller.PrincipalID, caller.CredentialID = p.ID, c.ID
 		}
 	}
