@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161), T4 (00162) and T5 (the SPA) are built.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161), T4 (00162) and T5 (the SPA) are all on main.
 
 ## What there is today
 
