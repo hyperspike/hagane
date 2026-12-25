@@ -1,11 +1,11 @@
-# Gaps and roadmap (2026-12-24)
+# Gaps and roadmap (2026-12-25)
 
 What Hagane still lacks, and a proposed order for building it. It draws on three sources:
 - what Gitea, Forgejo, GitLab and GitHub have ([gaps](research/forge-gaps.md));
 - what enterprises ask for ([gap analysis](research/enterprise.md));
 - what our own designs left for later.
 
-**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127); the states were brought up to date at cae64a99 (00137). "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
+**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127); the states were brought up to date at c713a48c (00186) on 2026-12-25. "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
 
 **Size** compares the items with work already done:
 - **S** is one slice, like LFS over SSH;
@@ -23,20 +23,20 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Done: rate limits (00137), token policy (00145) and token approvals (00146); notifying a token's owner of a decision waits for an inbox that holds more than issues ([design](design/token-policy.md)) |
-| 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Done ([agent tasks](design/agent-tasks.md)), decided 2026-12-24: Actions first with a claim API, four triggers, `agent/<login>/<n>` branches, enforced budgets. T1 (the resource and API, 00152), T2 (Actions dispatch and git push, 00155), T3 (assignment, mention and label triggers, follow-ups, the timeline, 00161), T4 (budgets and concurrency limits, 00162) and T5 (the SPA, tried in a browser); `require_actions` (00170) built |
+| 7 | Agent tasks: issue, run, pull request, cost and budget as one resource | GitHub's cloud agent and agentic workflows, and GitLab's Duo flows, made this table stakes in 2026. Ours is the governed version | L | Done ([agent tasks](design/agent-tasks.md)), decided 2026-12-24: Actions first with a claim API, four triggers, `agent/<login>/<n>` branches, enforced budgets. T1 (the resource and API, 00152), T2 (Actions dispatch and git push, 00155), T3 (assignment, mention and label triggers, follow-ups, the timeline, 00161), T4 (budgets and concurrency limits, 00162) and T5 (the SPA, tried in a browser); and `require_actions` (00170) |
 | 8 | Check runs with annotations; test and coverage reports | CI and agents need somewhere to report more than pass or fail. GitHub's tools post check runs | M | Done: check runs, annotations and Actions jobs as check runs (00150, [design](design/check-runs.md)), annotations in the diff, and test and coverage reports with the changed lines' coverage (00166) |
 | 6 | Planning: dependencies, sub-issues, issue types, custom fields, boards | The largest daily-use gap. GitHub and GitLab both have it, and imports from them will bring the data. First, decided 2026-12-24 | L | Done ([planning](design/planning.md)): sub-issues, blocks and related (PL1, PL2), projects (PL3, 00156), imports (PL7, 00157), the code graph (PL5, 00158), the SPA's table, board and roadmap (PL4, tried in a browser), and projects linked to repos with a board whose columns are edited on it (PL8, 00173). PL6 (GitHub's GraphQL projects API) skipped |
 | 9 | Push rules: file size, paths, commit message pattern | GitLab and GitHub both have them. They fit the rules engine | S | Done: size, paths, extensions, path length, message and email patterns |
-| 19 | Chat: threads on work, org and team channels, direct messages, and agents in them, with attachments | Proposed 2026-12-25. No other forge has it, and talking to an agent while it works is what Hagane's permissions make safe. After agent tasks (#7), decided | L | Designed ([chat](design/chat.md)); all questions answered 2026-12-25. CH1 (threads on issues and pull requests, the stream, the sync hub, the org's switch, your settings; 00169) built. CH2 (conversations by id, org and team channels, members, invitations, moderation, the chat list; 00184) built on branch chat-ch2. CH3 (direct conversations, invitations to them, who may message you, blocking; 00185) built on branch chat-ch3, attachments in them not yet. CH6 (retention: the org's and the enterprise's settings, the expiry worker, legal holds including on members, purges; 00186) built on branch chat-ch6; the export of direct conversations for a legal hold is still to do |
+| 19 | Chat: threads on work, org and team channels, direct messages, and agents in them, with attachments | Proposed 2026-12-25. No other forge has it, and talking to an agent while it works is what Hagane's permissions make safe. After agent tasks (#7), decided | L | CH1, CH2, CH3 and CH6 done ([chat](design/chat.md)): threads on issues and pull requests, live (00169); org and team channels with members, invitations and moderation (00184); direct conversations, who may message you, and blocking (00185); retention, legal holds and purges (00186). Left: CH4 (the inbox and email for chat, `@here`, routing), CH5 (agents in threads and channels), attachments in channels and direct messages, and exporting direct conversations for a legal hold |
 | **Before a first enterprise customer** | | | | |
 | 10 | Emergency override: reason, time limit, audit | Decided for v1. Without it, a stuck rule means editing the rule | S | Done (00167, [design](design/emergency-override.md)): API, merge-box start, repo banner, timeline, enterprise list |
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Missing as one procedure |
 | 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
-| 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144) |
+| 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144). Security signals built on it: sightings and refusals (00151), findings and freezes with built-in rules (00159), your own security page, org and enterprise security pages with works-council mode (00174), refusals, sign-ins and findings in the audit streams (00181), custom detection rules with Sigma (00182), agents' trust boundary and fan-out limit (00183), and city geo with impossible travel. Step-up at the IdP, OpenID SSF and DBSC left ([signals](design/security-signals.md)) |
 | 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration; licences and vulnerabilities (VEX) next |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | Done (00178, 00179): encrypted assertions, signed requests, IdP-initiated sign-in (opt-in), single logout; enterprise-trusted SSH CAs, through gitdb's AddSSHCA ([design](design/saml-and-ssh-certificates.md)) |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
-| 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | Designed ([caching](design/caching.md)), decided 2026-12-25: C1 (the replica fixes) first, then a shared cache keyed by commit and blob ids, pollers woken by `NOTIFY`, and credentials cached once revoking one sends a notice (C8). C1 done with signals slice 3; C2 (the cache), C3 (compare views, highlighting), C4 (trees, blame, languages, per-commit caches), C5 (settings version, SIEM backoff shared, 00163), C6 (graph reads, Markdown, verifications) and C7 (pollers woken by `NOTIFY`, 00180) built |
+| 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | C1–C7 done ([caching](design/caching.md)): the replica fixes, a shared cache keyed by commit and blob ids, compare views and highlighting, trees, blame and languages, settings seen at once (00163), graph reads, Markdown and verifications, and pollers woken by `NOTIFY` (00180). C8 (credentials cached once revoking one sends a notice) left |
 | **Later, or when a customer asks** | | | | |
 | 18 | Everything else below | | | |
 
@@ -61,13 +61,13 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Push rules | S | Done (#9); GitLab's "author is a known user" and branch name patterns aren't, though creation rules cover names |
 | AGit (`refs/for/`) | M | Later; needs gitdb |
 | Snippets, Pages, discussions, service desk | M each | When a customer asks |
-| Confidential comments (P3) | S | With importers M5 |
+| Confidential comments (P3) | S | With importers M5 (#2) |
 | Release notifications, download counts | S | Later |
 | Translations | M | Later; the SPA has no i18n plumbing, though the architecture called for it from day one |
 | OAuth apps, for Woodpecker (T3) | M | When someone asks |
 | A CLI for users | M | Later; `tea` is not agreed (T4) |
 | GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
-| In-app chat, with attachments | L | Next (#19), after agent tasks |
+| In-app chat, with attachments | L | Threads, channels, direct messages and retention done (#19); agents in chat (CH5), the inbox for chat (CH4) and attachments outside threads left |
 | Planning updated live: boards, tables and roadmaps, with no CRDT (LD1) | S | Next, right after chat (#19), on its sync hub ([live documents](design/live-documents.md), decided 2026-12-25) |
 | Editing together (CRDTs): descriptions first, then repo files and the wiki | L | On hold (Dan, 2026-12-25). Yjs in the browser; on the server, our own Go code weighed against Yrs in wazero ([live documents](design/live-documents.md)) |
 | Slack and chat notifications; Jira links | S each | Later |
@@ -76,7 +76,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Check runs with annotations, test and coverage reports | M | Check runs done (00150); the rest next (#8) |
+| Check runs with annotations, test and coverage reports | M | Done (#8: 00150, 00166) |
 | Named approval rules, each with its own approvers | M | Later; counts, CODEOWNERS and review tiers cover most of it |
 | Pipeline graph; linting a workflow before the push | S each | Later |
 | A deployments API for outside tools | S | Later; deployments are read-only, and only jobs make them |
@@ -111,22 +111,23 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | SBOM export | S | Done; licences and VEX next (#14) |
 | Private vulnerability reports, repo advisories | M | Later; confidential issues cover part of it |
 | Licence compliance | M | Later |
-| A security overview across an org | M | Later |
+| A security overview across an org | M | Later. The org and enterprise security pages (00174) cover behaviour findings and freezes, not vulnerabilities |
 | Scanners of our own | L | Not planned; SARIF upload takes other tools' results |
+| Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC) | S each | Later; security signals' last open items |
 | Dependency-update pull requests | – | Never: Renovate, through `/compat/gitea` (decided 2026-12-24) |
 
 ### Enterprise and identity
 
 | Gap | Size | When |
 |---|---|---|
-| Org policy on API tokens: scopes, lifetime, approval | S | Next (#5) |
+| Org policy on API tokens: scopes, lifetime, approval | S | Done (00145, 00146) |
 | Rate limits per principal | S | Done (00137) |
 | Emergency override | S | Done (00167, #10) |
 | Backup and restore, full export | M | Before a first customer (#11–12) |
 | Clone and fetch auditing | M | Done (00139); security signals slice 1 |
 | SAML's other parts; SSH certificates | S | Done (00178, 00179) |
 | Admin impersonation, audited | S | Later |
-| User blocking, abuse reports | S | Blocking comes with chat's direct messages (#19); abuse reports later, needed for SaaS |
+| User blocking, abuse reports | S | Blocking done, for direct messages (00185); abuse reports later, needed for SaaS |
 | Storage quotas per org | S | Later; LFS, cache and packages have their own |
 | An admin health and stats page | S | Later |
 | Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
@@ -141,9 +142,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Agent tasks | L | Designed (#7) |
-| Concurrency and budget limits per agent and org | M | With agent tasks |
-| A built-in reviewer agent | M | With agent tasks; today agents review through the API and the MCP `review-branch` prompt |
+| Agent tasks | L | Done (#7) |
+| Concurrency and budget limits per agent and org | M | Done (00162) |
+| A built-in reviewer agent | M | Later; agent tasks can run one on Actions, but none ships. Today agents review through the API and the MCP `review-branch` prompt |
 | Hiding chosen files from agents, in the API and MCP | M | Later |
 | Allowlists of models and providers | S | Later |
 
@@ -176,8 +177,6 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Protected environments and deployment approvals | 00125 |
 | Registry pages and API, provenance, deletion, agents' tags (R2) | 00126 |
 | LFS files straight to and from S3 (L2) | 00127 |
-| SAML: encrypted assertions, signed requests, IdP-initiated sign-in, single logout | 00178 |
-| SSH certificates from CAs an enterprise trusts, limited to orgs, for people only | 00179 |
 | Prometheus metrics, health and readiness on an operations listener; worker and gitdb traces; example alerts | 00132 |
 | Repo templates: a new repo from a template's files | 00133 |
 | Stars, stargazers and your own stars | 00134 |
@@ -187,15 +186,30 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Token policy per org and enterprise: lifetime and scopes, enforced at each use | 00145 |
 | Push rules: file size, restricted paths and extensions, path length, commit message and email patterns | – |
 | Token approvals: an org's owners approve people's tokens for it | 00146 |
+| Sub-issues, blocks and related issues; issue types and custom fields (PL1, PL2) | 00140, 00141 |
+| Security signals: sightings, refusals and places; findings, freezes and the built-in rules | 00151, 00159 |
 | Check runs: an output and annotations, mirrored as commit statuses; Actions jobs as check runs, annotated by their workflow commands | 00150 |
 | Projects with fields, views and workflows; planning in imports and in the code graph | 00156–00158 |
 | Projects in the SPA: table, board and roadmap | – |
 | Check annotations in a pull request's and a commit's diff, at their lines | – |
 | Agent tasks: assignment, mention and label triggers; budgets and concurrency limits; the SPA | 00161, 00162 |
+| Caching in Valkey: results, compare views, trees, blame, languages, settings, graph reads, Markdown (C1–C6) | 00163 |
 | Test and coverage reports on check runs: JUnit's counts and failures; Cobertura, LCOV and Go coverage by line; a pull request's changed lines' coverage | 00166 |
 | Emergency override: a person with enterprise.overrides.write bypasses a repo's rulesets for up to 4 hours, for a reason on a thread; audited, on the timeline, org owners told | 00167 |
-| SBOM export: CycloneDX and SPDX of a branch's dependencies | none |
+| SBOM export: CycloneDX and SPDX of a branch's dependencies | – |
+| Your own security page: your signals, sightings and findings | – |
+| Chat's threads on issues and pull requests, followed live (CH1) | 00169 |
+| Agent tasks that must run on Actions (`require_actions`) | 00170 |
 | Projects linked to repos, many to many, with a repo's Projects tab; a board's columns edited on it, with limits and hidden columns | 00173 |
+| Org and enterprise security pages, and works-council mode | 00174 |
+| SAML: encrypted assertions, signed requests, IdP-initiated sign-in, single logout | 00178 |
+| SSH certificates from CAs an enterprise trusts, limited to orgs, for people only | 00179 |
+| Background pollers woken by `NOTIFY` across replicas (cache C7) | 00180 |
+| Security signals in the audit streams: refusals, sign-ins and findings | 00181 |
+| Custom detection rules, a test runner for them, and Sigma | 00182 |
+| Agents' trust boundary: a run that read untrusted content and someone's private data can't write wider than that data's owner without approval; a fan-out limit | 00183 |
+| City geo, a world map of sign-ins, and impossible travel | – |
+| Chat: org and team channels; direct messages and blocking; retention, legal holds and purges (CH2, CH3, CH6) | 00184–00186 |
 
 Earlier closures are in the git history of this file.
 
