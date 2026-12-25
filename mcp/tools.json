@@ -4903,6 +4903,51 @@
     }
   },
   {
+    "name": "get_agent_task_settings",
+    "title": "Get the label that starts a repo's agent tasks",
+    "description": "Get the label that starts a repo's agent tasks. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getAgentTaskSettings",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/agent-task-settings"
+    }
+  },
+  {
     "name": "get_approval",
     "title": "Get an approval request",
     "description": "Get an approval request. Visible to the agent that made it and the human it acts for.",

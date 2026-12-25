@@ -27,6 +27,72 @@ func (q *Queries) AgentGitdb(ctx context.Context, arg AgentGitdbParams) error {
 	return err
 }
 
+const agentTaskAdvance = `-- name: AgentTaskAdvance :one
+SELECT hagane_agent_task_advance($1::uuid, $2::bigint)::boolean AS moved
+`
+
+type AgentTaskAdvanceParams struct {
+	Enterprise uuid.UUID
+	Upto       int64
+}
+
+func (q *Queries) AgentTaskAdvance(ctx context.Context, arg AgentTaskAdvanceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, agentTaskAdvance, arg.Enterprise, arg.Upto)
+	var moved bool
+	err := row.Scan(&moved)
+	return moved, err
+}
+
+const agentTaskEvents = `-- name: AgentTaskEvents :many
+SELECT x.enterprise_id::uuid AS enterprise_id, x.seq::bigint AS seq, x.type::text AS type,
+  coalesce(x.repo_id, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id, coalesce(x.actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id,
+  coalesce(x.payload, 'null'::jsonb)::jsonb AS payload, x.at::timestamptz AS at
+FROM hagane_agent_task_events($1::text[], $2::int) AS x
+`
+
+type AgentTaskEventsParams struct {
+	Types []string
+	Lim   int32
+}
+
+type AgentTaskEventsRow struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	Type         string
+	RepoID       uuid.UUID
+	ActorID      uuid.UUID
+	Payload      []byte
+	At           time.Time
+}
+
+func (q *Queries) AgentTaskEvents(ctx context.Context, arg AgentTaskEventsParams) ([]AgentTaskEventsRow, error) {
+	rows, err := q.db.Query(ctx, agentTaskEvents, arg.Types, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskEventsRow{}
+	for rows.Next() {
+		var i AgentTaskEventsRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.Seq,
+			&i.Type,
+			&i.RepoID,
+			&i.ActorID,
+			&i.Payload,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentTaskForRun = `-- name: AgentTaskForRun :many
 SELECT repo_id::uuid AS repo_id, number::bigint AS number, agent_id::uuid AS agent_id, agent_login::text AS agent_login,
   coalesce(issue_number, 0)::bigint AS issue_number, prompt::text AS prompt, base::text AS base, branch::text AS branch,
@@ -159,6 +225,108 @@ func (q *Queries) AgentTaskRunStarted(ctx context.Context, arg AgentTaskRunStart
 	var started bool
 	err := row.Scan(&started)
 	return started, err
+}
+
+const agentTaskSettings = `-- name: AgentTaskSettings :many
+SELECT label::text AS label, default_agent::text AS default_agent FROM hagane_agent_task_settings($1::uuid)
+`
+
+type AgentTaskSettingsRow struct {
+	Label        string
+	DefaultAgent string
+}
+
+func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]AgentTaskSettingsRow, error) {
+	rows, err := q.db.Query(ctx, agentTaskSettings, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskSettingsRow{}
+	for rows.Next() {
+		var i AgentTaskSettingsRow
+		if err := rows.Scan(&i.Label, &i.DefaultAgent); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentTaskTrigger = `-- name: AgentTaskTrigger :one
+SELECT hagane_agent_task_trigger($1::uuid, $2::bigint, $3::uuid, $4::uuid,
+  $5::bigint, $6::text[], $7::text[], $8::text[], $9::text,
+  $10::uuid, $11::timestamptz)::int AS made
+`
+
+type AgentTaskTriggerParams struct {
+	Enterprise uuid.UUID
+	Seq        int64
+	Repo       uuid.UUID
+	Actor      uuid.UUID
+	Issue      int64
+	Assignees  []string
+	Labels     []string
+	Mentions   []string
+	Prompt     string
+	SourceID   *uuid.UUID
+	At         time.Time
+}
+
+func (q *Queries) AgentTaskTrigger(ctx context.Context, arg AgentTaskTriggerParams) (int32, error) {
+	row := q.db.QueryRow(ctx, agentTaskTrigger,
+		arg.Enterprise,
+		arg.Seq,
+		arg.Repo,
+		arg.Actor,
+		arg.Issue,
+		arg.Assignees,
+		arg.Labels,
+		arg.Mentions,
+		arg.Prompt,
+		arg.SourceID,
+		arg.At,
+	)
+	var made int32
+	err := row.Scan(&made)
+	return made, err
+}
+
+const agentTaskUntrigger = `-- name: AgentTaskUntrigger :one
+SELECT hagane_agent_task_untrigger($1::uuid, $2::bigint, $3::uuid, $4::uuid,
+  $5::bigint, $6::text, $7::text, $8::text, $9::timestamptz)::int AS cancelled
+`
+
+type AgentTaskUntriggerParams struct {
+	Enterprise uuid.UUID
+	Seq        int64
+	Repo       uuid.UUID
+	Actor      uuid.UUID
+	Issue      int64
+	Source     string
+	Login      string
+	Label      string
+	At         time.Time
+}
+
+func (q *Queries) AgentTaskUntrigger(ctx context.Context, arg AgentTaskUntriggerParams) (int32, error) {
+	row := q.db.QueryRow(ctx, agentTaskUntrigger,
+		arg.Enterprise,
+		arg.Seq,
+		arg.Repo,
+		arg.Actor,
+		arg.Issue,
+		arg.Source,
+		arg.Login,
+		arg.Label,
+		arg.At,
+	)
+	var cancelled int32
+	err := row.Scan(&cancelled)
+	return cancelled, err
 }
 
 const agentTasks = `-- name: AgentTasks :many
@@ -461,6 +629,23 @@ func (q *Queries) ReportAgentTaskUsage(ctx context.Context, arg ReportAgentTaskU
 		arg.Cost,
 		arg.At,
 	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const setAgentTaskSettings = `-- name: SetAgentTaskSettings :one
+SELECT hagane_set_agent_task_settings($1::uuid, $2::text, $3::text)::text AS problem
+`
+
+type SetAgentTaskSettingsParams struct {
+	Repo  uuid.UUID
+	Label string
+	Agent string
+}
+
+func (q *Queries) SetAgentTaskSettings(ctx context.Context, arg SetAgentTaskSettingsParams) (string, error) {
+	row := q.db.QueryRow(ctx, setAgentTaskSettings, arg.Repo, arg.Label, arg.Agent)
 	var problem string
 	err := row.Scan(&problem)
 	return problem, err

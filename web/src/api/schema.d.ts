@@ -5770,6 +5770,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/agent-task-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the label that starts a repo's agent tasks
+         * @description Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+         */
+        get: operations["getAgentTaskSettings"];
+        /**
+         * Choose the label that starts a repo's agent tasks
+         * @description For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+         */
+        put: operations["setAgentTaskSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/agent-tasks/{task_number}": {
         parameters: {
             query?: never;
@@ -11711,6 +11739,12 @@ export interface components {
             /** @description What it did, or why it failed. */
             summary?: string;
         };
+        AgentTaskSettings: {
+            /** @description The label that starts a task; empty for none. */
+            label: string;
+            /** @description The agent it starts, by login; empty when there's no label. */
+            agent: string;
+        };
         Deployment: {
             /** Format: int64 */
             id: number;
@@ -13279,12 +13313,17 @@ export interface components {
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
+         *     agent_task_started, agent_task_finished and agent_task_pull_opened
+         *     are an agent task about the issue: data task (its number), agent and
+         *     source (assignment, mention, label or api); parent when it follows up
+         *     another task; state and reason when it finished; and pull, the pull
+         *     request it opened from its branch.
          */
         TimelineItem: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -27278,6 +27317,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAgentTaskSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setAgentTaskSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskSettings"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

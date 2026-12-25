@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152) and T2 (00155) are built; T3–T5 aren't.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155) and T3 (00161) are built; T4 and T5 aren't.
 
 ## What there is today
 
@@ -210,6 +210,18 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - The run's end ends the task, if the agent hasn't: `succeeded` when the run did, otherwise `failed` with `run <status>`. The token is revoked either way.
 - A task no workflow takes stays `queued`, for its agent to claim. `require_actions` isn't built: with no workflow, a task waits for a claim and times out in a day.
 - **Git push** (decided 2026-12-24): a running task's token works as git's password at Hagane's URL, as people's API tokens do. It's exchanged for a five-minute git token of the agent, for the task's repo alone; the agent's gitdb account is made and linked on first use, as the Actions bot's is. Over git an agent writes only under its own `agent/<login>/`, deletes included, and nobody else writes a task's branch there. Any of its tasks' branches, not only this task's: over git, gitdb's check doesn't know which token asked. An agent's own token, without a task, still gets no git.
+
+## T3 as built (00161)
+
+- **A worker follows the outbox**, as the inbox's does, from where each enterprise's outbox was when it first ran: nothing that happened before starts a task. Each event starts its tasks once, in the statement that moves the cursor. It reads `issue.opened` (its assignees and labels), `issue.assigned`, `issue.unassigned`, `issue.labeled`, `issue.unlabeled`, `issue_comment.created` (on issues and pull requests) and `pull_review.submitted` (the review's text and its line comments').
+- **Who starts one:** the event's actor must be a person (not an agent or a bot) with `repo.agenttasks.write` who can see the issue, confidential ones included. The agent must be one of the repo's org that may push to it; one that can't is passed over. Each task is made, audited (`agenttask.created`, operation `AgentTaskTrigger`) and queued for Actions (`agent_task.queued`) as the API's are.
+- **Assignment** makes a task per agent assigned to an issue, its prompt the issue's title and body then. Unassigning cancels the agent's open assignment task (reason `unassigned`). A second assignment while one is open starts nothing.
+- **Label:** `PUT /repos/{owner}/{repo}/agent-task-settings` (`label`, `agent`), for the repo's maintainers (`repo.settings.write`; agents may not), sets the label, matched without case, and the agent it starts. Taking the label off cancels the issue's open label tasks (`unlabeled`). An empty label turns it off. `GET` is for the repo's readers.
+- **Mention:** the first agent of the org that a comment or review names, outside quotes and code (as the inbox reads mentions), gets a task with the comment as its prompt and as its `source_id`. On a pull request the task is about the pull request.
+- **Follow-ups:** a mention of an agent on the pull request one of its tasks opened makes a task with that one as `parent`, on its branch and pull request, so the agent pushes there again.
+- **Linking:** a pull request opened in the repo (not from a fork) from a task's branch is that task's.
+- **The timeline:** the task's issue (or pull request, for a mention on one) shows `agent_task_started` (by whoever asked), `agent_task_finished` (its state, and the start of its reason) and `agent_task_pull_opened` (the pull request). Written by a trigger on the task, so the API's tasks show too. `agent_task_held` is T4's.
+- **Not built:** events from imports carry no outbox events, so they start nothing, as decided. An edited comment that adds a mention starts nothing.
 
 ## Slices
 

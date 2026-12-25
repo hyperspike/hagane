@@ -586,6 +586,8 @@ paths:
     $ref: paths/repo-environment-variable.yaml
   /repos/{owner}/{repo}/agent-tasks:
     $ref: paths/repo-agent-tasks.yaml
+  /repos/{owner}/{repo}/agent-task-settings:
+    $ref: paths/repo-agent-task-settings.yaml
   /repos/{owner}/{repo}/agent-tasks/{task_number}:
     $ref: paths/repo-agent-task.yaml
   /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel:
@@ -1825,6 +1827,8 @@ components:
       $ref: components/agent-tasks.yaml#/AgentTaskUsage
     CompleteAgentTask:
       $ref: components/agent-tasks.yaml#/CompleteAgentTask
+    AgentTaskSettings:
+      $ref: components/agent-tasks.yaml#/AgentTaskSettings
     Deployment:
       $ref: components/environments.yaml#/Deployment
     DeploymentState:

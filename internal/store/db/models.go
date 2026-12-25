@@ -92,6 +92,19 @@ type AgentTask struct {
 	StartedAt    *time.Time
 	FinishedAt   *time.Time
 	RunID        *int64
+	// The comment or review whose mention made it
+	SourceID *uuid.UUID
+}
+
+type AgentTaskCursor struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+}
+
+type AgentTaskSetting struct {
+	RepoID       uuid.UUID
+	Label        string
+	DefaultAgent uuid.UUID
 }
 
 type AgentTaskUsage struct {

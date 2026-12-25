@@ -10131,6 +10131,62 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-task-settings:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getAgentTaskSettings
+      summary: Get the label that starts a repo's agent tasks
+      description: Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+      tags:
+        - workloads
+      x-permission: repo.agenttasks.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setAgentTaskSettings
+      summary: Choose the label that starts a repo's agent tasks
+      description: For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+      tags:
+        - workloads
+      x-permission: repo.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agenttask.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTaskSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/agent-tasks/{task_number}:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -22331,6 +22387,19 @@ components:
           type: string
           maxLength: 4000
           description: What it did, or why it failed.
+    AgentTaskSettings:
+      type: object
+      required:
+        - label
+        - agent
+      properties:
+        label:
+          type: string
+          maxLength: 50
+          description: The label that starts a task; empty for none.
+        agent:
+          type: string
+          description: The agent it starts, by login; empty when there's no label.
     Deployment:
       type: object
       required:
@@ -25821,6 +25890,11 @@ components:
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
+        agent_task_started, agent_task_finished and agent_task_pull_opened
+        are an agent task about the issue: data task (its number), agent and
+        source (assignment, mention, label or api); parent when it follows up
+        another task; state and reason when it finished; and pull, the pull
+        request it opened from its branch.
       required:
         - id
         - kind
@@ -25879,6 +25953,9 @@ components:
             - removed_from_project
             - project_status_changed
             - converted_from_draft
+            - agent_task_started
+            - agent_task_finished
+            - agent_task_pull_opened
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -25927,6 +26004,9 @@ components:
             - TimelineRemovedFromProject
             - TimelineProjectStatusChanged
             - TimelineConvertedFromDraft
+            - TimelineAgentTaskStarted
+            - TimelineAgentTaskFinished
+            - TimelineAgentTaskPullOpened
         at:
           type: string
           format: date-time

@@ -1082,6 +1082,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunRestacks(ctx, 2*time.Second)
 	// Notifications: people's inboxes, from the outbox.
 	go srv.RunNotifications(ctx, 2*time.Second)
+	// Agent tasks: started by assigning, labelling and mentioning agents (00161).
+	go srv.RunAgentTaskTriggers(ctx, 2*time.Second)
 	// Email: those notifications, to who wants them mailed.
 	go srv.RunEmails(ctx, 10*time.Second)
 	// Actions: workflows run for pushes and pull requests.

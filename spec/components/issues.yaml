@@ -302,6 +302,11 @@ TimelineItem:
     On what was imported, assigned and unassigned have imported_assignee,
     and review_requested and review_request_removed imported_reviewer: a
     login on the forge it came from, and no user's here.
+    agent_task_started, agent_task_finished and agent_task_pull_opened
+    are an agent task about the issue: data task (its number), agent and
+    source (assignment, mention, label or api); parent when it follows up
+    another task; state and reason when it finished; and pull, the pull
+    request it opened from its branch.
   required: [id, kind, at]
   properties:
     id: {type: string, format: uuid}
@@ -313,7 +318,8 @@ TimelineItem:
              added_to_merge_queue, removed_from_merge_queue, line_commented, restacked, referenced,
              parent_added, parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added, blocked_by_removed,
              blocking_added, blocking_removed, related_added, related_removed,
-             typed, untyped, field_changed, added_to_project, removed_from_project, project_status_changed, converted_from_draft]
+             typed, untyped, field_changed, added_to_project, removed_from_project, project_status_changed, converted_from_draft,
+             agent_task_started, agent_task_finished, agent_task_pull_opened]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMadeConfidential, TimelineMadePublic, TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
@@ -324,7 +330,8 @@ TimelineItem:
                         TimelineBlockedByAdded, TimelineBlockedByRemoved, TimelineBlockingAdded, TimelineBlockingRemoved,
                         TimelineRelatedAdded, TimelineRelatedRemoved,
                         TimelineTyped, TimelineUntyped, TimelineFieldChanged, TimelineAddedToProject, TimelineRemovedFromProject,
-                        TimelineProjectStatusChanged, TimelineConvertedFromDraft]
+                        TimelineProjectStatusChanged, TimelineConvertedFromDraft,
+                        TimelineAgentTaskStarted, TimelineAgentTaskFinished, TimelineAgentTaskPullOpened]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}

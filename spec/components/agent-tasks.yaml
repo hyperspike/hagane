@@ -72,3 +72,9 @@ CompleteAgentTask:
   properties:
     success: {type: boolean}
     summary: {type: string, maxLength: 4000, description: 'What it did, or why it failed.'}
+AgentTaskSettings:
+  type: object
+  required: [label, agent]
+  properties:
+    label: {type: string, maxLength: 50, description: 'The label that starts a task; empty for none.'}
+    agent: {type: string, description: "The agent it starts, by login; empty when there's no label."}

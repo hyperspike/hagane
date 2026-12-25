@@ -279,3 +279,55 @@ func (s *Server) triggerAgentTask(ctx context.Context, svc *actions.Service, ev 
 	_, err = s.store.Queries().AgentTaskRunStarted(ctx, db.AgentTaskRunStartedParams{Task: p.Task, Run: started, At: s.now()})
 	return err
 }
+
+// agentTaskSettings is the repo's label that starts tasks, and its agent.
+func agentTaskSettings(ctx context.Context, repo uuid.UUID) (api.AgentTaskSettings, error) {
+	out := api.AgentTaskSettings{}
+	rows, err := q(ctx).AgentTaskSettings(ctx, repo)
+	if err != nil {
+		return out, internalError(err)
+	}
+	for _, r := range rows {
+		out.Label, out.Agent = r.Label, r.DefaultAgent
+	}
+	return out, nil
+}
+
+func (s *Server) GetAgentTaskSettings(ctx context.Context, _ api.GetAgentTaskSettingsRequestObject) (api.GetAgentTaskSettingsResponseObject, error) {
+	out, err := agentTaskSettings(ctx, s.repoUUID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return api.GetAgentTaskSettings200JSONResponse(out), nil
+}
+
+func (s *Server) SetAgentTaskSettings(ctx context.Context, req api.SetAgentTaskSettingsRequestObject) (api.SetAgentTaskSettingsResponseObject, error) {
+	label := strings.TrimSpace(req.Body.Label)
+	if label != "" && strings.TrimSpace(req.Body.Agent) == "" {
+		return nil, problem(http.StatusBadRequest, "invalid_request", "A label needs an agent to start.")
+	}
+	repo := s.repoUUID(ctx)
+	p, err := q(ctx).SetAgentTaskSettings(ctx, db.SetAgentTaskSettingsParams{Repo: repo, Label: label, Agent: req.Body.Agent})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	switch p {
+	case "":
+	case "forbidden":
+		return nil, problem(http.StatusForbidden, "forbidden", "Only the repo's maintainers choose this.")
+	case "agent":
+		return nil, problem(http.StatusBadRequest, "invalid_request", "The agent must be one of the org's agents.")
+	case "agent_cannot_write":
+		return nil, problem(http.StatusBadRequest, "invalid_request", "The agent must be able to push to the repo.")
+	default:
+		return nil, internalError(nil)
+	}
+	out, err := agentTaskSettings(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	st := stateFrom(ctx)
+	st.resource = "repo:" + repo.String()
+	st.detail = map[string]any{"label": out.Label, "agent": out.Agent}
+	return api.SetAgentTaskSettings200JSONResponse(out), nil
+}

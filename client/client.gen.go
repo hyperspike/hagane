@@ -3217,6 +3217,9 @@ func (e TierPathsTier) Valid() bool {
 const (
 	TimelineAddedToMergeQueue     TimelineItemKind = "added_to_merge_queue"
 	TimelineAddedToProject        TimelineItemKind = "added_to_project"
+	TimelineAgentTaskFinished     TimelineItemKind = "agent_task_finished"
+	TimelineAgentTaskPullOpened   TimelineItemKind = "agent_task_pull_opened"
+	TimelineAgentTaskStarted      TimelineItemKind = "agent_task_started"
 	TimelineAssigned              TimelineItemKind = "assigned"
 	TimelineAutoMergeDisabled     TimelineItemKind = "auto_merge_disabled"
 	TimelineAutoMergeEnabled      TimelineItemKind = "auto_merge_enabled"
@@ -3270,6 +3273,12 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineAddedToMergeQueue:
 		return true
 	case TimelineAddedToProject:
+		return true
+	case TimelineAgentTaskFinished:
+		return true
+	case TimelineAgentTaskPullOpened:
+		return true
+	case TimelineAgentTaskStarted:
 		return true
 	case TimelineAssigned:
 		return true
@@ -5310,6 +5319,15 @@ type AgentTaskState string
 type AgentTaskPage struct {
 	Items      []AgentTask `json:"items"`
 	NextCursor *string     `json:"next_cursor,omitempty"`
+}
+
+// AgentTaskSettings defines model for AgentTaskSettings.
+type AgentTaskSettings struct {
+	// Agent The agent it starts, by login; empty when there's no label.
+	Agent string `json:"agent"`
+
+	// Label The label that starts a task; empty for none.
+	Label string `json:"label"`
 }
 
 // AgentTaskUsage defines model for AgentTaskUsage.
@@ -12594,6 +12612,11 @@ type TierThresholdsFrom struct {
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
+// agent_task_started, agent_task_finished and agent_task_pull_opened
+// are an agent task about the issue: data task (its number), agent and
+// source (assignment, mention, label or api); parent when it follows up
+// another task; state and reason when it finished; and pull, the pull
+// request it opened from its branch.
 type TimelineItem struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor   *PrincipalRef      `json:"actor,omitempty"`
@@ -16193,6 +16216,9 @@ type PutRepoVariableJSONRequestBody = PutActionsVariable
 
 // DispatchWorkflowJSONRequestBody defines body for DispatchWorkflow for application/json ContentType.
 type DispatchWorkflowJSONRequestBody = DispatchWorkflow
+
+// SetAgentTaskSettingsJSONRequestBody defines body for SetAgentTaskSettings for application/json ContentType.
+type SetAgentTaskSettingsJSONRequestBody = AgentTaskSettings
 
 // CreateRepoAgentTaskJSONRequestBody defines body for CreateRepoAgentTask for application/json ContentType.
 type CreateRepoAgentTaskJSONRequestBody = CreateAgentTask
@@ -19863,6 +19889,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentTaskSettings Get the label that starts a repo's agent tasks
+	//
+	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
+	GetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentTaskSettingsWithBody Choose the label that starts a repo's agent tasks
+	//
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+	SetAgentTaskSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentTaskSettings Choose the label that starts a repo's agent tasks
+	//
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+	SetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, body SetAgentTaskSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoAgentTasks List the repo's agent tasks
 	//
@@ -30212,6 +30263,61 @@ func (c *Client) EnableWorkflow(ctx context.Context, owner OwnerParam, repo Repo
 // Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepoActivityRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentTaskSettings Get the label that starts a repo's agent tasks
+//
+// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
+func (c *Client) GetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentTaskSettingsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentTaskSettingsWithBody Choose the label that starts a repo's agent tasks
+//
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+func (c *Client) SetAgentTaskSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentTaskSettingsRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentTaskSettings Choose the label that starts a repo's agent tasks
+//
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+func (c *Client) SetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, body SetAgentTaskSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentTaskSettingsRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -52102,6 +52208,101 @@ func NewListRepoActivityRequest(server string, owner OwnerParam, repo RepoParam,
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetAgentTaskSettingsRequest constructs an http.Request for the GetAgentTaskSettings method
+func NewGetAgentTaskSettingsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-task-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetAgentTaskSettingsRequest calls the generic SetAgentTaskSettings builder with application/json body
+func NewSetAgentTaskSettingsRequest(server string, owner OwnerParam, repo RepoParam, body SetAgentTaskSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentTaskSettingsRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewSetAgentTaskSettingsRequestWithBody constructs an http.Request for the SetAgentTaskSettings method, with any body, and a specified content type
+func NewSetAgentTaskSettingsRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-task-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -74744,6 +74945,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error)
 
+	// GetAgentTaskSettingsWithResponse Get the label that starts a repo's agent tasks
+	//
+	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
+	GetAgentTaskSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetAgentTaskSettingsResponse, error)
+
+	// SetAgentTaskSettingsWithBodyWithResponse Choose the label that starts a repo's agent tasks
+	//
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+	SetAgentTaskSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentTaskSettingsResponse, error)
+
+	// SetAgentTaskSettingsWithResponse Choose the label that starts a repo's agent tasks
+	//
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+	SetAgentTaskSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetAgentTaskSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentTaskSettingsResponse, error)
+
 	// ListRepoAgentTasksWithResponse List the repo's agent tasks
 	//
 	// Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
@@ -94639,6 +94867,130 @@ func (r ListRepoActivityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListRepoActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentTaskSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTaskSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentTaskSettingsResponse) GetJSON200() *AgentTaskSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAgentTaskSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentTaskSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentTaskSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentTaskSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentTaskSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentTaskSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAgentTaskSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentTaskSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentTaskSettingsResponse) GetJSON200() *AgentTaskSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetAgentTaskSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetAgentTaskSettingsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetAgentTaskSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentTaskSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentTaskSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentTaskSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentTaskSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentTaskSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -118288,6 +118640,51 @@ func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, 
 	return ParseListRepoActivityResponse(rsp)
 }
 
+// GetAgentTaskSettingsWithResponse Get the label that starts a repo's agent tasks
+//
+// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
+func (c *ClientWithResponses) GetAgentTaskSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetAgentTaskSettingsResponse, error) {
+	rsp, err := c.GetAgentTaskSettings(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentTaskSettingsResponse(rsp)
+}
+
+// SetAgentTaskSettingsWithBodyWithResponse Choose the label that starts a repo's agent tasks
+//
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+func (c *ClientWithResponses) SetAgentTaskSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentTaskSettingsResponse, error) {
+	rsp, err := c.SetAgentTaskSettingsWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentTaskSettingsResponse(rsp)
+}
+
+// SetAgentTaskSettingsWithResponse Choose the label that starts a repo's agent tasks
+//
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
+func (c *ClientWithResponses) SetAgentTaskSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetAgentTaskSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentTaskSettingsResponse, error) {
+	rsp, err := c.SetAgentTaskSettings(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentTaskSettingsResponse(rsp)
+}
+
 // ListRepoAgentTasksWithResponse List the repo's agent tasks
 //
 // Newest first. A task is a piece of work asked of one of the org's agents: its issue or prompt, who asked, its branch (agent/<login>/<number>), its state and, for whoever asked, the agent's human and the org's owners, what it cost.
@@ -136509,6 +136906,100 @@ func ParseListRepoActivityResponse(rsp *http.Response) (*ListRepoActivityRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentTaskSettingsResponse parses an HTTP response from a GetAgentTaskSettingsWithResponse call
+func ParseGetAgentTaskSettingsResponse(rsp *http.Response) (*GetAgentTaskSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentTaskSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTaskSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentTaskSettingsResponse parses an HTTP response from a SetAgentTaskSettingsWithResponse call
+func ParseSetAgentTaskSettingsResponse(rsp *http.Response) (*SetAgentTaskSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentTaskSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentTaskSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

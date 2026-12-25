@@ -65,3 +65,27 @@ SELECT hagane_agent_gitdb(sqlc.arg(agent)::uuid, sqlc.arg(gitdb_id)::bigint, sql
 
 -- name: GitdbAgentLogin :one
 SELECT hagane_gitdb_agent_login(sqlc.arg(principal)::bigint)::text AS login;
+
+-- name: AgentTaskSettings :many
+SELECT label::text AS label, default_agent::text AS default_agent FROM hagane_agent_task_settings(sqlc.arg(repo)::uuid);
+
+-- name: SetAgentTaskSettings :one
+SELECT hagane_set_agent_task_settings(sqlc.arg(repo)::uuid, sqlc.arg(label)::text, sqlc.arg(agent)::text)::text AS problem;
+
+-- name: AgentTaskEvents :many
+SELECT x.enterprise_id::uuid AS enterprise_id, x.seq::bigint AS seq, x.type::text AS type,
+  coalesce(x.repo_id, '00000000-0000-0000-0000-000000000000')::uuid AS repo_id, coalesce(x.actor_id, '00000000-0000-0000-0000-000000000000')::uuid AS actor_id,
+  coalesce(x.payload, 'null'::jsonb)::jsonb AS payload, x.at::timestamptz AS at
+FROM hagane_agent_task_events(sqlc.arg(types)::text[], sqlc.arg(lim)::int) AS x;
+
+-- name: AgentTaskAdvance :one
+SELECT hagane_agent_task_advance(sqlc.arg(enterprise)::uuid, sqlc.arg(upto)::bigint)::boolean AS moved;
+
+-- name: AgentTaskTrigger :one
+SELECT hagane_agent_task_trigger(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
+  sqlc.arg(issue)::bigint, sqlc.arg(assignees)::text[], sqlc.arg(labels)::text[], sqlc.arg(mentions)::text[], sqlc.arg(prompt)::text,
+  sqlc.narg(source_id)::uuid, sqlc.arg(at)::timestamptz)::int AS made;
+
+-- name: AgentTaskUntrigger :one
+SELECT hagane_agent_task_untrigger(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
+  sqlc.arg(issue)::bigint, sqlc.arg(source)::text, sqlc.arg(login)::text, sqlc.arg(label)::text, sqlc.arg(at)::timestamptz)::int AS cancelled;

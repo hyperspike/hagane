@@ -1,0 +1,45 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getAgentTaskSettings
+  summary: Get the label that starts a repo's agent tasks
+  description: >-
+    Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+  tags: [workloads]
+  x-permission: repo.agenttasks.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTaskSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setAgentTaskSettings
+  summary: Choose the label that starts a repo's agent tasks
+  description: >-
+    For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+  tags: [workloads]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agenttask.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AgentTaskSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentTaskSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
