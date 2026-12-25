@@ -67,10 +67,16 @@ SELECT hagane_agent_gitdb(sqlc.arg(agent)::uuid, sqlc.arg(gitdb_id)::bigint, sql
 SELECT hagane_gitdb_agent_login(sqlc.arg(principal)::bigint)::text AS login;
 
 -- name: AgentTaskSettings :many
-SELECT label::text AS label, default_agent::text AS default_agent FROM hagane_agent_task_settings(sqlc.arg(repo)::uuid);
+SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions
+FROM hagane_agent_task_settings(sqlc.arg(repo)::uuid);
 
 -- name: SetAgentTaskSettings :one
-SELECT hagane_set_agent_task_settings(sqlc.arg(repo)::uuid, sqlc.arg(label)::text, sqlc.arg(agent)::text)::text AS problem;
+SELECT hagane_set_agent_task_settings(sqlc.arg(repo)::uuid, sqlc.arg(label)::text, sqlc.arg(agent)::text,
+  sqlc.narg(require_actions)::boolean)::text AS problem;
+
+-- name: AgentTaskNoWorkflow :one
+-- Fails a queued task no workflow took, where its repo requires Actions.
+SELECT hagane_agent_task_no_workflow(sqlc.arg(task)::uuid, sqlc.arg(at)::timestamptz)::boolean AS failed;
 
 -- name: AgentTaskEvents :many
 SELECT x.enterprise_id::uuid AS enterprise_id, x.seq::bigint AS seq, x.type::text AS type,

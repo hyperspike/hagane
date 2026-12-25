@@ -78,6 +78,12 @@ AgentTaskSettings:
   properties:
     label: {type: string, maxLength: 50, description: 'The label that starts a task; empty for none.'}
     agent: {type: string, description: "The agent it starts, by login; empty when there's no label."}
+    require_actions:
+      type: boolean
+      x-go-type-skip-optional-pointer: false
+      description: >-
+        Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can't claim one
+        itself. Always in a response; a PUT without it keeps it as it is.
 AgentBudgets:
   type: object
   required: [monthly_cost, max_running, spent]

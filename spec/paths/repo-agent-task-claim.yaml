@@ -6,7 +6,7 @@ post:
   operationId: claimRepoAgentTask
   summary: Claim a queued agent task
   description: >-
-    For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+    For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
   tags: [workloads]
   x-permission: repo.agenttasks.read
   x-surface: both

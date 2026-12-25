@@ -5514,6 +5514,9 @@ type AgentTaskSettings struct {
 
 	// Label The label that starts a task; empty for none.
 	Label string `json:"label"`
+
+	// RequireActions Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can't claim one itself. Always in a response; a PUT without it keeps it as it is.
+	RequireActions *bool `json:"require_actions,omitempty"`
 }
 
 // AgentTaskUsage defines model for AgentTaskUsage.
@@ -20659,25 +20662,25 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetAgentTaskSettings Get the label that starts a repo's agent tasks
+	// GetAgentTaskSettings Get a repo's agent-task settings
 	//
-	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
 	GetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SetAgentTaskSettingsWithBody Choose the label that starts a repo's agent tasks
+	// SetAgentTaskSettingsWithBody Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
 	SetAgentTaskSettingsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SetAgentTaskSettings Choose the label that starts a repo's agent tasks
+	// SetAgentTaskSettings Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -20723,7 +20726,7 @@ type ClientInterface interface {
 
 	// ClaimRepoAgentTaskWithBody Claim a queued agent task
 	//
-	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -20732,7 +20735,7 @@ type ClientInterface interface {
 
 	// ClaimRepoAgentTask Claim a queued agent task
 	//
-	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -31506,9 +31509,9 @@ func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo Re
 	return c.Client.Do(req)
 }
 
-// GetAgentTaskSettings Get the label that starts a repo's agent tasks
+// GetAgentTaskSettings Get a repo's agent-task settings
 //
-// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
 //
 // Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
 func (c *Client) GetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -31523,9 +31526,9 @@ func (c *Client) GetAgentTaskSettings(ctx context.Context, owner OwnerParam, rep
 	return c.Client.Do(req)
 }
 
-// SetAgentTaskSettingsWithBody Choose the label that starts a repo's agent tasks
+// SetAgentTaskSettingsWithBody Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 //
 // Takes any type of body and a specified content type.
 //
@@ -31542,9 +31545,9 @@ func (c *Client) SetAgentTaskSettingsWithBody(ctx context.Context, owner OwnerPa
 	return c.Client.Do(req)
 }
 
-// SetAgentTaskSettings Choose the label that starts a repo's agent tasks
+// SetAgentTaskSettings Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -31650,7 +31653,7 @@ func (c *Client) CancelRepoAgentTask(ctx context.Context, owner OwnerParam, repo
 
 // ClaimRepoAgentTaskWithBody Claim a queued agent task
 //
-// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 //
 // Takes any type of body and a specified content type.
 //
@@ -31669,7 +31672,7 @@ func (c *Client) ClaimRepoAgentTaskWithBody(ctx context.Context, owner OwnerPara
 
 // ClaimRepoAgentTask Claim a queued agent task
 //
-// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -78481,27 +78484,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error)
 
-	// GetAgentTaskSettingsWithResponse Get the label that starts a repo's agent tasks
+	// GetAgentTaskSettingsWithResponse Get a repo's agent-task settings
 	//
-	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
 	GetAgentTaskSettingsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetAgentTaskSettingsResponse, error)
 
-	// SetAgentTaskSettingsWithBodyWithResponse Choose the label that starts a repo's agent tasks
+	// SetAgentTaskSettingsWithBodyWithResponse Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/agent-task-settings (the `SetAgentTaskSettings` operationId).
 	SetAgentTaskSettingsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentTaskSettingsResponse, error)
 
-	// SetAgentTaskSettingsWithResponse Choose the label that starts a repo's agent tasks
+	// SetAgentTaskSettingsWithResponse Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -78553,7 +78556,7 @@ type ClientWithResponsesInterface interface {
 
 	// ClaimRepoAgentTaskWithBodyWithResponse Claim a queued agent task
 	//
-	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -78562,7 +78565,7 @@ type ClientWithResponsesInterface interface {
 
 	// ClaimRepoAgentTaskWithResponse Claim a queued agent task
 	//
-	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+	// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -124410,9 +124413,9 @@ func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, 
 	return ParseListRepoActivityResponse(rsp)
 }
 
-// GetAgentTaskSettingsWithResponse Get the label that starts a repo's agent tasks
+// GetAgentTaskSettingsWithResponse Get a repo's agent-task settings
 //
-// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -124425,9 +124428,9 @@ func (c *ClientWithResponses) GetAgentTaskSettingsWithResponse(ctx context.Conte
 	return ParseGetAgentTaskSettingsResponse(rsp)
 }
 
-// SetAgentTaskSettingsWithBodyWithResponse Choose the label that starts a repo's agent tasks
+// SetAgentTaskSettingsWithBodyWithResponse Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -124440,9 +124443,9 @@ func (c *ClientWithResponses) SetAgentTaskSettingsWithBodyWithResponse(ctx conte
 	return ParseSetAgentTaskSettingsResponse(rsp)
 }
 
-// SetAgentTaskSettingsWithResponse Choose the label that starts a repo's agent tasks
+// SetAgentTaskSettingsWithResponse Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -124530,7 +124533,7 @@ func (c *ClientWithResponses) CancelRepoAgentTaskWithResponse(ctx context.Contex
 
 // ClaimRepoAgentTaskWithBodyWithResponse Claim a queued agent task
 //
-// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -124545,7 +124548,7 @@ func (c *ClientWithResponses) ClaimRepoAgentTaskWithBodyWithResponse(ctx context
 
 // ClaimRepoAgentTaskWithResponse Claim a queued agent task
 //
-// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+// For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

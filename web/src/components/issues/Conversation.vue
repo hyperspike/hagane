@@ -227,6 +227,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           <span v-else-if="item.kind === 'agent_task_finished'">
             {{ ended[str(item, "state")] ?? "ended" }} <RouterLink :to="agentTaskLink(repo, taskNo(item))">task #{{ taskNo(item) }}</RouterLink>
             <template v-if="str(item, 'reason') === 'budget'"> (over its budget)</template>
+            <template v-else-if="str(item, 'reason') === 'no_workflow'"> (no workflow takes it)</template>
           </span>
           <template v-else-if="item.kind === 'override_started'">
             <span>started an emergency override of this repository's rules, until <time :datetime="str(item, 'ends_at')">{{ absoluteTime(str(item, "ends_at")) }}</time>: <q>{{ str(item, "reason") }}</q></span>

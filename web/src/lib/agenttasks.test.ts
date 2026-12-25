@@ -27,5 +27,6 @@ test("states and reasons", () => {
   assert.match(reasonText("held", "budget"), /monthly budget/);
   assert.match(reasonText("held", "concurrency"), /at once/);
   assert.match(reasonText("failed", "budget"), /over its cap/);
+  assert.match(reasonText("failed", "no_workflow"), /only on Actions/);
   assert.equal(reasonText("succeeded", "Fixed the null check."), "Fixed the null check.");
 });

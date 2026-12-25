@@ -6180,13 +6180,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the label that starts a repo's agent tasks
-         * @description Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.
+         * Get a repo's agent-task settings
+         * @description Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
          */
         get: operations["getAgentTaskSettings"];
         /**
-         * Choose the label that starts a repo's agent tasks
-         * @description For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns it off.
+         * Choose a repo's agent-task settings
+         * @description For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
          */
         put: operations["setAgentTaskSettings"];
         post?: never;
@@ -6259,7 +6259,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a queued agent task
-         * @description For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.
+         * @description For the task's agent, with its own token: the task runs, and gets a token of its own (run task:<id>), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).
          */
         post: operations["claimRepoAgentTask"];
         delete?: never;
@@ -12548,6 +12548,8 @@ export interface components {
             label: string;
             /** @description The agent it starts, by login; empty when there's no label. */
             agent: string;
+            /** @description Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can't claim one itself. Always in a response; a PUT without it keeps it as it is. */
+            require_actions?: boolean;
         };
         AgentBudgets: {
             /**

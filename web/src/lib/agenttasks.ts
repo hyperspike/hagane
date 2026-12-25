@@ -46,6 +46,8 @@ export function reasonText(state: string, reason: string): string {
       return "Cancelled: the agent was unassigned.";
     case "unlabeled":
       return "Cancelled: the label was taken off.";
+    case "no_workflow":
+      return "Failed: the repo runs tasks only on Actions, and none of its workflows takes this agent's tasks.";
   }
   return reason;
 }

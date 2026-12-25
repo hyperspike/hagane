@@ -284,6 +284,23 @@ func (q *Queries) AgentTaskLimits(ctx context.Context, agents []uuid.UUID) ([]Ag
 	return items, nil
 }
 
+const agentTaskNoWorkflow = `-- name: AgentTaskNoWorkflow :one
+SELECT hagane_agent_task_no_workflow($1::uuid, $2::timestamptz)::boolean AS failed
+`
+
+type AgentTaskNoWorkflowParams struct {
+	Task uuid.UUID
+	At   time.Time
+}
+
+// Fails a queued task no workflow took, where its repo requires Actions.
+func (q *Queries) AgentTaskNoWorkflow(ctx context.Context, arg AgentTaskNoWorkflowParams) (bool, error) {
+	row := q.db.QueryRow(ctx, agentTaskNoWorkflow, arg.Task, arg.At)
+	var failed bool
+	err := row.Scan(&failed)
+	return failed, err
+}
+
 const agentTaskRunStarted = `-- name: AgentTaskRunStarted :one
 SELECT hagane_agent_task_run_started($1::uuid, $2::bigint, $3::timestamptz)::boolean AS started
 `
@@ -302,12 +319,14 @@ func (q *Queries) AgentTaskRunStarted(ctx context.Context, arg AgentTaskRunStart
 }
 
 const agentTaskSettings = `-- name: AgentTaskSettings :many
-SELECT label::text AS label, default_agent::text AS default_agent FROM hagane_agent_task_settings($1::uuid)
+SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions
+FROM hagane_agent_task_settings($1::uuid)
 `
 
 type AgentTaskSettingsRow struct {
-	Label        string
-	DefaultAgent string
+	Label          string
+	DefaultAgent   string
+	RequireActions bool
 }
 
 func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]AgentTaskSettingsRow, error) {
@@ -319,7 +338,7 @@ func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]Agen
 	items := []AgentTaskSettingsRow{}
 	for rows.Next() {
 		var i AgentTaskSettingsRow
-		if err := rows.Scan(&i.Label, &i.DefaultAgent); err != nil {
+		if err := rows.Scan(&i.Label, &i.DefaultAgent, &i.RequireActions); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -834,17 +853,24 @@ func (q *Queries) SetAgentTaskLimits(ctx context.Context, arg SetAgentTaskLimits
 }
 
 const setAgentTaskSettings = `-- name: SetAgentTaskSettings :one
-SELECT hagane_set_agent_task_settings($1::uuid, $2::text, $3::text)::text AS problem
+SELECT hagane_set_agent_task_settings($1::uuid, $2::text, $3::text,
+  $4::boolean)::text AS problem
 `
 
 type SetAgentTaskSettingsParams struct {
-	Repo  uuid.UUID
-	Label string
-	Agent string
+	Repo           uuid.UUID
+	Label          string
+	Agent          string
+	RequireActions *bool
 }
 
 func (q *Queries) SetAgentTaskSettings(ctx context.Context, arg SetAgentTaskSettingsParams) (string, error) {
-	row := q.db.QueryRow(ctx, setAgentTaskSettings, arg.Repo, arg.Label, arg.Agent)
+	row := q.db.QueryRow(ctx, setAgentTaskSettings,
+		arg.Repo,
+		arg.Label,
+		arg.Agent,
+		arg.RequireActions,
+	)
 	var problem string
 	err := row.Scan(&problem)
 	return problem, err

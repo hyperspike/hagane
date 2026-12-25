@@ -75,6 +75,8 @@ func taskProblem(p string) error {
 		return problem(http.StatusForbidden, "forbidden", "Only the task's agent does this, and after claiming it, only with the task's token.")
 	case "state":
 		return problem(http.StatusConflict, "conflict", "The task isn't in a state this applies to.")
+	case "actions_only":
+		return problem(http.StatusConflict, "conflict", "The repo runs its agent tasks only on Actions (require_actions).")
 	}
 	return internalError(nil)
 }
@@ -256,8 +258,11 @@ func (s *Server) triggerAgentTask(ctx context.Context, svc *actions.Service, ev 
 	key := RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}
 	defaultTip := s.lazyTip(ctx, key, ev.DefaultBranch)
 	tip, err := defaultTip()
-	if err != nil || tip == "" {
+	if err != nil {
 		return err
+	}
+	if tip == "" {
+		return s.noWorkflow(ctx, p.Task)
 	}
 	task := map[string]any{"number": r.Number, "agent": r.AgentLogin, "requested_by": r.RequestedBy, "prompt": r.Prompt,
 		"base": r.Base, "branch": r.Branch}
@@ -279,21 +284,30 @@ func (s *Server) triggerAgentTask(ctx context.Context, svc *actions.Service, ev 
 		return err
 	}
 	if started == 0 {
-		return nil
+		return s.noWorkflow(ctx, p.Task)
 	}
 	_, err = s.store.Queries().AgentTaskRunStarted(ctx, db.AgentTaskRunStartedParams{Task: p.Task, Run: started, At: s.now()})
 	return err
 }
 
-// agentTaskSettings is the repo's label that starts tasks, and its agent.
+// noWorkflow fails queued task id, which no workflow took, if its repo
+// requires Actions (00170); otherwise it waits for its agent's claim.
+func (s *Server) noWorkflow(ctx context.Context, id uuid.UUID) error {
+	_, err := s.store.Queries().AgentTaskNoWorkflow(ctx, db.AgentTaskNoWorkflowParams{Task: id, At: s.now()})
+	return err
+}
+
+// agentTaskSettings is the repo's label that starts tasks, its agent, and
+// whether tasks must run on Actions.
 func agentTaskSettings(ctx context.Context, repo uuid.UUID) (api.AgentTaskSettings, error) {
-	out := api.AgentTaskSettings{}
+	req := false
+	out := api.AgentTaskSettings{RequireActions: &req}
 	rows, err := q(ctx).AgentTaskSettings(ctx, repo)
 	if err != nil {
 		return out, internalError(err)
 	}
 	for _, r := range rows {
-		out.Label, out.Agent = r.Label, r.DefaultAgent
+		out.Label, out.Agent, req = r.Label, r.DefaultAgent, r.RequireActions
 	}
 	return out, nil
 }
@@ -312,7 +326,8 @@ func (s *Server) SetAgentTaskSettings(ctx context.Context, req api.SetAgentTaskS
 		return nil, problem(http.StatusBadRequest, "invalid_request", "A label needs an agent to start.")
 	}
 	repo := s.repoUUID(ctx)
-	p, err := q(ctx).SetAgentTaskSettings(ctx, db.SetAgentTaskSettingsParams{Repo: repo, Label: label, Agent: req.Body.Agent})
+	p, err := q(ctx).SetAgentTaskSettings(ctx, db.SetAgentTaskSettingsParams{Repo: repo, Label: label, Agent: req.Body.Agent,
+		RequireActions: req.Body.RequireActions})
 	if err != nil {
 		return nil, internalError(err)
 	}

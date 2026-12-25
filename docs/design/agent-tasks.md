@@ -8,7 +8,7 @@ Roadmap item 7. An **agent task** is one resource for a piece of agent work:
 
 GitHub's cloud agent and GitLab's Duo flows both have such a thing. Ours is the governed version: every step goes through the policy Hagane already enforces on agents, and budgets are enforced, not only shown.
 
-Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161), T4 (00162) and T5 (the SPA) are all on main.
+Status: the four questions below were answered on 2026-12-24 (see [Decided](#decided)). T1 (00152), T2 (00155), T3 (00161), T4 (00162) and T5 (the SPA) are all on main; `require_actions` (00170) is built.
 
 ## What there is today
 
@@ -208,7 +208,7 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - `github.event.agent_task` carries its number, agent, requester, prompt, issue, base and branch. For a confidential issue it carries `confidential: true` and no issue number, since the run's payload and logs are for the repo's readers; the agent reads the task and the issue through the API with its token.
 - The first of the run's jobs that a runner takes gets `HAGANE_AGENT_TOKEN`: the task's token (run `task:<id>`, narrowed to the repo, the agent's own permissions as capped by its human, for 6 hours, the longest a job runs). Only one job gets it, so a workflow for agent tasks should run the agent in one job.
 - The run's end ends the task, if the agent hasn't: `succeeded` when the run did, otherwise `failed` with `run <status>`. The token is revoked either way.
-- A task no workflow takes stays `queued`, for its agent to claim. `require_actions` isn't built: with no workflow, a task waits for a claim and times out in a day.
+- A task no workflow takes stays `queued`, for its agent to claim, and times out in a day if it isn't. `require_actions` came later (00170, below).
 - **Git push** (decided 2026-12-24): a running task's token works as git's password at Hagane's URL, as people's API tokens do. It's exchanged for a five-minute git token of the agent, for the task's repo alone; the agent's gitdb account is made and linked on first use, as the Actions bot's is. Over git an agent writes only under its own `agent/<login>/`, deletes included, and nobody else writes a task's branch there. Any of its tasks' branches, not only this task's: over git, gitdb's check doesn't know which token asked. An agent's own token, without a task, still gets no git.
 
 ## T3 as built (00161)
@@ -236,6 +236,13 @@ Eleven operations. The agent's own calls (`claim`, `usage`, `complete`) are `x-a
 - **Metrics:** `hagane_agent_task_budget_ended_total` and `hagane_agent_tasks_held{reason}` (set at housekeeping), with the alerts `HaganeAgentTasksOverBudget` and `HaganeAgentTasksHeldForBudget`.
 - **The timeline:** a task made held shows `agent_task_held` (with its reason), then `agent_task_started` when it goes.
 - **Not built:** `GET /orgs/{org}/agent-tasks` (every repo's tasks, for owners), and an agent's human seeing its agent's totals. Usage is for the org's owners only.
+
+## require_actions as built (00170)
+
+- A repo's maintainers turn it on with `require_actions` in `PUT .../agent-task-settings`, beside the label or without one; a PUT that leaves it out keeps it, and the settings always say it. The SPA has it under Settings › Agent tasks.
+- Where it's on, a task that no workflow takes when it's queued fails at once with reason `no_workflow`: there's no `on: agent_task` workflow on the default branch for its agent, or no default branch yet. The failure is audited (`agenttask.failed`) and shows on the task's issue. A held task is checked when it's released, as any queued one is.
+- Its agent can't claim a task there (409), so every task runs on Actions, under the trusted-workflow policy.
+- If Actions' trigger worker isn't running, nothing checks: a task waits, and times out in a day as before.
 
 ## T5 as built (the SPA)
 

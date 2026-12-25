@@ -942,7 +942,7 @@
   {
     "name": "claim_repo_agent_task",
     "title": "Claim a queued agent task",
-    "description": "Claim a queued agent task. For the task's agent, with its own token: the task runs, and gets a token of its own (run task:\u003cid\u003e), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued.",
+    "description": "Claim a queued agent task. For the task's agent, with its own token: the task runs, and gets a token of its own (run task:\u003cid\u003e), narrowed to the repo and to what the claiming token may do, for at most 8 hours. Report usage and complete the task with it. 403 for any other caller; 409 when it isn't queued, or the repo requires tasks to run on Actions (require_actions).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -5252,8 +5252,8 @@
   },
   {
     "name": "get_agent_task_settings",
-    "title": "Get the label that starts a repo's agent tasks",
-    "description": "Get the label that starts a repo's agent tasks. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none.",
+    "title": "Get a repo's agent-task settings",
+    "description": "Get a repo's agent-task settings. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

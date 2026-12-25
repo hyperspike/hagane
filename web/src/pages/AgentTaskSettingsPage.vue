@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings › Agent tasks: the label that starts a task, and the agent it
-// starts. Adding the label to an issue asks the agent to work on it;
+// starts; and whether tasks must run on Actions (require_actions). Adding the label to an issue asks the agent to work on it;
 // taking it off cancels the task. For the repo's maintainers.
 import { computed, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
@@ -16,13 +16,15 @@ const settings = useLoad(
   () => `${path.value.owner}/${path.value.repo}#agent-task-settings`,
   () => call(api.GET("/repos/{owner}/{repo}/agent-task-settings", { params: { path: path.value } })),
 );
-const form = reactive({ label: "", agent: "" });
-watch(() => settings.data, (s) => s && Object.assign(form, { label: s.label, agent: s.agent }), { immediate: true });
+const form = reactive({ label: "", agent: "", requireActions: false });
+watch(() => settings.data, (s) => s && Object.assign(form, { label: s.label, agent: s.agent, requireActions: !!s.require_actions }), { immediate: true });
 const busy = ref(false);
 const error = ref("");
 const saved = ref(false);
 async function save(off = false) {
-  const body = off ? { label: "", agent: "" } : { label: form.label.trim(), agent: form.agent.trim() };
+  const body = off
+    ? { label: "", agent: "", require_actions: form.requireActions }
+    : { label: form.label.trim(), agent: form.agent.trim(), require_actions: form.requireActions };
   if (body.label && !body.agent) return void (error.value = "Name the agent the label starts.");
   busy.value = true;
   error.value = "";
@@ -62,9 +64,19 @@ async function save(off = false) {
           </div>
         </div>
         <p class="small secondary">The label is matched without case. The agent must be one of the org's that may push here.</p>
+        <label class="check">
+          <input v-model="form.requireActions" type="checkbox" />
+          <span>
+            <strong>Run tasks only on Actions</strong>
+            <span class="small secondary block">
+              A task none of the default branch's workflows takes (<span class="mono">on: agent_task</span>) fails at once, and agents can't claim tasks to run
+              elsewhere. Without it, such a task waits a day for its agent to claim it.
+            </span>
+          </span>
+        </label>
         <div class="field-row">
           <button type="submit" class="btn btn-primary">Save</button>
-          <button v-if="settings.data.label" type="button" class="btn" @click="save(true)">Turn off</button>
+          <button v-if="settings.data.label" type="button" class="btn" @click="save(true)">Turn the label off</button>
           <span v-if="saved" class="small text-success" role="status">Saved.</span>
         </div>
         <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
@@ -108,5 +120,19 @@ async function save(off = false) {
 .grow {
   flex: 1;
   min-width: 0;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.check input {
+  margin-top: 3px;
+}
+
+.block {
+  display: block;
 }
 </style>

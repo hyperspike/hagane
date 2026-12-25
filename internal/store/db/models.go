@@ -118,9 +118,10 @@ type AgentTaskLimit struct {
 }
 
 type AgentTaskSetting struct {
-	RepoID       uuid.UUID
-	Label        string
-	DefaultAgent uuid.UUID
+	RepoID         uuid.UUID
+	Label          string
+	DefaultAgent   *uuid.UUID
+	RequireActions bool
 }
 
 type AgentTaskSpend struct {
