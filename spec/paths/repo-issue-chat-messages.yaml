@@ -1,0 +1,63 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listIssueChatMessages
+  summary: Read an issue's chat thread
+  description: |
+    Oldest first. Without before or after, the newest messages; before pos,
+    the ones before it (older); after pos, the ones after it (newer).
+    409 chat_off when the org's chat is off.
+  tags: [chat]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+    - name: before
+      in: query
+      schema: {type: integer, format: int64, minimum: 1}
+    - name: after
+      in: query
+      schema: {type: integer, format: int64, minimum: 0}
+  responses:
+    '200':
+      description: A page of messages.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatMessagePage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createIssueChatMessage
+  summary: Write in an issue's chat thread
+  description: |
+    Commenting's permission. 409 locked on a locked issue unless you can
+    triage, archived on an archived repo, chat_off when the org's chat is off.
+    Closing keywords in chat close nothing: chat is not the record.
+  tags: [chat]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: chat.message.created}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateChatMessage'}
+  responses:
+    '201':
+      description: Posted.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatMessage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

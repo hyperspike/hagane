@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getIssueChat
+  summary: See an issue's chat thread
+  description: |
+    Its conversation id, which streamChat follows, how far you have read it,
+    and what you may do in it. A pull request is an issue here too. enabled
+    is false when the org's chat is off; the thread then can't be read.
+  tags: [chat]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The thread.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatThread'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

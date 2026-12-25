@@ -20,7 +20,7 @@ provideOrg({ login, org, can });
 
 const sections = computed(() =>
   [
-    { key: "", label: "General", icon: "gear", show: can("org.delete") || can("org.profile.write") || can("org.email.write") },
+    { key: "", label: "General", icon: "gear", show: can("org.delete") || can("org.profile.write") || can("org.email.write") || can("org.channels.admin") },
     { key: "members", label: "Members", icon: "person", show: can("org.members.read") },
     { key: "teams", label: "Teams", icon: "people", show: can("org.teams.read") },
     { key: "transfers", label: "Transfers", icon: "repo", show: can("org.transfers.respond") },

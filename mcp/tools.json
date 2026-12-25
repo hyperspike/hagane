@@ -149,6 +149,92 @@
     }
   },
   {
+    "name": "add_issue_chat_reaction",
+    "title": "React to a chat message",
+    "description": "React to a chat message.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "content": {
+              "enum": [
+                "+1",
+                "-1",
+                "laugh",
+                "hooray",
+                "confused",
+                "heart",
+                "rocket",
+                "eyes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "type": "object"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "message_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueChatReaction",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions"
+    }
+  },
+  {
     "name": "add_issue_comment_reaction",
     "title": "React to a comment",
     "description": "React to a comment.",
@@ -1361,6 +1447,84 @@
     }
   },
   {
+    "name": "copy_issue_chat_to_comment",
+    "title": "Quote chat messages in a comment",
+    "description": "Quote chat messages in a comment. Decisions belong in the issue: this makes a comment of yours quoting\nthe messages, each linked back to the thread. Commenting's permission;\ndeleted messages are left out.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "messages": {
+              "description": "Messages of the thread to quote in a new comment, in their order.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "note": {
+              "description": "Words of your own above the quotes.",
+              "maxLength": 4000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "messages"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "copyIssueChatToComment",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/copy"
+    }
+  },
+  {
     "name": "count_notifications",
     "title": "Count your unread notifications",
     "description": "Count your unread notifications. For a badge. It counts to 99.",
@@ -1958,6 +2122,91 @@
       "id": "createIssue",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/issues"
+    }
+  },
+  {
+    "name": "create_issue_chat_message",
+    "title": "Write in an issue's chat thread",
+    "description": "Write in an issue's chat thread. Commenting's permission. 409 locked on a locked issue unless you can\ntriage, archived on an archived repo, chat_off when the org's chat is off.\nClosing keywords in chat close nothing: chat is not the record.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 16384,
+              "minLength": 1,
+              "type": "string"
+            },
+            "reply_to": {
+              "description": "A message of the same thread that this answers.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createIssueChatMessage",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages"
     }
   },
   {
@@ -3164,6 +3413,70 @@
       "id": "deleteBranch",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/branches/{branch}"
+    }
+  },
+  {
+    "name": "delete_issue_chat_message",
+    "title": "Delete a chat message",
+    "description": "Delete a chat message. Your own, or anyone's with repo.issues.triage. Its text is hidden at\nonce; it is kept for legal holds and retention.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteIssueChatMessage",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}"
     }
   },
   {
@@ -6886,6 +7199,61 @@
       "id": "getIssue",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/issues/{number}"
+    }
+  },
+  {
+    "name": "get_issue_chat",
+    "title": "See an issue's chat thread",
+    "description": "See an issue's chat thread. Its conversation id, which streamChat follows, how far you have read it,\nand what you may do in it. A pull request is an issue here too. enabled\nis false when the org's chat is off; the thread then can't be read.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getIssueChat",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat"
     }
   },
   {
@@ -11653,6 +12021,164 @@
     }
   },
   {
+    "name": "list_issue_chat_message_edits",
+    "title": "See what a chat message said before its edits",
+    "description": "See what a chat message said before its edits. Oldest first. Nothing for a deleted message.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueChatMessageEdits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits"
+    }
+  },
+  {
+    "name": "list_issue_chat_messages",
+    "title": "Read an issue's chat thread",
+    "description": "Read an issue's chat thread. Oldest first. Without before or after, the newest messages; before pos,\nthe ones before it (older); after pos, the ones after it (newer).\n409 chat_off when the org's chat is off.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "before": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "after": {
+          "in": "query",
+          "name": "after"
+        },
+        "before": {
+          "in": "query",
+          "name": "before"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueChatMessages",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages"
+    }
+  },
+  {
     "name": "list_issue_comments",
     "title": "List an issue's comments",
     "description": "List an issue's comments. Oldest first.",
@@ -16185,6 +16711,76 @@
     }
   },
   {
+    "name": "mark_issue_chat_read",
+    "title": "Mark an issue's chat thread read up to a message",
+    "description": "Mark an issue's chat thread read up to a message. The marker only moves forward, and only you see it. Your other devices\nhear of it through streamChat.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "pos": {
+              "description": "The last message read. A marker only moves forward.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pos"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "markIssueChatRead",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/read"
+    }
+  },
+  {
     "name": "mark_notification",
     "title": "Mark a notification read or done",
     "description": "Mark a notification read or done. Marks nothing (0) if something has happened since seen, or it isn't in your inbox.",
@@ -16736,6 +17332,88 @@
       "id": "removeIssueBlockedBy",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by/{issue_id}"
+    }
+  },
+  {
+    "name": "remove_issue_chat_reaction",
+    "title": "Take back your reaction to a chat message",
+    "description": "Take back your reaction to a chat message.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "enum": [
+            "+1",
+            "-1",
+            "laugh",
+            "hooray",
+            "confused",
+            "heart",
+            "rocket",
+            "eyes"
+          ],
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content",
+        "message_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "content": {
+          "in": "path",
+          "name": "content"
+        },
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "removeIssueChatReaction",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content}"
     }
   },
   {
@@ -18752,6 +19430,55 @@
     }
   },
   {
+    "name": "stream_chat",
+    "title": "Follow chat as it's written",
+    "description": "Follow chat as it's written. Held open: newline-delimited ChatEvent objects for the conversations\nnamed in conversation, as their messages are written, edited, deleted or\nreacted to, and as your read markers move. A keepalive comes every 15\nseconds. The stream ends after 10 minutes; follow again from the last\ncursor. Each event is read as you, so a conversation you can no longer\nread goes quiet. Without a cursor, it starts from now. The SPA follows\nthe same over its socket (/api/ui/sync).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation": {
+          "description": "The conversations to follow, at most 20.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation": {
+          "in": "query",
+          "name": "conversation"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        }
+      },
+      "id": "streamChat",
+      "method": "GET",
+      "path": "/user/chat/stream"
+    }
+  },
+  {
     "name": "stream_job_logs",
     "title": "Follow a job's log as it's written",
     "description": "Follow a job's log as it's written. getJobLogs, held open: newline-delimited JobLog objects, the first at\nonce and each next as the runner sends lines, until one is complete.\nOne with no lines comes every 15 seconds to keep the connection open.\nThe stream ends after 10 minutes, or when the caller may no longer\nread the job; follow it again from the last next_cursor.",
@@ -19517,6 +20244,95 @@
       "id": "updateIssue",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/issues/{number}"
+    }
+  },
+  {
+    "name": "update_issue_chat_message",
+    "title": "Edit your chat message",
+    "description": "Edit your chat message. Only your own. What it said before is kept, and its readers can see it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 16384,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "message_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "message_id": {
+          "in": "path",
+          "name": "message_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateIssueChatMessage",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}"
     }
   },
   {

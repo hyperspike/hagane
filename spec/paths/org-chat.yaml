@@ -1,0 +1,44 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrganizationChat
+  summary: See whether an org's chat is on
+  description: |
+    For the org's owners.
+  tags: [chat]
+  x-permission: org.channels.admin
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgChatSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateOrganizationChat
+  summary: Turn an org's chat on or off
+  description: |
+    On by default. Off hides the org's threads and stops new messages;
+    nothing is deleted, and retention and legal holds still apply.
+  tags: [chat]
+  x-permission: org.channels.admin
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.chat.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/OrgChatSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgChatSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

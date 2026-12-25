@@ -66,8 +66,8 @@ func newConformance(t *testing.T) *conformance {
 
 func (c *conformance) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A followed log streams for as long as it's followed: unrecorded.
-		if strings.HasSuffix(r.URL.Path, "/logs/stream") {
+		// A followed log or chat streams for as long as it's followed: unrecorded.
+		if strings.HasSuffix(r.URL.Path, "/logs/stream") || strings.HasSuffix(r.URL.Path, "/chat/stream") || r.URL.Path == "/api/ui/sync" {
 			next.ServeHTTP(w, r)
 			return
 		}

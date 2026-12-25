@@ -178,15 +178,21 @@ func (b attachmentBody) VisitGetAttachmentResponse(w http.ResponseWriter) error 
 
 var attachmentLink = regexp.MustCompile(`/attachments/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b`)
 
-// setAttachments records what a text of an issue's links to, as it is
-// written, edited or, with no body, deleted; a pending review's too.
-func (s *Server) setAttachments(ctx context.Context, issue uuid.UUID, part refPart, body string) error {
+// attachmentsNamed are the attachments body links to, each once.
+func attachmentsNamed(body string) []uuid.UUID {
 	named := []uuid.UUID{}
 	for _, m := range attachmentLink.FindAllStringSubmatch(body, -1) {
 		if id, err := uuid.Parse(m[1]); err == nil && !slices.Contains(named, id) {
 			named = append(named, id)
 		}
 	}
+	return named
+}
+
+// setAttachments records what a text of an issue's links to, as it is
+// written, edited or, with no body, deleted; a pending review's too.
+func (s *Server) setAttachments(ctx context.Context, issue uuid.UUID, part refPart, body string) error {
+	named := attachmentsNamed(body)
 	if len(named) > maxAttachmentsPerPost {
 		return problem(http.StatusBadRequest, "too_many_attachments", "A text links to at most "+strconv.Itoa(maxAttachmentsPerPost)+" attachments.")
 	}

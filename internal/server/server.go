@@ -50,7 +50,8 @@ type (
 type Server struct {
 	store *store.Store
 	// logs wakes the streams following job logs (streamJobLogs).
-	logs   logFeed
+	logs   feed[int64]
+	chat   feed[uuid.UUID] // NOTIFY hagane_chat's followers
 	git    Git
 	clock  func() time.Time
 	skew   atomic.Int64 // Advance, for expiry tests
@@ -253,6 +254,9 @@ func New(s *Server) http.Handler {
 		}
 		mux.Handle(m.prefix+"/", h)
 	}
+	// The SPA's sync hub (chat now, live documents later): a websocket,
+	// outside the spec, signed in by the session cookie.
+	mux.Handle("GET /api/ui/sync", s.sessionAuth(http.HandlerFunc(s.ServeSync)))
 	return mux
 }
 

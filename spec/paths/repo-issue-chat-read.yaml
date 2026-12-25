@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: markIssueChatRead
+  summary: Mark an issue's chat thread read up to a message
+  description: |
+    The marker only moves forward, and only you see it. Your other devices
+    hear of it through streamChat.
+  tags: [chat]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: chat.read.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ChatReadMarker'}
+  responses:
+    '200':
+      description: Where the marker is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatReadMarker'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

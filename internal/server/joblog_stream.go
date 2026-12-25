@@ -34,40 +34,45 @@ const (
 	streamPoll = time.Second
 )
 
-// logFeed is who is waiting on which task's log.
-type logFeed struct {
+// feed is who is waiting on what: a job log's task, or a conversation.
+type feed[K comparable] struct {
 	mu   sync.Mutex
-	subs map[int64]map[chan struct{}]struct{}
+	subs map[K]map[chan struct{}]struct{}
 	live atomic.Bool
 }
 
-func (f *logFeed) subscribe(task int64) (<-chan struct{}, func()) {
+// subscribe gives one channel woken by any of keys.
+func (f *feed[K]) subscribe(keys ...K) (<-chan struct{}, func()) {
 	ch := make(chan struct{}, 1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.subs == nil {
-		f.subs = map[int64]map[chan struct{}]struct{}{}
+		f.subs = map[K]map[chan struct{}]struct{}{}
 	}
-	if f.subs[task] == nil {
-		f.subs[task] = map[chan struct{}]struct{}{}
+	for _, k := range keys {
+		if f.subs[k] == nil {
+			f.subs[k] = map[chan struct{}]struct{}{}
+		}
+		f.subs[k][ch] = struct{}{}
 	}
-	f.subs[task][ch] = struct{}{}
 	return ch, func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		delete(f.subs[task], ch)
-		if len(f.subs[task]) == 0 {
-			delete(f.subs, task)
+		for _, k := range keys {
+			delete(f.subs[k], ch)
+			if len(f.subs[k]) == 0 {
+				delete(f.subs, k)
+			}
 		}
 	}
 }
 
-// wake tells task's followers, or everyone's for all.
-func (f *logFeed) wake(task int64, all bool) {
+// wake tells key's followers, or everyone's for all.
+func (f *feed[K]) wake(key K, all bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for t, chs := range f.subs {
-		if !all && t != task {
+	for k, chs := range f.subs {
+		if !all && k != key {
 			continue
 		}
 		for ch := range chs {

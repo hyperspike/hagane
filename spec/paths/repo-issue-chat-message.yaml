@@ -1,0 +1,50 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ChatMessageIDParam'}
+patch:
+  operationId: updateIssueChatMessage
+  summary: Edit your chat message
+  description: |
+    Only your own. What it said before is kept, and its readers can see it.
+  tags: [chat]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: chat.message.updated}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/EditChatMessage'}
+  responses:
+    '200':
+      description: Edited.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ChatMessage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteIssueChatMessage
+  summary: Delete a chat message
+  description: |
+    Your own, or anyone's with repo.issues.triage. Its text is hidden at
+    once; it is kept for legal holds and retention.
+  tags: [chat]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: chat.message.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

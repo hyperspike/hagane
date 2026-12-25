@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Org settings › General: its name, what its email says, and deleting it.
+// Org settings › General: its name, what its email says, its chat, and deleting it.
 import { ref } from "vue";
+import OrgChat from "@/components/settings/OrgChat.vue";
 import OrgEmail from "@/components/settings/OrgEmail.vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -65,6 +66,7 @@ async function remove() {
       </div>
     </section>
     <OrgEmail v-if="can('org.email.write')" :org="login" />
+    <OrgChat v-if="can('org.channels.admin')" :org="login" />
     <section v-if="can('org.delete')" class="box danger" aria-labelledby="od-h">
       <h2 id="od-h" class="box-header h">Delete this organization</h2>
       <div class="pad stack-sm">

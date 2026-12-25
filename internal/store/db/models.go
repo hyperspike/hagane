@@ -179,11 +179,12 @@ type Attachment struct {
 }
 
 type AttachmentLink struct {
-	AttachmentID uuid.UUID
-	IssueID      uuid.UUID
-	CommentID    *uuid.UUID
-	ReviewID     *uuid.UUID
-	LineID       *uuid.UUID
+	AttachmentID  uuid.UUID
+	IssueID       uuid.UUID
+	CommentID     *uuid.UUID
+	ReviewID      *uuid.UUID
+	LineID        *uuid.UUID
+	ChatMessageID *uuid.UUID
 }
 
 type AuditAnchor struct {
@@ -269,6 +270,50 @@ type CacheChunk struct {
 	Start   int64
 	Size    int64
 	BlobKey string
+}
+
+type ChatMessage struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	AuthorID       *uuid.UUID
+	OnBehalfOf     *uuid.UUID
+	Body           string
+	ReplyTo        *uuid.UUID
+	Pos            int64
+	Seq            int64
+	CreatedAt      time.Time
+	EditedAt       *time.Time
+	DeletedAt      *time.Time
+	DeletedBy      *uuid.UUID
+}
+
+type ChatMessageEdit struct {
+	ID         uuid.UUID
+	MessageID  uuid.UUID
+	Body       string
+	ReplacedAt time.Time
+}
+
+type ChatReaction struct {
+	MessageID   uuid.UUID
+	PrincipalID uuid.UUID
+	Content     string
+	CreatedAt   time.Time
+}
+
+type ChatReadMarker struct {
+	ConversationID uuid.UUID
+	PrincipalID    uuid.UUID
+	Pos            int64
+	UpdatedAt      time.Time
+}
+
+type ChatUserSetting struct {
+	PrincipalID  uuid.UUID
+	EnterSends   bool
+	InlineImages bool
+	ChatOff      bool
+	UpdatedAt    time.Time
 }
 
 type CheckRun struct {
@@ -363,6 +408,23 @@ type CommitStatus struct {
 	OnBehalfOf  *uuid.UUID
 	CreatedAt   time.Time
 	CheckRunID  *uuid.UUID
+}
+
+type Conversation struct {
+	ID           uuid.UUID
+	Kind         string
+	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	IssueID      *uuid.UUID
+	AgentTaskID  *uuid.UUID
+	TeamID       *uuid.UUID
+	Name         string
+	Topic        string
+	Private      bool
+	LastPos      int64
+	CreatedAt    time.Time
+	ArchivedAt   *time.Time
 }
 
 type Credential struct {
@@ -1176,6 +1238,7 @@ type Org struct {
 	TokenAllowedScopes   []string
 	TokenPolicyWorkloads bool
 	TokenRequireApproval bool
+	ChatEnabled          bool
 }
 
 type OrgFreeze struct {

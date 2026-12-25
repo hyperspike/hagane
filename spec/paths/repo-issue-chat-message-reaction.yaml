@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ChatMessageIDParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ReactionContentParam'}
+delete:
+  operationId: removeIssueChatReaction
+  summary: Take back your reaction to a chat message
+  tags: [chat]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: chat.reaction.removed}
+  responses:
+    '200':
+      description: The message's reactions.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Reactions'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

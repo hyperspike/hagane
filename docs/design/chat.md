@@ -200,6 +200,18 @@ Each slice includes its API, SPA and tests, and lands on its own. Migration numb
 
 CH1 is the core. CH2 and CH3 can be built side by side. CH5 is what makes chat Hagane's rather than anyone's. CH6 must land before an enterprise turns chat on.
 
+## CH1 as built
+
+- **A thread's id is its issue's.** The thread exists as soon as the issue does: reading it writes nothing, and its row is made with the first message. `GET …/issues/{number}/chat` gives the id to follow.
+- **Cursors are per conversation.** Every change to a conversation's messages takes the conversation's row lock before it takes its number from `chat_seq`, so one conversation's numbers commit in order. A cursor holds one number per conversation followed, and nothing committed late is skipped. A read marker is sent when its position changes, not by number.
+- **The stream** is `GET /user/chat/stream?conversation=…` (at most 20, given by id, threads only in CH1). It reads again every 5 seconds as well as on `NOTIFY`, as a job log's stream does.
+- **The socket** follows up to 50 conversations, takes frames of at most 4 KiB and at most 20 in 10 seconds, lasts an hour, and looks the session up again every minute. Each read is as the caller under row security, so a conversation the caller can no longer read goes quiet at once. Metrics and a drain on shutdown are left for later.
+- **Writes** use commenting's permission (`repo.issues.create`, or `repo.pulls.create` on a pull request). In a locked issue only triagers can write. Deleting another person's message needs `repo.issues.triage`. Deleted messages keep their text for retention and holds, and readers see neither it nor its edits. Nothing in CH1 removes a message for good.
+- **"Quote in a comment"** (`POST …/chat/copy`) makes a comment quoting messages, each linked to `#chat-<pos>` on the issue's page.
+- **The org's switch** needs `org.channels.admin`, which owners hold. Its scope is `org:chat`.
+- **Your settings:** Enter sends, images inline, and hiding chat, at `/user/chat/settings`.
+- **Attachments** link from a thread's messages as from comments (`attachment_links.chat_message_id`). Uploading is still per repo. Channels and direct conversations as owners come with CH2 and CH3.
+
 ## Decided after review (Dan, 2026-12-25)
 
 1. **Enterprise owners and direct conversations:** export only, for a legal hold, with a reason, audited. Nobody reads direct conversations in the app who isn't in them.

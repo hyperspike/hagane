@@ -117,6 +117,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See whether an org's chat is on
+         * @description For the org's owners.
+         */
+        get: operations["getOrganizationChat"];
+        /**
+         * Turn an org's chat on or off
+         * @description On by default. Off hides the org's threads and stops new messages;
+         *     nothing is deleted, and retention and legal holds still apply.
+         */
+        put: operations["updateOrganizationChat"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/avatar": {
         parameters: {
             query?: never;
@@ -3536,6 +3563,223 @@ export interface paths {
         post?: never;
         /** Take back your reaction to a comment */
         delete: operations["removeIssueCommentReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See an issue's chat thread
+         * @description Its conversation id, which streamChat follows, how far you have read it,
+         *     and what you may do in it. A pull request is an issue here too. enabled
+         *     is false when the org's chat is off; the thread then can't be read.
+         */
+        get: operations["getIssueChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an issue's chat thread
+         * @description Oldest first. Without before or after, the newest messages; before pos,
+         *     the ones before it (older); after pos, the ones after it (newer).
+         *     409 chat_off when the org's chat is off.
+         */
+        get: operations["listIssueChatMessages"];
+        put?: never;
+        /**
+         * Write in an issue's chat thread
+         * @description Commenting's permission. 409 locked on a locked issue unless you can
+         *     triage, archived on an archived repo, chat_off when the org's chat is off.
+         *     Closing keywords in chat close nothing: chat is not the record.
+         */
+        post: operations["createIssueChatMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a chat message
+         * @description Your own, or anyone's with repo.issues.triage. Its text is hidden at
+         *     once; it is kept for legal holds and retention.
+         */
+        delete: operations["deleteIssueChatMessage"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit your chat message
+         * @description Only your own. What it said before is kept, and its readers can see it.
+         */
+        patch: operations["updateIssueChatMessage"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See what a chat message said before its edits
+         * @description Oldest first. Nothing for a deleted message.
+         */
+        get: operations["listIssueChatMessageEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** React to a chat message */
+        post: operations["addIssueChatReaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+                content: components["parameters"]["ReactionContentParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take back your reaction to a chat message */
+        delete: operations["removeIssueChatReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark an issue's chat thread read up to a message
+         * @description The marker only moves forward, and only you see it. Your other devices
+         *     hear of it through streamChat.
+         */
+        put: operations["markIssueChatRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/chat/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quote chat messages in a comment
+         * @description Decisions belong in the issue: this makes a comment of yours quoting
+         *     the messages, each linked back to the thread. Commenting's permission;
+         *     deleted messages are left out.
+         */
+        post: operations["copyIssueChatToComment"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7450,6 +7694,50 @@ export interface paths {
          * @description Marks nothing (0) if something has happened since seen, or it isn't in your inbox.
          */
         patch: operations["markNotification"];
+        trace?: never;
+    };
+    "/user/chat/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** See your chat settings */
+        get: operations["getChatSettings"];
+        /** Choose your chat settings */
+        put: operations["setChatSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/chat/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow chat as it's written
+         * @description Held open: newline-delimited ChatEvent objects for the conversations
+         *     named in conversation, as their messages are written, edited, deleted or
+         *     reacted to, and as your read markers move. A keepalive comes every 15
+         *     seconds. The stream ends after 10 minutes; follow again from the last
+         *     cursor. Each event is read as you, so a conversation you can no longer
+         *     read goes quiet. Without a cursor, it starts from now. The SPA follows
+         *     the same over its socket (/api/ui/sync).
+         */
+        get: operations["streamChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/repos/{owner}/{repo}/subscription": {
@@ -12086,6 +12374,144 @@ export interface components {
             token: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        /**
+         * @description An issue's or pull request's chat thread. Its id is the issue's, so it
+         *     exists as soon as the issue does; last_pos is 0 until someone writes.
+         */
+        ChatThread: {
+            /**
+             * Format: uuid
+             * @description The thread's conversation, which is the issue's id: follow it with streamChat.
+             */
+            conversation_id: string;
+            /** @description Whether the org's chat is on. When it isn't, the thread can't be read or written. */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description The newest message's position, from 1.
+             */
+            last_pos: number;
+            /**
+             * Format: int64
+             * @description How far you have read.
+             */
+            read_pos: number;
+            /** Format: int64 */
+            unread: number;
+            viewer_can: {
+                /** @description Post, and edit or delete your own. Commenting's permission; a locked issue's only for triagers. */
+                write: boolean;
+                /** @description Delete others' messages: repo.issues.triage. */
+                moderate: boolean;
+            };
+        };
+        ChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /**
+             * Format: int64
+             * @description Its place in the conversation, from 1.
+             */
+            pos: number;
+            author?: components["schemas"]["PrincipalRef"];
+            on_behalf_of?: components["schemas"]["PrincipalRef"];
+            /** @description Markdown. Empty once it's deleted. */
+            body: string;
+            /** @description With render=html, the body as sanitized HTML. */
+            body_html?: string;
+            reply_to?: components["schemas"]["ChatReply"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            edited_at?: string;
+            deleted: boolean;
+            /** @description How many times it was edited: listIssueChatMessageEdits says what it said. */
+            edits: number;
+            reactions: components["schemas"]["Reactions"];
+            viewer_can: {
+                edit: boolean;
+                delete: boolean;
+            };
+        };
+        /** @description The message this one answers, quoted short. */
+        ChatReply: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            pos: number;
+            author?: components["schemas"]["PrincipalRef"];
+            /** @description Its first 140 characters; empty if it was deleted. */
+            excerpt: string;
+        };
+        /** @description Messages oldest first. */
+        ChatMessagePage: {
+            items: components["schemas"]["ChatMessage"][];
+            /** @description Whether there are more in the direction asked for. */
+            more?: boolean;
+        };
+        CreateChatMessage: {
+            body: string;
+            /**
+             * Format: uuid
+             * @description A message of the same thread that this answers.
+             */
+            reply_to?: string;
+        };
+        EditChatMessage: {
+            body: string;
+        };
+        ChatMessageEdit: {
+            /** @description What the message said until replaced_at. */
+            body: string;
+            /** Format: date-time */
+            replaced_at: string;
+        };
+        ChatMessageEditList: {
+            items: components["schemas"]["ChatMessageEdit"][];
+        };
+        ChatReadMarker: {
+            /**
+             * Format: int64
+             * @description The last message read. A marker only moves forward.
+             */
+            pos: number;
+        };
+        CopyChatToComment: {
+            /** @description Messages of the thread to quote in a new comment, in their order. */
+            messages: string[];
+            /** @description Words of your own above the quotes. */
+            note?: string;
+        };
+        OrgChatSettings: {
+            /** @description On by default. Off hides the org's threads and stops new messages; nothing is deleted. */
+            enabled: boolean;
+        };
+        ChatSettings: {
+            /** @description Enter sends a message, or else Ctrl+Enter does. */
+            enter_sends: boolean;
+            /** @description Show images in messages, or only links to them. */
+            inline_images: boolean;
+            /** @description Hide chat from your screens. Threads stay readable through the API. */
+            chat_off: boolean;
+        };
+        /**
+         * @description One line of streamChat. message: one new, edited, deleted or reacted
+         *     to. read: your read marker moved, on this device or another. keepalive:
+         *     nothing happened. Follow again from the last cursor.
+         */
+        ChatEvent: {
+            /** @enum {string} */
+            type: "message" | "read" | "keepalive";
+            /** @description Where to follow on from. */
+            cursor: string;
+            message?: components["schemas"]["ChatMessage"];
+            /** Format: uuid */
+            conversation_id?: string;
+            /** Format: int64 */
+            read_pos?: number;
         };
         AgentTaskUsageReport: {
             model: string;
@@ -18033,6 +18459,7 @@ export interface components {
         /** @description Retrying with the same key returns the first result. */
         IdempotencyKeyParam: string;
         IssueNumberParam: number;
+        ChatMessageIDParam: string;
         IssueCommentIDParam: string;
         /** @description The other issue's id. */
         LinkedIssueIDParam: string;
@@ -18326,6 +18753,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgEmailSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrganizationChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChatSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrganizationChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgChatSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChatSettings"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
@@ -24460,6 +24940,342 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getIssueChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatThread"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listIssueChatMessages: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+                limit?: components["parameters"]["LimitParam"];
+                before?: number;
+                after?: number;
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessagePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createIssueChatMessage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChatMessage"];
+            };
+        };
+        responses: {
+            /** @description Posted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteIssueChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateIssueChatMessage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditChatMessage"];
+            };
+        };
+        responses: {
+            /** @description Edited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listIssueChatMessageEdits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its earlier texts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageEditList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addIssueChatReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReaction"];
+            };
+        };
+        responses: {
+            /** @description The message's reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reactions"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeIssueChatReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                message_id: components["parameters"]["ChatMessageIDParam"];
+                content: components["parameters"]["ReactionContentParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reactions"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    markIssueChatRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatReadMarker"];
+            };
+        };
+        responses: {
+            /** @description Where the marker is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatReadMarker"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    copyIssueChatToComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyChatToComment"];
+            };
+        };
+        responses: {
+            /** @description The comment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueComment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listIssueTimeline: {
         parameters: {
             query?: {
@@ -30558,6 +31374,84 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getChatSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSettings"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setChatSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    streamChat: {
+        parameters: {
+            query: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                /** @description The conversations to follow, at most 20. */
+                conversation: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ChatEvent objects, one per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

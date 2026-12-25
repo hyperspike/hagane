@@ -1,0 +1,92 @@
+<script setup lang="ts">
+// Org settings › General: whether the org has chat. On by default; off
+// hides its threads and stops new messages, and deletes nothing.
+import { ref } from "vue";
+import { api } from "@/api/client";
+import ErrorState from "@/components/ErrorState.vue";
+import { call, useLoad } from "@/lib/load";
+import { failure } from "@/lib/mutate";
+
+const props = defineProps<{ org: string }>();
+const params = () => ({ params: { path: { org: props.org } } });
+const on = ref(true);
+const saved = useLoad(
+  () => props.org,
+  async () => {
+    const s = await call(api.GET("/orgs/{org}/chat", params()));
+    on.value = s.enabled;
+    return s;
+  },
+);
+const form = ref({ busy: false, error: "", done: false });
+async function save() {
+  form.value = { busy: true, error: "", done: false };
+  try {
+    saved.data = await call(api.PUT("/orgs/{org}/chat", { ...params(), body: { enabled: on.value } }));
+    form.value.done = true;
+  } catch (e) {
+    form.value.error = failure(e);
+  } finally {
+    form.value.busy = false;
+  }
+}
+</script>
+
+<template>
+  <section class="box" aria-labelledby="oc-h">
+    <h2 id="oc-h" class="box-header h">Chat</h2>
+    <ErrorState v-if="saved.error" :error="saved.error" />
+    <form v-else-if="saved.data" @submit.prevent="save">
+      <fieldset class="pad stack-sm plain" :disabled="form.busy">
+        <legend class="sr-only">Whether the organization has chat</legend>
+        <label class="choice">
+          <input v-model="on" type="checkbox" />
+          <span>Chat in issues and pull requests<span class="help small secondary">Turned off, threads are hidden and take no messages. Nothing is deleted, and retention and legal holds still apply.</span></span>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" :disabled="on === saved.data.enabled">Save</button>
+          <span v-if="form.done" class="small text-success" role="status">Saved.</span>
+        </div>
+        <p v-if="form.error" class="text-danger" role="alert">{{ form.error }}</p>
+      </fieldset>
+    </form>
+  </section>
+</template>
+
+<style scoped>
+.h {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.pad {
+  padding: var(--space-4);
+}
+
+.plain {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stack-sm p {
+  margin: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-weight: normal;
+}
+
+.help {
+  display: block;
+}
+</style>

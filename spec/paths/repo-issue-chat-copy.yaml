@@ -1,0 +1,31 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+post:
+  operationId: copyIssueChatToComment
+  summary: Quote chat messages in a comment
+  description: |
+    Decisions belong in the issue: this makes a comment of yours quoting
+    the messages, each linked back to the thread. Commenting's permission;
+    deleted messages are left out.
+  tags: [chat]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: chat.copied}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CopyChatToComment'}
+  responses:
+    '201':
+      description: The comment.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueComment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

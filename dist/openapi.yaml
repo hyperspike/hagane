@@ -25,6 +25,11 @@ security:
   - oauth2: []
   - session: []
 tags:
+  - name: chat
+    description: |
+      Chat (docs/design/chat.md): threads on issues and pull requests, beside
+      the comments, followed live. Chat is not the record: decisions go in
+      comments, which copyIssueChatToComment makes from messages.
   - name: repos
     description: Repositories
   - name: branches
@@ -354,6 +359,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrgEmailSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/chat:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrganizationChat
+      summary: See whether an org's chat is on
+      description: |
+        For the org's owners.
+      tags:
+        - chat
+      x-permission: org.channels.admin
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgChatSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateOrganizationChat
+      summary: Turn an org's chat on or off
+      description: |
+        On by default. Off hides the org's threads and stops new messages;
+        nothing is deleted, and retention and legal holds still apply.
+      tags:
+        - chat
+      x-permission: org.channels.admin
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.chat.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgChatSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgChatSettings'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
         '404':
@@ -6776,6 +6837,356 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getIssueChat
+      summary: See an issue's chat thread
+      description: |
+        Its conversation id, which streamChat follows, how far you have read it,
+        and what you may do in it. A pull request is an issue here too. enabled
+        is false when the org's chat is off; the thread then can't be read.
+      tags:
+        - chat
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatThread'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/messages:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listIssueChatMessages
+      summary: Read an issue's chat thread
+      description: |
+        Oldest first. Without before or after, the newest messages; before pos,
+        the ones before it (older); after pos, the ones after it (newer).
+        409 chat_off when the org's chat is off.
+      tags:
+        - chat
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: before
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: after
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        '200':
+          description: A page of messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessagePage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createIssueChatMessage
+      summary: Write in an issue's chat thread
+      description: |
+        Commenting's permission. 409 locked on a locked issue unless you can
+        triage, archived on an archived repo, chat_off when the org's chat is off.
+        Closing keywords in chat close nothing: chat is not the record.
+      tags:
+        - chat
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.message.created
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChatMessage'
+      responses:
+        '201':
+          description: Posted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+    patch:
+      operationId: updateIssueChatMessage
+      summary: Edit your chat message
+      description: |
+        Only your own. What it said before is kept, and its readers can see it.
+      tags:
+        - chat
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.message.updated
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditChatMessage'
+      responses:
+        '200':
+          description: Edited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteIssueChatMessage
+      summary: Delete a chat message
+      description: |
+        Your own, or anyone's with repo.issues.triage. Its text is hidden at
+        once; it is kept for legal holds and retention.
+      tags:
+        - chat
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.message.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+    get:
+      operationId: listIssueChatMessageEdits
+      summary: See what a chat message said before its edits
+      description: |
+        Oldest first. Nothing for a deleted message.
+      tags:
+        - chat
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Its earlier texts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageEditList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+    post:
+      operationId: addIssueChatReaction
+      summary: React to a chat message
+      tags:
+        - chat
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.reaction.added
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReaction'
+      responses:
+        '200':
+          description: The message's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ChatMessageIDParam'
+      - $ref: '#/components/parameters/ReactionContentParam'
+    delete:
+      operationId: removeIssueChatReaction
+      summary: Take back your reaction to a chat message
+      tags:
+        - chat
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.reaction.removed
+      responses:
+        '200':
+          description: The message's reactions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reactions'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/read:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: markIssueChatRead
+      summary: Mark an issue's chat thread read up to a message
+      description: |
+        The marker only moves forward, and only you see it. Your other devices
+        hear of it through streamChat.
+      tags:
+        - chat
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.read.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatReadMarker'
+      responses:
+        '200':
+          description: Where the marker is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatReadMarker'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/chat/copy:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: copyIssueChatToComment
+      summary: Quote chat messages in a comment
+      description: |
+        Decisions belong in the issue: this makes a comment of yours quoting
+        the messages, each linked back to the thread. Commenting's permission;
+        deleted messages are left out.
+      tags:
+        - chat
+      x-permission: repo.issues.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: chat.copied
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyChatToComment'
+      responses:
+        '201':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueComment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/timeline:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -13076,6 +13487,102 @@ paths:
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/chat/settings:
+    get:
+      operationId: getChatSettings
+      summary: See your chat settings
+      tags:
+        - chat
+      x-permission: user.notifications.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSettings'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setChatSettings
+      summary: Choose your chat settings
+      tags:
+        - chat
+      x-permission: user.notifications.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.chat.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/chat/stream:
+    get:
+      operationId: streamChat
+      summary: Follow chat as it's written
+      description: |
+        Held open: newline-delimited ChatEvent objects for the conversations
+        named in conversation, as their messages are written, edited, deleted or
+        reacted to, and as your read markers move. A keepalive comes every 15
+        seconds. The stream ends after 10 minutes; follow again from the last
+        cursor. Each event is read as you, so a conversation you can no longer
+        read goes quiet. Without a cursor, it starts from now. The SPA follows
+        the same over its socket (/api/ui/sync).
+      tags:
+        - chat
+      x-permission: user.notifications.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - name: conversation
+          in: query
+          required: true
+          description: The conversations to follow, at most 20.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 20
+            items:
+              type: string
+              format: uuid
+      responses:
+        '200':
+          description: ChatEvent objects, one per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/subscription:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -18992,6 +19499,7 @@ components:
             audit:admin: Stream the enterprise's audit log and set its retention.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
+            org:chat: Turn the chat of orgs you own on or off.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -19417,6 +19925,13 @@ components:
         type: integer
         format: int64
         minimum: 1
+    ChatMessageIDParam:
+      name: message_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IssueCommentIDParam:
       name: comment_id
       in: path
@@ -22991,6 +23506,264 @@ components:
         expires_at:
           type: string
           format: date-time
+    ChatThread:
+      type: object
+      description: |
+        An issue's or pull request's chat thread. Its id is the issue's, so it
+        exists as soon as the issue does; last_pos is 0 until someone writes.
+      required:
+        - conversation_id
+        - enabled
+        - last_pos
+        - read_pos
+        - unread
+        - viewer_can
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+          description: 'The thread''s conversation, which is the issue''s id: follow it with streamChat.'
+        enabled:
+          type: boolean
+          description: Whether the org's chat is on. When it isn't, the thread can't be read or written.
+        last_pos:
+          type: integer
+          format: int64
+          description: The newest message's position, from 1.
+        read_pos:
+          type: integer
+          format: int64
+          description: How far you have read.
+        unread:
+          type: integer
+          format: int64
+        viewer_can:
+          type: object
+          required:
+            - write
+            - moderate
+          properties:
+            write:
+              type: boolean
+              description: Post, and edit or delete your own. Commenting's permission; a locked issue's only for triagers.
+            moderate:
+              type: boolean
+              description: 'Delete others'' messages: repo.issues.triage.'
+    ChatMessage:
+      type: object
+      required:
+        - id
+        - conversation_id
+        - pos
+        - body
+        - created_at
+        - deleted
+        - edits
+        - reactions
+        - viewer_can
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        pos:
+          type: integer
+          format: int64
+          description: Its place in the conversation, from 1.
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        on_behalf_of:
+          $ref: '#/components/schemas/PrincipalRef'
+        body:
+          type: string
+          description: Markdown. Empty once it's deleted.
+        body_html:
+          type: string
+          description: With render=html, the body as sanitized HTML.
+        reply_to:
+          $ref: '#/components/schemas/ChatReply'
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+        deleted:
+          type: boolean
+        edits:
+          type: integer
+          description: 'How many times it was edited: listIssueChatMessageEdits says what it said.'
+        reactions:
+          $ref: '#/components/schemas/Reactions'
+        viewer_can:
+          type: object
+          required:
+            - edit
+            - delete
+          properties:
+            edit:
+              type: boolean
+            delete:
+              type: boolean
+    ChatReply:
+      type: object
+      description: The message this one answers, quoted short.
+      required:
+        - id
+        - pos
+        - excerpt
+      properties:
+        id:
+          type: string
+          format: uuid
+        pos:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        excerpt:
+          type: string
+          description: Its first 140 characters; empty if it was deleted.
+    ChatMessagePage:
+      type: object
+      description: Messages oldest first.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+        more:
+          type: boolean
+          description: Whether there are more in the direction asked for.
+    CreateChatMessage:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 16384
+        reply_to:
+          type: string
+          format: uuid
+          description: A message of the same thread that this answers.
+    EditChatMessage:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 16384
+    ChatMessageEdit:
+      type: object
+      required:
+        - body
+        - replaced_at
+      properties:
+        body:
+          type: string
+          description: What the message said until replaced_at.
+        replaced_at:
+          type: string
+          format: date-time
+    ChatMessageEditList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessageEdit'
+    ChatReadMarker:
+      type: object
+      required:
+        - pos
+      properties:
+        pos:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The last message read. A marker only moves forward.
+    CopyChatToComment:
+      type: object
+      required:
+        - messages
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+          description: Messages of the thread to quote in a new comment, in their order.
+        note:
+          type: string
+          maxLength: 4000
+          description: Words of your own above the quotes.
+    OrgChatSettings:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: On by default. Off hides the org's threads and stops new messages; nothing is deleted.
+    ChatSettings:
+      type: object
+      required:
+        - enter_sends
+        - inline_images
+        - chat_off
+      properties:
+        enter_sends:
+          type: boolean
+          description: Enter sends a message, or else Ctrl+Enter does.
+        inline_images:
+          type: boolean
+          description: Show images in messages, or only links to them.
+        chat_off:
+          type: boolean
+          description: Hide chat from your screens. Threads stay readable through the API.
+    ChatEvent:
+      type: object
+      description: |
+        One line of streamChat. message: one new, edited, deleted or reacted
+        to. read: your read marker moved, on this device or another. keepalive:
+        nothing happened. Follow again from the last cursor.
+      required:
+        - type
+        - cursor
+      properties:
+        type:
+          type: string
+          enum:
+            - message
+            - read
+            - keepalive
+          x-enum-varnames:
+            - ChatEventTypeMessage
+            - ChatEventTypeRead
+            - ChatEventTypeKeepalive
+        cursor:
+          type: string
+          description: Where to follow on from.
+        message:
+          $ref: '#/components/schemas/ChatMessage'
+        conversation_id:
+          type: string
+          format: uuid
+        read_pos:
+          type: integer
+          format: int64
     AgentTaskUsageReport:
       type: object
       required:

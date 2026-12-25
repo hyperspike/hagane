@@ -31,6 +31,7 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		add := func(body string, html *string) { bodies, into = append(bodies, body), append(into, html) }
 		var issue *api.Issue
 		var release *api.Release
+		var chat *api.ChatMessage
 		switch v := resp.(type) {
 		case api.GetIssue200JSONResponse:
 			issue = (*api.Issue)(&v)
@@ -57,6 +58,14 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
+		case api.ListIssueChatMessages200JSONResponse:
+			for i := range v.Items {
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
+			}
+		case api.CreateIssueChatMessage201JSONResponse:
+			chat = (*api.ChatMessage)(&v)
+		case api.UpdateIssueChatMessage200JSONResponse:
+			chat = (*api.ChatMessage)(&v)
 		case api.ListPullReviewComments200JSONResponse:
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
@@ -70,6 +79,9 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		if release != nil {
 			add(release.Body, &release.BodyHtml)
+		}
+		if chat != nil {
+			add(chat.Body, &chat.BodyHtml)
 		}
 		links, err := s.refLinks(ctx, repo, bodies)
 		if err != nil {
@@ -91,6 +103,10 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			return api.GetIssue200JSONResponse(*issue), nil
 		}
 		switch resp.(type) {
+		case api.CreateIssueChatMessage201JSONResponse:
+			return api.CreateIssueChatMessage201JSONResponse(*chat), nil
+		case api.UpdateIssueChatMessage200JSONResponse:
+			return api.UpdateIssueChatMessage200JSONResponse(*chat), nil
 		case api.GetRelease200JSONResponse:
 			return api.GetRelease200JSONResponse(*release), nil
 		case api.GetLatestRelease200JSONResponse:

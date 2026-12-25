@@ -17,6 +17,7 @@ const all = [
   { name: "user-settings", label: "Profile", icon: "person", people: false },
   { name: "user-appearance", label: "Appearance", icon: "eye", people: false },
   { name: "user-email", label: "Email notifications", icon: "inbox", people: true },
+  { name: "user-chat", label: "Chat", icon: "comment-discussion", people: true },
   { name: "user-keys", label: "SSH and GPG keys", icon: "key", people: true },
   { name: "user-tokens", label: "API tokens", icon: "code", people: true },
   { name: "user-git", label: "Git over HTTPS", icon: "git-branch", people: true },

@@ -223,6 +223,9 @@ permissions:
   org.email.write:
     resource: org
     description: See and choose what the org's notification emails say, only a link or the text too.
+  org.channels.admin:
+    resource: org
+    description: Turn the org's chat on or off; manage its channels (CH2). Signed off by Dan, 2026-12-25.
   org.imports.read:
     resource: org
     description: See the org's imports from other forges, and what each will bring or brought.
@@ -579,6 +582,8 @@ scopes:
     permissions: [org.profile.write]
   org:email:
     permissions: [org.email.write]
+  org:chat:
+    permissions: [org.channels.admin]
   org:delete:
     permissions: [org.delete]
   legal:read:
@@ -629,7 +634,7 @@ roles:
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,
-                    org.projects.admin, org.security.read, org.security.write]
+                    org.projects.admin, org.security.read, org.security.write, org.channels.admin]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.

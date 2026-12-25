@@ -1,0 +1,38 @@
+get:
+  operationId: streamChat
+  summary: Follow chat as it's written
+  description: |
+    Held open: newline-delimited ChatEvent objects for the conversations
+    named in conversation, as their messages are written, edited, deleted or
+    reacted to, and as your read markers move. A keepalive comes every 15
+    seconds. The stream ends after 10 minutes; follow again from the last
+    cursor. Each event is read as you, so a conversation you can no longer
+    read goes quiet. Without a cursor, it starts from now. The SPA follows
+    the same over its socket (/api/ui/sync).
+  tags: [chat]
+  x-permission: user.notifications.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - name: conversation
+      in: query
+      required: true
+      description: The conversations to follow, at most 20.
+      style: form
+      explode: true
+      schema:
+        type: array
+        minItems: 1
+        maxItems: 20
+        items: {type: string, format: uuid}
+  responses:
+    '200':
+      description: ChatEvent objects, one per line.
+      content:
+        application/x-ndjson:
+          schema: {type: string}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

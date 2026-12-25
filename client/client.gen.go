@@ -381,6 +381,27 @@ func (e BypassActorKind) Valid() bool {
 	}
 }
 
+// Defines values for ChatEventType.
+const (
+	ChatEventTypeKeepalive ChatEventType = "keepalive"
+	ChatEventTypeMessage   ChatEventType = "message"
+	ChatEventTypeRead      ChatEventType = "read"
+)
+
+// Valid indicates whether the value is a known member of the ChatEventType enum.
+func (e ChatEventType) Valid() bool {
+	switch e {
+	case ChatEventTypeKeepalive:
+		return true
+	case ChatEventTypeMessage:
+		return true
+	case ChatEventTypeRead:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckConclusion.
 const (
 	ConclusionActionRequired CheckConclusion = "action_required"
@@ -4596,6 +4617,51 @@ func (e GetIssueParamsRender) Valid() bool {
 	}
 }
 
+// Defines values for ListIssueChatMessagesParamsRender.
+const (
+	ListIssueChatMessagesParamsRenderRenderHTML ListIssueChatMessagesParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListIssueChatMessagesParamsRender enum.
+func (e ListIssueChatMessagesParamsRender) Valid() bool {
+	switch e {
+	case ListIssueChatMessagesParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateIssueChatMessageParamsRender.
+const (
+	CreateIssueChatMessageParamsRenderRenderHTML CreateIssueChatMessageParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the CreateIssueChatMessageParamsRender enum.
+func (e CreateIssueChatMessageParamsRender) Valid() bool {
+	switch e {
+	case CreateIssueChatMessageParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateIssueChatMessageParamsRender.
+const (
+	UpdateIssueChatMessageParamsRenderRenderHTML UpdateIssueChatMessageParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the UpdateIssueChatMessageParamsRender enum.
+func (e UpdateIssueChatMessageParamsRender) Valid() bool {
+	switch e {
+	case UpdateIssueChatMessageParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListIssueCommentsParamsRender.
 const (
 	ListIssueCommentsParamsRenderRenderHTML ListIssueCommentsParamsRender = "html"
@@ -5918,6 +5984,131 @@ type BypassApproval struct {
 	PushOption string `json:"push_option"`
 }
 
+// ChatEvent One line of streamChat. message: one new, edited, deleted or reacted
+// to. read: your read marker moved, on this device or another. keepalive:
+// nothing happened. Follow again from the last cursor.
+type ChatEvent struct {
+	ConversationId *openapi_types.UUID `json:"conversation_id,omitempty"`
+
+	// Cursor Where to follow on from.
+	Cursor  string        `json:"cursor"`
+	Message *ChatMessage  `json:"message,omitempty"`
+	ReadPos *int64        `json:"read_pos,omitempty"`
+	Type    ChatEventType `json:"type"`
+}
+
+// ChatEventType defines model for ChatEvent.Type.
+type ChatEventType string
+
+// ChatMessage defines model for ChatMessage.
+type ChatMessage struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author *PrincipalRef `json:"author,omitempty"`
+
+	// Body Markdown. Empty once it's deleted.
+	Body string `json:"body"`
+
+	// BodyHtml With render=html, the body as sanitized HTML.
+	BodyHtml       *string            `json:"body_html,omitempty"`
+	ConversationId openapi_types.UUID `json:"conversation_id"`
+	CreatedAt      time.Time          `json:"created_at"`
+	Deleted        bool               `json:"deleted"`
+	EditedAt       *time.Time         `json:"edited_at,omitempty"`
+
+	// Edits How many times it was edited: listIssueChatMessageEdits says what it said.
+	Edits int                `json:"edits"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// OnBehalfOf Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	OnBehalfOf *PrincipalRef `json:"on_behalf_of,omitempty"`
+
+	// Pos Its place in the conversation, from 1.
+	Pos int64 `json:"pos"`
+
+	// Reactions How many of each reaction, and which of them the caller gave.
+	Reactions Reactions `json:"reactions"`
+
+	// ReplyTo The message this one answers, quoted short.
+	ReplyTo   *ChatReply `json:"reply_to,omitempty"`
+	ViewerCan struct {
+		Delete bool `json:"delete"`
+		Edit   bool `json:"edit"`
+	} `json:"viewer_can"`
+}
+
+// ChatMessageEdit defines model for ChatMessageEdit.
+type ChatMessageEdit struct {
+	// Body What the message said until replaced_at.
+	Body       string    `json:"body"`
+	ReplacedAt time.Time `json:"replaced_at"`
+}
+
+// ChatMessageEditList defines model for ChatMessageEditList.
+type ChatMessageEditList struct {
+	Items []ChatMessageEdit `json:"items"`
+}
+
+// ChatMessagePage Messages oldest first.
+type ChatMessagePage struct {
+	Items []ChatMessage `json:"items"`
+
+	// More Whether there are more in the direction asked for.
+	More *bool `json:"more,omitempty"`
+}
+
+// ChatReadMarker defines model for ChatReadMarker.
+type ChatReadMarker struct {
+	// Pos The last message read. A marker only moves forward.
+	Pos int64 `json:"pos"`
+}
+
+// ChatReply The message this one answers, quoted short.
+type ChatReply struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author *PrincipalRef `json:"author,omitempty"`
+
+	// Excerpt Its first 140 characters; empty if it was deleted.
+	Excerpt string             `json:"excerpt"`
+	Id      openapi_types.UUID `json:"id"`
+	Pos     int64              `json:"pos"`
+}
+
+// ChatSettings defines model for ChatSettings.
+type ChatSettings struct {
+	// ChatOff Hide chat from your screens. Threads stay readable through the API.
+	ChatOff bool `json:"chat_off"`
+
+	// EnterSends Enter sends a message, or else Ctrl+Enter does.
+	EnterSends bool `json:"enter_sends"`
+
+	// InlineImages Show images in messages, or only links to them.
+	InlineImages bool `json:"inline_images"`
+}
+
+// ChatThread An issue's or pull request's chat thread. Its id is the issue's, so it
+// exists as soon as the issue does; last_pos is 0 until someone writes.
+type ChatThread struct {
+	// ConversationId The thread's conversation, which is the issue's id: follow it with streamChat.
+	ConversationId openapi_types.UUID `json:"conversation_id"`
+
+	// Enabled Whether the org's chat is on. When it isn't, the thread can't be read or written.
+	Enabled bool `json:"enabled"`
+
+	// LastPos The newest message's position, from 1.
+	LastPos int64 `json:"last_pos"`
+
+	// ReadPos How far you have read.
+	ReadPos   int64 `json:"read_pos"`
+	Unread    int64 `json:"unread"`
+	ViewerCan struct {
+		// Moderate Delete others' messages: repo.issues.triage.
+		Moderate bool `json:"moderate"`
+
+		// Write Post, and edit or delete your own. Commenting's permission; a locked issue's only for triagers.
+		Write bool `json:"write"`
+	} `json:"viewer_can"`
+}
+
 // CheckAnnotation defines model for CheckAnnotation.
 type CheckAnnotation struct {
 	AnnotationLevel AnnotationLevel `json:"annotation_level"`
@@ -6338,6 +6529,15 @@ type ConvertProjectItem struct {
 	Repository string `json:"repository"`
 }
 
+// CopyChatToComment defines model for CopyChatToComment.
+type CopyChatToComment struct {
+	// Messages Messages of the thread to quote in a new comment, in their order.
+	Messages []openapi_types.UUID `json:"messages"`
+
+	// Note Words of your own above the quotes.
+	Note *string `json:"note,omitempty"`
+}
+
 // CreateAgent defines model for CreateAgent.
 type CreateAgent struct {
 	Description  *string            `json:"description,omitempty"`
@@ -6409,6 +6609,14 @@ type CreateBypassApproval struct {
 
 	// Note Why.
 	Note *string `json:"note,omitempty"`
+}
+
+// CreateChatMessage defines model for CreateChatMessage.
+type CreateChatMessage struct {
+	Body string `json:"body"`
+
+	// ReplyTo A message of the same thread that this answers.
+	ReplyTo *openapi_types.UUID `json:"reply_to,omitempty"`
 }
 
 // CreateCheckRun defines model for CreateCheckRun.
@@ -7022,6 +7230,11 @@ type DispatchWorkflow struct {
 
 	// Ref The branch or tag to run it at; the default branch by default.
 	Ref *string `json:"ref,omitempty"`
+}
+
+// EditChatMessage defines model for EditChatMessage.
+type EditChatMessage struct {
+	Body string `json:"body"`
 }
 
 // EmailSettings defines model for EmailSettings.
@@ -10099,6 +10312,12 @@ type NotificationReason string
 
 // NotificationState defines model for NotificationState.
 type NotificationState string
+
+// OrgChatSettings defines model for OrgChatSettings.
+type OrgChatSettings struct {
+	// Enabled On by default. Off hides the org's threads and stops new messages; nothing is deleted.
+	Enabled bool `json:"enabled"`
+}
 
 // OrgEmailSettings defines model for OrgEmailSettings.
 type OrgEmailSettings struct {
@@ -13864,6 +14083,9 @@ type ArtifactIDParam = int64
 // BranchParam defines model for BranchParam.
 type BranchParam = string
 
+// ChatMessageIDParam defines model for ChatMessageIDParam.
+type ChatMessageIDParam = openapi_types.UUID
+
 // CheckRunIDParam defines model for CheckRunIDParam.
 type CheckRunIDParam = openapi_types.UUID
 
@@ -15644,6 +15866,45 @@ type GetIssueParams struct {
 // GetIssueParamsRender defines parameters for GetIssue.
 type GetIssueParamsRender string
 
+// ListIssueChatMessagesParams defines parameters for ListIssueChatMessages.
+type ListIssueChatMessagesParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListIssueChatMessagesParamsRender `form:"render,omitempty" json:"render,omitempty"`
+	Limit  *LimitParam                        `form:"limit,omitempty" json:"limit,omitempty"`
+	Before *int64                             `form:"before,omitempty" json:"before,omitempty"`
+	After  *int64                             `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// ListIssueChatMessagesParamsRender defines parameters for ListIssueChatMessages.
+type ListIssueChatMessagesParamsRender string
+
+// CreateIssueChatMessageParams defines parameters for CreateIssueChatMessage.
+type CreateIssueChatMessageParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *CreateIssueChatMessageParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// CreateIssueChatMessageParamsRender defines parameters for CreateIssueChatMessage.
+type CreateIssueChatMessageParamsRender string
+
+// UpdateIssueChatMessageParams defines parameters for UpdateIssueChatMessage.
+type UpdateIssueChatMessageParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *UpdateIssueChatMessageParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// UpdateIssueChatMessageParamsRender defines parameters for UpdateIssueChatMessage.
+type UpdateIssueChatMessageParamsRender string
+
 // ListIssueCommentsParams defines parameters for ListIssueComments.
 type ListIssueCommentsParams struct {
 	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
@@ -16160,6 +16421,15 @@ type ListMyApprovalsParams struct {
 // ListMyApprovalsParamsState defines parameters for ListMyApprovals.
 type ListMyApprovalsParamsState string
 
+// StreamChatParams defines parameters for StreamChat.
+type StreamChatParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Conversation The conversations to follow, at most 20.
+	Conversation []openapi_types.UUID `form:"conversation" json:"conversation"`
+}
+
 // ListNotificationsParams defines parameters for ListNotifications.
 type ListNotificationsParams struct {
 	// State inbox (the default) is what isn't done: unread and read.
@@ -16436,6 +16706,9 @@ type UpdateBotJSONRequestBody = UpdateBot
 // CreateBotTokenJSONRequestBody defines body for CreateBotToken for application/json ContentType.
 type CreateBotTokenJSONRequestBody = CreateWorkloadToken
 
+// UpdateOrganizationChatJSONRequestBody defines body for UpdateOrganizationChat for application/json ContentType.
+type UpdateOrganizationChatJSONRequestBody = OrgChatSettings
+
 // UpdateOrganizationEmailJSONRequestBody defines body for UpdateOrganizationEmail for application/json ContentType.
 type UpdateOrganizationEmailJSONRequestBody = OrgEmailSettings
 
@@ -16661,6 +16934,21 @@ type UpdateIssueJSONRequestBody = UpdateIssue
 // AddIssueAssigneesJSONRequestBody defines body for AddIssueAssignees for application/json ContentType.
 type AddIssueAssigneesJSONRequestBody = IssueAssigneeLogins
 
+// CopyIssueChatToCommentJSONRequestBody defines body for CopyIssueChatToComment for application/json ContentType.
+type CopyIssueChatToCommentJSONRequestBody = CopyChatToComment
+
+// CreateIssueChatMessageJSONRequestBody defines body for CreateIssueChatMessage for application/json ContentType.
+type CreateIssueChatMessageJSONRequestBody = CreateChatMessage
+
+// UpdateIssueChatMessageJSONRequestBody defines body for UpdateIssueChatMessage for application/json ContentType.
+type UpdateIssueChatMessageJSONRequestBody = EditChatMessage
+
+// AddIssueChatReactionJSONRequestBody defines body for AddIssueChatReaction for application/json ContentType.
+type AddIssueChatReactionJSONRequestBody = CreateReaction
+
+// MarkIssueChatReadJSONRequestBody defines body for MarkIssueChatRead for application/json ContentType.
+type MarkIssueChatReadJSONRequestBody = ChatReadMarker
+
 // CreateIssueCommentJSONRequestBody defines body for CreateIssueComment for application/json ContentType.
 type CreateIssueCommentJSONRequestBody = IssueCommentBody
 
@@ -16795,6 +17083,9 @@ type ReplaceTopicsJSONRequestBody = Topics
 
 // TransferRepositoryJSONRequestBody defines body for TransferRepository for application/json ContentType.
 type TransferRepositoryJSONRequestBody = CreateTransfer
+
+// SetChatSettingsJSONRequestBody defines body for SetChatSettings for application/json ContentType.
+type SetChatSettingsJSONRequestBody = ChatSettings
 
 // CreateGitTokenJSONRequestBody defines body for CreateGitToken for application/json ContentType.
 type CreateGitTokenJSONRequestBody = CreateGitToken
@@ -18742,6 +19033,33 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrganizationChat See whether an org's chat is on
+	//
+	// For the org's owners.
+	//
+	// Corresponds with GET /orgs/{org}/chat (the `GetOrganizationChat` operationId).
+	GetOrganizationChat(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationChatWithBody Turn an org's chat on or off
+	//
+	// On by default. Off hides the org's threads and stops new messages;
+	// nothing is deleted, and retention and legal holds still apply.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+	UpdateOrganizationChatWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationChat Turn an org's chat on or off
+	//
+	// On by default. Off hides the org's threads and stops new messages;
+	// nothing is deleted, and retention and legal holds still apply.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+	UpdateOrganizationChat(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrganizationEmail See what an org's notification emails say
 	//
@@ -21660,6 +21978,140 @@ type ClientInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/assignees/{login} (the `RemoveIssueAssignee` operationId).
 	RemoveIssueAssignee(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetIssueChat See an issue's chat thread
+	//
+	// Its conversation id, which streamChat follows, how far you have read it,
+	// and what you may do in it. A pull request is an issue here too. enabled
+	// is false when the org's chat is off; the thread then can't be read.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat (the `GetIssueChat` operationId).
+	GetIssueChat(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CopyIssueChatToCommentWithBody Quote chat messages in a comment
+	//
+	// Decisions belong in the issue: this makes a comment of yours quoting
+	// the messages, each linked back to the thread. Commenting's permission;
+	// deleted messages are left out.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+	CopyIssueChatToCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CopyIssueChatToComment Quote chat messages in a comment
+	//
+	// Decisions belong in the issue: this makes a comment of yours quoting
+	// the messages, each linked back to the thread. Commenting's permission;
+	// deleted messages are left out.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+	CopyIssueChatToComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CopyIssueChatToCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListIssueChatMessages Read an issue's chat thread
+	//
+	// Oldest first. Without before or after, the newest messages; before pos,
+	// the ones before it (older); after pos, the ones after it (newer).
+	// 409 chat_off when the org's chat is off.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages (the `ListIssueChatMessages` operationId).
+	ListIssueChatMessages(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueChatMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateIssueChatMessageWithBody Write in an issue's chat thread
+	//
+	// Commenting's permission. 409 locked on a locked issue unless you can
+	// triage, archived on an archived repo, chat_off when the org's chat is off.
+	// Closing keywords in chat close nothing: chat is not the record.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+	CreateIssueChatMessageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateIssueChatMessage Write in an issue's chat thread
+	//
+	// Commenting's permission. 409 locked on a locked issue unless you can
+	// triage, archived on an archived repo, chat_off when the org's chat is off.
+	// Closing keywords in chat close nothing: chat is not the record.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+	CreateIssueChatMessage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, body CreateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteIssueChatMessage Delete a chat message
+	//
+	// Your own, or anyone's with repo.issues.triage. Its text is hidden at
+	// once; it is kept for legal holds and retention.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `DeleteIssueChatMessage` operationId).
+	DeleteIssueChatMessage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateIssueChatMessageWithBody Edit your chat message
+	//
+	// Only your own. What it said before is kept, and its readers can see it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+	UpdateIssueChatMessageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateIssueChatMessage Edit your chat message
+	//
+	// Only your own. What it said before is kept, and its readers can see it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+	UpdateIssueChatMessage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, body UpdateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListIssueChatMessageEdits See what a chat message said before its edits
+	//
+	// Oldest first. Nothing for a deleted message.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits (the `ListIssueChatMessageEdits` operationId).
+	ListIssueChatMessageEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueChatReactionWithBody React to a chat message
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+	AddIssueChatReactionWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueChatReaction React to a chat message
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+	AddIssueChatReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, body AddIssueChatReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveIssueChatReaction Take back your reaction to a chat message
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content} (the `RemoveIssueChatReaction` operationId).
+	RemoveIssueChatReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkIssueChatReadWithBody Mark an issue's chat thread read up to a message
+	//
+	// The marker only moves forward, and only you see it. Your other devices
+	// hear of it through streamChat.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+	MarkIssueChatReadWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkIssueChatRead Mark an issue's chat thread read up to a message
+	//
+	// The marker only moves forward, and only you see it. Your other devices
+	// hear of it through streamChat.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+	MarkIssueChatRead(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body MarkIssueChatReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListIssueComments List an issue's comments
 	//
 	// Oldest first.
@@ -23289,6 +23741,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 	SetAuthenticatedUserAvatarWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetChatSettings See your chat settings
+	//
+	// Corresponds with GET /user/chat/settings (the `GetChatSettings` operationId).
+	GetChatSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChatSettingsWithBody Choose your chat settings
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+	SetChatSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChatSettings Choose your chat settings
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+	SetChatSettings(ctx context.Context, body SetChatSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamChat Follow chat as it's written
+	//
+	// Held open: newline-delimited ChatEvent objects for the conversations
+	// named in conversation, as their messages are written, edited, deleted or
+	// reacted to, and as your read markers move. A keepalive comes every 15
+	// seconds. The stream ends after 10 minutes; follow again from the last
+	// cursor. Each event is read as you, so a conversation you can no longer
+	// read goes quiet. Without a cursor, it starts from now. The SPA follows
+	// the same over its socket (/api/ui/sync).
+	//
+	// Corresponds with GET /user/chat/stream (the `StreamChat` operationId).
+	StreamChat(ctx context.Context, params *StreamChatParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateGitTokenWithBody Get a short-lived token for git over HTTPS
 	//
@@ -27447,6 +27931,63 @@ func (c *Client) CreateBotToken(ctx context.Context, org OrgParam, login LoginPa
 // Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 func (c *Client) RevokeBotToken(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeBotTokenRequest(c.Server, org, login, tokenId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrganizationChat See whether an org's chat is on
+//
+// For the org's owners.
+//
+// Corresponds with GET /orgs/{org}/chat (the `GetOrganizationChat` operationId).
+func (c *Client) GetOrganizationChat(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrganizationChatRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationChatWithBody Turn an org's chat on or off
+//
+// On by default. Off hides the org's threads and stops new messages;
+// nothing is deleted, and retention and legal holds still apply.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+func (c *Client) UpdateOrganizationChatWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationChatRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationChat Turn an org's chat on or off
+//
+// On by default. Off hides the org's threads and stops new messages;
+// nothing is deleted, and retention and legal holds still apply.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+func (c *Client) UpdateOrganizationChat(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationChatRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -33614,6 +34155,290 @@ func (c *Client) RemoveIssueAssignee(ctx context.Context, owner OwnerParam, repo
 	return c.Client.Do(req)
 }
 
+// GetIssueChat See an issue's chat thread
+//
+// Its conversation id, which streamChat follows, how far you have read it,
+// and what you may do in it. A pull request is an issue here too. enabled
+// is false when the org's chat is off; the thread then can't be read.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat (the `GetIssueChat` operationId).
+func (c *Client) GetIssueChat(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueChatRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CopyIssueChatToCommentWithBody Quote chat messages in a comment
+//
+// Decisions belong in the issue: this makes a comment of yours quoting
+// the messages, each linked back to the thread. Commenting's permission;
+// deleted messages are left out.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+func (c *Client) CopyIssueChatToCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCopyIssueChatToCommentRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CopyIssueChatToComment Quote chat messages in a comment
+//
+// Decisions belong in the issue: this makes a comment of yours quoting
+// the messages, each linked back to the thread. Commenting's permission;
+// deleted messages are left out.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+func (c *Client) CopyIssueChatToComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CopyIssueChatToCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCopyIssueChatToCommentRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListIssueChatMessages Read an issue's chat thread
+//
+// Oldest first. Without before or after, the newest messages; before pos,
+// the ones before it (older); after pos, the ones after it (newer).
+// 409 chat_off when the org's chat is off.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages (the `ListIssueChatMessages` operationId).
+func (c *Client) ListIssueChatMessages(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueChatMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueChatMessagesRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateIssueChatMessageWithBody Write in an issue's chat thread
+//
+// Commenting's permission. 409 locked on a locked issue unless you can
+// triage, archived on an archived repo, chat_off when the org's chat is off.
+// Closing keywords in chat close nothing: chat is not the record.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+func (c *Client) CreateIssueChatMessageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateIssueChatMessageRequestWithBody(c.Server, owner, repo, number, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateIssueChatMessage Write in an issue's chat thread
+//
+// Commenting's permission. 409 locked on a locked issue unless you can
+// triage, archived on an archived repo, chat_off when the org's chat is off.
+// Closing keywords in chat close nothing: chat is not the record.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+func (c *Client) CreateIssueChatMessage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, body CreateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateIssueChatMessageRequest(c.Server, owner, repo, number, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteIssueChatMessage Delete a chat message
+//
+// Your own, or anyone's with repo.issues.triage. Its text is hidden at
+// once; it is kept for legal holds and retention.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `DeleteIssueChatMessage` operationId).
+func (c *Client) DeleteIssueChatMessage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteIssueChatMessageRequest(c.Server, owner, repo, number, messageId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateIssueChatMessageWithBody Edit your chat message
+//
+// Only your own. What it said before is kept, and its readers can see it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+func (c *Client) UpdateIssueChatMessageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateIssueChatMessageRequestWithBody(c.Server, owner, repo, number, messageId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateIssueChatMessage Edit your chat message
+//
+// Only your own. What it said before is kept, and its readers can see it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+func (c *Client) UpdateIssueChatMessage(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, body UpdateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateIssueChatMessageRequest(c.Server, owner, repo, number, messageId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListIssueChatMessageEdits See what a chat message said before its edits
+//
+// Oldest first. Nothing for a deleted message.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits (the `ListIssueChatMessageEdits` operationId).
+func (c *Client) ListIssueChatMessageEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueChatMessageEditsRequest(c.Server, owner, repo, number, messageId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueChatReactionWithBody React to a chat message
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+func (c *Client) AddIssueChatReactionWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueChatReactionRequestWithBody(c.Server, owner, repo, number, messageId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueChatReaction React to a chat message
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+func (c *Client) AddIssueChatReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, body AddIssueChatReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueChatReactionRequest(c.Server, owner, repo, number, messageId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveIssueChatReaction Take back your reaction to a chat message
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content} (the `RemoveIssueChatReaction` operationId).
+func (c *Client) RemoveIssueChatReaction(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveIssueChatReactionRequest(c.Server, owner, repo, number, messageId, content)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkIssueChatReadWithBody Mark an issue's chat thread read up to a message
+//
+// The marker only moves forward, and only you see it. Your other devices
+// hear of it through streamChat.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+func (c *Client) MarkIssueChatReadWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkIssueChatReadRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkIssueChatRead Mark an issue's chat thread read up to a message
+//
+// The marker only moves forward, and only you see it. Your other devices
+// hear of it through streamChat.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+func (c *Client) MarkIssueChatRead(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body MarkIssueChatReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkIssueChatReadRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListIssueComments List an issue's comments
 //
 // Oldest first.
@@ -37074,6 +37899,78 @@ func (c *Client) DeleteAuthenticatedUserAvatar(ctx context.Context, reqEditors .
 // Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 func (c *Client) SetAuthenticatedUserAvatarWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetAuthenticatedUserAvatarRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetChatSettings See your chat settings
+//
+// Corresponds with GET /user/chat/settings (the `GetChatSettings` operationId).
+func (c *Client) GetChatSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetChatSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChatSettingsWithBody Choose your chat settings
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+func (c *Client) SetChatSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChatSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChatSettings Choose your chat settings
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+func (c *Client) SetChatSettings(ctx context.Context, body SetChatSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChatSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamChat Follow chat as it's written
+//
+// Held open: newline-delimited ChatEvent objects for the conversations
+// named in conversation, as their messages are written, edited, deleted or
+// reacted to, and as your read markers move. A keepalive comes every 15
+// seconds. The stream ends after 10 minutes; follow again from the last
+// cursor. Each event is read as you, so a conversation you can no longer
+// read goes quiet. Without a cursor, it starts from now. The SPA follows
+// the same over its socket (/api/ui/sync).
+//
+// Corresponds with GET /user/chat/stream (the `StreamChat` operationId).
+func (c *Client) StreamChat(ctx context.Context, params *StreamChatParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamChatRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -45546,6 +46443,87 @@ func NewRevokeBotTokenRequest(server string, org OrgParam, login LoginParam, tok
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetOrganizationChatRequest constructs an http.Request for the GetOrganizationChat method
+func NewGetOrganizationChatRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/chat"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrganizationChatRequest calls the generic UpdateOrganizationChat builder with application/json body
+func NewUpdateOrganizationChatRequest(server string, org OrgParam, body UpdateOrganizationChatJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrganizationChatRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewUpdateOrganizationChatRequestWithBody constructs an http.Request for the UpdateOrganizationChat method, with any body, and a specified content type
+func NewUpdateOrganizationChatRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/chat"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -62141,6 +63119,710 @@ func NewRemoveIssueAssigneeRequest(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewGetIssueChatRequest constructs an http.Request for the GetIssueChat method
+func NewGetIssueChatRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCopyIssueChatToCommentRequest calls the generic CopyIssueChatToComment builder with application/json body
+func NewCopyIssueChatToCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CopyIssueChatToCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCopyIssueChatToCommentRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewCopyIssueChatToCommentRequestWithBody constructs an http.Request for the CopyIssueChatToComment method, with any body, and a specified content type
+func NewCopyIssueChatToCommentRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/copy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListIssueChatMessagesRequest constructs an http.Request for the ListIssueChatMessages method
+func NewListIssueChatMessagesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueChatMessagesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateIssueChatMessageRequest calls the generic CreateIssueChatMessage builder with application/json body
+func NewCreateIssueChatMessageRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, body CreateIssueChatMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateIssueChatMessageRequestWithBody(server, owner, repo, number, params, "application/json", bodyReader)
+}
+
+// NewCreateIssueChatMessageRequestWithBody constructs an http.Request for the CreateIssueChatMessage method, with any body, and a specified content type
+func NewCreateIssueChatMessageRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteIssueChatMessageRequest constructs an http.Request for the DeleteIssueChatMessage method
+func NewDeleteIssueChatMessageRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateIssueChatMessageRequest calls the generic UpdateIssueChatMessage builder with application/json body
+func NewUpdateIssueChatMessageRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, body UpdateIssueChatMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateIssueChatMessageRequestWithBody(server, owner, repo, number, messageId, params, "application/json", bodyReader)
+}
+
+// NewUpdateIssueChatMessageRequestWithBody constructs an http.Request for the UpdateIssueChatMessage method, with any body, and a specified content type
+func NewUpdateIssueChatMessageRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListIssueChatMessageEditsRequest constructs an http.Request for the ListIssueChatMessageEdits method
+func NewListIssueChatMessageEditsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages/" + pathParam3 + "/edits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddIssueChatReactionRequest calls the generic AddIssueChatReaction builder with application/json body
+func NewAddIssueChatReactionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, body AddIssueChatReactionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddIssueChatReactionRequestWithBody(server, owner, repo, number, messageId, "application/json", bodyReader)
+}
+
+// NewAddIssueChatReactionRequestWithBody constructs an http.Request for the AddIssueChatReaction method, with any body, and a specified content type
+func NewAddIssueChatReactionRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages/" + pathParam3 + "/reactions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveIssueChatReactionRequest constructs an http.Request for the RemoveIssueChatReaction method
+func NewRemoveIssueChatReactionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, content ReactionContentParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "content", content, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/messages/" + pathParam3 + "/reactions/" + pathParam4
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkIssueChatReadRequest calls the generic MarkIssueChatRead builder with application/json body
+func NewMarkIssueChatReadRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body MarkIssueChatReadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkIssueChatReadRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewMarkIssueChatReadRequestWithBody constructs an http.Request for the MarkIssueChatRead method, with any body, and a specified content type
+func NewMarkIssueChatReadRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/chat/read"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListIssueCommentsRequest constructs an http.Request for the ListIssueComments method
 func NewListIssueCommentsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueCommentsParams) (*http.Request, error) {
 	var err error
@@ -70985,6 +72667,139 @@ func NewSetAuthenticatedUserAvatarRequestWithBody(server string, contentType str
 	return req, nil
 }
 
+// NewGetChatSettingsRequest constructs an http.Request for the GetChatSettings method
+func NewGetChatSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetChatSettingsRequest calls the generic SetChatSettings builder with application/json body
+func NewSetChatSettingsRequest(server string, body SetChatSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChatSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSetChatSettingsRequestWithBody constructs an http.Request for the SetChatSettings method, with any body, and a specified content type
+func NewSetChatSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStreamChatRequest constructs an http.Request for the StreamChat method
+func NewStreamChatRequest(server string, params *StreamChatParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/chat/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Conversation != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "conversation", params.Conversation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateGitTokenRequest calls the generic CreateGitToken builder with application/json body
 func NewCreateGitTokenRequest(server string, body CreateGitTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -74857,6 +76672,35 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/tokens/{token_id} (the `RevokeBotToken` operationId).
 	RevokeBotTokenWithResponse(ctx context.Context, org OrgParam, login LoginParam, tokenId TokenIDParam, reqEditors ...RequestEditorFn) (*RevokeBotTokenResponse, error)
 
+	// GetOrganizationChatWithResponse See whether an org's chat is on
+	//
+	// For the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/chat (the `GetOrganizationChat` operationId).
+	GetOrganizationChatWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationChatResponse, error)
+
+	// UpdateOrganizationChatWithBodyWithResponse Turn an org's chat on or off
+	//
+	// On by default. Off hides the org's threads and stops new messages;
+	// nothing is deleted, and retention and legal holds still apply.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+	UpdateOrganizationChatWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatResponse, error)
+
+	// UpdateOrganizationChatWithResponse Turn an org's chat on or off
+	//
+	// On by default. Off hides the org's threads and stops new messages;
+	// nothing is deleted, and retention and legal holds still apply.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+	UpdateOrganizationChatWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatResponse, error)
+
 	// GetOrganizationEmailWithResponse See what an org's notification emails say
 	//
 	// For the org's owners.
@@ -78118,6 +79962,150 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/assignees/{login} (the `RemoveIssueAssignee` operationId).
 	RemoveIssueAssigneeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveIssueAssigneeResponse, error)
 
+	// GetIssueChatWithResponse See an issue's chat thread
+	//
+	// Its conversation id, which streamChat follows, how far you have read it,
+	// and what you may do in it. A pull request is an issue here too. enabled
+	// is false when the org's chat is off; the thread then can't be read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat (the `GetIssueChat` operationId).
+	GetIssueChatWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueChatResponse, error)
+
+	// CopyIssueChatToCommentWithBodyWithResponse Quote chat messages in a comment
+	//
+	// Decisions belong in the issue: this makes a comment of yours quoting
+	// the messages, each linked back to the thread. Commenting's permission;
+	// deleted messages are left out.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+	CopyIssueChatToCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CopyIssueChatToCommentResponse, error)
+
+	// CopyIssueChatToCommentWithResponse Quote chat messages in a comment
+	//
+	// Decisions belong in the issue: this makes a comment of yours quoting
+	// the messages, each linked back to the thread. Commenting's permission;
+	// deleted messages are left out.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+	CopyIssueChatToCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CopyIssueChatToCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CopyIssueChatToCommentResponse, error)
+
+	// ListIssueChatMessagesWithResponse Read an issue's chat thread
+	//
+	// Oldest first. Without before or after, the newest messages; before pos,
+	// the ones before it (older); after pos, the ones after it (newer).
+	// 409 chat_off when the org's chat is off.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages (the `ListIssueChatMessages` operationId).
+	ListIssueChatMessagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueChatMessagesParams, reqEditors ...RequestEditorFn) (*ListIssueChatMessagesResponse, error)
+
+	// CreateIssueChatMessageWithBodyWithResponse Write in an issue's chat thread
+	//
+	// Commenting's permission. 409 locked on a locked issue unless you can
+	// triage, archived on an archived repo, chat_off when the org's chat is off.
+	// Closing keywords in chat close nothing: chat is not the record.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+	CreateIssueChatMessageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIssueChatMessageResponse, error)
+
+	// CreateIssueChatMessageWithResponse Write in an issue's chat thread
+	//
+	// Commenting's permission. 409 locked on a locked issue unless you can
+	// triage, archived on an archived repo, chat_off when the org's chat is off.
+	// Closing keywords in chat close nothing: chat is not the record.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+	CreateIssueChatMessageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, body CreateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIssueChatMessageResponse, error)
+
+	// DeleteIssueChatMessageWithResponse Delete a chat message
+	//
+	// Your own, or anyone's with repo.issues.triage. Its text is hidden at
+	// once; it is kept for legal holds and retention.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `DeleteIssueChatMessage` operationId).
+	DeleteIssueChatMessageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*DeleteIssueChatMessageResponse, error)
+
+	// UpdateIssueChatMessageWithBodyWithResponse Edit your chat message
+	//
+	// Only your own. What it said before is kept, and its readers can see it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+	UpdateIssueChatMessageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIssueChatMessageResponse, error)
+
+	// UpdateIssueChatMessageWithResponse Edit your chat message
+	//
+	// Only your own. What it said before is kept, and its readers can see it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+	UpdateIssueChatMessageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, body UpdateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIssueChatMessageResponse, error)
+
+	// ListIssueChatMessageEditsWithResponse See what a chat message said before its edits
+	//
+	// Oldest first. Nothing for a deleted message.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits (the `ListIssueChatMessageEdits` operationId).
+	ListIssueChatMessageEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*ListIssueChatMessageEditsResponse, error)
+
+	// AddIssueChatReactionWithBodyWithResponse React to a chat message
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+	AddIssueChatReactionWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueChatReactionResponse, error)
+
+	// AddIssueChatReactionWithResponse React to a chat message
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+	AddIssueChatReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, body AddIssueChatReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddIssueChatReactionResponse, error)
+
+	// RemoveIssueChatReactionWithResponse Take back your reaction to a chat message
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content} (the `RemoveIssueChatReaction` operationId).
+	RemoveIssueChatReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*RemoveIssueChatReactionResponse, error)
+
+	// MarkIssueChatReadWithBodyWithResponse Mark an issue's chat thread read up to a message
+	//
+	// The marker only moves forward, and only you see it. Your other devices
+	// hear of it through streamChat.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+	MarkIssueChatReadWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkIssueChatReadResponse, error)
+
+	// MarkIssueChatReadWithResponse Mark an issue's chat thread read up to a message
+	//
+	// The marker only moves forward, and only you see it. Your other devices
+	// hear of it through streamChat.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+	MarkIssueChatReadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body MarkIssueChatReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkIssueChatReadResponse, error)
+
 	// ListIssueCommentsWithResponse List an issue's comments
 	//
 	// Oldest first.
@@ -79931,6 +81919,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /user/avatar (the `SetAuthenticatedUserAvatar` operationId).
 	SetAuthenticatedUserAvatarWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAuthenticatedUserAvatarResponse, error)
+
+	// GetChatSettingsWithResponse See your chat settings
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/chat/settings (the `GetChatSettings` operationId).
+	GetChatSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetChatSettingsResponse, error)
+
+	// SetChatSettingsWithBodyWithResponse Choose your chat settings
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+	SetChatSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChatSettingsResponse, error)
+
+	// SetChatSettingsWithResponse Choose your chat settings
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+	SetChatSettingsWithResponse(ctx context.Context, body SetChatSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChatSettingsResponse, error)
+
+	// StreamChatWithResponse Follow chat as it's written
+	//
+	// Held open: newline-delimited ChatEvent objects for the conversations
+	// named in conversation, as their messages are written, edited, deleted or
+	// reacted to, and as your read markers move. A keepalive comes every 15
+	// seconds. The stream ends after 10 minutes; follow again from the last
+	// cursor. Each event is read as you, so a conversation you can no longer
+	// read goes quiet. Without a cursor, it starts from now. The SPA follows
+	// the same over its socket (/api/ui/sync).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/chat/stream (the `StreamChat` operationId).
+	StreamChatWithResponse(ctx context.Context, params *StreamChatParams, reqEditors ...RequestEditorFn) (*StreamChatResponse, error)
 
 	// CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
 	//
@@ -88756,6 +90780,123 @@ func (r RevokeBotTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeBotTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrganizationChatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgChatSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrganizationChatResponse) GetJSON200() *OrgChatSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrganizationChatResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrganizationChatResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrganizationChatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrganizationChatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrganizationChatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrganizationChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrganizationChatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgChatSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrganizationChatResponse) GetJSON200() *OrgChatSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrganizationChatResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrganizationChatResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrganizationChatResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrganizationChatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrganizationChatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrganizationChatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrganizationChatResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -104137,6 +106278,654 @@ func (r RemoveIssueAssigneeResponse) ContentType() string {
 	return ""
 }
 
+type GetIssueChatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatThread
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueChatResponse) GetJSON200() *ChatThread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueChatResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueChatResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueChatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueChatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueChatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CopyIssueChatToCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueComment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CopyIssueChatToCommentResponse) GetJSON201() *IssueComment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CopyIssueChatToCommentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CopyIssueChatToCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CopyIssueChatToCommentResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CopyIssueChatToCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CopyIssueChatToCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CopyIssueChatToCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CopyIssueChatToCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CopyIssueChatToCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListIssueChatMessagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatMessagePage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueChatMessagesResponse) GetJSON200() *ChatMessagePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListIssueChatMessagesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueChatMessagesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ListIssueChatMessagesResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueChatMessagesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueChatMessagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueChatMessagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueChatMessagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueChatMessagesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateIssueChatMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ChatMessage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateIssueChatMessageResponse) GetJSON201() *ChatMessage {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateIssueChatMessageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateIssueChatMessageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateIssueChatMessageResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateIssueChatMessageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateIssueChatMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateIssueChatMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateIssueChatMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateIssueChatMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteIssueChatMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteIssueChatMessageResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteIssueChatMessageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteIssueChatMessageResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteIssueChatMessageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteIssueChatMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteIssueChatMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteIssueChatMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteIssueChatMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateIssueChatMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatMessage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateIssueChatMessageResponse) GetJSON200() *ChatMessage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateIssueChatMessageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UpdateIssueChatMessageResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateIssueChatMessageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateIssueChatMessageResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateIssueChatMessageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateIssueChatMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateIssueChatMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateIssueChatMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateIssueChatMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListIssueChatMessageEditsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatMessageEditList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueChatMessageEditsResponse) GetJSON200() *ChatMessageEditList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueChatMessageEditsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueChatMessageEditsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueChatMessageEditsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueChatMessageEditsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueChatMessageEditsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueChatMessageEditsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddIssueChatReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Reactions
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddIssueChatReactionResponse) GetJSON200() *Reactions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddIssueChatReactionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddIssueChatReactionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddIssueChatReactionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddIssueChatReactionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddIssueChatReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddIssueChatReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddIssueChatReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddIssueChatReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveIssueChatReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Reactions
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveIssueChatReactionResponse) GetJSON200() *Reactions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveIssueChatReactionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveIssueChatReactionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveIssueChatReactionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveIssueChatReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveIssueChatReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveIssueChatReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveIssueChatReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkIssueChatReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatReadMarker
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkIssueChatReadResponse) GetJSON200() *ChatReadMarker {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MarkIssueChatReadResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r MarkIssueChatReadResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkIssueChatReadResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkIssueChatReadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkIssueChatReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkIssueChatReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkIssueChatReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListIssueCommentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -112830,6 +115619,185 @@ func (r SetAuthenticatedUserAvatarResponse) ContentType() string {
 	return ""
 }
 
+type GetChatSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatSettings
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetChatSettingsResponse) GetJSON200() *ChatSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetChatSettingsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetChatSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetChatSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetChatSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetChatSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetChatSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetChatSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetChatSettingsResponse) GetJSON200() *ChatSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetChatSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetChatSettingsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetChatSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetChatSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetChatSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetChatSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetChatSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamChatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StreamChatResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StreamChatResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StreamChatResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StreamChatResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamChatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamChatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamChatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateGitTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -118469,6 +121437,53 @@ func (c *ClientWithResponses) RevokeBotTokenWithResponse(ctx context.Context, or
 	return ParseRevokeBotTokenResponse(rsp)
 }
 
+// GetOrganizationChatWithResponse See whether an org's chat is on
+//
+// For the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/chat (the `GetOrganizationChat` operationId).
+func (c *ClientWithResponses) GetOrganizationChatWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationChatResponse, error) {
+	rsp, err := c.GetOrganizationChat(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrganizationChatResponse(rsp)
+}
+
+// UpdateOrganizationChatWithBodyWithResponse Turn an org's chat on or off
+//
+// On by default. Off hides the org's threads and stops new messages;
+// nothing is deleted, and retention and legal holds still apply.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+func (c *ClientWithResponses) UpdateOrganizationChatWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatResponse, error) {
+	rsp, err := c.UpdateOrganizationChatWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationChatResponse(rsp)
+}
+
+// UpdateOrganizationChatWithResponse Turn an org's chat on or off
+//
+// On by default. Off hides the org's threads and stops new messages;
+// nothing is deleted, and retention and legal holds still apply.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/chat (the `UpdateOrganizationChat` operationId).
+func (c *ClientWithResponses) UpdateOrganizationChatWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationChatJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationChatResponse, error) {
+	rsp, err := c.UpdateOrganizationChat(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationChatResponse(rsp)
+}
+
 // GetOrganizationEmailWithResponse See what an org's notification emails say
 //
 // For the org's owners.
@@ -123674,6 +126689,240 @@ func (c *ClientWithResponses) RemoveIssueAssigneeWithResponse(ctx context.Contex
 	return ParseRemoveIssueAssigneeResponse(rsp)
 }
 
+// GetIssueChatWithResponse See an issue's chat thread
+//
+// Its conversation id, which streamChat follows, how far you have read it,
+// and what you may do in it. A pull request is an issue here too. enabled
+// is false when the org's chat is off; the thread then can't be read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat (the `GetIssueChat` operationId).
+func (c *ClientWithResponses) GetIssueChatWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueChatResponse, error) {
+	rsp, err := c.GetIssueChat(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueChatResponse(rsp)
+}
+
+// CopyIssueChatToCommentWithBodyWithResponse Quote chat messages in a comment
+//
+// Decisions belong in the issue: this makes a comment of yours quoting
+// the messages, each linked back to the thread. Commenting's permission;
+// deleted messages are left out.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+func (c *ClientWithResponses) CopyIssueChatToCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CopyIssueChatToCommentResponse, error) {
+	rsp, err := c.CopyIssueChatToCommentWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCopyIssueChatToCommentResponse(rsp)
+}
+
+// CopyIssueChatToCommentWithResponse Quote chat messages in a comment
+//
+// Decisions belong in the issue: this makes a comment of yours quoting
+// the messages, each linked back to the thread. Commenting's permission;
+// deleted messages are left out.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/copy (the `CopyIssueChatToComment` operationId).
+func (c *ClientWithResponses) CopyIssueChatToCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CopyIssueChatToCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CopyIssueChatToCommentResponse, error) {
+	rsp, err := c.CopyIssueChatToComment(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCopyIssueChatToCommentResponse(rsp)
+}
+
+// ListIssueChatMessagesWithResponse Read an issue's chat thread
+//
+// Oldest first. Without before or after, the newest messages; before pos,
+// the ones before it (older); after pos, the ones after it (newer).
+// 409 chat_off when the org's chat is off.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages (the `ListIssueChatMessages` operationId).
+func (c *ClientWithResponses) ListIssueChatMessagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueChatMessagesParams, reqEditors ...RequestEditorFn) (*ListIssueChatMessagesResponse, error) {
+	rsp, err := c.ListIssueChatMessages(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueChatMessagesResponse(rsp)
+}
+
+// CreateIssueChatMessageWithBodyWithResponse Write in an issue's chat thread
+//
+// Commenting's permission. 409 locked on a locked issue unless you can
+// triage, archived on an archived repo, chat_off when the org's chat is off.
+// Closing keywords in chat close nothing: chat is not the record.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+func (c *ClientWithResponses) CreateIssueChatMessageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIssueChatMessageResponse, error) {
+	rsp, err := c.CreateIssueChatMessageWithBody(ctx, owner, repo, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateIssueChatMessageResponse(rsp)
+}
+
+// CreateIssueChatMessageWithResponse Write in an issue's chat thread
+//
+// Commenting's permission. 409 locked on a locked issue unless you can
+// triage, archived on an archived repo, chat_off when the org's chat is off.
+// Closing keywords in chat close nothing: chat is not the record.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages (the `CreateIssueChatMessage` operationId).
+func (c *ClientWithResponses) CreateIssueChatMessageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *CreateIssueChatMessageParams, body CreateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIssueChatMessageResponse, error) {
+	rsp, err := c.CreateIssueChatMessage(ctx, owner, repo, number, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateIssueChatMessageResponse(rsp)
+}
+
+// DeleteIssueChatMessageWithResponse Delete a chat message
+//
+// Your own, or anyone's with repo.issues.triage. Its text is hidden at
+// once; it is kept for legal holds and retention.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `DeleteIssueChatMessage` operationId).
+func (c *ClientWithResponses) DeleteIssueChatMessageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*DeleteIssueChatMessageResponse, error) {
+	rsp, err := c.DeleteIssueChatMessage(ctx, owner, repo, number, messageId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteIssueChatMessageResponse(rsp)
+}
+
+// UpdateIssueChatMessageWithBodyWithResponse Edit your chat message
+//
+// Only your own. What it said before is kept, and its readers can see it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+func (c *ClientWithResponses) UpdateIssueChatMessageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIssueChatMessageResponse, error) {
+	rsp, err := c.UpdateIssueChatMessageWithBody(ctx, owner, repo, number, messageId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIssueChatMessageResponse(rsp)
+}
+
+// UpdateIssueChatMessageWithResponse Edit your chat message
+//
+// Only your own. What it said before is kept, and its readers can see it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id} (the `UpdateIssueChatMessage` operationId).
+func (c *ClientWithResponses) UpdateIssueChatMessageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, params *UpdateIssueChatMessageParams, body UpdateIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIssueChatMessageResponse, error) {
+	rsp, err := c.UpdateIssueChatMessage(ctx, owner, repo, number, messageId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIssueChatMessageResponse(rsp)
+}
+
+// ListIssueChatMessageEditsWithResponse See what a chat message said before its edits
+//
+// Oldest first. Nothing for a deleted message.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits (the `ListIssueChatMessageEdits` operationId).
+func (c *ClientWithResponses) ListIssueChatMessageEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, reqEditors ...RequestEditorFn) (*ListIssueChatMessageEditsResponse, error) {
+	rsp, err := c.ListIssueChatMessageEdits(ctx, owner, repo, number, messageId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueChatMessageEditsResponse(rsp)
+}
+
+// AddIssueChatReactionWithBodyWithResponse React to a chat message
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+func (c *ClientWithResponses) AddIssueChatReactionWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueChatReactionResponse, error) {
+	rsp, err := c.AddIssueChatReactionWithBody(ctx, owner, repo, number, messageId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueChatReactionResponse(rsp)
+}
+
+// AddIssueChatReactionWithResponse React to a chat message
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions (the `AddIssueChatReaction` operationId).
+func (c *ClientWithResponses) AddIssueChatReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, body AddIssueChatReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddIssueChatReactionResponse, error) {
+	rsp, err := c.AddIssueChatReaction(ctx, owner, repo, number, messageId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueChatReactionResponse(rsp)
+}
+
+// RemoveIssueChatReactionWithResponse Take back your reaction to a chat message
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content} (the `RemoveIssueChatReaction` operationId).
+func (c *ClientWithResponses) RemoveIssueChatReactionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*RemoveIssueChatReactionResponse, error) {
+	rsp, err := c.RemoveIssueChatReaction(ctx, owner, repo, number, messageId, content, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveIssueChatReactionResponse(rsp)
+}
+
+// MarkIssueChatReadWithBodyWithResponse Mark an issue's chat thread read up to a message
+//
+// The marker only moves forward, and only you see it. Your other devices
+// hear of it through streamChat.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+func (c *ClientWithResponses) MarkIssueChatReadWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkIssueChatReadResponse, error) {
+	rsp, err := c.MarkIssueChatReadWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkIssueChatReadResponse(rsp)
+}
+
+// MarkIssueChatReadWithResponse Mark an issue's chat thread read up to a message
+//
+// The marker only moves forward, and only you see it. Your other devices
+// hear of it through streamChat.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/chat/read (the `MarkIssueChatRead` operationId).
+func (c *ClientWithResponses) MarkIssueChatReadWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body MarkIssueChatReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkIssueChatReadResponse, error) {
+	rsp, err := c.MarkIssueChatRead(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkIssueChatReadResponse(rsp)
+}
+
 // ListIssueCommentsWithResponse List an issue's comments
 //
 // Oldest first.
@@ -126590,6 +129839,66 @@ func (c *ClientWithResponses) SetAuthenticatedUserAvatarWithBodyWithResponse(ctx
 		return nil, err
 	}
 	return ParseSetAuthenticatedUserAvatarResponse(rsp)
+}
+
+// GetChatSettingsWithResponse See your chat settings
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/chat/settings (the `GetChatSettings` operationId).
+func (c *ClientWithResponses) GetChatSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetChatSettingsResponse, error) {
+	rsp, err := c.GetChatSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetChatSettingsResponse(rsp)
+}
+
+// SetChatSettingsWithBodyWithResponse Choose your chat settings
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+func (c *ClientWithResponses) SetChatSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChatSettingsResponse, error) {
+	rsp, err := c.SetChatSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChatSettingsResponse(rsp)
+}
+
+// SetChatSettingsWithResponse Choose your chat settings
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/chat/settings (the `SetChatSettings` operationId).
+func (c *ClientWithResponses) SetChatSettingsWithResponse(ctx context.Context, body SetChatSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChatSettingsResponse, error) {
+	rsp, err := c.SetChatSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChatSettingsResponse(rsp)
+}
+
+// StreamChatWithResponse Follow chat as it's written
+//
+// Held open: newline-delimited ChatEvent objects for the conversations
+// named in conversation, as their messages are written, edited, deleted or
+// reacted to, and as your read markers move. A keepalive comes every 15
+// seconds. The stream ends after 10 minutes; follow again from the last
+// cursor. Each event is read as you, so a conversation you can no longer
+// read goes quiet. Without a cursor, it starts from now. The SPA follows
+// the same over its socket (/api/ui/sync).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/chat/stream (the `StreamChat` operationId).
+func (c *ClientWithResponses) StreamChatWithResponse(ctx context.Context, params *StreamChatParams, reqEditors ...RequestEditorFn) (*StreamChatResponse, error) {
+	rsp, err := c.StreamChat(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamChatResponse(rsp)
 }
 
 // CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
@@ -133796,6 +137105,93 @@ func ParseRevokeBotTokenResponse(rsp *http.Response) (*RevokeBotTokenResponse, e
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrganizationChatResponse parses an HTTP response from a GetOrganizationChatWithResponse call
+func ParseGetOrganizationChatResponse(rsp *http.Response) (*GetOrganizationChatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrganizationChatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgChatSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrganizationChatResponse parses an HTTP response from a UpdateOrganizationChatWithResponse call
+func ParseUpdateOrganizationChatResponse(rsp *http.Response) (*UpdateOrganizationChatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrganizationChatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgChatSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -146287,6 +149683,507 @@ func ParseRemoveIssueAssigneeResponse(rsp *http.Response) (*RemoveIssueAssigneeR
 	return response, nil
 }
 
+// ParseGetIssueChatResponse parses an HTTP response from a GetIssueChatWithResponse call
+func ParseGetIssueChatResponse(rsp *http.Response) (*GetIssueChatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueChatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatThread
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCopyIssueChatToCommentResponse parses an HTTP response from a CopyIssueChatToCommentWithResponse call
+func ParseCopyIssueChatToCommentResponse(rsp *http.Response) (*CopyIssueChatToCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CopyIssueChatToCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueComment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListIssueChatMessagesResponse parses an HTTP response from a ListIssueChatMessagesWithResponse call
+func ParseListIssueChatMessagesResponse(rsp *http.Response) (*ListIssueChatMessagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueChatMessagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatMessagePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateIssueChatMessageResponse parses an HTTP response from a CreateIssueChatMessageWithResponse call
+func ParseCreateIssueChatMessageResponse(rsp *http.Response) (*CreateIssueChatMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateIssueChatMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ChatMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteIssueChatMessageResponse parses an HTTP response from a DeleteIssueChatMessageWithResponse call
+func ParseDeleteIssueChatMessageResponse(rsp *http.Response) (*DeleteIssueChatMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteIssueChatMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateIssueChatMessageResponse parses an HTTP response from a UpdateIssueChatMessageWithResponse call
+func ParseUpdateIssueChatMessageResponse(rsp *http.Response) (*UpdateIssueChatMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateIssueChatMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListIssueChatMessageEditsResponse parses an HTTP response from a ListIssueChatMessageEditsWithResponse call
+func ParseListIssueChatMessageEditsResponse(rsp *http.Response) (*ListIssueChatMessageEditsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueChatMessageEditsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatMessageEditList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddIssueChatReactionResponse parses an HTTP response from a AddIssueChatReactionWithResponse call
+func ParseAddIssueChatReactionResponse(rsp *http.Response) (*AddIssueChatReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddIssueChatReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Reactions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveIssueChatReactionResponse parses an HTTP response from a RemoveIssueChatReactionWithResponse call
+func ParseRemoveIssueChatReactionResponse(rsp *http.Response) (*RemoveIssueChatReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveIssueChatReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Reactions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkIssueChatReadResponse parses an HTTP response from a MarkIssueChatReadWithResponse call
+func ParseMarkIssueChatReadResponse(rsp *http.Response) (*MarkIssueChatReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkIssueChatReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatReadMarker
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListIssueCommentsResponse parses an HTTP response from a ListIssueCommentsWithResponse call
 func ParseListIssueCommentsResponse(rsp *http.Response) (*ListIssueCommentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -153104,6 +157001,140 @@ func ParseSetAuthenticatedUserAvatarResponse(rsp *http.Response) (*SetAuthentica
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetChatSettingsResponse parses an HTTP response from a GetChatSettingsWithResponse call
+func ParseGetChatSettingsResponse(rsp *http.Response) (*GetChatSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetChatSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetChatSettingsResponse parses an HTTP response from a SetChatSettingsWithResponse call
+func ParseSetChatSettingsResponse(rsp *http.Response) (*SetChatSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetChatSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamChatResponse parses an HTTP response from a StreamChatWithResponse call
+func ParseStreamChatResponse(rsp *http.Response) (*StreamChatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamChatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

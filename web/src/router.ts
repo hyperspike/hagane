@@ -22,6 +22,7 @@ export const router = createRouter({
         { path: "", name: "user-settings", component: () => import("@/pages/user/UserGeneral.vue") },
         { path: "appearance", name: "user-appearance", component: () => import("@/pages/user/UserAppearance.vue") },
         { path: "notifications", name: "user-email", component: () => import("@/pages/EmailSettingsPage.vue") },
+        { path: "chat", name: "user-chat", component: () => import("@/pages/user/UserChat.vue") },
         { path: "keys", name: "user-keys", component: () => import("@/pages/SigningKeysPage.vue") },
         { path: "tokens", name: "user-tokens", component: () => import("@/pages/UserTokensPage.vue") },
         { path: "sessions", name: "user-sessions", component: () => import("@/pages/user/UserSessions.vue") },

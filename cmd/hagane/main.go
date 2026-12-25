@@ -1062,6 +1062,8 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunPushes(ctx)
 	// Job logs: runners' writes wake the streams following them.
 	go srv.RunJobLogFeed(ctx)
+	// Chat: messages wake the streams and sockets following their conversations.
+	go srv.RunChatFeed(ctx)
 	// Security signals: gitdb's git access stream, the writer, anchors and
 	// retention.
 	go srv.RunSignals(ctx)

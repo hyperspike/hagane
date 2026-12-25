@@ -8,6 +8,7 @@
 import { computed, reactive, ref } from "vue";
 import type { IssueComment, TimelineItem } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
+import ChatPanel from "./ChatPanel.vue";
 import FollowThread from "./FollowThread.vue";
 import Avatar from "@/components/Avatar.vue";
 import Byline from "@/components/Byline.vue";
@@ -284,6 +285,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
 
     <aside class="side" aria-label="Details">
       <slot name="sidebar-top" />
+      <ChatPanel v-if="signedIn" :repo="repo" :number="i.number" @copied="t.refresh()" />
       <section class="side-section" aria-labelledby="s-assignees">
         <div class="side-head">
           <h2 id="s-assignees" class="h2">Assignees</h2>

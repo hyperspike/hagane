@@ -25,6 +25,11 @@ security:
   - oauth2: []
   - session: []
 tags:
+  - name: chat
+    description: |
+      Chat (docs/design/chat.md): threads on issues and pull requests, beside
+      the comments, followed live. Chat is not the record: decisions go in
+      comments, which copyIssueChatToComment makes from messages.
   - name: repos
     description: Repositories
   - name: branches
@@ -150,6 +155,8 @@ paths:
     $ref: paths/org-graph-settings.yaml
   /orgs/{org}/email:
     $ref: paths/org-email.yaml
+  /orgs/{org}/chat:
+    $ref: paths/org-chat.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/packages:
@@ -422,6 +429,22 @@ paths:
     $ref: paths/repo-issue-comment-reactions.yaml
   /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content}:
     $ref: paths/repo-issue-comment-reaction.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat:
+    $ref: paths/repo-issue-chat.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/messages:
+    $ref: paths/repo-issue-chat-messages.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}:
+    $ref: paths/repo-issue-chat-message.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/edits:
+    $ref: paths/repo-issue-chat-message-edits.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions:
+    $ref: paths/repo-issue-chat-message-reactions.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/messages/{message_id}/reactions/{content}:
+    $ref: paths/repo-issue-chat-message-reaction.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/read:
+    $ref: paths/repo-issue-chat-read.yaml
+  /repos/{owner}/{repo}/issues/{number}/chat/copy:
+    $ref: paths/repo-issue-chat-copy.yaml
   /repos/{owner}/{repo}/issues/{number}/timeline:
     $ref: paths/repo-issue-timeline.yaml
   /repos/{owner}/{repo}/issues/{number}/similar:
@@ -718,6 +741,10 @@ paths:
     $ref: paths/user-notifications-email.yaml
   /user/notifications/{notification_id}:
     $ref: paths/user-notification.yaml
+  /user/chat/settings:
+    $ref: paths/user-chat-settings.yaml
+  /user/chat/stream:
+    $ref: paths/user-chat-stream.yaml
   /repos/{owner}/{repo}/subscription:
     $ref: paths/repo-subscription.yaml
   /repos/{owner}/{repo}/star:
@@ -995,6 +1022,7 @@ components:
             audit:admin: Stream the enterprise's audit log and set its retention.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
+            org:chat: Turn the chat of orgs you own on or off.
             org:delete: Delete orgs you own. No other scope grants this.
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
@@ -1309,6 +1337,11 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64, minimum: 1}
+    ChatMessageIDParam:
+      name: message_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     IssueCommentIDParam:
       name: comment_id
       in: path
@@ -1867,6 +1900,32 @@ components:
       $ref: components/agent-tasks.yaml#/ClaimAgentTask
     ClaimedAgentTask:
       $ref: components/agent-tasks.yaml#/ClaimedAgentTask
+    ChatThread:
+      $ref: components/chat.yaml#/ChatThread
+    ChatMessage:
+      $ref: components/chat.yaml#/ChatMessage
+    ChatReply:
+      $ref: components/chat.yaml#/ChatReply
+    ChatMessagePage:
+      $ref: components/chat.yaml#/ChatMessagePage
+    CreateChatMessage:
+      $ref: components/chat.yaml#/CreateChatMessage
+    EditChatMessage:
+      $ref: components/chat.yaml#/EditChatMessage
+    ChatMessageEdit:
+      $ref: components/chat.yaml#/ChatMessageEdit
+    ChatMessageEditList:
+      $ref: components/chat.yaml#/ChatMessageEditList
+    ChatReadMarker:
+      $ref: components/chat.yaml#/ChatReadMarker
+    CopyChatToComment:
+      $ref: components/chat.yaml#/CopyChatToComment
+    OrgChatSettings:
+      $ref: components/chat.yaml#/OrgChatSettings
+    ChatSettings:
+      $ref: components/chat.yaml#/ChatSettings
+    ChatEvent:
+      $ref: components/chat.yaml#/ChatEvent
     AgentTaskUsageReport:
       $ref: components/agent-tasks.yaml#/AgentTaskUsageReport
     AgentTaskUsage:
