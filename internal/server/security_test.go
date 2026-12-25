@@ -110,7 +110,8 @@ func TestSecurityFindings(t *testing.T) {
 }
 
 // TestSecurityRules: the built-ins are listed in notify with their
-// recommended modes; an owner tunes one, and an enforcing repo-fan-out
+// recommended modes, but for the agents' trust boundary's, which enforce
+// from the start; an owner tunes one, and an enforcing repo-fan-out
 // freezes the credential it saw.
 func TestSecurityRules(t *testing.T) {
 	h := newSignalsHarness(t)
@@ -120,7 +121,11 @@ func TestSecurityRules(t *testing.T) {
 	want(t, "rules", l, err, 200)
 	var fan *client.SecurityRule
 	for i, r := range l.JSON200.Items {
-		if r.Mode != client.SecurityRuleNotify {
+		wantMode := client.SecurityRuleNotify
+		if r.Kind == client.Boundary {
+			wantMode = client.SecurityRuleEnforce
+		}
+		if r.Mode != wantMode {
 			t.Fatalf("rule %s in %s", r.Id, r.Mode)
 		}
 		if r.Id == "repo-fan-out" {
