@@ -15,7 +15,7 @@ import RelTime from "@/components/RelTime.vue";
 import { projectLink, projectsLink } from "@/lib/links";
 import { useLoad } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
-import { createOrgProject, createUserProject, linkRepo, may, ownerProjects, refusal, repoProjects, unlinkRepo } from "@/lib/projectCalls";
+import { createOrgProject, createUserProject, linkRepo, may, ownerProjects, refusal, repoProjects, unlinkFromRepo } from "@/lib/projectCalls";
 import { useRepo } from "@/lib/repo";
 import { session } from "@/lib/session";
 
@@ -31,7 +31,8 @@ const list = usePaged(
 );
 const stateLink = (c: boolean) => ({ name: "repo-projects", params: { owner: at.value.owner, repo: at.value.repo }, query: c ? { state: "closed" } : {} });
 
-// Linking takes repo.settings.write here and project.admin there.
+// Linking takes repo.settings.write here and project.admin there;
+// unlinking, either alone, so this repo's admins take any project off it.
 const canLink = computed(() => !!repo.data?.viewer_permissions?.includes("repo.settings.write"));
 const personal = computed(() => repo.data?.owner.kind === "user");
 // A user's repo gets projects of the user's own; an org's, the org's.
@@ -85,7 +86,7 @@ async function link() {
 }
 async function unlink(j: Project) {
   await act(async () => {
-    await unlinkRepo({ owner: j.owner.login, project_number: j.number }, at.value.repo);
+    await unlinkFromRepo(at.value, j.number);
     tick.value++;
   }, `Unlinked ${j.title}.`);
 }
@@ -173,7 +174,7 @@ async function create() {
               <template v-else>updated <RelTime :at="j.updated_at" /></template>
             </p>
           </div>
-          <button v-if="canLink && may(j, 'project.admin')" type="button" class="btn btn-small" :disabled="busy" @click="unlink(j)">Unlink</button>
+          <button v-if="canLink" type="button" class="btn btn-small" :disabled="busy" @click="unlink(j)">Unlink</button>
         </li>
       </ul>
       <LoadMore v-if="list.next" :loading="list.loadingMore" @more="list.more" />

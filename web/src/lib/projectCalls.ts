@@ -128,6 +128,9 @@ export async function repoProjects(r: { owner: string; repo: string }, state: Pr
 export const projectRepos = async (at: ProjectAt) => (await call(api.GET("/projects/{owner}/{project_number}/repos", { params: { path: at, query: { limit: 100 } } }))).items;
 export const linkRepo = (at: ProjectAt, repo: string) => call(api.PUT("/projects/{owner}/{project_number}/repos/{repo}", { params: { path: { ...at, repo } } }));
 export const unlinkRepo = (at: ProjectAt, repo: string) => done(api.DELETE("/projects/{owner}/{project_number}/repos/{repo}", { params: { path: { ...at, repo } } }));
+/** The repo's side: its settings writers take a project off it, without administering the project. */
+export const unlinkFromRepo = (r: { owner: string; repo: string }, project_number: number) =>
+  done(api.DELETE("/repos/{owner}/{repo}/projects/{project_number}", { params: { path: { ...r, project_number } } }));
 
 export const createOrgProject = (org: string, body: S["CreateProject"]) => call(api.POST("/orgs/{org}/projects", { params: { path: { org } }, body }));
 export const createUserProject = (body: S["CreateProject"]) => call(api.POST("/user/projects", { body }));

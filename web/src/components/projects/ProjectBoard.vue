@@ -12,16 +12,17 @@
 // options is one updateProjectField with the whole list (ids kept);
 // limits and hidden columns are the view's own.
 import { computed, ref } from "vue";
-import type { IssueFieldOptionInput, IssueTypeColor, ProjectField, ProjectItem, ProjectView } from "@/api/types";
+import type { IssueTypeColor, ProjectField, ProjectItem, ProjectView } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LabelChip from "@/components/LabelChip.vue";
 import { useLanes } from "@/lib/lanes";
 import { useMover } from "@/lib/mover";
-import { boardFieldOf, columnKey, countLabel, editsOptions, limitOf, nameTaken, optionAt, reordered, shownLanes, withChange, withHidden, withLimit, withOption, withoutOption } from "@/lib/columns";
+import { applyEdit, boardFieldOf, columnKey, countLabel, editsOptions, limitOf, nameTaken, shownLanes, withHidden, withLimit, type ColumnEdit } from "@/lib/columns";
+import { ApiError } from "@/lib/load";
 import { COLOR_NAMES, COLORS } from "@/lib/planning";
-import { refusal, updateField, updateItem, updateView } from "@/lib/projectCalls";
+import { listFields, refusal, updateField, updateItem, updateView } from "@/lib/projectCalls";
 import type { ProjectCtx } from "@/lib/projectPage";
 import { afterFor, canReorder, cellText, columnsOf, issueFieldsSeen, itemTitle, lanesOf, moveWrite, valueOf, type LaneSpec } from "@/lib/projects";
 import AddItem from "./AddItem.vue";
@@ -102,12 +103,35 @@ const optionIndexOf = (l: LaneSpec) => options.value.findIndex((o) => o.id === l
 const busy = ref(false);
 const menu = ref<string | null>(null);
 
-async function saveOptions(list: IssueFieldOptionInput[], said: string) {
-  const f = field.value;
-  if (!f) return;
+// One change to the options: sent with the field's updated_at as read, so
+// a list read before another's change is refused (409) rather than undoing
+// it. Then the field is read again and the change made on that, if it
+// still fits; else the board shows the field as it is now, and says so.
+async function saveOptions(edit: ColumnEdit, said: string) {
+  const start = field.value;
+  if (!start) return;
+  let f: ProjectField = start;
   busy.value = true;
   try {
-    emit("field", await updateField(props.ctx.at, f.id, { options: list }));
+    for (let tries = 0; ; tries++) {
+      const list = applyEdit(f.options, edit);
+      if (!list) {
+        emit("field", f);
+        menu.value = null;
+        props.ctx.say.error = `${f.name} was changed meanwhile, and that change no longer fits it: the board shows it as it is now.`;
+        return;
+      }
+      try {
+        emit("field", await updateField(props.ctx.at, f.id, { options: list, expected_version: f.version }));
+        break;
+      } catch (e) {
+        if (tries > 0 || !(e instanceof ApiError && e.status === 409 && e.problem?.code === "field_changed")) throw e;
+        const id = f.id;
+        const fresh = (await listFields(props.ctx.at)).find((x) => x.id === id);
+        if (!fresh) throw e;
+        f = fresh;
+      }
+    }
     menu.value = null;
     props.ctx.say.status = said;
   } catch (e) {
@@ -129,15 +153,14 @@ async function saveView(body: { column_limits?: typeof v.value.column_limits; hi
   }
 }
 const change = (l: LaneSpec, c: { name: string; color: IssueTypeColor; description: string }) =>
-  saveOptions(withChange(options.value, l.value!, c), `Saved the ${c.name} column.`);
+  saveOptions({ kind: "change", id: l.value!, ...c }, `Saved the ${c.name} column.`);
 const setLimit = (l: LaneSpec, n: number | null) =>
   saveView({ column_limits: withLimit(v.value.column_limits ?? [], columnKey(l), n) }, n ? `${l.name} is limited to ${n}.` : `${l.name} has no limit.`);
 const hide = (l: LaneSpec) => saveView({ hidden_columns: withHidden(v.value.hidden_columns ?? [], columnKey(l), true) }, `${l.name} is hidden from this view.`);
-const remove = (l: LaneSpec) => saveOptions(withoutOption(options.value, l.value!), `Deleted ${l.name}.`);
+const remove = (l: LaneSpec) => saveOptions({ kind: "remove", id: l.value! }, `Deleted ${l.name}.`);
 function shift(l: LaneSpec, by: -1 | 1) {
-  const i = optionIndexOf(l);
-  if (i < 0) return;
-  void saveOptions(reordered(options.value, i, i + by), `Moved ${l.name} ${by < 0 ? "left" : "right"}.`);
+  if (optionIndexOf(l) < 0) return;
+  void saveOptions({ kind: "shift", id: l.value!, by }, `Moved ${l.name} ${by < 0 ? "left" : "right"}.`);
 }
 
 // The "+" column: a new option at the end.
@@ -147,7 +170,7 @@ const newColor = ref<IssueTypeColor>("gray");
 async function addColumn() {
   const n = newName.value.trim();
   if (!n || nameTaken(options.value, n)) return;
-  await saveOptions(withOption(options.value, { name: n, color: newColor.value }), `Added the ${n} column.`);
+  await saveOptions({ kind: "add", name: n, color: newColor.value }, `Added the ${n} column.`);
   if (!props.ctx.say.error) {
     adding.value = false;
     newName.value = "";
@@ -179,9 +202,7 @@ function headDrop(e: DragEvent, k: number) {
   if (from === null || from === k || !isOption(specs.value[k]!)) return;
   e.preventDefault();
   const l = specs.value[from]!;
-  const i = optionIndexOf(l);
-  const j = optionAt(options.value, specs.value, k);
-  void saveOptions(reordered(options.value, i, j), `Moved ${l.name} to where ${specs.value[k]!.name} was.`);
+  void saveOptions({ kind: "move", id: l.value!, to: specs.value[k]!.value! }, `Moved ${l.name} to where ${specs.value[k]!.name} was.`);
 }
 const headEnd = () => (dragged.value = over.value = null);
 defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, items: () => lanes.lanes.flatMap((l) => l.items) });

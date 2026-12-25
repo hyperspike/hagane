@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import type { IssueFieldOption } from "@/api/types";
 import {
   NONE,
+  applyEdit,
+  boardFieldOf,
   columnKey,
   countLabel,
   hiddenLanes,
@@ -94,4 +96,31 @@ test("hidden columns, none among them", () => {
   assert.deepEqual(shownLanes(lanes, h).map(columnKey), ["a", "c"]);
   assert.deepEqual(hiddenLanes(lanes, h).map(columnKey), [NONE, "b"]);
   assert.deepEqual(withHidden(h, NONE, false), ["b"]);
+});
+
+test("an edit made again on a list read afresh, when it still fits", () => {
+  // Meanwhile another added Blocked and renamed Done to Shipped.
+  const fresh = [opt("a", "Todo"), opt("b", "In progress"), opt("c", "Shipped"), opt("d", "Blocked")];
+  const renamed = applyEdit(fresh, { kind: "change", id: "b", name: "Doing", color: "yellow", description: "" })!;
+  assert.deepEqual(renamed.map((o) => o.name), ["Todo", "Doing", "Shipped", "Blocked"]);
+  assert.deepEqual(ids(applyEdit(fresh, { kind: "shift", id: "a", by: 1 })!), ["b", "a", "c", "d"]);
+  assert.deepEqual(ids(applyEdit(fresh, { kind: "move", id: "d", to: "b" })!), ["a", "d", "b", "c"]);
+  assert.deepEqual(ids(applyEdit(fresh, { kind: "remove", id: "a" })!), ["b", "c", "d"]);
+  assert.deepEqual(ids(applyEdit(fresh, { kind: "add", name: "Review", color: "blue" })!), ["a", "b", "c", "d", undefined]);
+  // Others' changes are kept: nothing of Blocked or Shipped is undone.
+  assert.ok(renamed.some((o) => o.id === "d") && renamed.some((o) => o.name === "Shipped"));
+});
+
+test("an edit that no longer fits is dropped, not forced", () => {
+  const fresh = [opt("a", "Todo"), opt("c", "Done")]; // b was deleted
+  assert.equal(applyEdit(fresh, { kind: "change", id: "b", name: "Doing", color: "gray", description: "" }), null);
+  assert.equal(applyEdit(fresh, { kind: "remove", id: "b" }), null);
+  assert.equal(applyEdit(fresh, { kind: "move", id: "a", to: "b" }), null);
+  assert.equal(applyEdit(fresh, { kind: "add", name: "done", color: "gray" }), null);
+  assert.equal(applyEdit(fresh, { kind: "change", id: "a", name: "Done", color: "gray", description: "" }), null);
+});
+
+test("the board falls back to Status, case aside", () => {
+  const f = (id: string, name: string) => ({ id, name, data_type: "single_select", options: [], position: 0, created_at: "", updated_at: "" }) as never;
+  assert.equal(boardFieldOf([f("x", "Area"), f("y", "status")], undefined)?.id, "y");
 });

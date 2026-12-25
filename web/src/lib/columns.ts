@@ -9,7 +9,7 @@ import { laneFields, type LaneSpec } from "./projects.ts";
 /** The field a board's columns are of: the view's column field, else Status, else the first select or iteration field (the server's rule too). */
 export function boardFieldOf(fields: ProjectField[], columnField: string | undefined): ProjectField | undefined {
   const fs = laneFields(fields);
-  return fs.find((f) => f.id === columnField) ?? fs.find((f) => f.name === "Status") ?? fs[0];
+  return fs.find((f) => f.id === columnField) ?? fs.find((f) => f.name.toLowerCase() === "status") ?? fs[0];
 }
 
 /** The column of the items without a value, in limits and hidden columns. */
@@ -42,6 +42,36 @@ export function reordered(options: IssueFieldOption[], from: number, to: number)
   const [o] = list.splice(from, 1);
   list.splice(Math.min(Math.max(to, 0), list.length), 0, o!);
   return list;
+}
+
+/**
+ * One change to a board's columns, by option id, so it can be made again on
+ * a list read afresh when another's change came first (updateProjectField
+ * answers 409 field_changed to a list read before it).
+ */
+export type ColumnEdit =
+  | { kind: "add"; name: string; color: IssueTypeColor }
+  | { kind: "change"; id: string; name: string; color: IssueTypeColor; description: string }
+  | { kind: "remove"; id: string }
+  | { kind: "shift"; id: string; by: -1 | 1 }
+  | { kind: "move"; id: string; to: string };
+
+/** The options with the edit made, or null when it no longer fits them: the column is gone, or a name now clashes. */
+export function applyEdit(options: IssueFieldOption[], e: ColumnEdit): IssueFieldOptionInput[] | null {
+  const at = (id: string) => options.findIndex((o) => o.id === id);
+  switch (e.kind) {
+    case "add":
+      return nameTaken(options, e.name) || options.length >= 50 ? null : withOption(options, e);
+    case "change":
+      return at(e.id) < 0 || nameTaken(options, e.name, e.id) ? null : withChange(options, e.id, e);
+    case "remove":
+      return at(e.id) < 0 ? null : withoutOption(options, e.id);
+    case "shift":
+      return at(e.id) < 0 ? null : reordered(options, at(e.id), at(e.id) + e.by);
+    case "move":
+      // To where the column dropped on is: it must still be there.
+      return at(e.id) < 0 || at(e.to) < 0 ? null : reordered(options, at(e.id), at(e.to));
+  }
 }
 
 /** Whether a name would clash with another option's (the API refuses it), case aside. */
