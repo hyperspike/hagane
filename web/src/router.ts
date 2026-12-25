@@ -57,6 +57,7 @@ export const router = createRouter({
         { path: "imports/:id", name: "enterprise-import", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImport.vue") },
         { path: "workloads", name: "enterprise-workloads", meta: { section: "workloads" }, component: () => import("@/pages/enterprise/EnterpriseTrustDomains.vue") },
         { path: "holds", name: "enterprise-holds", meta: { section: "holds" }, component: () => import("@/pages/enterprise/EnterpriseHolds.vue") },
+        { path: "overrides", name: "enterprise-overrides", meta: { section: "overrides" }, component: () => import("@/pages/enterprise/EnterpriseOverrides.vue") },
         { path: "audit", name: "enterprise-audit", meta: { section: "audit" }, component: () => import("@/pages/enterprise/EnterpriseAudit.vue") },
         { path: "audit/storage", name: "enterprise-audit-storage", meta: { section: "audit-storage" }, component: () => import("@/pages/enterprise/EnterpriseAuditStorage.vue") },
       ],

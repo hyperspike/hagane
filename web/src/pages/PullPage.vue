@@ -482,7 +482,7 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
             @restack="restack"
             @merge="mergeStack"
           />
-          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" @auto="autoMerge" @queue="queue" />
+          <MergeBox :pull="p" :repo="repoRef" :busy="t.busy" @merge="merge" @update="updateBranch" @draft="setDraft" @auto="autoMerge" @queue="queue" @override="t.refresh()" />
         </template>
         <template #sidebar-top>
           <section class="side-section" aria-labelledby="s-reviewers">

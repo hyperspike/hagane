@@ -16,6 +16,7 @@ import { useRepo } from "@/lib/repo";
 import { call, useLoad } from "@/lib/load";
 import { plural } from "@/lib/format";
 import ChecksList from "@/components/checks/ChecksList.vue";
+import OverrideStart from "@/components/overrides/OverrideStart.vue";
 import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
 
 const props = defineProps<{ pull: Pull; repo: RepoRef; busy: boolean }>();
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   draft: [draft: boolean];
   auto: [body: { method?: MergeMethod; commit_title?: string } | null];
   queue: [on: boolean];
+  override: [];
 }>();
 const p = computed(() => props.pull);
 // Resolving commits a merge to the head branch: not a fork's.
@@ -73,6 +75,9 @@ const holdsQueue = computed(
     !p.value.head.sha ||
     !!p.value.merge_blockers?.some((b) => b.kind !== "behind" && !b.evaluate && !b.bypassed),
 );
+// A rule that blocks, and nobody's bypassing: where an emergency override
+// may be started.
+const ruleBlocks = computed(() => !!p.value.merge_blockers?.some((b) => b.kind !== "behind" && !b.evaluate && !b.bypassed));
 const blocked = computed(() => p.value.draft || p.value.mergeable === false || !p.value.head.sha);
 // Auto-merge: for when it can't merge yet (rules, checks); it merges as
 // soon as nothing blocks. Turning it on takes the method and title chosen.
@@ -143,6 +148,7 @@ function merge() {
           </p>
         </li>
       </ul>
+      <OverrideStart v-if="ruleBlocks" :repo="repo" :number="p.number" @started="emit('override')" />
       <div v-if="!p.head.sha" class="row"><Icon name="alert" class="text-danger" /><p>The head branch <span class="mono">{{ headLabel(p) }}</span> is gone.</p></div>
       <div v-else-if="p.behind" class="row">
         <Icon name="sync" class="muted" />

@@ -18,7 +18,7 @@ A rule that blocks the fix for an outage, such as a required check that can't ru
 ## Slices
 
 1. **Overrides** (00167): the table and its functions, bypass while active (`hagane_ruleset_bypassed`), the API (start, end, list an enterprise's, list a repo's active ones), audit, the timeline events and the notification.
-2. **The SPA**: start one from a pull request's merge box or a repo's rulesets, a banner on a repo and pull request while one is active, and the enterprise's list.
+2. **The SPA**: start one from a blocked pull request's merge box (for those with `enterprise.overrides.write`), a banner on every page of a repo while one is active (ending it there for its holder and those who may), the two timeline events, and the enterprise's list under Enterprise settings › Emergency overrides. Starting one for an issue, rather than a pull request, is API-only for now; so is starting one from a repo's rulesets page.
 
 ## Time
 

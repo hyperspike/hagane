@@ -9,6 +9,7 @@ import Icon from "@/components/Icon.vue";
 import ForkButton from "@/components/ForkButton.vue";
 import StarRepo from "@/components/StarRepo.vue";
 import Loading from "@/components/Loading.vue";
+import OverrideBanner from "@/components/overrides/OverrideBanner.vue";
 import WatchRepo from "@/components/WatchRepo.vue";
 import { actionsLink, activityLink, agentTasksLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
@@ -128,7 +129,10 @@ const activityActive = computed(() => route.name === "repo-activity");
       <ErrorState :error="repo.error" />
     </div>
     <div v-else-if="!repo.data" class="container page"><Loading /></div>
-    <RouterView v-else />
+    <template v-else>
+      <OverrideBanner v-if="canIssues" :repo="ref" />
+      <RouterView />
+    </template>
   </div>
 </template>
 
