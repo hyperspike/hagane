@@ -64,7 +64,10 @@ async function add() {
   busy.value = true;
   error.value = "";
   try {
-    const v = await createView(props.at, { name: `View ${props.views.length + 1}`, layout: "table" });
+    // As the project's first view, and GitHub's: the title, assignees and Status.
+    const status = props.fields.find((f) => f.name === "Status" && f.data_type === "single_select");
+    const fields = ["title", "assignees", ...(status ? [status.id] : [])];
+    const v = await createView(props.at, { name: `View ${props.views.length + 1}`, layout: "table", fields });
     emit("added", v);
     void router.push(projectLink(props.at.owner, props.at.project_number, v.number));
   } catch (e) {

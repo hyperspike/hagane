@@ -328,8 +328,13 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   max-height: calc(100vh - 240px);
 }
 
+/* base.css's .row wraps and has a gap: the name and the track must sit
+   side by side with nothing between them, or the dates drift. */
 .row {
   display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  align-items: stretch;
   min-height: 36px;
   border-bottom: var(--border-width) solid var(--color-border-subtle);
 }

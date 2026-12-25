@@ -11,7 +11,7 @@ import LabelChip from "@/components/LabelChip.vue";
 import { issueLink, pullLink } from "@/lib/links";
 import { splitName } from "@/lib/refs";
 import { COLORS } from "@/lib/planning";
-import { cellText, editText, valueOf, type Column, type IssueFieldDef } from "@/lib/projects";
+import { cellText, editText, itemTitle, valueOf, type Column, type IssueFieldDef } from "@/lib/projects";
 import ItemTitle from "./ItemTitle.vue";
 import ValueEditor from "./ValueEditor.vue";
 
@@ -72,7 +72,7 @@ function set(raw: string) {
     <ValueEditor
       v-else-if="editing"
       :kind="kind"
-      :label="`${column.name} of ${text || 'this item'}`"
+      :label="`${column.name} of ${itemTitle(item) || 'this item'}`"
       :value="start"
       :options="column.kind === 'field' ? column.field.options : def?.options"
       :iterations="column.kind === 'field' ? column.field.configuration?.iterations : undefined"
@@ -82,7 +82,7 @@ function set(raw: string) {
       @set="set"
       @cancel="editing = false"
     />
-    <button v-else-if="editable" type="button" class="value" :aria-label="`${column.name}: ${text || 'none'}. Edit`" :disabled="busy" @click="editing = true">
+    <button v-else-if="editable" type="button" class="value" :aria-label="`${column.name} of ${itemTitle(item) || 'this item'}: ${text || 'none'}. Edit`" :disabled="busy" @click="editing = true">
       <LabelChip v-if="option" :name="option.name" :color="COLORS[option.color]" :description="option.description" />
       <span v-else-if="text">{{ text }}</span>
       <span v-else class="muted">&nbsp;</span>
