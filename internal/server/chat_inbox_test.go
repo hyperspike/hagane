@@ -13,7 +13,7 @@ import (
 	"github.com/hyperspike/hagane/internal/fixture"
 )
 
-// TestChatInbox: chat in the inbox and email (CH4 part one, 00206). A
+// TestChatInbox: chat in the inbox and email (CH4 part one, 00212). A
 // channel's message tells whom it names, if they read the channel, and
 // @channel and @here its members; ordinary traffic tells no one. Every
 // message of a direct conversation tells its other members. A thread's

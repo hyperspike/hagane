@@ -266,7 +266,7 @@ Retention, the expiry worker, legal holds and purges (00186). The export half wa
 
 ## CH4 plan (2026-12-26)
 
-Two parts, each landing on its own. Migrations 00206 and 00207; CH5 takes 00208â€“00209.
+Two parts, each landing on its own. Migrations 00212 and 00213; CH5 takes 00214â€“00215.
 
 ### What's there today
 
@@ -274,7 +274,7 @@ Two parts, each landing on its own. Migrations 00206 and 00207; CH5 takes 00208â
 - **Email** (00107) queues a row per notification its reader wants mailed, keyed by issue too, and `hagane_email_take` reads the text only when it may be sent.
 - **Chat writes no events,** so nothing in chat reaches the inbox, and chat has no mentions at all yet.
 
-### Part one (00206): chat in the inbox and email
+### Part one (00212): chat in the inbox and email
 
 - **Subjects.** `notifications`, `email_queue` and `email_unsubscribes` gain `conversation_id` beside `issue_id`. Exactly one is set, and each keeps its cascade. The key becomes `(principal_id, subject)`, with `subject` a stored `coalesce(issue_id, conversation_id)`. The API's `id` stays the subject's id, so an issue's entry keeps its id and existing clients still mark it. Later subjects, such as a token decision or an `access` announcement, add a column the same way.
 - **A thread's messages are its issue's.** A message in a thread on an issue or pull request is told on the issue's entry, with part `chat` and the message's id, by the comment rules: mentions, `participating` (who wrote in the thread or commented), `subscribed` and `watching`. Muting the issue mutes its thread.
@@ -295,7 +295,7 @@ Two parts, each landing on its own. Migrations 00206 and 00207; CH5 takes 00208â
   - `GET /conversations/{id}/mentionable` completes `@` in the composer.
   - The inbox lists chat entries, which open the conversation at the message.
 
-### Part two (00207): routing, your Hagane conversation, and `access`
+### Part two (00213): routing, your Hagane conversation, and `access`
 
 - **Routing:** per reason, to the inbox (always), email and chat, in `chat_user_settings.routes`. Email's reasons move into it.
 - **Your Hagane conversation:** a `direct` conversation of kind `hagane`, one per person, at the top of the chat list. Its messages are a view of your inbox entries whose reason you routed to chat, read live, so it keeps nothing and adds nothing to retention or holds. Marking read or done there marks the entry.

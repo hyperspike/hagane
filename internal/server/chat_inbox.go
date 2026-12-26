@@ -15,7 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Chat in the inbox and email (00206, docs/design/chat.md, CH4 part one).
+// Chat in the inbox and email (00212, docs/design/chat.md, CH4 part one).
 // Chat writes no events: a post, and an edit that changes a message's
 // text, queue the message (chat_notify_queue), and the notifications
 // worker tells people of it after the outbox. A thread's messages are told
