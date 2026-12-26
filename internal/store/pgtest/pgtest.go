@@ -300,7 +300,7 @@ func sanitize(name string) string {
 // can't drift apart.
 func (db *DB) CheckRepoPermsSet(t testing.TB) {
 	t.Helper()
-	db.checkPermsSet(t, "repo", repoPermsCheck)
+	db.checkPermsSet(t, "repo", repoPermsCheck, permPasses)
 }
 
 // CheckProjectPermsSet is CheckRepoPermsSet for projects: the set form
@@ -308,7 +308,7 @@ func (db *DB) CheckRepoPermsSet(t testing.TB) {
 // hagane_effective_project_perms, for every caller and every project.
 func (db *DB) CheckProjectPermsSet(t testing.TB) {
 	t.Helper()
-	db.checkPermsSet(t, "project", projectPermsCheck)
+	db.checkPermsSet(t, "project", projectPermsCheck, permPasses)
 }
 
 const repoPermsCheck = `
@@ -345,12 +345,13 @@ var projectPermsCheck = strings.NewReplacer("hagane_effective_repos_perms", "hag
 	"hagane_effective_repo_perms", "hagane_effective_project_perms", "repo_id", "project_id", "FROM repos", "FROM projects",
 	"CROSS JOIN repos", "CROSS JOIN projects").Replace(repoPermsCheck)
 
-// CheckPermsSetsIfChanged is CheckRepoPermsSet and CheckProjectPermsSet,
-// unless nothing they read has been written since they last ran on this
-// database: the same inputs give the same answers, so the checks would
-// only repeat themselves. The server's harness calls it after every write;
-// most writes (comments, audit records, runs) touch none of the inputs.
-// The checks as a test ends always run.
+// CheckPermsSetsIfChanged is CheckRepoPermsSet and CheckProjectPermsSet on
+// the state as it is, without the passes with every job task running and
+// every principal deleted, unless nothing the checks read has been written
+// since they last ran on this database: the same inputs give the same
+// answers. The server's harness calls it after every write; most writes
+// (comments, audit records, runs) touch none of the inputs. The checks as
+// a test ends always run, every pass.
 func (db *DB) CheckPermsSetsIfChanged(t testing.TB) {
 	t.Helper()
 	db.permMu.Lock()
@@ -362,8 +363,8 @@ func (db *DB) CheckPermsSetsIfChanged(t testing.TB) {
 	// A write after the read above moves the counter again, so the next
 	// call checks the state it made.
 	db.permSeen = n
-	db.CheckRepoPermsSet(t)
-	db.CheckProjectPermsSet(t)
+	db.checkPermsSet(t, "repo", repoPermsCheck, permPasses[:1])
+	db.checkPermsSet(t, "project", projectPermsCheck, permPasses[:1])
 }
 
 func (db *DB) permInputs(t testing.TB) int64 {
@@ -443,15 +444,19 @@ WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')`, perm
 	return nil
 }
 
-func (db *DB) checkPermsSet(t testing.TB, kind, check string) {
+// permPasses are the states each check runs in: as the test left it, then
+// each in a transaction it rolls back.
+var permPasses = []struct{ name, setup string }{
+	{"as the test left it", ""},
+	{"with every job task running", `UPDATE job_tasks SET status = 'running' WHERE true`},
+	{"with every principal deleted", `UPDATE principals SET deleted_at = now() WHERE deleted_at IS NULL`},
+}
+
+func (db *DB) checkPermsSet(t testing.TB, kind, check string, passes []struct{ name, setup string }) {
 	t.Helper()
 	ctx := context.Background()
 
-	for _, pass := range []struct{ name, setup string }{
-		{"as the test left it", ""},
-		{"with every job task running", `UPDATE job_tasks SET status = 'running' WHERE true`},
-		{"with every principal deleted", `UPDATE principals SET deleted_at = now() WHERE deleted_at IS NULL`},
-	} {
+	for _, pass := range passes {
 		tx, err := db.Super.Begin(ctx)
 		if err != nil {
 			t.Errorf("pgtest: "+kind+" perms check: %v", err)
