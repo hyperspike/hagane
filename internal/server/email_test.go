@@ -233,7 +233,7 @@ func TestEmailPreferences(t *testing.T) {
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	s, err := bob.GetEmailSettingsWithResponse(ctx)
 	want(t, "settings", s, err, 200)
-	if !slices.Equal(s.JSON200.Reasons, []client.NotificationReason{client.ReasonMention, client.ReasonTeamMention, client.ReasonReviewRequested, client.ReasonAssigned}) {
+	if !slices.Equal(s.JSON200.Reasons, []client.NotificationReason{client.ReasonMention, client.ReasonTeamMention, client.ReasonDirect, client.ReasonReviewRequested, client.ReasonAssigned}) {
 		t.Errorf("by default %v", s.JSON200.Reasons)
 	}
 	// Bob is mentioned, and it stays unread; a later comment is only one he

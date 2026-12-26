@@ -223,8 +223,8 @@ func TestChatInbox(t *testing.T) {
 	}
 
 	// Past 50 members, only who manages the channel pages it.
-	h.exec(`WITH p AS (INSERT INTO principals (enterprise_id, login, kind)
-	    SELECT $1, 'extra' || g, 'user' FROM generate_series(1, 50) g RETURNING id)
+	h.exec(`WITH p AS (INSERT INTO principals (id, enterprise_id, login, kind)
+	    SELECT gen_random_uuid(), $1, 'extra' || g, 'user' FROM generate_series(1, 50) g RETURNING id)
 	  INSERT INTO conversation_members (conversation_id, principal_id, joined_at) SELECT $2, p.id, now() FROM p`,
 		fixture.EnterpriseAcme, general)
 	post(dave, general, "@channel too many", 422)
