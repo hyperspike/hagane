@@ -186,6 +186,34 @@ type AgentWagBinding struct {
 	CreatedAt   time.Time
 }
 
+type AgentWagPending struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	IssuerID    uuid.UUID
+	AgentID     string
+	Sub         string
+	Nickname    string
+	State       string
+	FirstAt     time.Time
+	LastAt      time.Time
+	DecidedBy   *uuid.UUID
+	DecidedAt   *time.Time
+}
+
+type AgentWagWorkspace struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	IssuerID  uuid.UUID
+	Workspace string
+	Kind      string
+	Sponsor   *uuid.UUID
+	Scopes    []string
+	RepoIds   []uuid.UUID
+	Grants    []byte
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+}
+
 type Approval struct {
 	ID            uuid.UUID
 	EnterpriseID  uuid.UUID

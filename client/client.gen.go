@@ -4152,6 +4152,42 @@ func (e Visibility) Valid() bool {
 	}
 }
 
+// Defines values for WagRequestState.
+const (
+	WagRequestPending  WagRequestState = "pending"
+	WagRequestRejected WagRequestState = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the WagRequestState enum.
+func (e WagRequestState) Valid() bool {
+	switch e {
+	case WagRequestPending:
+		return true
+	case WagRequestRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WagWorkspaceKind.
+const (
+	WagWorkspaceAgent WagWorkspaceKind = "agent"
+	WagWorkspaceBot   WagWorkspaceKind = "bot"
+)
+
+// Valid indicates whether the value is a known member of the WagWorkspaceKind enum.
+func (e WagWorkspaceKind) Valid() bool {
+	switch e {
+	case WagWorkspaceAgent:
+		return true
+	case WagWorkspaceBot:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WebhookDeliveryState.
 const (
 	DeliveryDelivered WebhookDeliveryState = "delivered"
@@ -6209,10 +6245,25 @@ type ApprovalPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
+// ApproveWagRequest defines model for ApproveWagRequest.
+type ApproveWagRequest struct {
+	// DisplayName Its name; the platform's nickname when absent.
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Login The new agent's or bot's login.
+	Login string `json:"login"`
+}
+
 // ApproveWorkflowRun defines model for ApproveWorkflowRun.
 type ApproveWorkflowRun struct {
 	// Always Trust its poster from now on (their later fork pull requests run unapproved), and approve their other waiting runs.
 	Always *bool `json:"always,omitempty"`
+}
+
+// ApprovedWagRequest defines model for ApprovedWagRequest.
+type ApprovedWagRequest struct {
+	As    WagWorkspaceKind `json:"as"`
+	Login string           `json:"login"`
 }
 
 // Attachment defines model for Attachment.
@@ -7903,6 +7954,24 @@ type CreateUserToken struct {
 
 	// Scopes OAuth scopes to narrow it to. Without them it does everything you may.
 	Scopes *[]string `json:"scopes,omitempty"`
+}
+
+// CreateWagWorkspace defines model for CreateWagWorkspace.
+type CreateWagWorkspace struct {
+	As *WagWorkspaceKind `json:"as,omitempty"`
+
+	// Grants The repo roles each new agent is given; agents only.
+	Grants *[]AgentRepository `json:"grants,omitempty"`
+
+	// Issuer An issuer the enterprise trusts.
+	Issuer string `json:"issuer"`
+
+	// Repositories The repositories they may touch; absent for any.
+	Repositories *[]string `json:"repositories,omitempty"`
+
+	// Scopes The most their tokens may carry; absent for any.
+	Scopes    *[]string `json:"scopes,omitempty"`
+	Workspace string    `json:"workspace"`
 }
 
 // CreateWebhook defines model for CreateWebhook.
@@ -13746,7 +13815,8 @@ type Signal struct {
 	// issuer, platform, agent_id, workspace, scope, verified (false when
 	// the signature didn't verify, so the rest is only claimed), and
 	// for a refusal reason (issuer, aud_tenant, signature, typ, aud,
-	// time, unbound, binding, jti, replay, resource, scope, policy,
+	// time, unbound, pending, rejected, binding, jti, replay, resource,
+	// scope, policy,
 	// store) and code (the OAuth error). Any class,
 	// with an ASN database: asn_name, and network_tags (hosting, vpn,
 	// tor).
@@ -14980,6 +15050,41 @@ type WagBinding struct {
 	Taint *WagTaint `json:"taint"`
 }
 
+// WagRequest An outside agent of a bound workspace asking to become a principal of the org.
+type WagRequest struct {
+	AgentId   string           `json:"agent_id"`
+	As        WagWorkspaceKind `json:"as"`
+	DecidedAt *time.Time       `json:"decided_at"`
+
+	// DecidedBy Who rejected it.
+	DecidedBy *string `json:"decided_by,omitempty"`
+
+	// FirstAt Its first grant.
+	FirstAt time.Time          `json:"first_at"`
+	Id      openapi_types.UUID `json:"id"`
+	Issuer  string             `json:"issuer"`
+
+	// LastAt Its latest grant.
+	LastAt time.Time `json:"last_at"`
+
+	// Nickname The platform's label for it.
+	Nickname string          `json:"nickname"`
+	State    WagRequestState `json:"state"`
+
+	// Sub The platform's subject; shown, never decided on.
+	Sub         string             `json:"sub"`
+	Workspace   string             `json:"workspace"`
+	WorkspaceId openapi_types.UUID `json:"workspace_id"`
+}
+
+// WagRequestPage defines model for WagRequestPage.
+type WagRequestPage struct {
+	Items []WagRequest `json:"items"`
+}
+
+// WagRequestState defines model for WagRequestState.
+type WagRequestState string
+
 // WagTaint What the outside agent's sessions have read today, for the trust
 // boundary: all its sessions and renewed tokens share one run, so one
 // session's taint holds them all back until it lapses or is cleared.
@@ -14993,6 +15098,41 @@ type WagTaint struct {
 
 	// Untrusted The untrusted content it read first, such as issues:owner/repo.
 	Untrusted string `json:"untrusted"`
+}
+
+// WagWorkspace A platform workspace bound to the org: each of its agents becomes a
+// principal of the org once an owner approves it.
+type WagWorkspace struct {
+	As        WagWorkspaceKind `json:"as"`
+	CreatedAt time.Time        `json:"created_at"`
+
+	// Grants The repo roles each new agent is given (agents only).
+	Grants []AgentRepository  `json:"grants"`
+	Id     openapi_types.UUID `json:"id"`
+	Issuer string             `json:"issuer"`
+
+	// Pending How many of its agents wait for approval.
+	Pending int `json:"pending"`
+
+	// Repositories The repositories they may touch; absent for any.
+	Repositories *[]string `json:"repositories"`
+
+	// Scopes The most their tokens may carry; absent for any.
+	Scopes *[]string `json:"scopes"`
+
+	// Sponsor Whom its agents act for: who bound it. Empty for bots.
+	Sponsor string `json:"sponsor"`
+
+	// Workspace The platform's workspace, as its grants name it.
+	Workspace string `json:"workspace"`
+}
+
+// WagWorkspaceKind defines model for WagWorkspaceKind.
+type WagWorkspaceKind string
+
+// WagWorkspacePage defines model for WagWorkspacePage.
+type WagWorkspacePage struct {
+	Items []WagWorkspace `json:"items"`
 }
 
 // Webhook defines model for Webhook.
@@ -15595,6 +15735,12 @@ type TransferIDParam = openapi_types.UUID
 // TrustDomainParam defines model for TrustDomainParam.
 type TrustDomainParam = string
 
+// WagRequestParam defines model for WagRequestParam.
+type WagRequestParam = openapi_types.UUID
+
+// WagWorkspaceParam defines model for WagWorkspaceParam.
+type WagWorkspaceParam = openapi_types.UUID
+
 // WebhookIDParam defines model for WebhookIDParam.
 type WebhookIDParam = openapi_types.UUID
 
@@ -15884,6 +16030,12 @@ type ListOrgActivityParams struct {
 
 	// Actor Only what this login did, or an agent did for them.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+}
+
+// ListWagRequestsParams defines parameters for ListWagRequests.
+type ListWagRequestsParams struct {
+	// State pending (the default), or all to include those rejected.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
 }
 
 // GetAgentUsageParams defines parameters for GetAgentUsage.
@@ -18068,6 +18220,12 @@ type PutOrgVariableJSONRequestBody = PutActionsVariable
 
 // SetAgentBudgetsJSONRequestBody defines body for SetAgentBudgets for application/json ContentType.
 type SetAgentBudgetsJSONRequestBody = SetAgentBudgets
+
+// ApproveWagRequestJSONRequestBody defines body for ApproveWagRequest for application/json ContentType.
+type ApproveWagRequestJSONRequestBody = ApproveWagRequest
+
+// CreateWagWorkspaceJSONRequestBody defines body for CreateWagWorkspace for application/json ContentType.
+type CreateWagWorkspaceJSONRequestBody = CreateWagWorkspace
 
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = CreateAgent
@@ -20637,12 +20795,86 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
 	SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListWagRequests List the outside agents asking to join the org
+	//
+	// Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
+	ListWagRequests(ctx context.Context, org OrgParam, params *ListWagRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveWagRequestWithBody Approve an outside agent's request
+	//
+	// Makes it an agent or bot of the org, as its workspace binding says:
+	// an agent acts for the binding's sponsor, with the binding's repo roles.
+	// Its platform's next grant gets a token. The org's owners.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+	ApproveWagRequestWithBody(ctx context.Context, org OrgParam, requestId WagRequestParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveWagRequest Approve an outside agent's request
+	//
+	// Makes it an agent or bot of the org, as its workspace binding says:
+	// an agent acts for the binding's sponsor, with the binding's repo roles.
+	// Its platform's next grant gets a token. The org's owners.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+	ApproveWagRequest(ctx context.Context, org OrgParam, requestId WagRequestParam, body ApproveWagRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectWagRequest Reject an outside agent's request
+	//
+	// Its grants stay refused, with no further notice, until its workspace
+	// is unbound. The org's owners.
+	//
+	// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/reject (the `RejectWagRequest` operationId).
+	RejectWagRequest(ctx context.Context, org OrgParam, requestId WagRequestParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAgentUsage Get what the org's agent tasks spent in a month
 	//
 	// For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
 	//
 	// Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
 	GetAgentUsage(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWagWorkspaces List the platform workspaces bound to the org
+	//
+	// Corresponds with GET /orgs/{org}/agent-workspaces (the `ListWagWorkspaces` operationId).
+	ListWagWorkspaces(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWagWorkspaceWithBody Bind a platform workspace to the org
+	//
+	// Each agent of the workspace, on a platform whose issuer the enterprise
+	// trusts, may then ask to become an agent (acting for you) or a bot of
+	// the org: its first grant makes a request, refused until one of the
+	// org's owners approves it. A workspace is bound to one org at most.
+	// Binding as agents takes org.agents.create; as bots, org.bots.write.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+	CreateWagWorkspaceWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWagWorkspace Bind a platform workspace to the org
+	//
+	// Each agent of the workspace, on a platform whose issuer the enterprise
+	// trusts, may then ask to become an agent (acting for you) or a bot of
+	// the org: its first grant makes a request, refused until one of the
+	// org's owners approves it. A workspace is bound to one org at most.
+	// Binding as agents takes org.agents.create; as bots, org.bots.write.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+	CreateWagWorkspace(ctx context.Context, org OrgParam, body CreateWagWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWagWorkspace Unbind a platform workspace from the org
+	//
+	// Its waiting and rejected agents are forgotten. Those approved stay,
+	// each bound on its own. Its sponsor, or the org's owners.
+	//
+	// Corresponds with DELETE /orgs/{org}/agent-workspaces/{workspace_id} (the `DeleteWagWorkspace` operationId).
+	DeleteWagWorkspace(ctx context.Context, org OrgParam, workspaceId WagWorkspaceParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAgents List the org's agents
 	//
@@ -30594,6 +30826,81 @@ func (c *Client) SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgen
 	return c.Client.Do(req)
 }
 
+// ListWagRequests List the outside agents asking to join the org
+//
+// Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
+func (c *Client) ListWagRequests(ctx context.Context, org OrgParam, params *ListWagRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWagRequestsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveWagRequestWithBody Approve an outside agent's request
+//
+// Makes it an agent or bot of the org, as its workspace binding says:
+// an agent acts for the binding's sponsor, with the binding's repo roles.
+// Its platform's next grant gets a token. The org's owners.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+func (c *Client) ApproveWagRequestWithBody(ctx context.Context, org OrgParam, requestId WagRequestParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveWagRequestRequestWithBody(c.Server, org, requestId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveWagRequest Approve an outside agent's request
+//
+// Makes it an agent or bot of the org, as its workspace binding says:
+// an agent acts for the binding's sponsor, with the binding's repo roles.
+// Its platform's next grant gets a token. The org's owners.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+func (c *Client) ApproveWagRequest(ctx context.Context, org OrgParam, requestId WagRequestParam, body ApproveWagRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveWagRequestRequest(c.Server, org, requestId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectWagRequest Reject an outside agent's request
+//
+// Its grants stay refused, with no further notice, until its workspace
+// is unbound. The org's owners.
+//
+// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/reject (the `RejectWagRequest` operationId).
+func (c *Client) RejectWagRequest(ctx context.Context, org OrgParam, requestId WagRequestParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectWagRequestRequest(c.Server, org, requestId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAgentUsage Get what the org's agent tasks spent in a month
 //
 // For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
@@ -30601,6 +30908,85 @@ func (c *Client) SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgen
 // Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
 func (c *Client) GetAgentUsage(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentUsageRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWagWorkspaces List the platform workspaces bound to the org
+//
+// Corresponds with GET /orgs/{org}/agent-workspaces (the `ListWagWorkspaces` operationId).
+func (c *Client) ListWagWorkspaces(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWagWorkspacesRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWagWorkspaceWithBody Bind a platform workspace to the org
+//
+// Each agent of the workspace, on a platform whose issuer the enterprise
+// trusts, may then ask to become an agent (acting for you) or a bot of
+// the org: its first grant makes a request, refused until one of the
+// org's owners approves it. A workspace is bound to one org at most.
+// Binding as agents takes org.agents.create; as bots, org.bots.write.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+func (c *Client) CreateWagWorkspaceWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWagWorkspaceRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWagWorkspace Bind a platform workspace to the org
+//
+// Each agent of the workspace, on a platform whose issuer the enterprise
+// trusts, may then ask to become an agent (acting for you) or a bot of
+// the org: its first grant makes a request, refused until one of the
+// org's owners approves it. A workspace is bound to one org at most.
+// Binding as agents takes org.agents.create; as bots, org.bots.write.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+func (c *Client) CreateWagWorkspace(ctx context.Context, org OrgParam, body CreateWagWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWagWorkspaceRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWagWorkspace Unbind a platform workspace from the org
+//
+// Its waiting and rejected agents are forgotten. Those approved stay,
+// each bound on its own. Its sponsor, or the org's owners.
+//
+// Corresponds with DELETE /orgs/{org}/agent-workspaces/{workspace_id} (the `DeleteWagWorkspace` operationId).
+func (c *Client) DeleteWagWorkspace(ctx context.Context, org OrgParam, workspaceId WagWorkspaceParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWagWorkspaceRequest(c.Server, org, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -50743,6 +51129,162 @@ func NewSetAgentBudgetsRequestWithBody(server string, org OrgParam, contentType 
 	return req, nil
 }
 
+// NewListWagRequestsRequest constructs an http.Request for the ListWagRequests method
+func NewListWagRequestsRequest(server string, org OrgParam, params *ListWagRequestsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApproveWagRequestRequest calls the generic ApproveWagRequest builder with application/json body
+func NewApproveWagRequestRequest(server string, org OrgParam, requestId WagRequestParam, body ApproveWagRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApproveWagRequestRequestWithBody(server, org, requestId, "application/json", bodyReader)
+}
+
+// NewApproveWagRequestRequestWithBody constructs an http.Request for the ApproveWagRequest method, with any body, and a specified content type
+func NewApproveWagRequestRequestWithBody(server string, org OrgParam, requestId WagRequestParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-requests/" + pathParam1 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRejectWagRequestRequest constructs an http.Request for the RejectWagRequest method
+func NewRejectWagRequestRequest(server string, org OrgParam, requestId WagRequestParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-requests/" + pathParam1 + "/reject"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetAgentUsageRequest constructs an http.Request for the GetAgentUsage method
 func NewGetAgentUsageRequest(server string, org OrgParam, params *GetAgentUsageParams) (*http.Request, error) {
 	var err error
@@ -50797,6 +51339,128 @@ func NewGetAgentUsageRequest(server string, org OrgParam, params *GetAgentUsageP
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListWagWorkspacesRequest constructs an http.Request for the ListWagWorkspaces method
+func NewListWagWorkspacesRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-workspaces"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateWagWorkspaceRequest calls the generic CreateWagWorkspace builder with application/json body
+func NewCreateWagWorkspaceRequest(server string, org OrgParam, body CreateWagWorkspaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWagWorkspaceRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateWagWorkspaceRequestWithBody constructs an http.Request for the CreateWagWorkspace method, with any body, and a specified content type
+func NewCreateWagWorkspaceRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-workspaces"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteWagWorkspaceRequest constructs an http.Request for the DeleteWagWorkspace method
+func NewDeleteWagWorkspaceRequest(server string, org OrgParam, workspaceId WagWorkspaceParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "workspace_id", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-workspaces/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -84225,6 +84889,45 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
 	SetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error)
 
+	// ListWagRequestsWithResponse List the outside agents asking to join the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
+	ListWagRequestsWithResponse(ctx context.Context, org OrgParam, params *ListWagRequestsParams, reqEditors ...RequestEditorFn) (*ListWagRequestsResponse, error)
+
+	// ApproveWagRequestWithBodyWithResponse Approve an outside agent's request
+	//
+	// Makes it an agent or bot of the org, as its workspace binding says:
+	// an agent acts for the binding's sponsor, with the binding's repo roles.
+	// Its platform's next grant gets a token. The org's owners.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+	ApproveWagRequestWithBodyWithResponse(ctx context.Context, org OrgParam, requestId WagRequestParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveWagRequestResponse, error)
+
+	// ApproveWagRequestWithResponse Approve an outside agent's request
+	//
+	// Makes it an agent or bot of the org, as its workspace binding says:
+	// an agent acts for the binding's sponsor, with the binding's repo roles.
+	// Its platform's next grant gets a token. The org's owners.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+	ApproveWagRequestWithResponse(ctx context.Context, org OrgParam, requestId WagRequestParam, body ApproveWagRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveWagRequestResponse, error)
+
+	// RejectWagRequestWithResponse Reject an outside agent's request
+	//
+	// Its grants stay refused, with no further notice, until its workspace
+	// is unbound. The org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/reject (the `RejectWagRequest` operationId).
+	RejectWagRequestWithResponse(ctx context.Context, org OrgParam, requestId WagRequestParam, reqEditors ...RequestEditorFn) (*RejectWagRequestResponse, error)
+
 	// GetAgentUsageWithResponse Get what the org's agent tasks spent in a month
 	//
 	// For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
@@ -84233,6 +84936,49 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/agent-usage (the `GetAgentUsage` operationId).
 	GetAgentUsageWithResponse(ctx context.Context, org OrgParam, params *GetAgentUsageParams, reqEditors ...RequestEditorFn) (*GetAgentUsageResponse, error)
+
+	// ListWagWorkspacesWithResponse List the platform workspaces bound to the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/agent-workspaces (the `ListWagWorkspaces` operationId).
+	ListWagWorkspacesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListWagWorkspacesResponse, error)
+
+	// CreateWagWorkspaceWithBodyWithResponse Bind a platform workspace to the org
+	//
+	// Each agent of the workspace, on a platform whose issuer the enterprise
+	// trusts, may then ask to become an agent (acting for you) or a bot of
+	// the org: its first grant makes a request, refused until one of the
+	// org's owners approves it. A workspace is bound to one org at most.
+	// Binding as agents takes org.agents.create; as bots, org.bots.write.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+	CreateWagWorkspaceWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWagWorkspaceResponse, error)
+
+	// CreateWagWorkspaceWithResponse Bind a platform workspace to the org
+	//
+	// Each agent of the workspace, on a platform whose issuer the enterprise
+	// trusts, may then ask to become an agent (acting for you) or a bot of
+	// the org: its first grant makes a request, refused until one of the
+	// org's owners approves it. A workspace is bound to one org at most.
+	// Binding as agents takes org.agents.create; as bots, org.bots.write.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+	CreateWagWorkspaceWithResponse(ctx context.Context, org OrgParam, body CreateWagWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWagWorkspaceResponse, error)
+
+	// DeleteWagWorkspaceWithResponse Unbind a platform workspace from the org
+	//
+	// Its waiting and rejected agents are forgotten. Those approved stay,
+	// each bound on its own. Its sponsor, or the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/agent-workspaces/{workspace_id} (the `DeleteWagWorkspace` operationId).
+	DeleteWagWorkspaceWithResponse(ctx context.Context, org OrgParam, workspaceId WagWorkspaceParam, reqEditors ...RequestEditorFn) (*DeleteWagWorkspaceResponse, error)
 
 	// ListAgentsWithResponse List the org's agents
 	//
@@ -99874,6 +100620,185 @@ func (r SetAgentBudgetsResponse) ContentType() string {
 	return ""
 }
 
+type ListWagRequestsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WagRequestPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWagRequestsResponse) GetJSON200() *WagRequestPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWagRequestsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWagRequestsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWagRequestsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWagRequestsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWagRequestsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWagRequestsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApproveWagRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ApprovedWagRequest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ApproveWagRequestResponse) GetJSON201() *ApprovedWagRequest {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ApproveWagRequestResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApproveWagRequestResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ApproveWagRequestResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApproveWagRequestResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApproveWagRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveWagRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveWagRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApproveWagRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RejectWagRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RejectWagRequestResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RejectWagRequestResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RejectWagRequestResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RejectWagRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectWagRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectWagRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RejectWagRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAgentUsageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -99930,6 +100855,178 @@ func (r GetAgentUsageResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAgentUsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWagWorkspacesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WagWorkspacePage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWagWorkspacesResponse) GetJSON200() *WagWorkspacePage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWagWorkspacesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWagWorkspacesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWagWorkspacesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWagWorkspacesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWagWorkspacesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWagWorkspacesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWagWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WagWorkspace
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWagWorkspaceResponse) GetJSON201() *WagWorkspace {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateWagWorkspaceResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateWagWorkspaceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateWagWorkspaceResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateWagWorkspaceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWagWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWagWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWagWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWagWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWagWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteWagWorkspaceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteWagWorkspaceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWagWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWagWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWagWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWagWorkspaceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -134467,6 +135564,69 @@ func (c *ClientWithResponses) SetAgentBudgetsWithResponse(ctx context.Context, o
 	return ParseSetAgentBudgetsResponse(rsp)
 }
 
+// ListWagRequestsWithResponse List the outside agents asking to join the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
+func (c *ClientWithResponses) ListWagRequestsWithResponse(ctx context.Context, org OrgParam, params *ListWagRequestsParams, reqEditors ...RequestEditorFn) (*ListWagRequestsResponse, error) {
+	rsp, err := c.ListWagRequests(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWagRequestsResponse(rsp)
+}
+
+// ApproveWagRequestWithBodyWithResponse Approve an outside agent's request
+//
+// Makes it an agent or bot of the org, as its workspace binding says:
+// an agent acts for the binding's sponsor, with the binding's repo roles.
+// Its platform's next grant gets a token. The org's owners.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+func (c *ClientWithResponses) ApproveWagRequestWithBodyWithResponse(ctx context.Context, org OrgParam, requestId WagRequestParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveWagRequestResponse, error) {
+	rsp, err := c.ApproveWagRequestWithBody(ctx, org, requestId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveWagRequestResponse(rsp)
+}
+
+// ApproveWagRequestWithResponse Approve an outside agent's request
+//
+// Makes it an agent or bot of the org, as its workspace binding says:
+// an agent acts for the binding's sponsor, with the binding's repo roles.
+// Its platform's next grant gets a token. The org's owners.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/approve (the `ApproveWagRequest` operationId).
+func (c *ClientWithResponses) ApproveWagRequestWithResponse(ctx context.Context, org OrgParam, requestId WagRequestParam, body ApproveWagRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveWagRequestResponse, error) {
+	rsp, err := c.ApproveWagRequest(ctx, org, requestId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveWagRequestResponse(rsp)
+}
+
+// RejectWagRequestWithResponse Reject an outside agent's request
+//
+// Its grants stay refused, with no further notice, until its workspace
+// is unbound. The org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/agent-requests/{request_id}/reject (the `RejectWagRequest` operationId).
+func (c *ClientWithResponses) RejectWagRequestWithResponse(ctx context.Context, org OrgParam, requestId WagRequestParam, reqEditors ...RequestEditorFn) (*RejectWagRequestResponse, error) {
+	rsp, err := c.RejectWagRequest(ctx, org, requestId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectWagRequestResponse(rsp)
+}
+
 // GetAgentUsageWithResponse Get what the org's agent tasks spent in a month
 //
 // For the org's owners: per agent, what its tasks reported spending in the month (UTC; this one by default), and how many were made then.
@@ -134480,6 +135640,73 @@ func (c *ClientWithResponses) GetAgentUsageWithResponse(ctx context.Context, org
 		return nil, err
 	}
 	return ParseGetAgentUsageResponse(rsp)
+}
+
+// ListWagWorkspacesWithResponse List the platform workspaces bound to the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/agent-workspaces (the `ListWagWorkspaces` operationId).
+func (c *ClientWithResponses) ListWagWorkspacesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListWagWorkspacesResponse, error) {
+	rsp, err := c.ListWagWorkspaces(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWagWorkspacesResponse(rsp)
+}
+
+// CreateWagWorkspaceWithBodyWithResponse Bind a platform workspace to the org
+//
+// Each agent of the workspace, on a platform whose issuer the enterprise
+// trusts, may then ask to become an agent (acting for you) or a bot of
+// the org: its first grant makes a request, refused until one of the
+// org's owners approves it. A workspace is bound to one org at most.
+// Binding as agents takes org.agents.create; as bots, org.bots.write.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+func (c *ClientWithResponses) CreateWagWorkspaceWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWagWorkspaceResponse, error) {
+	rsp, err := c.CreateWagWorkspaceWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWagWorkspaceResponse(rsp)
+}
+
+// CreateWagWorkspaceWithResponse Bind a platform workspace to the org
+//
+// Each agent of the workspace, on a platform whose issuer the enterprise
+// trusts, may then ask to become an agent (acting for you) or a bot of
+// the org: its first grant makes a request, refused until one of the
+// org's owners approves it. A workspace is bound to one org at most.
+// Binding as agents takes org.agents.create; as bots, org.bots.write.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/agent-workspaces (the `CreateWagWorkspace` operationId).
+func (c *ClientWithResponses) CreateWagWorkspaceWithResponse(ctx context.Context, org OrgParam, body CreateWagWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWagWorkspaceResponse, error) {
+	rsp, err := c.CreateWagWorkspace(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWagWorkspaceResponse(rsp)
+}
+
+// DeleteWagWorkspaceWithResponse Unbind a platform workspace from the org
+//
+// Its waiting and rejected agents are forgotten. Those approved stay,
+// each bound on its own. Its sponsor, or the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/agent-workspaces/{workspace_id} (the `DeleteWagWorkspace` operationId).
+func (c *ClientWithResponses) DeleteWagWorkspaceWithResponse(ctx context.Context, org OrgParam, workspaceId WagWorkspaceParam, reqEditors ...RequestEditorFn) (*DeleteWagWorkspaceResponse, error) {
+	rsp, err := c.DeleteWagWorkspace(ctx, org, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWagWorkspaceResponse(rsp)
 }
 
 // ListAgentsWithResponse List the org's agents
@@ -152020,6 +153247,143 @@ func ParseSetAgentBudgetsResponse(rsp *http.Response) (*SetAgentBudgetsResponse,
 	return response, nil
 }
 
+// ParseListWagRequestsResponse parses an HTTP response from a ListWagRequestsWithResponse call
+func ParseListWagRequestsResponse(rsp *http.Response) (*ListWagRequestsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWagRequestsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WagRequestPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveWagRequestResponse parses an HTTP response from a ApproveWagRequestWithResponse call
+func ParseApproveWagRequestResponse(rsp *http.Response) (*ApproveWagRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveWagRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ApprovedWagRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectWagRequestResponse parses an HTTP response from a RejectWagRequestWithResponse call
+func ParseRejectWagRequestResponse(rsp *http.Response) (*RejectWagRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectWagRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetAgentUsageResponse parses an HTTP response from a GetAgentUsageWithResponse call
 func ParseGetAgentUsageResponse(rsp *http.Response) (*GetAgentUsageResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -152047,6 +153411,136 @@ func ParseGetAgentUsageResponse(rsp *http.Response) (*GetAgentUsageResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWagWorkspacesResponse parses an HTTP response from a ListWagWorkspacesWithResponse call
+func ParseListWagWorkspacesResponse(rsp *http.Response) (*ListWagWorkspacesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWagWorkspacesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WagWorkspacePage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWagWorkspaceResponse parses an HTTP response from a CreateWagWorkspaceWithResponse call
+func ParseCreateWagWorkspaceResponse(rsp *http.Response) (*CreateWagWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWagWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WagWorkspace
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWagWorkspaceResponse parses an HTTP response from a DeleteWagWorkspaceWithResponse call
+func ParseDeleteWagWorkspaceResponse(rsp *http.Response) (*DeleteWagWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWagWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

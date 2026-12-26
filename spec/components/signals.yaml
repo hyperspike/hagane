@@ -47,7 +47,8 @@ Signal:
         issuer, platform, agent_id, workspace, scope, verified (false when
         the signature didn't verify, so the rest is only claimed), and
         for a refusal reason (issuer, aud_tenant, signature, typ, aud,
-        time, unbound, binding, jti, replay, resource, scope, policy,
+        time, unbound, pending, rejected, binding, jti, replay, resource,
+        scope, policy,
         store) and code (the OAuth error). Any class,
         with an ASN database: asn_name, and network_tags (hosting, vpn,
         tor).

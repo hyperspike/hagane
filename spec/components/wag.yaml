@@ -68,3 +68,88 @@ SetWagBinding:
     agent_id: {type: string, minLength: 1, maxLength: 255}
     scopes: {type: array, maxItems: 100, items: {type: string}}
     repositories: {type: array, maxItems: 100, items: {type: string}, description: 'Repositories of its org, by name.'}
+WagWorkspaceKind:
+  type: string
+  enum: [agent, bot]
+  x-enum-varnames: [WagWorkspaceAgent, WagWorkspaceBot]
+WagWorkspace:
+  type: object
+  required: [id, issuer, workspace, as, sponsor, grants, pending, created_at]
+  description: |
+    A platform workspace bound to the org: each of its agents becomes a
+    principal of the org once an owner approves it.
+  properties:
+    id: {type: string, format: uuid}
+    issuer: {type: string}
+    workspace: {type: string, description: 'The platform''s workspace, as its grants name it.'}
+    as: {$ref: '../openapi.yaml#/components/schemas/WagWorkspaceKind'}
+    sponsor: {type: string, description: 'Whom its agents act for: who bound it. Empty for bots.'}
+    scopes: {type: array, nullable: true, items: {type: string}, description: 'The most their tokens may carry; absent for any.'}
+    repositories: {type: array, nullable: true, items: {type: string}, description: 'The repositories they may touch; absent for any.'}
+    grants:
+      type: array
+      description: The repo roles each new agent is given (agents only).
+      items: {$ref: '../openapi.yaml#/components/schemas/AgentRepository'}
+    pending: {type: integer, description: 'How many of its agents wait for approval.'}
+    created_at: {type: string, format: date-time}
+WagWorkspacePage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/WagWorkspace'}
+CreateWagWorkspace:
+  type: object
+  required: [issuer, workspace]
+  properties:
+    issuer: {type: string, description: 'An issuer the enterprise trusts.'}
+    workspace: {type: string, minLength: 1, maxLength: 255}
+    as: {$ref: '../openapi.yaml#/components/schemas/WagWorkspaceKind'}
+    scopes: {type: array, items: {type: string}, description: 'The most their tokens may carry; absent for any.'}
+    repositories: {type: array, items: {type: string}, description: 'The repositories they may touch; absent for any.'}
+    grants:
+      type: array
+      description: The repo roles each new agent is given; agents only.
+      items: {$ref: '../openapi.yaml#/components/schemas/AgentRepository'}
+WagRequestState:
+  type: string
+  enum: [pending, rejected]
+  x-enum-varnames: [WagRequestPending, WagRequestRejected]
+WagRequest:
+  type: object
+  required: [id, workspace_id, issuer, workspace, as, agent_id, sub, nickname, state, first_at, last_at]
+  description: An outside agent of a bound workspace asking to become a principal of the org.
+  properties:
+    id: {type: string, format: uuid}
+    workspace_id: {type: string, format: uuid}
+    issuer: {type: string}
+    workspace: {type: string}
+    as: {$ref: '../openapi.yaml#/components/schemas/WagWorkspaceKind'}
+    agent_id: {type: string}
+    sub: {type: string, description: 'The platform''s subject; shown, never decided on.'}
+    nickname: {type: string, description: 'The platform''s label for it.'}
+    state: {$ref: '../openapi.yaml#/components/schemas/WagRequestState'}
+    first_at: {type: string, format: date-time, description: 'Its first grant.'}
+    last_at: {type: string, format: date-time, description: 'Its latest grant.'}
+    decided_by: {type: string, description: 'Who rejected it.'}
+    decided_at: {type: string, format: date-time, nullable: true, x-go-type-skip-optional-pointer: false}
+WagRequestPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/WagRequest'}
+ApproveWagRequest:
+  type: object
+  required: [login]
+  properties:
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$', description: 'The new agent''s or bot''s login.'}
+    display_name: {type: string, maxLength: 200, description: 'Its name; the platform''s nickname when absent.'}
+ApprovedWagRequest:
+  type: object
+  required: [login, as]
+  properties:
+    login: {type: string}
+    as: {$ref: '../openapi.yaml#/components/schemas/WagWorkspaceKind'}

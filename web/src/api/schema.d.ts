@@ -838,6 +838,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/agent-workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the platform workspaces bound to the org */
+        get: operations["listWagWorkspaces"];
+        put?: never;
+        /**
+         * Bind a platform workspace to the org
+         * @description Each agent of the workspace, on a platform whose issuer the enterprise
+         *     trusts, may then ask to become an agent (acting for you) or a bot of
+         *     the org: its first grant makes a request, refused until one of the
+         *     org's owners approves it. A workspace is bound to one org at most.
+         *     Binding as agents takes org.agents.create; as bots, org.bots.write.
+         */
+        post: operations["createWagWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-workspaces/{workspace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                workspace_id: components["parameters"]["WagWorkspaceParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unbind a platform workspace from the org
+         * @description Its waiting and rejected agents are forgotten. Those approved stay,
+         *     each bound on its own. Its sponsor, or the org's owners.
+         */
+        delete: operations["deleteWagWorkspace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-requests": {
+        parameters: {
+            query?: {
+                /** @description pending (the default), or all to include those rejected. */
+                state?: "pending" | "all";
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the outside agents asking to join the org */
+        get: operations["listWagRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                request_id: components["parameters"]["WagRequestParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve an outside agent's request
+         * @description Makes it an agent or bot of the org, as its workspace binding says:
+         *     an agent acts for the binding's sponsor, with the binding's repo roles.
+         *     Its platform's next grant gets a token. The org's owners.
+         */
+        post: operations["approveWagRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agent-requests/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                request_id: components["parameters"]["WagRequestParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject an outside agent's request
+         * @description Its grants stay refused, with no further notice, until its workspace
+         *     is unbound. The org's owners.
+         */
+        post: operations["rejectWagRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agents/{login}/tokens": {
         parameters: {
             query?: never;
@@ -18486,7 +18608,8 @@ export interface components {
              *     issuer, platform, agent_id, workspace, scope, verified (false when
              *     the signature didn't verify, so the rest is only claimed), and
              *     for a refusal reason (issuer, aud_tenant, signature, typ, aud,
-             *     time, unbound, binding, jti, replay, resource, scope, policy,
+             *     time, unbound, pending, rejected, binding, jti, replay, resource,
+             *     scope, policy,
              *     store) and code (the OAuth error). Any class,
              *     with an ASN database: asn_name, and network_tags (hosting, vpn,
              *     tor).
@@ -20002,6 +20125,92 @@ export interface components {
              */
             until: string;
         } | null;
+        /** @enum {string} */
+        WagWorkspaceKind: "agent" | "bot";
+        /**
+         * @description A platform workspace bound to the org: each of its agents becomes a
+         *     principal of the org once an owner approves it.
+         */
+        WagWorkspace: {
+            /** Format: uuid */
+            id: string;
+            issuer: string;
+            /** @description The platform's workspace, as its grants name it. */
+            workspace: string;
+            as: components["schemas"]["WagWorkspaceKind"];
+            /** @description Whom its agents act for: who bound it. Empty for bots. */
+            sponsor: string;
+            /** @description The most their tokens may carry; absent for any. */
+            scopes?: string[] | null;
+            /** @description The repositories they may touch; absent for any. */
+            repositories?: string[] | null;
+            /** @description The repo roles each new agent is given (agents only). */
+            grants: components["schemas"]["AgentRepository"][];
+            /** @description How many of its agents wait for approval. */
+            pending: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        WagWorkspacePage: {
+            items: components["schemas"]["WagWorkspace"][];
+        };
+        CreateWagWorkspace: {
+            /** @description An issuer the enterprise trusts. */
+            issuer: string;
+            workspace: string;
+            as?: components["schemas"]["WagWorkspaceKind"];
+            /** @description The most their tokens may carry; absent for any. */
+            scopes?: string[];
+            /** @description The repositories they may touch; absent for any. */
+            repositories?: string[];
+            /** @description The repo roles each new agent is given; agents only. */
+            grants?: components["schemas"]["AgentRepository"][];
+        };
+        /** @enum {string} */
+        WagRequestState: "pending" | "rejected";
+        /** @description An outside agent of a bound workspace asking to become a principal of the org. */
+        WagRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspace_id: string;
+            issuer: string;
+            workspace: string;
+            as: components["schemas"]["WagWorkspaceKind"];
+            agent_id: string;
+            /** @description The platform's subject; shown, never decided on. */
+            sub: string;
+            /** @description The platform's label for it. */
+            nickname: string;
+            state: components["schemas"]["WagRequestState"];
+            /**
+             * Format: date-time
+             * @description Its first grant.
+             */
+            first_at: string;
+            /**
+             * Format: date-time
+             * @description Its latest grant.
+             */
+            last_at: string;
+            /** @description Who rejected it. */
+            decided_by?: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+        };
+        WagRequestPage: {
+            items: components["schemas"]["WagRequest"][];
+        };
+        ApproveWagRequest: {
+            /** @description The new agent's or bot's login. */
+            login: string;
+            /** @description Its name; the platform's nickname when absent. */
+            display_name?: string;
+        };
+        ApprovedWagRequest: {
+            login: string;
+            as: components["schemas"]["WagWorkspaceKind"];
+        };
         /** @description Changing a binding revokes the tokens it had. */
         SetWagBinding: {
             /** @description An issuer the enterprise trusts. */
@@ -20205,6 +20414,8 @@ export interface components {
         OverrideIDParam: string;
         LegalHoldParam: string;
         AgentIssuerParam: string;
+        WagWorkspaceParam: string;
+        WagRequestParam: string;
         TrustDomainParam: string;
         StreamIDParam: string;
         SessionIDParam: string;
@@ -22009,6 +22220,165 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listWagWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its workspace bindings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WagWorkspacePage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createWagWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWagWorkspace"];
+            };
+        };
+        responses: {
+            /** @description The binding. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WagWorkspace"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteWagWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                workspace_id: components["parameters"]["WagWorkspaceParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unbound. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listWagRequests: {
+        parameters: {
+            query?: {
+                /** @description pending (the default), or all to include those rejected. */
+                state?: "pending" | "all";
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WagRequestPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approveWagRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                request_id: components["parameters"]["WagRequestParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveWagRequest"];
+            };
+        };
+        responses: {
+            /** @description The new agent or bot. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedWagRequest"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rejectWagRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                request_id: components["parameters"]["WagRequestParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rejected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

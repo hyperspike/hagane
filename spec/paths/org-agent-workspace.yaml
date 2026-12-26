@@ -1,0 +1,18 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/WagWorkspaceParam'
+delete:
+  operationId: deleteWagWorkspace
+  summary: Unbind a platform workspace from the org
+  description: |
+    Its waiting and rejected agents are forgotten. Those approved stay,
+    each bound on its own. Its sponsor, or the org's owners.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.workspace.unbound}
+  responses:
+    '204': {description: Unbound.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

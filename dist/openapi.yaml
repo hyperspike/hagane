@@ -1797,6 +1797,184 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-workspaces:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listWagWorkspaces
+      summary: List the platform workspaces bound to the org
+      tags:
+        - workloads
+      x-permission: org.agents.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Its workspace bindings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WagWorkspacePage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createWagWorkspace
+      summary: Bind a platform workspace to the org
+      description: |
+        Each agent of the workspace, on a platform whose issuer the enterprise
+        trusts, may then ask to become an agent (acting for you) or a bot of
+        the org: its first grant makes a request, refused until one of the
+        org's owners approves it. A workspace is bound to one org at most.
+        Binding as agents takes org.agents.create; as bots, org.bots.write.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.wag.workspace.bound
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWagWorkspace'
+      responses:
+        '201':
+          description: The binding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WagWorkspace'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-workspaces/{workspace_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/WagWorkspaceParam'
+    delete:
+      operationId: deleteWagWorkspace
+      summary: Unbind a platform workspace from the org
+      description: |
+        Its waiting and rejected agents are forgotten. Those approved stay,
+        each bound on its own. Its sponsor, or the org's owners.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.wag.workspace.unbound
+      responses:
+        '204':
+          description: Unbound.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-requests:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum:
+            - pending
+            - all
+        description: pending (the default), or all to include those rejected.
+    get:
+      operationId: listWagRequests
+      summary: List the outside agents asking to join the org
+      tags:
+        - workloads
+      x-permission: org.agents.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The requests, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WagRequestPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-requests/{request_id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/WagRequestParam'
+    post:
+      operationId: approveWagRequest
+      summary: Approve an outside agent's request
+      description: |
+        Makes it an agent or bot of the org, as its workspace binding says:
+        an agent acts for the binding's sponsor, with the binding's repo roles.
+        Its platform's next grant gets a token. The org's owners.
+      tags:
+        - workloads
+      x-permission: org.agents.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.wag.approved
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveWagRequest'
+      responses:
+        '201':
+          description: The new agent or bot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovedWagRequest'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-requests/{request_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/WagRequestParam'
+    post:
+      operationId: rejectWagRequest
+      summary: Reject an outside agent's request
+      description: |
+        Its grants stay refused, with no further notice, until its workspace
+        is unbound. The org's owners.
+      tags:
+        - workloads
+      x-permission: org.agents.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.wag.rejected
+      responses:
+        '204':
+          description: Rejected.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/agents/{login}/tokens:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -21884,6 +22062,20 @@ components:
       schema:
         type: string
         format: uuid
+    WagWorkspaceParam:
+      name: workspace_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    WagRequestParam:
+      name: request_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     TrustDomainParam:
       name: trust_domain
       in: path
@@ -36373,7 +36565,8 @@ components:
             issuer, platform, agent_id, workspace, scope, verified (false when
             the signature didn't verify, so the rest is only claimed), and
             for a refusal reason (issuer, aud_tenant, signature, typ, aud,
-            time, unbound, binding, jti, replay, resource, scope, policy,
+            time, unbound, pending, rejected, binding, jti, replay, resource,
+            scope, policy,
             store) and code (the OAuth error). Any class,
             with an ASN database: asn_name, and network_tags (hosting, vpn,
             tor).
@@ -39895,6 +40088,198 @@ components:
           type: string
           format: date-time
           description: When the taint lapses, a day after the run last changed.
+    WagWorkspaceKind:
+      type: string
+      enum:
+        - agent
+        - bot
+      x-enum-varnames:
+        - WagWorkspaceAgent
+        - WagWorkspaceBot
+    WagWorkspace:
+      type: object
+      required:
+        - id
+        - issuer
+        - workspace
+        - as
+        - sponsor
+        - grants
+        - pending
+        - created_at
+      description: |
+        A platform workspace bound to the org: each of its agents becomes a
+        principal of the org once an owner approves it.
+      properties:
+        id:
+          type: string
+          format: uuid
+        issuer:
+          type: string
+        workspace:
+          type: string
+          description: The platform's workspace, as its grants name it.
+        as:
+          $ref: '#/components/schemas/WagWorkspaceKind'
+        sponsor:
+          type: string
+          description: 'Whom its agents act for: who bound it. Empty for bots.'
+        scopes:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: The most their tokens may carry; absent for any.
+        repositories:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: The repositories they may touch; absent for any.
+        grants:
+          type: array
+          description: The repo roles each new agent is given (agents only).
+          items:
+            $ref: '#/components/schemas/AgentRepository'
+        pending:
+          type: integer
+          description: How many of its agents wait for approval.
+        created_at:
+          type: string
+          format: date-time
+    WagWorkspacePage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WagWorkspace'
+    CreateWagWorkspace:
+      type: object
+      required:
+        - issuer
+        - workspace
+      properties:
+        issuer:
+          type: string
+          description: An issuer the enterprise trusts.
+        workspace:
+          type: string
+          minLength: 1
+          maxLength: 255
+        as:
+          $ref: '#/components/schemas/WagWorkspaceKind'
+        scopes:
+          type: array
+          items:
+            type: string
+          description: The most their tokens may carry; absent for any.
+        repositories:
+          type: array
+          items:
+            type: string
+          description: The repositories they may touch; absent for any.
+        grants:
+          type: array
+          description: The repo roles each new agent is given; agents only.
+          items:
+            $ref: '#/components/schemas/AgentRepository'
+    WagRequestState:
+      type: string
+      enum:
+        - pending
+        - rejected
+      x-enum-varnames:
+        - WagRequestPending
+        - WagRequestRejected
+    WagRequest:
+      type: object
+      required:
+        - id
+        - workspace_id
+        - issuer
+        - workspace
+        - as
+        - agent_id
+        - sub
+        - nickname
+        - state
+        - first_at
+        - last_at
+      description: An outside agent of a bound workspace asking to become a principal of the org.
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspace_id:
+          type: string
+          format: uuid
+        issuer:
+          type: string
+        workspace:
+          type: string
+        as:
+          $ref: '#/components/schemas/WagWorkspaceKind'
+        agent_id:
+          type: string
+        sub:
+          type: string
+          description: The platform's subject; shown, never decided on.
+        nickname:
+          type: string
+          description: The platform's label for it.
+        state:
+          $ref: '#/components/schemas/WagRequestState'
+        first_at:
+          type: string
+          format: date-time
+          description: Its first grant.
+        last_at:
+          type: string
+          format: date-time
+          description: Its latest grant.
+        decided_by:
+          type: string
+          description: Who rejected it.
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+    WagRequestPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WagRequest'
+    ApproveWagRequest:
+      type: object
+      required:
+        - login
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: The new agent's or bot's login.
+        display_name:
+          type: string
+          maxLength: 200
+          description: Its name; the platform's nickname when absent.
+    ApprovedWagRequest:
+      type: object
+      required:
+        - login
+        - as
+      properties:
+        login:
+          type: string
+        as:
+          $ref: '#/components/schemas/WagWorkspaceKind'
     SetWagBinding:
       type: object
       required:

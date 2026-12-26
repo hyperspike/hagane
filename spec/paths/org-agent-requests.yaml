@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - name: state
+    in: query
+    schema: {type: string, enum: [pending, all]}
+    description: pending (the default), or all to include those rejected.
+get:
+  operationId: listWagRequests
+  summary: List the outside agents asking to join the org
+  tags: [workloads]
+  x-permission: org.agents.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The requests, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WagRequestPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

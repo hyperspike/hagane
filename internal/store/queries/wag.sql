@@ -62,3 +62,40 @@ FROM hagane_wag_taint(sqlc.arg(principals)::uuid[], sqlc.arg(at)::timestamptz);
 
 -- name: WagClearTaint :one
 SELECT hagane_wag_clear_taint(sqlc.arg(principal_id)::uuid)::text AS problem;
+
+-- ---- slice 4 (00192): workspace bindings ----
+
+-- name: WagWorkspaces :many
+SELECT id::uuid AS id, issuer::text AS issuer, workspace::text AS workspace, kind::text AS kind, sponsor::text AS sponsor,
+  scopes::text[] AS scopes, repo_ids::uuid[] AS repo_ids, grants::jsonb AS grants, pending::int AS pending,
+  created_at::timestamptz AS created_at
+FROM hagane_wag_workspaces(sqlc.arg(org_id)::uuid);
+
+-- name: SetWagWorkspace :one
+SELECT problem::text AS problem, coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id
+FROM hagane_set_wag_workspace(sqlc.arg(org_id)::uuid, sqlc.arg(issuer)::text, sqlc.arg(workspace)::text, sqlc.arg(kind)::text,
+  sqlc.narg(scopes)::text[], sqlc.narg(repo_ids)::uuid[], sqlc.arg(grants)::jsonb, sqlc.arg(at)::timestamptz);
+
+-- name: UnsetWagWorkspace :one
+SELECT problem::text AS problem, workspace::text AS workspace
+FROM hagane_unset_wag_workspace(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid);
+
+-- name: WagPending :many
+SELECT id::uuid AS id, workspace_id::uuid AS workspace_id, issuer::text AS issuer, workspace::text AS workspace, kind::text AS kind,
+  agent_id::text AS agent_id, sub::text AS sub, nickname::text AS nickname, state::text AS state, first_at::timestamptz AS first_at,
+  last_at::timestamptz AS last_at, decided_by::text AS decided_by,
+  coalesce(decided_at, 'epoch')::timestamptz AS decided_at
+FROM hagane_wag_pending(sqlc.arg(org_id)::uuid, sqlc.arg(all_)::boolean);
+
+-- name: ApproveWag :one
+SELECT problem::text AS problem, coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id
+FROM hagane_approve_wag(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(login)::text, sqlc.arg(display_name)::text,
+  sqlc.arg(at)::timestamptz);
+
+-- name: RejectWag :one
+SELECT hagane_reject_wag(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz)::text AS problem;
+
+-- name: WagPend :one
+SELECT state::text AS state, created::boolean AS created, org_id::uuid AS org_id
+FROM hagane_wag_pend(sqlc.arg(issuer_id)::uuid, sqlc.arg(agent_id)::text, sqlc.arg(workspace)::text, sqlc.arg(sub)::text,
+  sqlc.arg(nickname)::text, sqlc.arg(at)::timestamptz);

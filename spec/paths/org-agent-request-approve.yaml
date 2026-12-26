@@ -1,0 +1,30 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/WagRequestParam'
+post:
+  operationId: approveWagRequest
+  summary: Approve an outside agent's request
+  description: |
+    Makes it an agent or bot of the org, as its workspace binding says:
+    an agent acts for the binding's sponsor, with the binding's repo roles.
+    Its platform's next grant gets a token. The org's owners.
+  tags: [workloads]
+  x-permission: org.agents.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.approved}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ApproveWagRequest'}
+  responses:
+    '201':
+      description: The new agent or bot.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ApprovedWagRequest'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,46 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listWagWorkspaces
+  summary: List the platform workspaces bound to the org
+  tags: [workloads]
+  x-permission: org.agents.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Its workspace bindings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WagWorkspacePage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createWagWorkspace
+  summary: Bind a platform workspace to the org
+  description: |
+    Each agent of the workspace, on a platform whose issuer the enterprise
+    trusts, may then ask to become an agent (acting for you) or a bot of
+    the org: its first grant makes a request, refused until one of the
+    org's owners approves it. A workspace is bound to one org at most.
+    Binding as agents takes org.agents.create; as bots, org.bots.write.
+  tags: [workloads]
+  x-permission: org.agents.create
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.workspace.bound}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateWagWorkspace'}
+  responses:
+    '201':
+      description: The binding.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WagWorkspace'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

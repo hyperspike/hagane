@@ -209,6 +209,16 @@ paths:
     $ref: paths/org-agent-wag.yaml
   /orgs/{org}/agents/{login}/wag/taint:
     $ref: paths/org-agent-wag-taint.yaml
+  /orgs/{org}/agent-workspaces:
+    $ref: paths/org-agent-workspaces.yaml
+  /orgs/{org}/agent-workspaces/{workspace_id}:
+    $ref: paths/org-agent-workspace.yaml
+  /orgs/{org}/agent-requests:
+    $ref: paths/org-agent-requests.yaml
+  /orgs/{org}/agent-requests/{request_id}/approve:
+    $ref: paths/org-agent-request-approve.yaml
+  /orgs/{org}/agent-requests/{request_id}/reject:
+    $ref: paths/org-agent-request-reject.yaml
   /orgs/{org}/agents/{login}/tokens:
     $ref: paths/org-agent-tokens.yaml
   /orgs/{org}/agents/{login}/tokens/{token_id}:
@@ -1233,6 +1243,16 @@ components:
       schema: {type: string, format: uuid}
     AgentIssuerParam:
       name: issuer_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    WagWorkspaceParam:
+      name: workspace_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    WagRequestParam:
+      name: request_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3166,6 +3186,24 @@ components:
       $ref: components/wag.yaml#/WagBinding
     WagTaint:
       $ref: components/wag.yaml#/WagTaint
+    WagWorkspaceKind:
+      $ref: components/wag.yaml#/WagWorkspaceKind
+    WagWorkspace:
+      $ref: components/wag.yaml#/WagWorkspace
+    WagWorkspacePage:
+      $ref: components/wag.yaml#/WagWorkspacePage
+    CreateWagWorkspace:
+      $ref: components/wag.yaml#/CreateWagWorkspace
+    WagRequestState:
+      $ref: components/wag.yaml#/WagRequestState
+    WagRequest:
+      $ref: components/wag.yaml#/WagRequest
+    WagRequestPage:
+      $ref: components/wag.yaml#/WagRequestPage
+    ApproveWagRequest:
+      $ref: components/wag.yaml#/ApproveWagRequest
+    ApprovedWagRequest:
+      $ref: components/wag.yaml#/ApprovedWagRequest
     SetWagBinding:
       $ref: components/wag.yaml#/SetWagBinding
     TrustDomainKey:

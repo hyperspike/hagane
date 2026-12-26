@@ -108,6 +108,38 @@ func (q *Queries) AgentIssuersDue(ctx context.Context, at time.Time) ([]AgentIss
 	return items, nil
 }
 
+const approveWag = `-- name: ApproveWag :one
+SELECT problem::text AS problem, coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id
+FROM hagane_approve_wag($1::uuid, $2::uuid, $3::text, $4::text,
+  $5::timestamptz)
+`
+
+type ApproveWagParams struct {
+	OrgID       uuid.UUID
+	ID          uuid.UUID
+	Login       string
+	DisplayName string
+	At          time.Time
+}
+
+type ApproveWagRow struct {
+	Problem     string
+	PrincipalID uuid.UUID
+}
+
+func (q *Queries) ApproveWag(ctx context.Context, arg ApproveWagParams) (ApproveWagRow, error) {
+	row := q.db.QueryRow(ctx, approveWag,
+		arg.OrgID,
+		arg.ID,
+		arg.Login,
+		arg.DisplayName,
+		arg.At,
+	)
+	var i ApproveWagRow
+	err := row.Scan(&i.Problem, &i.PrincipalID)
+	return i, err
+}
+
 const createAgentIssuer = `-- name: CreateAgentIssuer :one
 INSERT INTO agent_issuers (enterprise_id, issuer, platform, tenant, jwks, pasted, refreshed_at, created_by, created_at)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -261,6 +293,23 @@ func (q *Queries) MintWag(ctx context.Context, arg MintWagParams) (MintWagRow, e
 	return i, err
 }
 
+const rejectWag = `-- name: RejectWag :one
+SELECT hagane_reject_wag($1::uuid, $2::uuid, $3::timestamptz)::text AS problem
+`
+
+type RejectWagParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+	At    time.Time
+}
+
+func (q *Queries) RejectWag(ctx context.Context, arg RejectWagParams) (string, error) {
+	row := q.db.QueryRow(ctx, rejectWag, arg.OrgID, arg.ID, arg.At)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
 const setWagBinding = `-- name: SetWagBinding :one
 SELECT hagane_set_wag_binding($1::uuid, $2::text, $3::text,
   $4::text[], $5::uuid[], $6::timestamptz)::text AS problem
@@ -289,6 +338,44 @@ func (q *Queries) SetWagBinding(ctx context.Context, arg SetWagBindingParams) (s
 	return problem, err
 }
 
+const setWagWorkspace = `-- name: SetWagWorkspace :one
+SELECT problem::text AS problem, coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id
+FROM hagane_set_wag_workspace($1::uuid, $2::text, $3::text, $4::text,
+  $5::text[], $6::uuid[], $7::jsonb, $8::timestamptz)
+`
+
+type SetWagWorkspaceParams struct {
+	OrgID     uuid.UUID
+	Issuer    string
+	Workspace string
+	Kind      string
+	Scopes    []string
+	RepoIds   []uuid.UUID
+	Grants    []byte
+	At        time.Time
+}
+
+type SetWagWorkspaceRow struct {
+	Problem string
+	ID      uuid.UUID
+}
+
+func (q *Queries) SetWagWorkspace(ctx context.Context, arg SetWagWorkspaceParams) (SetWagWorkspaceRow, error) {
+	row := q.db.QueryRow(ctx, setWagWorkspace,
+		arg.OrgID,
+		arg.Issuer,
+		arg.Workspace,
+		arg.Kind,
+		arg.Scopes,
+		arg.RepoIds,
+		arg.Grants,
+		arg.At,
+	)
+	var i SetWagWorkspaceRow
+	err := row.Scan(&i.Problem, &i.ID)
+	return i, err
+}
+
 const unsetWagBinding = `-- name: UnsetWagBinding :one
 SELECT hagane_unset_wag_binding($1::uuid, $2::timestamptz)::text AS problem
 `
@@ -303,6 +390,28 @@ func (q *Queries) UnsetWagBinding(ctx context.Context, arg UnsetWagBindingParams
 	var problem string
 	err := row.Scan(&problem)
 	return problem, err
+}
+
+const unsetWagWorkspace = `-- name: UnsetWagWorkspace :one
+SELECT problem::text AS problem, workspace::text AS workspace
+FROM hagane_unset_wag_workspace($1::uuid, $2::uuid)
+`
+
+type UnsetWagWorkspaceParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+type UnsetWagWorkspaceRow struct {
+	Problem   string
+	Workspace string
+}
+
+func (q *Queries) UnsetWagWorkspace(ctx context.Context, arg UnsetWagWorkspaceParams) (UnsetWagWorkspaceRow, error) {
+	row := q.db.QueryRow(ctx, unsetWagWorkspace, arg.OrgID, arg.ID)
+	var i UnsetWagWorkspaceRow
+	err := row.Scan(&i.Problem, &i.Workspace)
+	return i, err
 }
 
 const wagBindingFor = `-- name: WagBindingFor :one
@@ -409,6 +518,104 @@ func (q *Queries) WagGC(ctx context.Context, at time.Time) (int64, error) {
 	return removed, err
 }
 
+const wagPend = `-- name: WagPend :one
+SELECT state::text AS state, created::boolean AS created, org_id::uuid AS org_id
+FROM hagane_wag_pend($1::uuid, $2::text, $3::text, $4::text,
+  $5::text, $6::timestamptz)
+`
+
+type WagPendParams struct {
+	IssuerID  uuid.UUID
+	AgentID   string
+	Workspace string
+	Sub       string
+	Nickname  string
+	At        time.Time
+}
+
+type WagPendRow struct {
+	State   string
+	Created bool
+	OrgID   uuid.UUID
+}
+
+func (q *Queries) WagPend(ctx context.Context, arg WagPendParams) (WagPendRow, error) {
+	row := q.db.QueryRow(ctx, wagPend,
+		arg.IssuerID,
+		arg.AgentID,
+		arg.Workspace,
+		arg.Sub,
+		arg.Nickname,
+		arg.At,
+	)
+	var i WagPendRow
+	err := row.Scan(&i.State, &i.Created, &i.OrgID)
+	return i, err
+}
+
+const wagPending = `-- name: WagPending :many
+SELECT id::uuid AS id, workspace_id::uuid AS workspace_id, issuer::text AS issuer, workspace::text AS workspace, kind::text AS kind,
+  agent_id::text AS agent_id, sub::text AS sub, nickname::text AS nickname, state::text AS state, first_at::timestamptz AS first_at,
+  last_at::timestamptz AS last_at, decided_by::text AS decided_by,
+  coalesce(decided_at, 'epoch')::timestamptz AS decided_at
+FROM hagane_wag_pending($1::uuid, $2::boolean)
+`
+
+type WagPendingParams struct {
+	OrgID uuid.UUID
+	All   bool
+}
+
+type WagPendingRow struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	Issuer      string
+	Workspace   string
+	Kind        string
+	AgentID     string
+	Sub         string
+	Nickname    string
+	State       string
+	FirstAt     time.Time
+	LastAt      time.Time
+	DecidedBy   string
+	DecidedAt   time.Time
+}
+
+func (q *Queries) WagPending(ctx context.Context, arg WagPendingParams) ([]WagPendingRow, error) {
+	rows, err := q.db.Query(ctx, wagPending, arg.OrgID, arg.All)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WagPendingRow{}
+	for rows.Next() {
+		var i WagPendingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Issuer,
+			&i.Workspace,
+			&i.Kind,
+			&i.AgentID,
+			&i.Sub,
+			&i.Nickname,
+			&i.State,
+			&i.FirstAt,
+			&i.LastAt,
+			&i.DecidedBy,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const wagTaint = `-- name: WagTaint :many
 
 SELECT principal_id::uuid AS principal_id, untrusted::text AS untrusted, owners::int AS owners, updated_at::timestamptz AS updated_at
@@ -442,6 +649,59 @@ func (q *Queries) WagTaint(ctx context.Context, arg WagTaintParams) ([]WagTaintR
 			&i.Untrusted,
 			&i.Owners,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const wagWorkspaces = `-- name: WagWorkspaces :many
+
+SELECT id::uuid AS id, issuer::text AS issuer, workspace::text AS workspace, kind::text AS kind, sponsor::text AS sponsor,
+  scopes::text[] AS scopes, repo_ids::uuid[] AS repo_ids, grants::jsonb AS grants, pending::int AS pending,
+  created_at::timestamptz AS created_at
+FROM hagane_wag_workspaces($1::uuid)
+`
+
+type WagWorkspacesRow struct {
+	ID        uuid.UUID
+	Issuer    string
+	Workspace string
+	Kind      string
+	Sponsor   string
+	Scopes    []string
+	RepoIds   []uuid.UUID
+	Grants    []byte
+	Pending   int32
+	CreatedAt time.Time
+}
+
+// ---- slice 4 (00192): workspace bindings ----
+func (q *Queries) WagWorkspaces(ctx context.Context, orgID uuid.UUID) ([]WagWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, wagWorkspaces, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WagWorkspacesRow{}
+	for rows.Next() {
+		var i WagWorkspacesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Issuer,
+			&i.Workspace,
+			&i.Kind,
+			&i.Sponsor,
+			&i.Scopes,
+			&i.RepoIds,
+			&i.Grants,
+			&i.Pending,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

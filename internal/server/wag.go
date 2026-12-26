@@ -17,9 +17,9 @@ import (
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
-	"github.com/hyperspike/hagane/internal/taint"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/taint"
 	"github.com/hyperspike/hagane/internal/wag"
 )
 
@@ -509,7 +509,24 @@ func (s *Server) grant(r *http.Request, assertion, resource, scope string) (stri
 		switch b.Problem {
 		case "":
 		case "unbound":
-			out = &wag.Error{Code: "invalid_grant", Check: "unbound", Detail: "That agent isn't bound to a principal of Hagane's."}
+			// A bound workspace's new agent waits for an owner (slice 4).
+			pd, err := qs.WagPend(ctx, db.WagPendParams{IssuerID: g.Issuer.ID, AgentID: g.AgentID, Workspace: g.Workspace,
+				Sub: g.Subject, Nickname: g.Nickname, At: s.now()})
+			if err != nil {
+				return err
+			}
+			switch pd.State {
+			case "pending":
+				o := pd.OrgID
+				rec.org = &o
+				out = &wag.Error{Code: "invalid_grant", Check: "pending", Detail: "The org's owners haven't approved that agent yet."}
+			case "rejected":
+				o := pd.OrgID
+				rec.org = &o
+				out = &wag.Error{Code: "invalid_grant", Check: "rejected", Detail: "The org's owners rejected that agent."}
+			default:
+				out = &wag.Error{Code: "invalid_grant", Check: "unbound", Detail: "That agent isn't bound to a principal of Hagane's."}
+			}
 			return nil
 		default:
 			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "The principal it's bound to can't act now."}
@@ -584,7 +601,8 @@ func (s *Server) grant(r *http.Request, assertion, resource, scope string) (stri
 // grantSignal records a token request as auth.grant (wag.md §4), when
 // its issuer is one an enterprise trusts: the enterprise it's for. Its
 // detail says which check refused it, if one did (reason): issuer,
-// aud_tenant, signature, typ, aud, time, unbound, binding, jti, replay,
+// aud_tenant, signature, typ, aud, time, unbound, pending, rejected,
+// binding, jti, replay,
 // resource, scope, policy or store. verified says the agent_id and
 // workspace are the issuer's, not only claimed.
 func (s *Server) grantSignal(r *http.Request, rec grantRecord, scope string, oerr *wag.Error) {

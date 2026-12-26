@@ -579,3 +579,163 @@ func TestWagSignals(t *testing.T) {
 		t.Fatalf("still tainted %+v", a.JSON200.Wag.Taint)
 	}
 }
+
+// TestWagWorkspaces (wag.md §2.2): bob binds a platform workspace; its
+// agents' first grants wait for an owner. Alice approves one, which
+// becomes bob's agent with the binding's repo roles, and rejects
+// another. Unbinding the workspace leaves the approved agent bound.
+func TestWagWorkspaces(t *testing.T) {
+	h := newSignalsHarness(t)
+	srv, alice, bob, dave := h.srv.Server, h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,
+		time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)+"/0"); err != nil {
+		t.Fatal(err)
+	}
+	k1 := newSigner(t, "k1")
+	h.trustIssuer(t, k1)
+
+	bad, err := bob.CreateWagWorkspaceWithResponse(ctx, "acme", client.CreateWagWorkspace{Issuer: "https://nobody.example/", Workspace: "wrkspc_1"})
+	want(t, "an untrusted issuer", bad, err, 400)
+	bad, err = bob.CreateWagWorkspaceWithResponse(ctx, "acme", client.CreateWagWorkspace{Issuer: wagIssuer, Workspace: "wrkspc_1",
+		As: ptr(client.WagWorkspaceBot)})
+	want(t, "bob binds bots", bad, err, 403)
+	bad, err = alice.CreateWagWorkspaceWithResponse(ctx, "acme", client.CreateWagWorkspace{Issuer: wagIssuer, Workspace: "wrkspc_b",
+		As: ptr(client.WagWorkspaceBot), Grants: &[]client.AgentRepository{{Repository: "widgets", Role: "write"}}})
+	want(t, "bots with repo roles", bad, err, 400)
+	cw, err := bob.CreateWagWorkspaceWithResponse(ctx, "acme", client.CreateWagWorkspace{Issuer: wagIssuer, Workspace: "wrkspc_1",
+		Scopes: &[]string{"repo:read"}, Grants: &[]client.AgentRepository{{Repository: "widgets", Role: "write"}}})
+	want(t, "bob binds a workspace", cw, err, 201)
+	ws := cw.JSON201
+	if ws.As != client.WagWorkspaceAgent || ws.Sponsor != "bob" || len(ws.Grants) != 1 || ws.Grants[0].Repository != "widgets" || ws.Pending != 0 {
+		t.Fatalf("workspace %+v", ws)
+	}
+	if a := h.srv.Last(t); a.Event != "agent.wag.workspace.bound" {
+		t.Fatalf("audit %+v", a)
+	}
+	again, err := dave.CreateWagWorkspaceWithResponse(ctx, "acme", client.CreateWagWorkspace{Issuer: wagIssuer, Workspace: "wrkspc_1"})
+	want(t, "bound twice", again, err, 409)
+
+	// Agent 9's grant waits, and asking again changes nothing.
+	for i := range 2 {
+		if tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_9", "jti-9-"+strconv.Itoa(i)), "oauth-wag+jwt"), "")); tok.Error != "invalid_grant" {
+			t.Fatalf("pending %+v", tok)
+		}
+	}
+	rq, err := dave.ListWagRequestsWithResponse(ctx, "acme", nil)
+	want(t, "dave reads the requests", rq, err, 200)
+	if len(rq.JSON200.Items) != 1 || rq.JSON200.Items[0].AgentId != "agent_9" || rq.JSON200.Items[0].Nickname != "Triage" ||
+		rq.JSON200.Items[0].State != client.WagRequestPending {
+		t.Fatalf("requests %+v", rq.JSON200.Items)
+	}
+	r9 := rq.JSON200.Items[0].Id
+	ap, err := bob.ApproveWagRequestWithResponse(ctx, "acme", r9, client.ApproveWagRequest{Login: "triage-9"})
+	want(t, "bob approves", ap, err, 403)
+	ap, err = alice.ApproveWagRequestWithResponse(ctx, "acme", r9, client.ApproveWagRequest{Login: "bob"})
+	want(t, "a login taken", ap, err, 409)
+	ap, err = alice.ApproveWagRequestWithResponse(ctx, "acme", r9, client.ApproveWagRequest{Login: "triage-9"})
+	want(t, "alice approves", ap, err, 201)
+	if ap.JSON201.Login != "triage-9" || ap.JSON201.As != client.WagWorkspaceAgent {
+		t.Fatalf("approved %+v", ap.JSON201)
+	}
+	if a := h.srv.Last(t); a.Event != "agent.wag.approved" {
+		t.Fatalf("audit %+v", a)
+	}
+	ag, err := bob.GetAgentWithResponse(ctx, "acme", "triage-9")
+	want(t, "bob's new agent", ag, err, 200)
+	if ag.JSON200.OnBehalfOf != "bob" || ag.JSON200.DisplayName != "Triage" || ag.JSON200.Wag == nil ||
+		ag.JSON200.Wag.AgentId != "agent_9" || len(ag.JSON200.Repositories) != 1 || ag.JSON200.Wag.Scopes == nil {
+		t.Fatalf("agent %+v %+v", ag.JSON200, ag.JSON200.Wag)
+	}
+	tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_9", "jti-9-2"), "oauth-wag+jwt"), ""))
+	if tok.status != 200 || tok.Scope != "repo:read" {
+		t.Fatalf("approved agent's grant %+v", tok)
+	}
+	rd, err := h.as(tok.Token).GetRepositoryWithResponse(ctx, "acme", "widgets")
+	want(t, "it reads widgets", rd, err, 200)
+	ap, err = alice.ApproveWagRequestWithResponse(ctx, "acme", r9, client.ApproveWagRequest{Login: "triage-9b"})
+	want(t, "approved twice", ap, err, 404)
+
+	// Agent 10, rejected, stays refused.
+	if tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_10", "jti-10-0"), "oauth-wag+jwt"), "")); tok.Error != "invalid_grant" {
+		t.Fatalf("pending %+v", tok)
+	}
+	rq, err = alice.ListWagRequestsWithResponse(ctx, "acme", nil)
+	want(t, "requests", rq, err, 200)
+	if len(rq.JSON200.Items) != 1 || rq.JSON200.Items[0].AgentId != "agent_10" {
+		t.Fatalf("requests %+v", rq.JSON200.Items)
+	}
+	rj, err := dave.RejectWagRequestWithResponse(ctx, "acme", rq.JSON200.Items[0].Id)
+	want(t, "dave rejects", rj, err, 403)
+	rj, err = alice.RejectWagRequestWithResponse(ctx, "acme", rq.JSON200.Items[0].Id)
+	want(t, "alice rejects", rj, err, 204)
+	if a := h.srv.Last(t); a.Event != "agent.wag.rejected" {
+		t.Fatalf("audit %+v", a)
+	}
+	rj, err = alice.RejectWagRequestWithResponse(ctx, "acme", rq.JSON200.Items[0].Id)
+	want(t, "rejected twice", rj, err, 409)
+	if tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_10", "jti-10-1"), "oauth-wag+jwt"), "")); tok.Error != "invalid_grant" {
+		t.Fatalf("rejected %+v", tok)
+	}
+	all := "all"
+	rq, err = alice.ListWagRequestsWithResponse(ctx, "acme", &client.ListWagRequestsParams{State: &all})
+	want(t, "all requests", rq, err, 200)
+	if len(rq.JSON200.Items) != 1 || rq.JSON200.Items[0].State != client.WagRequestRejected || rq.JSON200.Items[0].DecidedBy == nil || *rq.JSON200.Items[0].DecidedBy != "alice" ||
+		rq.JSON200.Items[0].DecidedAt == nil {
+		t.Fatalf("all requests %+v", rq.JSON200.Items)
+	}
+
+	// The signals: waiting agents are noticed by grant-pending, not as
+	// unbound ones.
+	if err := srv.FlushSignals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var reasons []string
+	rows, err := h.srv.SignalsSuper.Query(ctx, `SELECT coalesce(detail->>'reason', '') FROM signals WHERE class = 'auth.grant' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		reasons = append(reasons, r)
+	}
+	if strings.Join(reasons, ",") != "pending,pending,,pending,rejected" {
+		t.Fatalf("reasons %q", reasons)
+	}
+	if err := srv.DetectOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fl, err := alice.ListOrgSecurityFindingsWithResponse(ctx, "acme", &client.ListOrgSecurityFindingsParams{Rule: ptr("grant-pending")})
+	want(t, "the org's findings", fl, err, 200)
+	// One finding a day per issuer; its count follows at most a minute
+	// apart, and the requests are the list to act on.
+	if len(fl.JSON200.Items) != 1 || fl.JSON200.Items[0].Count < 1 || fl.JSON200.Items[0].Org != "acme" {
+		t.Fatalf("grant-pending %+v", fl.JSON200.Items)
+	}
+
+	// Unbound, the workspace's agents go, but the approved one stays.
+	ls, err := bob.ListWagWorkspacesWithResponse(ctx, "acme")
+	want(t, "workspaces", ls, err, 200)
+	if len(ls.JSON200.Items) != 1 {
+		t.Fatalf("workspaces %+v", ls.JSON200.Items)
+	}
+	dl, err := dave.DeleteWagWorkspaceWithResponse(ctx, "acme", ws.Id)
+	want(t, "dave unbinds", dl, err, 403)
+	dl, err = bob.DeleteWagWorkspaceWithResponse(ctx, "acme", ws.Id)
+	want(t, "bob unbinds", dl, err, 204)
+	if a := h.srv.Last(t); a.Event != "agent.wag.workspace.unbound" {
+		t.Fatalf("audit %+v", a)
+	}
+	dl, err = bob.DeleteWagWorkspaceWithResponse(ctx, "acme", ws.Id)
+	want(t, "unbound twice", dl, err, 404)
+	if tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_9", "jti-9-3"), "oauth-wag+jwt"), "")); tok.status != 200 {
+		t.Fatalf("approved, after unbinding %+v", tok)
+	}
+	rq, err = alice.ListWagRequestsWithResponse(ctx, "acme", &client.ListWagRequestsParams{State: &all})
+	want(t, "requests", rq, err, 200)
+	if len(rq.JSON200.Items) != 0 {
+		t.Fatalf("requests %+v", rq.JSON200.Items)
+	}
+}

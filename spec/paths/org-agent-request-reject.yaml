@@ -1,0 +1,19 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/WagRequestParam'
+post:
+  operationId: rejectWagRequest
+  summary: Reject an outside agent's request
+  description: |
+    Its grants stay refused, with no further notice, until its workspace
+    is unbound. The org's owners.
+  tags: [workloads]
+  x-permission: org.agents.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.rejected}
+  responses:
+    '204': {description: Rejected.}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -119,10 +119,21 @@ var Builtins = []Rule{
 		Limits: []Limit{{Group: GroupIssuer, Window: time.Hour, Threshold: 5}},
 	},
 	{
+		ID: "grant-pending", Name: "Outside agent waiting",
+		Description: "An agent of a platform workspace bound to the org asks to join it: its grants are refused until an owner approves it, on the org's outside agents page.",
+		Kind:        Distinct, Field: FieldAgentID, Severity: Low, Response: NotifyOnly, DefaultMode: Notify,
+		Match: Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Refused, Detail: map[string][]string{"reason": {"pending"},
+			"verified": {"true"}}},
+		Limits: []Limit{{Group: GroupIssuer, Window: 24 * time.Hour, Threshold: 1}},
+	},
+	{
 		ID: "grant-refusals", Name: "Grant refusals",
 		Description: "Many grants from one issuer are refused: a misconfigured platform, or someone forging grants in its name. The issuer's token requests are throttled.",
 		Kind:        Threshold, Severity: Medium, Response: Throttle, DefaultMode: Enforce,
-		Match:  Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Refused},
+		// A waiting or rejected agent's platform retries: that's no sign of
+		// forgery, and throttling would hold its approved siblings back.
+		Match: Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Refused,
+			NotDetail: map[string][]string{"reason": {"pending", "rejected"}}},
 		Limits: []Limit{{Group: GroupIssuer, Window: 10 * time.Minute, Threshold: 50}},
 	},
 	{
