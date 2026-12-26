@@ -108,6 +108,35 @@ func TestSignAndRotate(t *testing.T) {
 	if err := verify(second); err != nil {
 		t.Errorf("the previous key: %v", err)
 	}
+	// RetireAll, after a restore: nothing signed before it verifies, and
+	// what's signed after does.
+	third := sign()
+	if err := is.RetireAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name, tok := range map[string]string{"second": second, "third": third} {
+		if err := verify(tok); err == nil {
+			t.Errorf("the %s token verifies after RetireAll", name)
+		}
+	}
+	fourth := sign()
+	if err := verify(fourth); err != nil {
+		t.Errorf("a token signed after RetireAll: %v", err)
+	}
+	if kidOf(t, fourth) == kidOf(t, third) {
+		t.Error("RetireAll kept the signing key")
+	}
+	// Another replica loads the same keys.
+	other := issuer.New(d.App, issuer.Options{URL: ts.URL})
+	if err := other.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.RetireAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := is.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func kidOf(t *testing.T, tok string) string {

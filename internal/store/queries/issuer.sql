@@ -30,3 +30,18 @@ SELECT coalesce(hagane_current_gitdb_id(), 0)::bigint AS gitdb_id;
 -- The gitdb ids of the repos, among these, that the request can see (RLS).
 SELECT id, gitdb_id::bigint AS gitdb_id FROM repos
 WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND gitdb_id IS NOT NULL AND deleted_at IS NULL;
+
+-- name: SigningKeyFloor :one
+-- The oldest Transit key version of purpose still published (0: all).
+SELECT coalesce((SELECT min_version FROM signing_key_floors WHERE purpose = sqlc.arg(purpose)::text), 0)::int AS min_version;
+
+-- name: SetSigningKeyFloor :exec
+SELECT hagane_set_signing_key_floor(sqlc.arg(purpose)::text, sqlc.arg(min_version)::int);
+
+-- name: RetireAllSigningKeys :exec
+-- Retires every published key of purpose but the newest that can sign,
+-- handed-over ones too.
+UPDATE signing_keys SET retired_at = sqlc.arg(at)::timestamptz
+WHERE purpose = sqlc.arg(purpose)::text AND (retired_at IS NULL OR retired_at > sqlc.arg(at)::timestamptz) AND kid NOT IN (
+  SELECT kid FROM signing_keys WHERE purpose = sqlc.arg(purpose)::text AND retired_at IS NULL AND private_key IS NOT NULL
+  ORDER BY created_at DESC, kid LIMIT sqlc.arg(keep)::int);

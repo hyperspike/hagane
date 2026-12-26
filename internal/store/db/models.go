@@ -346,6 +346,16 @@ type BackupCut struct {
 	Manifest     string
 }
 
+type BackupRestore struct {
+	ID                int64
+	Cut               string
+	StartedAt         time.Time
+	ReconciledAt      *time.Time
+	SupersededThrough *time.Time
+	Tail              string
+	Report            []byte
+}
+
 type BlobGarbage struct {
 	Key string
 	At  time.Time
@@ -1618,22 +1628,23 @@ type PropertyDefinition struct {
 }
 
 type Pull struct {
-	IssueID        uuid.UUID
-	RepoID         uuid.UUID
-	HeadRef        string
-	BaseRef        string
-	HeadSha        string
-	BaseSha        string
-	Draft          bool
-	MergedAt       *time.Time
-	MergedBy       *uuid.UUID
-	MergeCommitSha *string
-	MergeMethod    *string
-	HeadRepoID     *uuid.UUID
-	CrossRepo      bool
-	Imported       bool
-	ImportHeadRepo string
-	ImportMergedBy *uuid.UUID
+	IssueID          uuid.UUID
+	RepoID           uuid.UUID
+	HeadRef          string
+	BaseRef          string
+	HeadSha          string
+	BaseSha          string
+	Draft            bool
+	MergedAt         *time.Time
+	MergedBy         *uuid.UUID
+	MergeCommitSha   *string
+	MergeMethod      *string
+	HeadRepoID       *uuid.UUID
+	CrossRepo        bool
+	Imported         bool
+	ImportHeadRepo   string
+	ImportMergedBy   *uuid.UUID
+	RestoreMissingAt *time.Time
 }
 
 type PullAutoMerge struct {
@@ -1775,28 +1786,29 @@ type ReleaseAsset struct {
 }
 
 type Repo struct {
-	ID               uuid.UUID
-	EnterpriseID     uuid.UUID
-	OrgID            uuid.UUID
-	Name             string
-	Description      string
-	Visibility       string
-	DefaultBranch    string
-	ObjectFormat     string
-	Archived         bool
-	Version          int64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	DeletedAt        *time.Time
-	GitdbID          *int64
-	DeletedWithOrg   bool
-	Properties       []byte
-	Topics           []string
-	ForkOf           *uuid.UUID
-	ForkRoot         *uuid.UUID
-	Importing        bool
-	ImportGeneration *int64
-	IsTemplate       bool
+	ID                  uuid.UUID
+	EnterpriseID        uuid.UUID
+	OrgID               uuid.UUID
+	Name                string
+	Description         string
+	Visibility          string
+	DefaultBranch       string
+	ObjectFormat        string
+	Archived            bool
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	DeletedAt           *time.Time
+	GitdbID             *int64
+	DeletedWithOrg      bool
+	Properties          []byte
+	Topics              []string
+	ForkOf              *uuid.UUID
+	ForkRoot            *uuid.UUID
+	Importing           bool
+	ImportGeneration    *int64
+	IsTemplate          bool
+	RestoreIncompleteAt *time.Time
 }
 
 type RepoGrant struct {
@@ -2060,6 +2072,11 @@ type SigningKeyChallenge struct {
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
 	UsedAt      *time.Time
+}
+
+type SigningKeyFloor struct {
+	Purpose    string
+	MinVersion int32
 }
 
 type SpiffeTrustDomain struct {

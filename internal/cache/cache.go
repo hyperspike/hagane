@@ -154,3 +154,30 @@ func (c *Cache) Close() { c.Client.Close() }
 func (c *Cache) Ping(ctx context.Context) error {
 	return c.Client.Do(ctx, c.Client.B().Ping().Build()).Error()
 }
+
+// DeletePrefix deletes every key that starts with prefix, a page of a
+// SCAN at a time, and says how many it deleted. In a cluster it walks each
+// primary.
+func (c *Cache) DeletePrefix(ctx context.Context, prefix string) (int64, error) {
+	var n int64
+	for _, node := range c.Client.Nodes() {
+		var cursor uint64
+		for {
+			e, err := node.Do(ctx, node.B().Scan().Cursor(cursor).Match(prefix+"*").Count(1000).Build()).AsScanEntry()
+			if err != nil {
+				return n, err
+			}
+			for _, k := range e.Elements {
+				d, err := c.Client.Do(ctx, c.Client.B().Unlink().Key(k).Build()).AsInt64()
+				if err != nil {
+					return n, err
+				}
+				n += d
+			}
+			if cursor = e.Cursor; cursor == 0 {
+				break
+			}
+		}
+	}
+	return n, nil
+}

@@ -67,6 +67,11 @@ type RegistryOptions struct {
 	Quota int64
 	// Transport reaches Storage; one of the registry's own by default.
 	Transport http.RoundTripper
+	// Window is how long a deleted manifest stays in Storage, so that a
+	// database restored to before its deletion still finds it
+	// (HAGANE_BACKUP_WINDOW; docs/design/backup-restore.md §4). Zero
+	// deletes it when it's due.
+	Window time.Duration
 }
 
 type registry struct {
@@ -1078,7 +1083,10 @@ func (s *Server) packageGarbage(ctx context.Context) (more bool, err error) {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	x, err := qs.PackageGarbageNext(ctx, s.now())
+	// Due times count from the deletion; one is deleted only once the
+	// window has passed since it was due.
+	cutoff := s.now().Add(-s.registry.Window)
+	x, err := qs.PackageGarbageNext(ctx, cutoff)
 	if store.NotFound(err) {
 		return false, nil
 	}
@@ -1101,7 +1109,7 @@ func (s *Server) packageGarbage(ctx context.Context) (more bool, err error) {
 		return nil
 	}()
 	if why != nil {
-		err = qs.PackageGarbageLater(ctx, db.PackageGarbageLaterParams{Repo: x.RepoID, Image: x.Image, Digest: x.Digest, Due: s.now().Add(10 * time.Minute)})
+		err = qs.PackageGarbageLater(ctx, db.PackageGarbageLaterParams{Repo: x.RepoID, Image: x.Image, Digest: x.Digest, Due: cutoff.Add(10 * time.Minute)})
 	} else {
 		err = qs.PackageGarbageDone(ctx, db.PackageGarbageDoneParams{Repo: x.RepoID, Image: x.Image, Digest: x.Digest})
 	}

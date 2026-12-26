@@ -157,6 +157,10 @@ demo: ## The demo stack (Hagane, gitdb, Keycloak, a runner, the code graph) on h
 demo-down: ## Stop the demo stack (V=1 also drops its data).
 	$(DEMO) --profile embeddings down $(if $(V),-v)
 
+.PHONY: restore-drill
+restore-drill: ## Restore a stack of its own to a cut, reconcile, check what survived, and print the RPO and RTO; needs ../gitdb. KEEP=1 leaves it up.
+	deploy/compose/restore-drill.sh
+
 .PHONY: web-check
 web-check: node_modules ## Type-check the SPA, run its unit tests, and insert HTML only in SafeHtml.vue.
 	$(BIN)/vue-tsc -p web --noEmit

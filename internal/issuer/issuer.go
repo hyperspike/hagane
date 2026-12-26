@@ -92,6 +92,28 @@ type Keyring interface {
 	Name() string
 }
 
+// Retirer is a Keyring that can retire every key at once: after a restore
+// (docs/design/backup-restore.md §5), so that no token signed after the
+// point, which the database no longer knows, still verifies.
+type Retirer interface {
+	RetireAll(ctx context.Context) error
+}
+
+// RetireAll makes a new signing key and retires every other, at once:
+// every token signed before stops verifying (rotate-signing-key
+// --retire-all).
+func (i *Issuer) RetireAll(ctx context.Context) error {
+	r, ok := i.keys.(Retirer)
+	if !ok {
+		return errors.New("issuer: " + i.keys.Name() + " can't retire every key")
+	}
+	if err := r.RetireAll(ctx); err != nil {
+		return err
+	}
+	_, err := i.load(ctx)
+	return err
+}
+
 // reload is how often the keys are read again.
 const reload = time.Minute
 

@@ -1,0 +1,41 @@
+# The restore drill's changes to the demo stack (restore-drill.sh;
+# docs/design/backup-restore.md §8): Postgres archives its WAL to a volume,
+# Hagane cuts every minute, and Hagane's server waits while /drill/hold
+# exists, so the drill can restore and reconcile with gitdb's router up
+# (it lives in Hagane's network namespace) and nothing serving.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /archive/wal/%f && cp %p /archive/wal/%f
+      - -c
+      - archive_timeout=10s
+    volumes: ["pg-data:/var/lib/postgresql", "archive:/archive"]
+
+  hagane:
+    command:
+      - |
+        set -e
+        until [ -f /state/forge-token ]; do sleep 1; done
+        export HAGANE_GITDB_FORGE_ID=$$(cat /state/forge-id) HAGANE_GITDB_TOKEN=$$(cat /state/forge-token)
+        while :; do
+          while [ -f /drill/hold ]; do sleep 1; done
+          if [ "$$(psql -tAq "$$HAGANE_MIGRATE_DATABASE_URL" -c 'SELECT count(*) FROM orgs')" = 0 ]; then
+            hagane serve -fixture || true
+          else
+            hagane serve || true
+          fi
+          sleep 1
+        done
+    environment:
+      HAGANE_BACKUP_CUT_INTERVAL: 1m
+    volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs", "drill:/drill"]
+
+volumes:
+  archive: {}
+  drill: {}

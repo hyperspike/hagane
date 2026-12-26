@@ -1,6 +1,6 @@
 # Backups and restore
 
-Hagane keeps its data in four PostgreSQL databases: its own, the security signals', the code graph's, and gitdb's. Object storage holds the rest: attachments, release files, Actions artifacts, LFS files and images. A restore must bring the four databases back to **one moment**, so that what one names, the others still have. This guide covers what is built so far: making that moment restorable and watching that it is. The restore itself, and the check after it, come next ([design](../design/backup-restore.md), slices 2 and 3).
+Hagane keeps its data in four PostgreSQL databases: its own, the security signals', the code graph's, and gitdb's. Object storage holds the rest: attachments, release files, Actions artifacts, LFS files and images. A restore must bring the four databases back to **one moment**, so that what one names, the others still have. This guide covers making that moment restorable, watching that it is, and restoring to it ([design](../design/backup-restore.md)).
 
 ## What you set up
 
@@ -32,6 +32,8 @@ Every hour, one server makes a **cut**: a restore point named `hagane-<time>` (s
 
 **Deleted blobs wait out the window.** A database restored to a moment still names the blobs deleted after it, so a blob is deleted from object storage only once it has been garbage for `HAGANE_BACKUP_WINDOW`. The Actions cache's are deleted at once: a restore rebuilds the cache rather than restoring it. This works on any S3-compatible store, Garage and directories too, without bucket versioning. Budget storage for two weeks of deletions.
 
+**So do deleted images.** A manifest someone deleted stays in the storage registry for the window, and `hagane registry-forget` forgets a layer only a day after the window has passed since no image had it. Run the storage registry's own garbage collect only after `registry-forget`, as before: it then removes nothing a restore within the window could still name.
+
 ## Watching it
 
 ```sh
@@ -50,8 +52,70 @@ It uses `serve`'s settings, prints each database's WAL archive and the cuts insi
 
 The alerts in `deploy/observability/hagane-rules.yaml` (group `hagane.backup`) page when a database can't be restored or is more than 10 minutes behind, and warn when archiving fails or the newest restorable cut is over 3 hours old.
 
+## Restoring
+
+A restore brings all four databases back to one cut, then **reconciles**: it settles every place where one store names another's data, and makes sure no security decision taken after the cut is undone. Nothing serves until reconcile has run. A server that starts on a database restored but not reconciled finds, in the anchor bucket, a cut newer than any its database knows, and refuses to start, saying so.
+
+Pick the cut: the newest restorable one before the damage (`hagane backup status` lists them). Then, in order:
+
+1. **Stop every Hagane process**: servers, workers, the search nodes and the code graph's. Then stop gitdb's writes as its `docs/ops/pg-pitr.md` says: routers to zero and the reconciler stopped. Its nodes may stay up. Nothing must write while the databases go back.
+2. **Save the tail**, if the damaged databases can still be read:
+
+   ```sh
+   hagane restore save-tail --cut hagane-20261226T100000Z --out tail.json
+   ```
+
+   It keeps the audit records and signals written from an hour before the cut on, and every counter (issue numbers, sequences), in `tail.json` and in the anchor bucket under object lock. If the database can't be read, go on without it: the restore then replays nothing, every counter jumps by a million, and the audit log's records after the cut survive only in your SIEM's copies of the audit stream.
+3. **Keys first.** OpenBao, or `HAGANE_SECRETS_KEY_FILE`, is never restored to before the newest data it encrypted: it only gains versions, so the newest serves an older database. Restore it to its latest, if it was lost too.
+4. **Restore the four databases to the cut**, each with its base backup from before the cut and `recovery_target_name = 'hagane-20261226T100000Z'`, `recovery_target_action = 'promote'`. With WAL-G: `wal-g backup-fetch <data dir> <backup>` (one taken before the cut), `restore_command = 'wal-g wal-fetch %f %p'`, and a `recovery.signal` file. Databases sharing a cluster come back together.
+5. **gitdb**: follow its `docs/ops/pg-pitr.md` from step 4: check its schema, bring the reconciler back, and run `gitdb-admin pitr-resync`, so its replicas' refs match its restored Postgres. Then start its routers.
+6. **Reconcile**, with the same settings `serve` has, first as a dry run:
+
+   ```sh
+   hagane restore reconcile --cut hagane-20261226T100000Z --tail tail.json --dry-run
+   hagane restore reconcile --cut hagane-20261226T100000Z --tail tail.json
+   ```
+
+   Without `--tail`, it takes the newest tail saved in the anchor bucket for that cut. It prints what it found and did, step by step (`--json` for the report as JSON), and keeps the report in `backup_restores`. If a step fails, the restore isn't reconciled and the servers still won't start. Fix what it says and run it again: it does only what's left to do.
+7. **Start Hagane.** Then do what reconcile's report asks of you: give the storage registry the new `hagane registry-jwks` and restart it, and start a full sync in each identity provider it names.
+
+### What reconcile does
+
+**Counters.** Each repo's issue and pull request numbers move past what the tail and gitdb's `refs/pull/<n>` show was handed out, so #120 made after the cut never means a second issue. Every sequence (audit record ids, delivery ids) moves past the tail's, or by a million with no tail.
+
+**The audit chain.** Each enterprise's chain gets one `system.restore` record. It links to the head at the cut, and takes the seq after everything the tail and the anchors had, so no seq names two records. It names the cut, the tail, and the anchors the chain no longer reaches. The verifier accepts that one jump, and no other.
+
+**Security never goes back in time.**
+- Every browser session ends: everyone signs in again.
+- Every signing key is retired, the issuer's, Actions' and the registry's, and a new one signs, so no token signed after the cut still verifies. `hagane rotate-signing-key [actions|registry] --retire-all` does the same by hand.
+- The security decisions the tail recorded after the cut are replayed, in order, each audited as `system.restore.replayed`, naming the record it replays. A decision undone later in the tail (a freeze then a thaw, a removal then a re-add) isn't replayed. These are replayed:
+  - token, credential and session revocations, and revoked token approvals;
+  - deleted agents and bots, and SCIM deprovisioning;
+  - removals from orgs, teams, repos and projects;
+  - freezes;
+  - deleted agent issuers, trust domains, SSH CAs, Actions trust, WAG bindings and workspaces;
+  - deleted SSH, deploy and signing keys;
+  - each IP allowlist's last change;
+  - chat blocks and ended emergency overrides;
+  - erasures: purged people, repos and orgs, in gitdb too.
+- A SCIM group's change can't be replayed, because the record doesn't say which members changed. The identity provider's full sync settles it.
+
+**The rest, from the databases at the cut:**
+
+| Where | When | What reconcile does |
+|---|---|---|
+| Repos | gitdb has a repo that Hagane doesn't (made after the cut) | deletes it in gitdb, within gitdb's grace, so it can still be brought back |
+| | gitdb deleted a repo after the cut | brings it back |
+| | gitdb has no copy of a repo | marks it; its page says the code may be missing |
+| Pull requests | gitdb lacks the head or base commit of an open pull request | marks it as needing a push, and tells its author |
+| Blobs | an object no row names, written after the cut | queues it for deletion after the window |
+| | a row names an object the store doesn't have | lists it |
+| Code graph | a branch's graph isn't at gitdb's head, or the branch is gone | queues a build, or the graph's drop |
+| Search | every time | every replica rebuilds from Postgres |
+| Signals | every time | writes back the tail's signals that the restored database lacks |
+| Valkey | every time | deletes every `hagane:` key |
+
 ## Not yet
 
-- Restoring: the runbook, saving the audit log's tail, and the reconcile step that settles what the databases disagree on (slice 2), with sessions, keys and numbers (slice 3), and the drill that measures RPO and RTO (slice 4).
-- Image layers: the storage registry's garbage collect doesn't wait out the window yet. Run it no more often than the window, or not at all, until it does.
+- The drill that measures RPO and RTO on the compose stack (slice 4).
 - Checking base backups: Hagane sees how far each WAL archive reaches, not whether a base backup older than the cut exists. WAL-G's and pgBackRest's own checks watch that.

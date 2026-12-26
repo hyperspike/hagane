@@ -95,6 +95,26 @@ func (q *Queries) HandOverSigningKey(ctx context.Context, arg HandOverSigningKey
 	return err
 }
 
+const retireAllSigningKeys = `-- name: RetireAllSigningKeys :exec
+UPDATE signing_keys SET retired_at = $1::timestamptz
+WHERE purpose = $2::text AND (retired_at IS NULL OR retired_at > $1::timestamptz) AND kid NOT IN (
+  SELECT kid FROM signing_keys WHERE purpose = $2::text AND retired_at IS NULL AND private_key IS NOT NULL
+  ORDER BY created_at DESC, kid LIMIT $3::int)
+`
+
+type RetireAllSigningKeysParams struct {
+	At      time.Time
+	Purpose string
+	Keep    int32
+}
+
+// Retires every published key of purpose but the newest that can sign,
+// handed-over ones too.
+func (q *Queries) RetireAllSigningKeys(ctx context.Context, arg RetireAllSigningKeysParams) error {
+	_, err := q.db.Exec(ctx, retireAllSigningKeys, arg.At, arg.Purpose, arg.Keep)
+	return err
+}
+
 const retireSigningKeys = `-- name: RetireSigningKeys :exec
 UPDATE signing_keys SET retired_at = $1::timestamptz
 WHERE purpose = $2::text AND retired_at IS NULL AND kid NOT IN (
@@ -112,6 +132,32 @@ type RetireSigningKeysParams struct {
 func (q *Queries) RetireSigningKeys(ctx context.Context, arg RetireSigningKeysParams) error {
 	_, err := q.db.Exec(ctx, retireSigningKeys, arg.At, arg.Purpose, arg.Keep)
 	return err
+}
+
+const setSigningKeyFloor = `-- name: SetSigningKeyFloor :exec
+SELECT hagane_set_signing_key_floor($1::text, $2::int)
+`
+
+type SetSigningKeyFloorParams struct {
+	Purpose    string
+	MinVersion int32
+}
+
+func (q *Queries) SetSigningKeyFloor(ctx context.Context, arg SetSigningKeyFloorParams) error {
+	_, err := q.db.Exec(ctx, setSigningKeyFloor, arg.Purpose, arg.MinVersion)
+	return err
+}
+
+const signingKeyFloor = `-- name: SigningKeyFloor :one
+SELECT coalesce((SELECT min_version FROM signing_key_floors WHERE purpose = $1::text), 0)::int AS min_version
+`
+
+// The oldest Transit key version of purpose still published (0: all).
+func (q *Queries) SigningKeyFloor(ctx context.Context, purpose string) (int32, error) {
+	row := q.db.QueryRow(ctx, signingKeyFloor, purpose)
+	var min_version int32
+	err := row.Scan(&min_version)
+	return min_version, err
 }
 
 const signingKeys = `-- name: SigningKeys :many

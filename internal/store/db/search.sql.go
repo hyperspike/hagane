@@ -50,7 +50,7 @@ func (q *Queries) CodeSearchOwners(ctx context.Context, ids []uuid.UUID) ([]Code
 }
 
 const codeSearchRepos = `-- name: CodeSearchRepos :many
-SELECT id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template FROM hagane_code_search_repos($1::text[], $2::text[], $3::integer)
+SELECT id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template, restore_incomplete_at FROM hagane_code_search_repos($1::text[], $2::text[], $3::integer)
 `
 
 type CodeSearchReposParams struct {
@@ -93,6 +93,7 @@ func (q *Queries) CodeSearchRepos(ctx context.Context, arg CodeSearchReposParams
 			&i.Importing,
 			&i.ImportGeneration,
 			&i.IsTemplate,
+			&i.RestoreIncompleteAt,
 		); err != nil {
 			return nil, err
 		}
@@ -305,38 +306,39 @@ func (q *Queries) OrgsByID(ctx context.Context, ids []uuid.UUID) ([]OrgsByIDRow,
 }
 
 const reposByID = `-- name: ReposByID :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 WHERE r.id = ANY($1::uuid[]) AND r.deleted_at IS NULL
   AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
 `
 
 type ReposByIDRow struct {
-	ID               uuid.UUID
-	EnterpriseID     uuid.UUID
-	OrgID            uuid.UUID
-	Name             string
-	Description      string
-	Visibility       string
-	DefaultBranch    string
-	ObjectFormat     string
-	Archived         bool
-	Version          int64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	DeletedAt        *time.Time
-	GitdbID          *int64
-	DeletedWithOrg   bool
-	Properties       []byte
-	Topics           []string
-	ForkOf           *uuid.UUID
-	ForkRoot         *uuid.UUID
-	Importing        bool
-	ImportGeneration *int64
-	IsTemplate       bool
-	OwnerLogin       string
-	GitdbOrg         string
-	OwnerUser        *uuid.UUID
+	ID                  uuid.UUID
+	EnterpriseID        uuid.UUID
+	OrgID               uuid.UUID
+	Name                string
+	Description         string
+	Visibility          string
+	DefaultBranch       string
+	ObjectFormat        string
+	Archived            bool
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	DeletedAt           *time.Time
+	GitdbID             *int64
+	DeletedWithOrg      bool
+	Properties          []byte
+	Topics              []string
+	ForkOf              *uuid.UUID
+	ForkRoot            *uuid.UUID
+	Importing           bool
+	ImportGeneration    *int64
+	IsTemplate          bool
+	RestoreIncompleteAt *time.Time
+	OwnerLogin          string
+	GitdbOrg            string
+	OwnerUser           *uuid.UUID
 }
 
 // The repos of a search's page, as getRepository gives them.
@@ -372,6 +374,7 @@ func (q *Queries) ReposByID(ctx context.Context, ids []uuid.UUID) ([]ReposByIDRo
 			&i.Importing,
 			&i.ImportGeneration,
 			&i.IsTemplate,
+			&i.RestoreIncompleteAt,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,

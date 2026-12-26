@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -73,6 +74,15 @@ func (k *DBKeys) Init(ctx context.Context) error {
 		}
 	}
 	return k.add(ctx)
+}
+
+// RetireAll implements Retirer: a new key signs, and it is the only one
+// published.
+func (k *DBKeys) RetireAll(ctx context.Context) error {
+	if err := k.add(ctx); err != nil {
+		return err
+	}
+	return k.q.RetireAllSigningKeys(ctx, db.RetireAllSigningKeysParams{At: k.now(), Purpose: k.purpose, Keep: 1})
 }
 
 // Rotate implements Keyring.
@@ -259,12 +269,37 @@ func (k *TransitKeys) Init(ctx context.Context) error {
 // Rotate implements Keyring.
 func (k *TransitKeys) Rotate(ctx context.Context) error { return k.t.Rotate(ctx) }
 
+// RetireAll implements Retirer: a new version signs, and it is the only
+// one published; the keys signing_keys held before go too.
+func (k *TransitKeys) RetireAll(ctx context.Context) error {
+	if err := k.t.Rotate(ctx); err != nil {
+		return err
+	}
+	vs, err := k.t.Keys(ctx)
+	if err != nil {
+		return err
+	}
+	newest := 0
+	for _, v := range vs {
+		newest = max(newest, v.Version)
+	}
+	if err := k.q.SetSigningKeyFloor(ctx, db.SetSigningKeyFloorParams{Purpose: k.purpose, MinVersion: int32(newest)}); err != nil { //nolint:gosec // small
+		return err
+	}
+	return k.q.RetireAllSigningKeys(ctx, db.RetireAllSigningKeysParams{At: k.now(), Purpose: k.purpose, Keep: 0})
+}
+
 // Keys implements Keyring.
 func (k *TransitKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 	vs, err := k.t.Keys(ctx)
 	if err != nil {
 		return nil, err
 	}
+	floor, err := k.q.SigningKeyFloor(ctx, k.purpose)
+	if err != nil {
+		return nil, err
+	}
+	vs = slices.DeleteFunc(vs, func(v secrets.SigningKey) bool { return v.Version < int(floor) })
 	if len(vs) == 0 {
 		return nil, errors.New("issuer: the transit key has no versions")
 	}

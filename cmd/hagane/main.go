@@ -14,13 +14,16 @@
 //	hagane registry-jwks
 //	                 print the keys the storage registry is to trust, for its
 //	                 auth.token.jwks file (docs/guides/registry.md)
-//	hagane rotate-signing-key [actions|registry]
+//	hagane rotate-signing-key [actions|registry] [--retire-all]
 //	                 sign new tokens with a new key (the Actions issuer's,
 //	                 with actions); the previous key stays published, and
 //	                 the one before it is retired (so rotate no more often
 //	                 than tokens live, 8h at most). With registry, the new
 //	                 key signs only after the next rotation: give the storage
 //	                 registry the new registry-jwks, and restart it, between
+//	                 the two. --retire-all retires every other key at once,
+//	                 as a restore does: every token signed before stops
+//	                 verifying
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
@@ -28,6 +31,14 @@
 //	                 each database's WAL archive and the cuts inside the
 //	                 backup window (docs/design/backup-restore.md); fails
 //	                 unless every database can be restored
+//	hagane restore save-tail --cut <name> [--out <file>]
+//	                 before a restore, while the damaged databases can still
+//	                 be read: keep their audit records, signals and counters
+//	                 from the cut on, in <file> and the anchor bucket
+//	hagane restore reconcile --cut <name> [--tail <file>] [--dry-run]
+//	                 after the databases are back at the cut, before anything
+//	                 serves: settle gitdb, blobs, the graph, search and Valkey
+//	                 with them (docs/guides/backup-restore.md)
 //	hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url>) --client-id <id>
 //	                 add an OIDC identity provider, as the schema owner;
 //	                 --entra-tenant pins an Entra ID provider to its tenant
@@ -294,6 +305,7 @@ import (
 	"github.com/hyperspike/hagane/internal/graphsvc"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/ratelimit"
+	"github.com/hyperspike/hagane/internal/restore"
 	"github.com/hyperspike/hagane/internal/tracing"
 	"github.com/hyperspike/hagane/internal/wake"
 
@@ -368,6 +380,8 @@ func main() {
 		err = graphCmd(ctx, os.Args[2:])
 	case "backup":
 		err = backupCmd(ctx, os.Args[2:])
+	case "restore":
+		err = restoreCmd(ctx, os.Args[2:])
 	case "idp":
 		switch {
 		case len(os.Args) >= 3 && os.Args[2] == "add":
@@ -981,6 +995,11 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	backupEvery, backupWindow, err := backupConfig()
+	if err != nil {
+		return err
+	}
+	registry.Window = backupWindow // deleted images wait out the restore window too
 	ix, err := searchNode(ctx, pool)
 	if err != nil {
 		return err
@@ -1028,10 +1047,6 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
-	backupEvery, backupWindow, err := backupConfig()
-	if err != nil {
-		return err
-	}
 	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc, Blobs: blobs,
 		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
@@ -1092,6 +1107,12 @@ func serve(ctx context.Context, args []string) error {
 	anchors, err := anchorStore(ctx)
 	if err != nil {
 		return err
+	}
+	if anchors != nil {
+		// A database restored to a cut, and not reconciled, doesn't serve.
+		if err := restore.Gate(ctx, pool, anchors); err != nil {
+			return err
+		}
 	}
 	worker, err := auditWorker(pool, seal, sigs, anchors)
 	if err != nil {
@@ -1428,6 +1449,10 @@ func rotateKey(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	retireAll := false
+	if len(args) > 0 && args[len(args)-1] == "--retire-all" {
+		retireAll, args = true, args[:len(args)-1]
+	}
 	is := issuer.New(pool, issuer.Options{Keys: issuerKeys(seal, pool)})
 	switch {
 	case len(args) == 1 && args[0] == "actions":
@@ -1435,7 +1460,15 @@ func rotateKey(ctx context.Context, args []string) error {
 	case len(args) == 1 && args[0] == "registry":
 		is = issuer.New(pool, issuer.Options{Keys: registryKeys(seal, pool)})
 	case len(args) > 0:
-		return errors.New("usage: hagane rotate-signing-key [actions|registry]")
+		return errors.New("usage: hagane rotate-signing-key [actions|registry] [--retire-all]")
+	}
+	if retireAll {
+		if err := is.RetireAll(ctx); err != nil {
+			return err
+		}
+		slog.Warn("retired every signing key but a new one: every token signed before no longer verifies once servers reload (within a minute)",
+			"keys", is.Backend())
+		return nil
 	}
 	if err := is.Rotate(ctx); err != nil {
 		return err

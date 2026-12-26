@@ -135,12 +135,34 @@ const activityActive = computed(() => route.name === "repo-activity");
     <div v-else-if="!repo.data" class="container page"><Loading /></div>
     <template v-else>
       <OverrideBanner v-if="canIssues" :repo="ref" />
+      <div v-if="repo.data.restore_incomplete" class="container restore-banner" role="status">
+        <div class="banner">
+          <Icon name="alert" class="text-attention" />
+          <p>
+            <strong>Restored without its code:</strong> after a restore, this repository's code couldn't be brought back to the same moment
+            as the rest. Its issues and settings are here; its code may be missing or behind. Push it again if you have a copy.
+          </p>
+        </div>
+      </div>
       <RouterView />
     </template>
   </div>
 </template>
 
 <style scoped>
+.restore-banner {
+  margin-top: var(--space-3);
+}
+
+.restore-banner .banner {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-attention-text);
+  border-radius: var(--radius-default);
+}
+
 .repo-header {
   border-bottom: var(--border-width) solid var(--color-border-default);
 }

@@ -12813,6 +12813,12 @@ type Repository struct {
 	// Example: hagane.example/acme/widgets
 	PackageName *string `json:"package_name,omitempty"`
 
+	// RestoreIncomplete After a restore, gitdb didn't have this repo's code: its replicas
+	// were lost and its backup is older than the restore. Its issues and
+	// settings are here; its code may be missing or behind
+	// (docs/guides/backup-restore.md).
+	RestoreIncomplete *bool `json:"restore_incomplete,omitempty"`
+
 	// SshUrl Where to clone it over SSH, with one of your SSH keys (addSSHKey) or a deploy key. Absent when this Hagane has no SSH address set.
 	//
 	// Example: ssh://git@hagane.example:2222/acme/widgets.git

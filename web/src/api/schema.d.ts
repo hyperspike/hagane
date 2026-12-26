@@ -16077,6 +16077,13 @@ export interface components {
             /** @description Others can start a repo from this one's files (CreateRepository.template). */
             is_template: boolean;
             /**
+             * @description After a restore, gitdb didn't have this repo's code: its replicas
+             *     were lost and its backup is older than the restore. Its issues and
+             *     settings are here; its code may be missing or behind
+             *     (docs/guides/backup-restore.md).
+             */
+            restore_incomplete?: boolean;
+            /**
              * Format: uuid
              * @description The repo this is a fork of.
              */

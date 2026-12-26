@@ -31,6 +31,7 @@ type repoRow struct {
 	Topics                                                    []string
 	Created, Updated, DeletedAt                               time.Time
 	ForkOf, ForkRoot                                          *uuid.UUID
+	RestoreIncomplete                                         bool
 	// OwnerUser is the user a personal repo is owned by: its org is their
 	// personal org (see 00074). Nil for an org's repo.
 	OwnerUser *uuid.UUID
@@ -41,7 +42,7 @@ func fromRepo(r db.Repo, owner, gitdbOrg string, ownerUser *uuid.UUID) *repoRow 
 		ID: r.ID.String(), Enterprise: r.EnterpriseID.String(), OrgID: r.OrgID.String(), Owner: owner, GitdbOrg: gitdbOrg, OwnerUser: ownerUser,
 		Name: r.Name, Description: r.Description, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch,
 		ObjectFormat: r.ObjectFormat, Archived: r.Archived, IsTemplate: r.IsTemplate, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
-		Topics: r.Topics, ForkOf: r.ForkOf, ForkRoot: r.ForkRoot,
+		Topics: r.Topics, ForkOf: r.ForkOf, ForkRoot: r.ForkRoot, RestoreIncomplete: r.RestoreIncompleteAt != nil,
 	}
 	if r.DeletedAt != nil {
 		out.DeletedAt = *r.DeletedAt
@@ -77,7 +78,7 @@ func fromGetRepo(r db.GetRepoRow) *repoRow {
 	return fromRepo(db.Repo{ID: r.ID, EnterpriseID: r.EnterpriseID, OrgID: r.OrgID, Name: r.Name, Description: r.Description,
 		Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, ObjectFormat: r.ObjectFormat, Archived: r.Archived, IsTemplate: r.IsTemplate,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt, GitdbID: r.GitdbID, Topics: r.Topics,
-		ForkOf: r.ForkOf, ForkRoot: r.ForkRoot},
+		ForkOf: r.ForkOf, ForkRoot: r.ForkRoot, RestoreIncompleteAt: r.RestoreIncompleteAt},
 		r.OwnerLogin, r.GitdbOrg, r.OwnerUser)
 }
 
@@ -96,25 +97,26 @@ func (s *Server) toAPI(r *repoRow) api.Repository {
 		sshURL = s.sshURL + "/" + r.GitdbOrg + "/" + GitdbName(r.Name) + ".git"
 	}
 	return api.Repository{
-		CloneUrl:      clone,
-		SshUrl:        sshURL,
-		PackageName:   s.packageRef(r.Owner, r.Name, ""),
-		Id:            uuid.MustParse(r.ID),
-		EnterpriseId:  uuid.MustParse(r.Enterprise),
-		Owner:         r.ownerRef(),
-		Name:          r.Name,
-		FullName:      r.Owner + "/" + r.Name,
-		Description:   r.Description,
-		Visibility:    api.Visibility(r.Visibility),
-		DefaultBranch: r.DefaultBranch,
-		ObjectFormat:  api.RepositoryObjectFormat(r.ObjectFormat),
-		Archived:      r.Archived,
-		IsTemplate:    r.IsTemplate,
-		Topics:        r.Topics,
-		DeletedAt:     r.DeletedAt,
-		CreatedAt:     r.Created,
-		UpdatedAt:     r.Updated,
-		ForkOf:        deref(r.ForkOf),
+		CloneUrl:          clone,
+		SshUrl:            sshURL,
+		PackageName:       s.packageRef(r.Owner, r.Name, ""),
+		Id:                uuid.MustParse(r.ID),
+		EnterpriseId:      uuid.MustParse(r.Enterprise),
+		Owner:             r.ownerRef(),
+		Name:              r.Name,
+		FullName:          r.Owner + "/" + r.Name,
+		Description:       r.Description,
+		Visibility:        api.Visibility(r.Visibility),
+		DefaultBranch:     r.DefaultBranch,
+		ObjectFormat:      api.RepositoryObjectFormat(r.ObjectFormat),
+		Archived:          r.Archived,
+		IsTemplate:        r.IsTemplate,
+		Topics:            r.Topics,
+		RestoreIncomplete: r.RestoreIncomplete,
+		DeletedAt:         r.DeletedAt,
+		CreatedAt:         r.Created,
+		UpdatedAt:         r.Updated,
+		ForkOf:            deref(r.ForkOf),
 	}
 }
 

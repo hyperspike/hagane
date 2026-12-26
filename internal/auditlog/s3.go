@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 	"time"
@@ -99,4 +100,48 @@ func (s *S3) Put(ctx context.Context, key string, body []byte, retainUntil time.
 		loc += "?versionId=" + url.QueryEscape(*out.VersionId)
 	}
 	return loc, nil
+}
+
+// Object is one object in the bucket, its key without the store's prefix.
+type Object struct {
+	Key      string
+	Modified time.Time
+}
+
+// List is every object under prefix (a key's start, after the store's
+// own prefix), in key order.
+func (s *S3) List(ctx context.Context, prefix string) ([]Object, error) {
+	full := prefix
+	if s.prefix != "" {
+		full = s.prefix + "/" + prefix
+	}
+	var out []Object
+	p := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket), Prefix: aws.String(full)})
+	for p.HasMorePages() {
+		page, err := p.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range page.Contents {
+			k := aws.ToString(o.Key)
+			if s.prefix != "" {
+				k = strings.TrimPrefix(k, s.prefix+"/")
+			}
+			out = append(out, Object{Key: k, Modified: aws.ToTime(o.LastModified)})
+		}
+	}
+	return out, nil
+}
+
+// Get is the newest version of key's object.
+func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
+	if s.prefix != "" {
+		key = s.prefix + "/" + key
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
+	if err != nil {
+		return nil, err
+	}
+	defer out.Body.Close()
+	return io.ReadAll(out.Body)
 }

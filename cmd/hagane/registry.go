@@ -130,7 +130,14 @@ func registryForget(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	n, err := db.New(pool).PackageForgetBlobs(ctx, time.Now())
+	_, window, err := backupConfig()
+	if err != nil {
+		return err
+	}
+	// Layers are forgotten a day after no image has them, and that day
+	// counts from the end of the restore window, so a database restored to
+	// before their image's deletion still finds them in Storage.
+	n, err := db.New(pool).PackageForgetBlobs(ctx, time.Now().Add(-window))
 	if err != nil {
 		return err
 	}

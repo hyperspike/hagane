@@ -46,6 +46,13 @@ Repository:
     object_format: {type: string, enum: [sha1, sha256]}
     archived: {type: boolean}
     is_template: {type: boolean, description: 'Others can start a repo from this one''s files (CreateRepository.template).'}
+    restore_incomplete:
+      type: boolean
+      description: |
+        After a restore, gitdb didn't have this repo's code: its replicas
+        were lost and its backup is older than the restore. Its issues and
+        settings are here; its code may be missing or behind
+        (docs/guides/backup-restore.md).
     fork_of: {type: string, format: uuid, nullable: true, description: The repo this is a fork of.}
     topics: {type: array, items: {type: string}}
     deleted_at:

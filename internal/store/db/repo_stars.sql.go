@@ -13,7 +13,7 @@ import (
 )
 
 const myStarredRepos = `-- name: MyStarredRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user, s.at AS starred_at
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user, s.at AS starred_at
 FROM repo_stars s JOIN repos r ON r.id = s.repo_id JOIN orgs o ON o.id = r.org_id
 WHERE s.principal_id = hagane_current_principal() AND r.deleted_at IS NULL
   AND ($1::timestamptz IS NULL OR (s.at, s.repo_id) < ($1::timestamptz, $2::uuid))
@@ -29,32 +29,33 @@ type MyStarredReposParams struct {
 }
 
 type MyStarredReposRow struct {
-	ID               uuid.UUID
-	EnterpriseID     uuid.UUID
-	OrgID            uuid.UUID
-	Name             string
-	Description      string
-	Visibility       string
-	DefaultBranch    string
-	ObjectFormat     string
-	Archived         bool
-	Version          int64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	DeletedAt        *time.Time
-	GitdbID          *int64
-	DeletedWithOrg   bool
-	Properties       []byte
-	Topics           []string
-	ForkOf           *uuid.UUID
-	ForkRoot         *uuid.UUID
-	Importing        bool
-	ImportGeneration *int64
-	IsTemplate       bool
-	OwnerLogin       string
-	GitdbOrg         string
-	OwnerUser        *uuid.UUID
-	StarredAt        time.Time
+	ID                  uuid.UUID
+	EnterpriseID        uuid.UUID
+	OrgID               uuid.UUID
+	Name                string
+	Description         string
+	Visibility          string
+	DefaultBranch       string
+	ObjectFormat        string
+	Archived            bool
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	DeletedAt           *time.Time
+	GitdbID             *int64
+	DeletedWithOrg      bool
+	Properties          []byte
+	Topics              []string
+	ForkOf              *uuid.UUID
+	ForkRoot            *uuid.UUID
+	Importing           bool
+	ImportGeneration    *int64
+	IsTemplate          bool
+	RestoreIncompleteAt *time.Time
+	OwnerLogin          string
+	GitdbOrg            string
+	OwnerUser           *uuid.UUID
+	StarredAt           time.Time
 }
 
 // The caller's starred repos that they can still see, newest star first.
@@ -90,6 +91,7 @@ func (q *Queries) MyStarredRepos(ctx context.Context, arg MyStarredReposParams) 
 			&i.Importing,
 			&i.ImportGeneration,
 			&i.IsTemplate,
+			&i.RestoreIncompleteAt,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,

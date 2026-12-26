@@ -113,6 +113,23 @@ Slice 1, 2026-12-26: Hagane 00200, the signals database's 0005 and the graph's 0
 - **The Actions cache's blobs** don't wait out the window: they are rebuilt, not restored.
 - **The registry's garbage collect** doesn't wait yet; that's left for slice 2.
 
+Slices 2 and 3, 2026-12-26: Hagane 00210 and 00211, the signals database's 0006 and the graph's 00071. They differ from §3, §5, §6 and §7 here:
+- **The gate.** A server refuses to start on a database restored but not reconciled. It knows by comparing: a database claims each cut before the cut's manifest reaches the anchor bucket, so the bucket never holds a newer cut than the database knows, unless the database went back. Reconcile records the newest cut it made unreachable (`backup_restores.superseded_through`), and only a reconcile whose steps all passed opens the gate. Without the bucket there is no gate, only the runbook.
+- **The tail** starts an hour before the cut: an audit record's `at` is its transaction's start, so one committed after the point can say it began a little before. Reconcile keeps only what comes after the restored chain's head. The tail also keeps every counter: `issue_numbers` and every sequence's last value.
+- **Repos deleted in gitdb after the cut** are brought back (gitdb's `RestoreRepo`, within its grace). §3 had them marked `restore_incomplete`; that's now only for a repo gitdb has no copy of. Orgs in gitdb that Hagane doesn't know are left alone: another forge may share the gitdb.
+- **Refs Hagane wrote** need nothing from reconcile: `pitr-resync` sets them to gitdb's restored Postgres, and Hagane reads them through gitdb.
+- **The code graph** is settled only in repos that have a graph: a branch whose graph isn't at gitdb's head is queued for a build, and a gone branch's graph for its drop. A repo with no graph gets none from a restore.
+- **Search** rebuilds because reconcile marks the change log trimmed up to now (`search_index.trimmed`). Every replica then rebuilds when it next looks. It doesn't depend on the restored database's transaction ids being behind the index's.
+- **Signals** after the cut are written back from the tail, with their ids. The signals' own chain is the hourly digest in the audit chain (§6), which the restore record covers.
+- **No OAuth refresh tokens exist** to end. WAG credentials live 15 minutes, and a WAG binding removed after the cut is replayed.
+- **The replay** covers the decisions the audit records carry enough to redo. A decision undone later in the tail isn't replayed: a freeze then a thaw, or a removal then a re-add. Of IP allowlists, each list's last change is replayed. Three records don't say enough:
+  - `team.member.*` named only the team. It now names the principal too, from 00211 on.
+  - `scim.group.*` gives only counts of members. The identity provider's full sync settles it.
+  - `user.sessions.revoked` gives only a count. Every session ends anyway.
+- **SCIM full sync** can't be asked for: providers push, so reconcile names each provider to start one in.
+- **The restore record's seq** is the tail's highest seq or the bucket's highest anchor, whichever is larger, plus one. With no tail it is the head or the highest anchor plus the gap. The verifier accepts a jump only at a `system.restore` record written by the system. A second run of reconcile writes nothing twice: it finds its restore record and the records it replayed.
+- **Signing keys in OpenBao** can't be deleted from Transit. Hagane keeps the oldest version it still publishes (`signing_key_floors`), and retiring every key raises it to the newest.
+
 ## Published RPO and RTO (proposed targets)
 
 | Losing | RPO | RTO |
@@ -125,9 +142,9 @@ Slice 1, 2026-12-26: Hagane 00200, the signals database's 0005 and the graph's 0
 ## Slices
 
 1. **Cuts and status.** The cut worker, the manifests, gitdb's `CreateRestorePoint` (in gitdb), `hagane backup status`, the restorable-age metric and its alert, `blob_garbage.not_before`. One migration.
-2. **Restore and reconcile.** `save-tail`, the runbook (stop, keys first, the four databases to the cut, `pitr-resync`, reconcile, start), and reconcile's table (§3) with `--dry-run`.
-3. **Security, numbers and the chain.** §5 to §7: sessions, `--retire-all`, the replay, the SCIM sync, the counters, the `system.restore` record and the verifier's acceptance of it.
-4. **The drill.** `make restore-drill` and the measured numbers in the guide.
+2. **Restore and reconcile** (built). `save-tail`, the runbook (stop, keys first, the four databases to the cut, `pitr-resync`, reconcile, start), and reconcile's table (§3) with `--dry-run`.
+3. **Security, numbers and the chain** (built). §5 to §7: sessions, `--retire-all`, the replay, the SCIM sync, the counters, the `system.restore` record and the verifier's acceptance of it.
+4. **The drill** (built). `make restore-drill` and the measured numbers in the guide.
 
 A restore guide (`docs/guides/backup-restore.md`) grows with each slice.
 
@@ -144,3 +161,9 @@ Dan, 2026-12-26:
 2. **A 14-day window**: Hagane's databases' PITR retention, and how long deleted blobs stay.
 3. **A restore signs everyone out.**
 4. **With no tail to save, the restore goes ahead**, replaying and numbering from gitdb and with the fixed gap, and its `system.restore` record says no tail was saved.
+
+Slice 4, 2026-12-26: `make restore-drill` (`deploy/compose/restore-drill.sh`, with `docker-compose.drill.yml`). It differs from §8:
+- **Its stack** is the demo's, on ports of its own (project `hagane-drill`). All its databases share one Postgres, which archives WAL to a volume with `cp`, not WAL-G. It takes a base backup with `pg_basebackup` before writing its probes, and cuts every minute. Restoring is the guide's runbook with WAL-G's two commands replaced by copies.
+- **Its probes** are an issue with an attachment, a bot's token, dave's membership in acme and a push before the cut; and after the cut, a second issue, the token revoked, dave removed and a branch pushed. It writes no LFS file, graph or signal, and deletes no attachment, which the API can't do. Those stores' reconcile steps are covered by `internal/restore`'s tests.
+- **"Kills everything"** kills Hagane's server and stops gitdb's. The other containers share Hagane's network namespace, so its container stays up.
+

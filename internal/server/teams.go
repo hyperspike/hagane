@@ -280,6 +280,8 @@ func (s *Server) AddTeamMember(ctx context.Context, req api.AddTeamMemberRequest
 		}
 	}
 	audited(ctx, t)
+	// Who, so a restore can replay it (docs/design/backup-restore.md §5).
+	stateFrom(ctx).detail = map[string]any{"principal": pid, "login": req.Login, "role": role}
 	return api.AddTeamMember204Response{}, nil
 }
 
@@ -298,6 +300,7 @@ func (s *Server) RemoveTeamMember(ctx context.Context, req api.RemoveTeamMemberR
 		}
 	}
 	audited(ctx, t)
+	stateFrom(ctx).detail = map[string]any{"principal": pid, "login": req.Login}
 	return api.RemoveTeamMember204Response{}, nil
 }
 

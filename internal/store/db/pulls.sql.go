@@ -301,7 +301,7 @@ func (q *Queries) DismissPullReview(ctx context.Context, arg DismissPullReviewPa
 }
 
 const getPull = `-- name: GetPull :one
-SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo, imported, import_head_repo, import_merged_by FROM pulls WHERE issue_id = $1
+SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo, imported, import_head_repo, import_merged_by, restore_missing_at FROM pulls WHERE issue_id = $1
 `
 
 func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) {
@@ -324,6 +324,7 @@ func (q *Queries) GetPull(ctx context.Context, issueID uuid.UUID) (Pull, error) 
 		&i.Imported,
 		&i.ImportHeadRepo,
 		&i.ImportMergedBy,
+		&i.RestoreMissingAt,
 	)
 	return i, err
 }
@@ -820,7 +821,7 @@ func (q *Queries) PullReviewer(ctx context.Context, arg PullReviewerParams) (str
 }
 
 const pullsByIssue = `-- name: PullsByIssue :many
-SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo, imported, import_head_repo, import_merged_by FROM pulls WHERE issue_id = ANY($1::uuid[])
+SELECT issue_id, repo_id, head_ref, base_ref, head_sha, base_sha, draft, merged_at, merged_by, merge_commit_sha, merge_method, head_repo_id, cross_repo, imported, import_head_repo, import_merged_by, restore_missing_at FROM pulls WHERE issue_id = ANY($1::uuid[])
 `
 
 func (q *Queries) PullsByIssue(ctx context.Context, ids []uuid.UUID) ([]Pull, error) {
@@ -849,6 +850,7 @@ func (q *Queries) PullsByIssue(ctx context.Context, ids []uuid.UUID) ([]Pull, er
 			&i.Imported,
 			&i.ImportHeadRepo,
 			&i.ImportMergedBy,
+			&i.RestoreMissingAt,
 		); err != nil {
 			return nil, err
 		}

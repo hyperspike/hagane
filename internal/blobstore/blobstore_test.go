@@ -85,6 +85,32 @@ func TestDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	exercise(t, d)
+	listed := func() map[string]bool {
+		got := map[string]bool{}
+		if err := d.List(ctx, func(o blobstore.Object) error {
+			if o.Modified.IsZero() {
+				t.Errorf("%s has no time", o.Key)
+			}
+			got[o.Key] = true
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for k := range listed() {
+		if err := d.Delete(ctx, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, k := range []string{"a/b/one", "two"} {
+		if err := d.Put(ctx, k, strings.NewReader("x"), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := listed(); len(got) != 2 || !got["a/b/one"] || !got["two"] {
+		t.Errorf("listed %v", got)
+	}
 	if _, err := blobstore.NewDir("relative"); err == nil {
 		t.Error("a relative directory was taken")
 	}
