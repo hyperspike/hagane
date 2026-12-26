@@ -1927,11 +1927,16 @@ func (q *Queries) ArtifactRemove(ctx context.Context, arg ArtifactRemoveParams) 
 }
 
 const blobGarbage = `-- name: BlobGarbage :many
-SELECT key::text AS key FROM hagane_blob_garbage($1::int)
+SELECT key::text AS key FROM hagane_blob_garbage($1::int, $2::timestamptz)
 `
 
-func (q *Queries) BlobGarbage(ctx context.Context, lim int32) ([]string, error) {
-	rows, err := q.db.Query(ctx, blobGarbage, lim)
+type BlobGarbageParams struct {
+	Lim    int32
+	Before time.Time
+}
+
+func (q *Queries) BlobGarbage(ctx context.Context, arg BlobGarbageParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, blobGarbage, arg.Lim, arg.Before)
 	if err != nil {
 		return nil, err
 	}

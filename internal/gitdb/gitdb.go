@@ -45,6 +45,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/backup"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/server"
@@ -1702,4 +1703,32 @@ func (g *Git) CreateBypassApproval(ctx context.Context, repo int64, note string,
 		return server.BypassApproval{}, statusError(err)
 	}
 	return server.BypassApproval{ID: r.GetId(), PushOption: r.GetPushOption(), Expires: r.GetExpiresAt().AsTime()}, nil
+}
+
+// Backup is gitdb's database as a cut sees it (backup.Database): restore
+// points and WAL archiving through AdminService, as the forge's service
+// account, a site admin.
+type Backup struct{ G *Git }
+
+// RestorePoint implements backup.Database.
+func (b Backup) RestorePoint(ctx context.Context, name string) (backup.Point, error) {
+	r, err := b.G.c.Admin.CreateRestorePoint(ctx, &adminv1.CreateRestorePointRequest{Name: name})
+	if err != nil {
+		return backup.Point{}, statusError(err)
+	}
+	return backup.Point{LSN: r.GetLsn(), Timeline: r.GetTimeline(), WALFile: r.GetWalFile(), Created: r.GetCreatedAt().AsTime()}, nil
+}
+
+// Archive implements backup.Database.
+func (b Backup) Archive(ctx context.Context) (backup.Archive, error) {
+	r, err := b.G.c.Admin.GetWALArchive(ctx, &adminv1.GetWALArchiveRequest{})
+	if err != nil {
+		return backup.Archive{}, statusError(err)
+	}
+	a := backup.Archive{Archiving: r.GetArchiving(), LastWAL: r.GetLastArchivedWal(), Failed: r.GetArchiveFailed(),
+		CurrentWAL: r.GetCurrentWalFile(), Now: r.GetNow().AsTime()}
+	if r.GetLastArchivedAt() != nil {
+		a.LastAt = r.GetLastArchivedAt().AsTime()
+	}
+	return a, nil
 }

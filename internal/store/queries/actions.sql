@@ -267,7 +267,7 @@ SELECT zombies::int AS zombies, timed_out::int AS timed_out, abandoned::int AS a
 FROM hagane_actions_housekeep(sqlc.arg(now)::timestamptz, sqlc.arg(lim)::int);
 
 -- name: BlobGarbage :many
-SELECT key::text AS key FROM hagane_blob_garbage(sqlc.arg(lim)::int);
+SELECT key::text AS key FROM hagane_blob_garbage(sqlc.arg(lim)::int, sqlc.arg(before)::timestamptz);
 
 -- name: BlobGarbageDone :exec
 SELECT hagane_blob_garbage_done(sqlc.arg(keys)::text[]);

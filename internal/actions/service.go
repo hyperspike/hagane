@@ -55,6 +55,8 @@ type Service struct {
 	quota int64
 	// cacheQuota is a repo's cache bytes.
 	cacheQuota int64
+	// blobWindow is how long a blob is garbage before it's deleted.
+	blobWindow time.Duration
 	// masks are each running task's secret values, which its log lines
 	// are masked of before they're stored (the runner masks them first).
 	mu    sync.Mutex
@@ -80,6 +82,11 @@ type Options struct {
 	ArtifactQuota int64
 	// CacheQuota is a repo's cache bytes; DefaultCacheQuota by default.
 	CacheQuota int64
+	// BlobWindow is how long a deleted blob stays in the store, so that a
+	// database restored to any point inside it finds the blobs it names
+	// (docs/design/backup-restore.md §4). Zero deletes at once; the
+	// Actions cache's are always deleted at once.
+	BlobWindow time.Duration
 }
 
 // NewService serves the runner protocol on st (as hagane_app, with no
@@ -98,7 +105,7 @@ func NewService(st *store.Store, o Options) *Service {
 		o.CacheQuota = DefaultCacheQuota
 	}
 	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
-		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, masks: map[int64][]string{}}
+		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, blobWindow: o.BlobWindow, masks: map[int64][]string{}}
 }
 
 // Handler serves the runner and ping services under Prefix.

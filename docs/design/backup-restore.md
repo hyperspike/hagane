@@ -1,6 +1,6 @@
 # Backup and restore (roadmap #11)
 
-Status: agreed 2026-12-26, with the answers under [Decided](#decided). Nothing is built.
+Status: agreed 2026-12-26, with the answers under [Decided](#decided). Slice 1 built ([below](#built)); the guide is [docs/guides/backup-restore.md](../guides/backup-restore.md).
 
 A buyer's first operations question is "how do you get us back?", and DORA asks for recovery that is tested and timed. Hagane's data is in seven places, and each already has, or can have, its own backup. What's missing is one procedure that brings them back **to the same moment**, and a check that what comes back agrees with itself. GitHub Enterprise Server's backup service says it plainly: a replica is not a backup. This design is about the backup.
 
@@ -101,6 +101,17 @@ Webhooks and notifications after T are not sent again: they are in the tail, not
 5. checks that the first probes are all there, the second issue's number isn't reused, the deleted attachment is back, the revoked token and the removed member stay revoked and removed, the audit chain verifies through the `system.restore` record, and `gitdb-admin check --full` is clean.
 
 It reports the RPO (time from the cut to the kill) and the RTO (time from the kill to the first served request). Those numbers, and how they grow with data, go into the published RPO and RTO.
+
+## Built
+
+Slice 1, 2026-12-26: Hagane 00200, the signals database's 0005 and the graph's 00070, with gitdb 0045 (`AdminService.CreateRestorePoint` and `GetWALArchive`). It differs from §1, §2 and §4 here:
+- **What "restorable" checks.** A cut is restorable when every database's `pg_stat_archiver` has archived the segment holding its point. Hagane can't see the base backups, so WAL-G's or pgBackRest's own checks must watch those; `wal-verify` from Hagane would mean running WAL-G in it.
+- **The RPO metric** is the worst of the databases' unarchived WAL, as a time: zero when a database's current segment is its last archived one, else the age of its last archive. A cut's age is a second metric.
+- **gitdb's second RPC**, `GetWALArchive`, lets each server read gitdb's archive every minute without making a restore point.
+- **Databases on one cluster** each get the cut's point under the same name. WAL is the cluster's, so a recovery stops at the first of them, a few milliseconds apart.
+- **Manifests** go to `backup/cuts/<name>.json` in the anchor bucket, locked for the window plus a day. Without the bucket, the database is the only record.
+- **The Actions cache's blobs** don't wait out the window: they are rebuilt, not restored.
+- **The registry's garbage collect** doesn't wait yet; that's left for slice 2.
 
 ## Published RPO and RTO (proposed targets)
 

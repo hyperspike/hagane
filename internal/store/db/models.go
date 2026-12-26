@@ -335,6 +335,16 @@ type Avatar struct {
 	UpdatedAt    time.Time
 }
 
+type BackupCut struct {
+	Slot         time.Time
+	Name         string
+	CreatedAt    time.Time
+	Points       []byte
+	Complete     bool
+	RestorableAt *time.Time
+	Manifest     string
+}
+
 type BlobGarbage struct {
 	Key string
 	At  time.Time

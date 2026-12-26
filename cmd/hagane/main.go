@@ -24,6 +24,10 @@
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
+//	hagane backup status
+//	                 each database's WAL archive and the cuts inside the
+//	                 backup window (docs/design/backup-restore.md); fails
+//	                 unless every database can be restored
 //	hagane idp add <slug> --enterprise <slug> (--entra-tenant <id> | --issuer <url>) --client-id <id>
 //	                 add an OIDC identity provider, as the schema owner;
 //	                 --entra-tenant pins an Entra ID provider to its tenant
@@ -169,6 +173,14 @@
 //	HAGANE_AUDIT_S3_PATH_STYLE   "1" addresses the bucket in the path
 //	HAGANE_AUDIT_ANCHOR_RETAIN_DAYS
 //	                             how long anchors are locked (default 2557)
+//	HAGANE_BACKUP_CUT_INTERVAL   how often a cut names one restore point in every
+//	                             database, Hagane's, the signals', the graph's
+//	                             and gitdb's (default 1h; off for none); its
+//	                             manifest goes to the anchor bucket too
+//	                             (docs/design/backup-restore.md)
+//	HAGANE_BACKUP_WINDOW         how far back restores reach (default 14d): cuts
+//	                             are kept this long, and deleted blobs too, so
+//	                             a restored database finds what it names
 //	HAGANE_AUDIT_STREAM_ALLOW_PRIVATE
 //	                             "1" lets audit streams reach private and
 //	                             loopback addresses (otherwise refused)
@@ -292,6 +304,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/authz"
+	"github.com/hyperspike/hagane/internal/backup"
 	"github.com/hyperspike/hagane/internal/clientip"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
@@ -351,6 +364,8 @@ func main() {
 		err = secretsCmd(ctx, os.Args[2:])
 	case "graph":
 		err = graphCmd(ctx, os.Args[2:])
+	case "backup":
+		err = backupCmd(ctx, os.Args[2:])
 	case "idp":
 		switch {
 		case len(os.Args) >= 3 && os.Args[2] == "add":
@@ -1005,8 +1020,12 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
+	backupEvery, backupWindow, err := backupConfig()
+	if err != nil {
+		return err
+	}
 	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc, Blobs: blobs,
-		ArtifactQuota: quota, CacheQuota: cacheQuota})
+		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
@@ -1062,11 +1081,24 @@ func serve(ctx context.Context, args []string) error {
 		defer stopAuthz()
 	}
 
-	worker, err := auditWorker(ctx, pool, seal, sigs)
+	anchors, err := anchorStore(ctx)
+	if err != nil {
+		return err
+	}
+	worker, err := auditWorker(pool, seal, sigs, anchors)
 	if err != nil {
 		return err
 	}
 	go worker.Run(ctx, 15*time.Second)
+	// Backups: a restore point in every database each hour, checked
+	// against their WAL archives (docs/design/backup-restore.md).
+	var manifests backup.Manifests // not a nil *S3: that isn't a nil interface
+	if anchors != nil {
+		manifests = anchors
+	}
+	if err := runBackups(ctx, pool, sigs, git, manifests, backupEvery, backupWindow); err != nil {
+		return err
+	}
 	go webhook.New(pool, webhook.Options{AllowPrivate: os.Getenv("HAGANE_WEBHOOK_ALLOW_PRIVATE") == "1", Secrets: seal, URL: base, Wake: wakes}).
 		Run(ctx, 2*time.Second)
 	var purger purge.Git = fakePurge{}
@@ -1207,24 +1239,33 @@ func refreshIssuers(ctx context.Context, wv *wag.Verifier) {
 	}
 }
 
-// auditWorker is the audit log's background worker: anchors (with
-// HAGANE_AUDIT_ANCHOR_BUCKET), SIEM streams (with sigs' signals, if any) and
-// retention.
-func auditWorker(ctx context.Context, pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store) (*auditlog.Worker, error) {
-	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal, Signals: sigs}
-	if b := os.Getenv("HAGANE_AUDIT_ANCHOR_BUCKET"); b != "" {
-		st, err := auditlog.NewS3(ctx, auditlog.S3Options{URL: b, Endpoint: os.Getenv("HAGANE_AUDIT_S3_ENDPOINT"),
-			PathStyle: os.Getenv("HAGANE_AUDIT_S3_PATH_STYLE") == "1"})
-		if err != nil {
-			return nil, err
-		}
-		if err := st.Check(ctx); err != nil {
-			return nil, err
-		}
-		opt.Anchors = st
-		slog.Info("audit anchors", "bucket", b)
-	} else {
+// anchorStore is HAGANE_AUDIT_ANCHOR_BUCKET's bucket, under object lock:
+// the audit log's anchors and the backup cuts' manifests. Nil without one.
+func anchorStore(ctx context.Context) (*auditlog.S3, error) {
+	b := os.Getenv("HAGANE_AUDIT_ANCHOR_BUCKET")
+	if b == "" {
 		slog.Warn("audit log: no HAGANE_AUDIT_ANCHOR_BUCKET, so no anchors, and retention removes nothing")
+		return nil, nil
+	}
+	st, err := auditlog.NewS3(ctx, auditlog.S3Options{URL: b, Endpoint: os.Getenv("HAGANE_AUDIT_S3_ENDPOINT"),
+		PathStyle: os.Getenv("HAGANE_AUDIT_S3_PATH_STYLE") == "1"})
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Check(ctx); err != nil {
+		return nil, err
+	}
+	slog.Info("audit anchors", "bucket", b)
+	return st, nil
+}
+
+// auditWorker is the audit log's background worker: anchors (into
+// anchors, if any), SIEM streams (with sigs' signals, if any) and
+// retention.
+func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3) (*auditlog.Worker, error) {
+	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal, Signals: sigs}
+	if anchors != nil {
+		opt.Anchors = anchors
 	}
 	if d := os.Getenv("HAGANE_AUDIT_ANCHOR_RETAIN_DAYS"); d != "" {
 		n, err := strconv.Atoi(d)

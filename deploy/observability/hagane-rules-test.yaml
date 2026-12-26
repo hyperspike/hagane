@@ -93,3 +93,58 @@ tests:
             exp_annotations:
               summary: "None of Hagane's standard runners is online"
               description: "Runners are registered, and none has polled for 10 minutes."
+
+  # Backups: one database stops archiving, another falls behind and fails.
+  - interval: 1m
+    input_series:
+      - series: 'hagane_backup_restorable_age_seconds{instance="h1"}'
+        values: '30x10 900x20 -1x30'
+      - series: 'hagane_backup_archive_failed{database="graph",instance="h1"}'
+        values: '0x10 1x50'
+      - series: 'hagane_backup_cut_age_seconds{instance="h1"}'
+        values: '3600x10 11000x20 -1x200'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HaganeBackupBehind
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HaganeBackupBehind
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A restore would lose the last 15m 0s"
+              description: "One database's WAL archive is behind (hagane_backup_wal_behind_seconds says which): archive_command is failing or slow, or archive_timeout is unset."
+      - eval_time: 50m
+        alertname: HaganeBackupNotRestorable
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Hagane's databases can't all be restored"
+              description: "A database isn't archiving its WAL (archive_mode off, or nothing archived yet), or its state can't be read. `hagane backup status` says which."
+      - eval_time: 15m
+        alertname: HaganeBackupWALArchiveFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, database: graph}
+            exp_annotations:
+              summary: "The graph database fails to archive its WAL"
+              description: "pg_stat_archiver counts failed attempts; PostgreSQL retries, but WAL piles up on its disk until one succeeds. Its log says why."
+      - eval_time: 40m
+        alertname: HaganeBackupWALArchiveFailing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HaganeBackupCutStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The newest restorable cut is 3h 3m 20s old"
+              description: "Cuts are made hourly (HAGANE_BACKUP_CUT_INTERVAL). A restore can still land on a time, but not on a named, checked cut. `hagane backup status` shows which database's point is missing or unarchived."
+      - eval_time: 2h
+        alertname: HaganeBackupNoCut
+        exp_alerts: []
+      - eval_time: 3h45m
+        alertname: HaganeBackupNoCut
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "No cut inside the backup window can be restored"
+              description: "No cut has a point archived in every database. `hagane backup status` shows why."

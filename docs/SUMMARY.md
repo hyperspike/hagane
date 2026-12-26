@@ -10,6 +10,7 @@
 - [Actions: the cache](guides/actions-cache.md)
 - [Git LFS storage](guides/lfs.md)
 - [The OCI registry](guides/registry.md)
+- [Backups and restore](guides/backup-restore.md)
 - [The demo stack](guides/demo.md)
 
 # Design

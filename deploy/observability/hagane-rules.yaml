@@ -124,3 +124,42 @@ groups:
         annotations:
           summary: "{{ $value | humanize }} agent tasks have waited 6 hours for a monthly budget"
           description: "They start when the month turns (UTC) or an org's owners or the agent's manager raise its budget."
+
+  # Backup cuts (docs/design/backup-restore.md §2). Every server reports
+  # the same numbers, so these take the max.
+  - name: hagane.backup
+    rules:
+      - alert: HaganeBackupNotRestorable
+        expr: max(hagane_backup_restorable_age_seconds) < 0
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: "Hagane's databases can't all be restored"
+          description: "A database isn't archiving its WAL (archive_mode off, or nothing archived yet), or its state can't be read. `hagane backup status` says which."
+      - alert: HaganeBackupBehind
+        expr: max(hagane_backup_restorable_age_seconds) > 600
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "A restore would lose the last {{ $value | humanizeDuration }}"
+          description: "One database's WAL archive is behind (hagane_backup_wal_behind_seconds says which): archive_command is failing or slow, or archive_timeout is unset."
+      - alert: HaganeBackupWALArchiveFailing
+        expr: max by (database) (delta(hagane_backup_archive_failed[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "The {{ $labels.database }} database fails to archive its WAL"
+          description: "pg_stat_archiver counts failed attempts; PostgreSQL retries, but WAL piles up on its disk until one succeeds. Its log says why."
+      - alert: HaganeBackupCutStale
+        expr: max(hagane_backup_cut_age_seconds) > 3 * 3600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The newest restorable cut is {{ $value | humanizeDuration }} old"
+          description: "Cuts are made hourly (HAGANE_BACKUP_CUT_INTERVAL). A restore can still land on a time, but not on a named, checked cut. `hagane backup status` shows which database's point is missing or unarchived."
+      - alert: HaganeBackupNoCut
+        expr: max(hagane_backup_cut_age_seconds) < 0
+        for: 3h
+        labels: {severity: warning}
+        annotations:
+          summary: "No cut inside the backup window can be restored"
+          description: "No cut has a point archived in every database. `hagane backup status` shows why."

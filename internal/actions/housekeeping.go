@@ -83,14 +83,21 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 	return out, s.collectBlobs(ctx)
 }
 
-// collectBlobs deletes the blobs blob_garbage lists; one the store fails
-// to delete is tried again next round.
+// collectBlobs deletes the blobs blob_garbage lists once they have been
+// garbage for longer than the restore window (the Actions cache's at
+// once); one the store fails to delete is tried again next round.
 func (s *Service) collectBlobs(ctx context.Context) error {
 	if s.blobs == nil {
 		return nil
 	}
+	// Without a window, all of it, whatever the clocks: garbage is stamped
+	// by the database's, the window counts on the service's.
+	before := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+	if s.blobWindow > 0 {
+		before = s.now().Add(-s.blobWindow)
+	}
 	for {
-		keys, err := s.q().BlobGarbage(ctx, HousekeepLimit)
+		keys, err := s.q().BlobGarbage(ctx, db.BlobGarbageParams{Lim: HousekeepLimit, Before: before})
 		if err != nil || len(keys) == 0 {
 			return err
 		}
