@@ -478,6 +478,10 @@ var checkedFunctions = map[string]string{
 	"hagane_chat_thread_access": "nothing unless hagane_chat_reads_issue, which checks",
 	"hagane_chat_post":          "writes only after hagane_chat_access, which for a thread is hagane_chat_thread_access, which checks",
 	"hagane_chat_conversation":  "a thread only when hagane_chat_reads_issue, which checks",
+	// Chat in the inbox (00212): a worker's, telling of a thread's message
+	// on its issue only those hagane_chat_reads_as admits, which for a
+	// thread is hagane_reads_thread, which checks.
+	"hagane_chat_notify_message": "a worker's: tells only whom hagane_chat_reads_as admits (hagane_reads_thread checks)",
 }
 
 func TestConfidentialFunctions(t *testing.T) {
