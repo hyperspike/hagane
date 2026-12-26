@@ -18,6 +18,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/importer/github"
+	"github.com/hyperspike/hagane/internal/importer/gitlab"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -320,6 +321,9 @@ func (j *importJob) plan(ctx context.Context) error {
 	if !j.c.Granted {
 		return importFatal("The org may no longer use the connection.")
 	}
+	if j.c.Kind == "gitlab" {
+		return j.planGitlab(ctx)
+	}
 	c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "issues": "read", "metadata": "read", "pull_requests": "read"})
 	if err != nil {
 		return err
@@ -461,6 +465,9 @@ func (j *importJob) makeRepo(ctx context.Context) error {
 // after: one that is in both lists and not here was lost, where one that
 // is in either alone came or went meanwhile.
 func (j *importJob) fetch(ctx context.Context) error {
+	if j.c.Kind == "gitlab" {
+		return j.fetchGitlab(ctx)
+	}
 	c, r, tok, err := j.source(ctx, map[string]string{"contents": "read"})
 	if err != nil {
 		return err
@@ -479,20 +486,34 @@ func (j *importJob) fetch(ctx context.Context) error {
 		}
 		return out, err
 	}
+	key, branch := RepoKey{ID: j.c.RepoID.String(), GitdbID: j.c.GitdbID}, defaultOf(r)
+	// Pull requests' heads keep GitHub's names, which are ours. Not
+	// refs/pull/N/merge, which is GitHub's own trial of merging.
+	report, err := j.fetchRefs(ctx, key, branch, j.c.Host+"/"+r.FullName+".git", "x-access-token", tok, names, importPullSpecs(last, importRefs*3/4)...)
+	if err != nil {
+		return err
+	}
+	return j.finishFetch(ctx, key, branch, report)
+}
+
+// fetchRefs fetches a source's branches and tags from url, as user with
+// tok, and then each of more, and says what came. names lists the
+// source's branches or tags.
+func (j *importJob) fetchRefs(ctx context.Context, key RepoKey, branch, url, user, tok string, names func(kind string) ([]string, error), more ...[]string) (api.ImportReport, error) {
 	kinds := []string{"branches", "tags"}
 	before := map[string][]string{}
+	report := api.ImportReport{}
 	for _, k := range kinds {
+		var err error
 		if before[k], err = names(k); err != nil {
-			return err
+			return report, err
 		}
 	}
-	key, branch := RepoKey{ID: j.c.RepoID.String(), GitdbID: j.c.GitdbID}, defaultOf(r)
-	report := api.ImportReport{}
 	if len(before["branches"])+len(before["tags"]) > 0 { // an empty repo has nothing to fetch
-		err = j.withCredential(ctx, tok, func(ref string) error {
+		err := j.withCredential(ctx, tok, func(ref string) error {
 			fetch := func(prune bool, specs ...string) error {
-				_, err := j.git.ImportFetch(ctx, j.c.GitdbID, importer.Fetch{URL: j.c.Host + "/" + r.FullName + ".git",
-					Username: "x-access-token", SecretRef: ref, Refspecs: specs, Prune: prune, Timeout: importTimeout})
+				_, err := j.git.ImportFetch(ctx, j.c.GitdbID, importer.Fetch{URL: url,
+					Username: user, SecretRef: ref, Refspecs: specs, Prune: prune, Timeout: importTimeout})
 				return err
 			}
 			// A default branch renamed since the last fetch: HEAD goes to
@@ -514,9 +535,7 @@ func (j *importJob) fetch(ctx context.Context) error {
 			if err := fetch(true, "+refs/tags/*:refs/tags/*"); err != nil {
 				return err
 			}
-			// Pull requests' heads keep GitHub's names, which are ours. Not
-			// refs/pull/N/merge, which is GitHub's own trial of merging.
-			for _, specs := range importPullSpecs(last, importRefs*3/4) {
+			for _, specs := range more {
 				if err := fetch(true, specs...); err != nil {
 					return err
 				}
@@ -524,17 +543,17 @@ func (j *importJob) fetch(ctx context.Context) error {
 			return nil
 		})
 		if err != nil {
-			return err
+			return report, err
 		}
 	}
 	for _, k := range kinds {
 		after, err := names(k)
 		if err != nil {
-			return err
+			return report, err
 		}
 		here, err := j.refNames(ctx, k)
 		if err != nil {
-			return err
+			return report, err
 		}
 		still := map[string]bool{}
 		for _, n := range before[k] {
@@ -550,7 +569,7 @@ func (j *importJob) fetch(ctx context.Context) error {
 			}
 		}
 		if lost > 0 {
-			return importFatal(fmt.Sprintf("%d of its %s didn't arrive: %s.", lost, k, strings.Join(n.Missing, ", ")))
+			return report, importFatal(fmt.Sprintf("%d of its %s didn't arrive: %s.", lost, k, strings.Join(n.Missing, ", ")))
 		}
 		if k == "tags" {
 			report.Tags = &n
@@ -558,6 +577,11 @@ func (j *importJob) fetch(ctx context.Context) error {
 			report.Branches = &n
 		}
 	}
+	return report, nil
+}
+
+// finishFetch puts HEAD at branch, and moves the repo on to its labels.
+func (j *importJob) finishFetch(ctx context.Context, key RepoKey, branch string, report api.ImportReport) error {
 	// HEAD can only be at a branch that is there. An empty repo's stays
 	// where gitdb put it, and that is then its default branch here too.
 	if _, ok, err := j.s.git.Branch(ctx, key, branch); err != nil {
@@ -683,9 +707,16 @@ func (s *Server) checkConnection(ctx context.Context) (bool, error) {
 	}
 	d := due[0]
 	var who sourceAccount
-	c, err := s.openSource(ctx, d.ID, d.Host, d.Auth, d.AppID, d.Secret)
-	if err == nil {
-		who, err = trySource(ctx, c, d.Auth, d.AppID)
+	if d.Kind == "gitlab" {
+		var c *gitlab.Client
+		if c, _, err = s.openGitlab(ctx, d.ID, d.Host, d.Secret); err == nil {
+			who, err = tryGitlab(ctx, c)
+		}
+	} else {
+		var c *github.Client
+		if c, err = s.openSource(ctx, d.ID, d.Host, d.Auth, d.AppID, d.Secret); err == nil {
+			who, err = trySource(ctx, c, d.Auth, d.AppID)
+		}
 	}
 	msg := ""
 	if err != nil {

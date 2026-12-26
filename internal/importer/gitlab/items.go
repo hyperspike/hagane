@@ -242,8 +242,9 @@ func (r *Reader) Issue(ctx context.Context, k Key) (importer.Issue, error) {
 type Talk struct {
 	Comments []importer.Comment // the oldest first
 	Threads  []importer.Thread  // on lines of a merge request
-	// Internal counts the notes kept from some who can read the rest. They
-	// are left out, there being no place here for them yet.
+	// Internal counts the internal notes that are left out: those on lines
+	// of a merge request, which can't be confidential here. The others are
+	// among Comments, as confidential ones.
 	Internal int
 }
 
@@ -337,17 +338,19 @@ func (r *Reader) Talk(ctx context.Context, k Key) (Talk, error) {
 			}
 			seen[n.ID] = true
 			// An answer to an internal note is one too.
-			if hidden = hidden || n.internal(); hidden {
-				t.Internal++
-				continue
-			}
+			hidden = hidden || n.internal()
 			id := strconv.FormatInt(n.ID, 10)
-			if on == nil && n.Position != nil {
+			if on == nil && n.Position != nil && !hidden {
 				x := n.Position.thread()
 				on = &x
 			}
 			if on == nil {
-				t.Comments = append(t.Comments, importer.Comment{ID: id, Body: n.Body, By: n.Author.neutral(), Created: n.Created, Updated: n.Updated})
+				t.Comments = append(t.Comments, importer.Comment{ID: id, Body: n.Body, By: n.Author.neutral(), Created: n.Created, Updated: n.Updated,
+					Confidential: hidden})
+				continue
+			}
+			if hidden { // in a thread on lines, which can't be confidential here
+				t.Internal++
 				continue
 			}
 			on.Comments = append(on.Comments, importer.LineComment{ID: id, Body: n.Body, By: n.Author.neutral(), At: n.Created, Updated: n.Updated})

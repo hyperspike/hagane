@@ -85,6 +85,8 @@ type (
 		CreatedAt time.Time  `json:"created_at"`
 		UpdatedAt time.Time  `json:"updated_at"`
 		Reactions int        `json:"reactions"`
+		// GitLab's internal note: written as a confidential comment (00193).
+		Confidential bool `json:"confidential"`
 	}
 	importReaction struct {
 		Content string     `json:"content"`
@@ -151,19 +153,9 @@ type issueJob struct {
 }
 
 func (j *importJob) metadata(ctx context.Context) error {
-	c, r, _, err := j.source(ctx, map[string]string{"issues": "read", "metadata": "read", "pull_requests": "read"})
+	m, err := j.issueSource(ctx)
 	if err != nil {
 		return err
-	}
-	owner, name, _ := strings.Cut(r.FullName, "/")
-	g := &githubRepo{c: c, owner: owner, name: name, siblings: map[string]string{}}
-	m := &issueJob{importJob: j, src: g, noIssues: !r.HasIssues}
-	rows, err := j.q.ImportSiblings(ctx, db.ImportSiblingsParams{ID: j.c.ID, Lease: j.c.Lease})
-	if err != nil {
-		return err
-	}
-	for _, x := range rows {
-		g.siblings[strings.ToLower(x.Source)] = x.Name
 	}
 	steps := []struct {
 		phase string
@@ -179,6 +171,36 @@ func (j *importJob) metadata(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// issueSource is what the issues' phases read: GitHub's repo, or GitLab's
+// project once the import's every project has its numbers.
+func (j *importJob) issueSource(ctx context.Context) (*issueJob, error) {
+	if j.c.Kind == "gitlab" {
+		c, p, _, err := j.gitlab(ctx)
+		if err != nil {
+			return nil, err
+		}
+		g := j.gitlabRepoOf(c, p)
+		if err := g.waits(ctx); err != nil {
+			return nil, err
+		}
+		return &issueJob{importJob: j, src: g, noIssues: g.noIssues}, nil
+	}
+	c, r, _, err := j.source(ctx, map[string]string{"issues": "read", "metadata": "read", "pull_requests": "read"})
+	if err != nil {
+		return nil, err
+	}
+	owner, name, _ := strings.Cut(r.FullName, "/")
+	g := &githubRepo{c: c, owner: owner, name: name, siblings: map[string]string{}}
+	rows, err := j.q.ImportSiblings(ctx, db.ImportSiblingsParams{ID: j.c.ID, Lease: j.c.Lease})
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range rows {
+		g.siblings[strings.ToLower(x.Source)] = x.Name
+	}
+	return &issueJob{importJob: j, src: g, noIssues: !r.HasIssues}, nil
 }
 
 func (m *issueJob) progress(ctx context.Context) (db.ImportProgressRow, error) {
@@ -428,7 +450,8 @@ func (m *issueJob) writeComments(ctx context.Context, cs []importer.Comment, num
 			body = "*No text.*" // a comment has some here
 		}
 		ids[k] = c.ID
-		rows[k] = importComment{ID: ids[k], Node: c.Node, Number: n, Body: body, Author: importWhoOf(c.By), CreatedAt: c.Created, UpdatedAt: c.Updated, Reactions: c.Reactions}
+		rows[k] = importComment{ID: ids[k], Node: c.Node, Number: n, Body: body, Author: importWhoOf(c.By), CreatedAt: c.Created, UpdatedAt: c.Updated, Reactions: c.Reactions,
+			Confidential: c.Confidential}
 	}
 	b, err := json.Marshal(rows)
 	if err != nil {

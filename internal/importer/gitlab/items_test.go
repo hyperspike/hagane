@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/hyperspike/hagane/internal/importer"
@@ -75,7 +76,18 @@ func TestTalk(t *testing.T) {
 		{"notes":[{"id":9,"internal":false,"position":{"old_path":"a","new_path":"a","position_type":"text","old_line":4,"new_line":null}}]},
 		{"notes":[{"id":10,"internal":false,"position":{"new_path":"c.png","position_type":"image"}}]}]`})
 	k, err := r.Talk(t.Context(), Key{true, 8})
-	if err != nil || k.Internal != 3 || len(k.Comments) != 2 || k.Comments[0].ID != "1" || k.Comments[1].By.Login != "ann" || len(k.Threads) != 3 {
+	// Internal notes, an answer to one and one that doesn't say come as
+	// confidential comments.
+	var plain, secret []string
+	for _, c := range k.Comments {
+		if c.Confidential {
+			secret = append(secret, c.ID)
+		} else {
+			plain = append(plain, c.ID)
+		}
+	}
+	if err != nil || k.Internal != 0 || !slices.Equal(plain, []string{"1", "3"}) || !slices.Equal(secret, []string{"4", "5", "6"}) ||
+		k.Comments[4].By.Login != "ann" || len(k.Threads) != 3 {
 		t.Fatalf("%+v, %v", k, err)
 	}
 	a, b, c := k.Threads[0], k.Threads[1], k.Threads[2]

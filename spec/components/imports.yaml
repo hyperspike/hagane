@@ -1,12 +1,12 @@
 ImportSourceKind:
   type: string
-  enum: [github]
-  x-enum-varnames: [ImportSourceGithub]
+  enum: [github, gitlab]
+  x-enum-varnames: [ImportSourceGithub, ImportSourceGitlab]
 ImportAuth:
   type: string
   enum: [app, token]
   x-enum-varnames: [ImportAuthApp, ImportAuthToken]
-  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token.'
+  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token, or on GitLab a group''s (its bot''s). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.'
 ImportConnection:
   type: object
   required: [id, name, kind, host, auth, account, orgs, created_at, checked_at, problem, in_use]
@@ -16,7 +16,7 @@ ImportConnection:
     kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
     host: {type: string, description: 'The forge''s address, such as https://github.com.'}
     auth: {$ref: '../openapi.yaml#/components/schemas/ImportAuth'}
-    account: {type: string, description: 'Whose it is there: the App''s owner, or the token''s person.'}
+    account: {type: string, description: 'Whose it is there: the App''s owner, or the token''s person (on GitLab, a group token''s bot).'}
     app_id: {type: integer, format: int64}
     app_url: {type: string, description: 'The App''s page, where it is installed and, once done with, removed.'}
     orgs: {type: array, items: {type: string}, description: 'The orgs that may import through it.'}
@@ -37,7 +37,7 @@ CreateImportConnection:
   properties:
     name: {type: string, minLength: 1, maxLength: 100}
     kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
-    host: {type: string, maxLength: 300, description: 'An https address; https://github.com by default.'}
+    host: {type: string, maxLength: 300, description: 'An https address; https://github.com by default, or https://gitlab.com for kind gitlab.'}
     auth: {$ref: '../openapi.yaml#/components/schemas/ImportAuth'}
     app_id: {type: integer, format: int64, minimum: 1, description: 'For auth app: an App that exists already.'}
     private_key: {type: string, writeOnly: true, maxLength: 20000, description: 'For auth app: its private key, in PEM form.'}
@@ -285,8 +285,8 @@ CreateImportRepo:
   type: object
   required: [source]
   properties:
-    source: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$'}
-    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', description: 'The source''s own by default.'}
+    source: {type: string, maxLength: 400, pattern: '^[A-Za-z0-9._-]{1,100}(/[A-Za-z0-9._-]{1,100})+$', description: 'owner/name; on GitLab, a project''s whole path, subgroups too.'}
+    name: {type: string, pattern: '^[A-Za-z0-9._-]{1,100}$', description: 'The source''s own by default; for a project in a subgroup, its group''s and its own, as b-project for a/b/project.'}
     visibility: {allOf: [{$ref: '../openapi.yaml#/components/schemas/Visibility'}], description: 'private by default.'}
 UpdateImport:
   type: object

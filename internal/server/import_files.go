@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
-	"github.com/hyperspike/hagane/internal/importer/github"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -30,12 +30,42 @@ const (
 	importFileTries = 3
 )
 
+// lfsSource is where a repo's Git LFS files come from: GitHub's or
+// GitLab's batch API, which are one API.
+type lfsSource struct {
+	forge string
+	links func(context.Context, []importer.LFSObject) ([]importer.LFSLink, error)
+	get   func(context.Context, importer.LFSLink) (io.ReadCloser, error)
+}
+
+// lfsSource signs in to the source for its Git LFS files.
+func (j *importJob) lfsSource(ctx context.Context) (lfsSource, error) {
+	if j.c.Kind == "gitlab" {
+		c, p, _, err := j.gitlab(ctx)
+		if err != nil {
+			return lfsSource{}, err
+		}
+		return lfsSource{forge: "GitLab", get: c.LFSGet,
+			links: func(ctx context.Context, fs []importer.LFSObject) ([]importer.LFSLink, error) {
+				return c.LFSLinks(ctx, p.FullPath, fs)
+			}}, nil
+	}
+	c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "metadata": "read"})
+	if err != nil {
+		return lfsSource{}, err
+	}
+	owner, name, _ := strings.Cut(r.FullName, "/")
+	return lfsSource{forge: "GitHub", get: c.LFSGet,
+		links: func(ctx context.Context, fs []importer.LFSObject) ([]importer.LFSLink, error) {
+			return c.LFSLinks(ctx, owner, name, fs)
+		}}, nil
+}
+
 type importFiles struct {
 	*importJob
-	src         *github.Client
-	owner, name string
-	enterprise  uuid.UUID
-	total       int
+	src        lfsSource
+	enterprise uuid.UUID
+	total      int
 
 	mu      sync.Mutex
 	arrived int
@@ -137,12 +167,9 @@ func (j *importJob) files(ctx context.Context) error {
 		}
 	}
 	if len(want) > 0 {
-		c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "metadata": "read"})
-		if err != nil {
+		if f.src, err = j.lfsSource(ctx); err != nil {
 			return err
 		}
-		f.src = c
-		f.owner, f.name, _ = strings.Cut(r.FullName, "/")
 	}
 	for part := range slices.Chunk(want, importFileBatch) {
 		if err := f.bring(ctx, part); err != nil {
@@ -159,18 +186,18 @@ func (j *importJob) files(ctx context.Context) error {
 	return j.phase(ctx, "scan", 0, "", f.report())
 }
 
-// links asks GitHub for files' links, by hash. refused is why it gives none
+// links asks the source for files' links, by hash. refused is why it gives none
 // at all: Git LFS is off there, or its bandwidth is used up.
-func (f *importFiles) links(ctx context.Context, part []importer.File) (links map[string]github.LFSLink, refused string, err error) {
-	ask := make([]github.LFSObject, len(part))
+func (f *importFiles) links(ctx context.Context, part []importer.File) (links map[string]importer.LFSLink, refused string, err error) {
+	ask := make([]importer.LFSObject, len(part))
 	for i, x := range part {
-		ask[i] = github.LFSObject{OID: x.OID, Size: x.Size}
+		ask[i] = importer.LFSObject{OID: x.OID, Size: x.Size}
 	}
-	ls, err := f.src.LFSLinks(ctx, f.owner, f.name, ask)
-	if n := github.Status(err); n >= 400 && n < 500 && n != http.StatusUnauthorized && n != http.StatusRequestTimeout {
+	ls, err := f.src.links(ctx, ask)
+	if n := importer.Status(err); n >= 400 && n < 500 && n != http.StatusUnauthorized && n != http.StatusRequestTimeout {
 		return nil, sourceError(err), nil
 	}
-	links = map[string]github.LFSLink{}
+	links = map[string]importer.LFSLink{}
 	for _, l := range ls {
 		links[l.OID] = l
 	}
@@ -196,7 +223,7 @@ func (f *importFiles) bring(ctx context.Context, part []importer.File) error {
 
 // one brings a file, with a new link for each try after the first. What
 // isn't the file's own fault is an error, for the repo to be tried again.
-func (f *importFiles) one(ctx context.Context, x importer.File, l github.LFSLink) error {
+func (f *importFiles) one(ctx context.Context, x importer.File, l importer.LFSLink) error {
 	if !f.reserve(x.Size) {
 		f.lose(x, fmt.Sprintf("There is no room: a repository here has %s.", sizeOf(f.s.lfsQuota)))
 		return nil
@@ -230,20 +257,20 @@ func (f *importFiles) one(ctx context.Context, x importer.File, l github.LFSLink
 
 // try downloads a file once. why is what is wrong with the file, and err
 // with anything else; again says another link may do better.
-func (f *importFiles) try(ctx context.Context, x importer.File, l github.LFSLink) (why string, again bool, err error) {
-	const none = "GitHub doesn't have it."
+func (f *importFiles) try(ctx context.Context, x importer.File, l importer.LFSLink) (why string, again bool, err error) {
+	none := f.src.forge + " doesn't have it."
 	switch {
 	case l.Error != nil && (l.Error.Code == http.StatusNotFound || l.Error.Code == http.StatusGone):
 		return none, false, nil
 	case l.Error != nil && l.Error.Code >= 500:
-		return "", true, fmt.Errorf("GitHub answered %d for a Git LFS file", l.Error.Code)
+		return "", true, fmt.Errorf("%s answered %d for a Git LFS file", f.src.forge, l.Error.Code)
 	case l.Error != nil:
-		return "GitHub refused it: " + cut(strings.ToValidUTF8(l.Error.Message, ""), 200), false, nil
+		return f.src.forge + " refused it: " + cut(strings.ToValidUTF8(l.Error.Message, ""), 200), false, nil
 	case l.Actions.Download == nil:
 		return none, false, nil
 	}
-	body, err := f.src.LFSGet(ctx, l)
-	if n := github.Status(err); n == http.StatusNotFound || n == http.StatusGone {
+	body, err := f.src.get(ctx, l)
+	if n := importer.Status(err); n == http.StatusNotFound || n == http.StatusGone {
 		return none, false, nil
 	}
 	if err != nil {
@@ -253,7 +280,7 @@ func (f *importFiles) try(ctx context.Context, x importer.File, l github.LFSLink
 	ok, err := f.s.ImportLFS(ctx, f.c.RepoID, f.enterprise, x.OID, x.Size, body)
 	switch {
 	case errors.Is(err, ErrLFSBytes):
-		return "What GitHub sent isn't the file its pointer names.", true, nil
+		return "What " + f.src.forge + " sent isn't the file its pointer names.", true, nil
 	case err != nil:
 		return "", true, err
 	case !ok:
@@ -262,7 +289,7 @@ func (f *importFiles) try(ctx context.Context, x importer.File, l github.LFSLink
 	return "", false, nil
 }
 
-// lfsAway is a storage server's failure. Its status isn't GitHub's
+// lfsAway is a storage server's failure. Its status isn't the source's
 // refusal, which would end the import.
 type lfsAway struct{ err error }
 

@@ -69,6 +69,9 @@ type Comment struct {
 	By               Account
 	Created, Updated time.Time
 	Reactions        int
+	// Confidential is one that only some who read the issue there may
+	// read: GitLab's internal note. It comes as a confidential comment.
+	Confidential bool
 }
 
 // Pull is what a pull request has that an issue hasn't.

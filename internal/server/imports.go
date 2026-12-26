@@ -149,7 +149,7 @@ func (s *Server) CreateImport(ctx context.Context, req api.CreateImportRequestOb
 	for _, r := range req.Body.Repos {
 		x := repo{Source: r.Source, Name: r.Name, Visibility: string(r.Visibility)}
 		if x.Name == "" {
-			_, x.Name, _ = strings.Cut(r.Source, "/")
+			x.Name = gitlabSourceName(r.Source)
 		}
 		if x.Visibility == "" {
 			x.Visibility = "private"

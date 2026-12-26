@@ -1512,12 +1512,15 @@ func (e ImportRepoState) Valid() bool {
 // Defines values for ImportSourceKind.
 const (
 	ImportSourceGithub ImportSourceKind = "github"
+	ImportSourceGitlab ImportSourceKind = "gitlab"
 )
 
 // Valid indicates whether the value is a known member of the ImportSourceKind enum.
 func (e ImportSourceKind) Valid() bool {
 	switch e {
 	case ImportSourceGithub:
+		return true
+	case ImportSourceGitlab:
 		return true
 	default:
 		return false
@@ -7605,10 +7608,10 @@ type CreateImportConnection struct {
 	// AppId For auth app: an App that exists already.
 	AppId *int64 `json:"app_id,omitempty"`
 
-	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
 	Auth ImportAuth `json:"auth"`
 
-	// Host An https address; https://github.com by default.
+	// Host An https address; https://github.com by default, or https://gitlab.com for kind gitlab.
 	Host *string           `json:"host,omitempty"`
 	Kind *ImportSourceKind `json:"kind,omitempty"`
 	Name string            `json:"name"`
@@ -7623,9 +7626,11 @@ type CreateImportConnection struct {
 
 // CreateImportRepo defines model for CreateImportRepo.
 type CreateImportRepo struct {
-	// Name The source's own by default.
-	Name   *string `json:"name,omitempty"`
-	Source string  `json:"source"`
+	// Name The source's own by default; for a project in a subgroup, its group's and its own, as b-project for a/b/project.
+	Name *string `json:"name,omitempty"`
+
+	// Source owner/name; on GitLab, a project's whole path, subgroups too.
+	Source string `json:"source"`
 
 	// Visibility private by default.
 	Visibility *Visibility `json:"visibility,omitempty"`
@@ -10063,19 +10068,19 @@ type Import struct {
 	State ImportState `json:"state"`
 }
 
-// ImportAuth app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+// ImportAuth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
 type ImportAuth string
 
 // ImportConnection defines model for ImportConnection.
 type ImportConnection struct {
-	// Account Whose it is there: the App's owner, or the token's person.
+	// Account Whose it is there: the App's owner, or the token's person (on GitLab, a group token's bot).
 	Account string `json:"account"`
 	AppId   *int64 `json:"app_id,omitempty"`
 
 	// AppUrl The App's page, where it is installed and, once done with, removed.
 	AppUrl *string `json:"app_url,omitempty"`
 
-	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
 	Auth      ImportAuth `json:"auth"`
 	CheckedAt time.Time  `json:"checked_at"`
 	CreatedAt time.Time  `json:"created_at"`

@@ -19,6 +19,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer/github"
+	"github.com/hyperspike/hagane/internal/importer/gitlab"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -28,7 +29,8 @@ import (
 // enterprise's owners make them, and say which orgs may import through
 // each. A connection's secret, an App's private key or a person's token,
 // is sealed and bound to its row, tried before it is kept, and never read
-// back. Only GitHub, so far.
+// back. GitHub, by App or token, and GitLab, by a group's or a person's
+// token (import_gitlab_source.go).
 
 // ImportOptions is how other forges are reached.
 type ImportOptions struct {
@@ -180,13 +182,13 @@ func (s *Server) GetImportConnection(ctx context.Context, req api.GetImportConne
 }
 
 // addConnection keeps a connection that has been tried.
-func (s *Server) addConnection(ctx context.Context, eid uuid.UUID, name, host, auth, secret string, app *int64, who sourceAccount, orgs []string) (api.ImportConnection, error) {
+func (s *Server) addConnection(ctx context.Context, eid uuid.UUID, name, kind, host, auth, secret string, app *int64, who sourceAccount, orgs []string) (api.ImportConnection, error) {
 	id := uuid.New()
 	sealed, err := s.sealSecret(ctx, "import_connections", "secret", id, secret)
 	if err != nil {
 		return api.ImportConnection{}, err
 	}
-	err = q(ctx).CreateImportConnection(ctx, db.CreateImportConnectionParams{EnterpriseID: eid, ID: id, Name: name, Kind: "github", Host: host,
+	err = q(ctx).CreateImportConnection(ctx, db.CreateImportConnectionParams{EnterpriseID: eid, ID: id, Name: name, Kind: kind, Host: host,
 		Auth: auth, Account: who.account, AppID: app, AppUrl: who.appURL, Sealed: sealed, ExpiresAt: who.expires, Now: s.now()})
 	if store.IsUniqueViolation(err, "import_connections_name") {
 		return api.ImportConnection{}, problem(http.StatusConflict, "already_exists", "Another connection has that name.")
@@ -223,6 +225,9 @@ func (s *Server) CreateImportConnection(ctx context.Context, req api.CreateImpor
 		return nil, err
 	}
 	b := req.Body
+	if b.Kind == api.ImportSourceGitlab {
+		return s.createGitlabConnection(ctx, eid, b)
+	}
 	host, auth, secret := b.Host, string(b.Auth), b.Token
 	if host == "" {
 		host = githubHost
@@ -249,7 +254,7 @@ func (s *Server) CreateImportConnection(ctx context.Context, req api.CreateImpor
 	if err != nil {
 		return nil, invalid("auth", sourceError(err))
 	}
-	out, err := s.addConnection(ctx, eid, b.Name, h.Web(), auth, secret, app, who, b.Orgs)
+	out, err := s.addConnection(ctx, eid, b.Name, "github", h.Web(), auth, secret, app, who, b.Orgs)
 	if err != nil {
 		return nil, err
 	}
@@ -275,13 +280,9 @@ func (s *Server) UpdateImportConnection(ctx context.Context, req api.UpdateImpor
 		return nil, invalid("auth", "how a connection signs in can't change: make another")
 	}
 	if secret != nil {
-		c, err := s.importSource(was.Host, string(was.Auth), was.AppId, *secret)
+		who, err := s.tryConnection(ctx, string(was.Kind), was.Host, string(was.Auth), was.AppId, *secret)
 		if err != nil {
-			return nil, invalid("private_key", err.Error())
-		}
-		who, err := trySource(ctx, c, string(was.Auth), was.AppId)
-		if err != nil {
-			return nil, invalid("auth", sourceError(err))
+			return nil, err
 		}
 		sealed, err := s.sealSecret(ctx, "import_connections", "secret", was.Id, *secret)
 		if err != nil {
@@ -347,12 +348,21 @@ func (s *Server) TestImportConnection(ctx context.Context, req api.TestImportCon
 	if len(use) == 0 {
 		return nil, notFound()
 	}
-	c, err := s.openSource(ctx, conn.Id, use[0].Host, use[0].Auth, use[0].AppID, use[0].Secret)
-	if err != nil {
-		return nil, err
-	}
 	out := api.ImportConnectionTest{Installations: []api.ImportInstallation{}}
-	who, err := trySource(ctx, c, use[0].Auth, use[0].AppID)
+	var who sourceAccount
+	var c *github.Client
+	if use[0].Kind == "gitlab" {
+		var gc *gitlab.Client
+		if gc, _, err = s.openGitlab(ctx, conn.Id, use[0].Host, use[0].Secret); err != nil {
+			return nil, err
+		}
+		who, err = tryGitlab(ctx, gc)
+	} else {
+		if c, err = s.openSource(ctx, conn.Id, use[0].Host, use[0].Auth, use[0].AppID, use[0].Secret); err != nil {
+			return nil, err
+		}
+		who, err = trySource(ctx, c, use[0].Auth, use[0].AppID)
+	}
 	out.Account = who.account
 	if err == nil && use[0].Auth == "app" {
 		if who.appURL != "" {
@@ -470,7 +480,7 @@ func (s *Server) FinishGithubApp(ctx context.Context, req api.FinishGithubAppReq
 	if slices.ContainsFunc(rows, func(c db.ImportConnectionsRow) bool { return strings.EqualFold(c.Name, name) }) {
 		name = fmt.Sprintf("%s (App %d)", name, a.ID)
 	}
-	out, err := s.addConnection(ctx, eid, name, h.Web(), "app", a.PEM, &a.ID, sourceAccount{account: a.Owner, appURL: under(h.Web(), a.URL)}, nil)
+	out, err := s.addConnection(ctx, eid, name, "github", h.Web(), "app", a.PEM, &a.ID, sourceAccount{account: a.Owner, appURL: under(h.Web(), a.URL)}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -518,6 +528,9 @@ func (s *Server) ListImportSources(ctx context.Context, req api.ListImportSource
 		if n, err := fmt.Sscanf(v, "%d:%d", &at, &page); err != nil || n != 2 || at < 0 || page < 1 {
 			return nil, invalid("cursor", "not a cursor of this list")
 		}
+	}
+	if use[0].Kind == "gitlab" {
+		return s.gitlabSources(ctx, req.ConnectionId, use[0].Host, use[0].Secret, string(req.Params.Cursor))
 	}
 	c, err := s.openSource(ctx, req.ConnectionId, use[0].Host, use[0].Auth, use[0].AppID, use[0].Secret)
 	if err != nil {

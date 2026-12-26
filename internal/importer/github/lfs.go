@@ -11,28 +11,15 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hyperspike/hagane/internal/importer"
 )
 
-// LFSObject is a Git LFS file, by its SHA-256.
-type LFSObject struct {
-	OID  string `json:"oid"`
-	Size int64  `json:"size"`
-}
-
-// LFSLink is where to download a file, for a while, or why it can't be.
-type LFSLink struct {
-	LFSObject
-	Error *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-	Actions struct {
-		Download *struct {
-			Href   string            `json:"href"`
-			Header map[string]string `json:"header"`
-		} `json:"download"`
-	} `json:"actions"`
-}
+// LFSObject and LFSLink are the batch API's, which every forge has.
+type (
+	LFSObject = importer.LFSObject
+	LFSLink   = importer.LFSLink
+)
 
 const lfsJSON = "application/vnd.git-lfs+json"
 

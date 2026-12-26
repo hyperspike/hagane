@@ -60,12 +60,13 @@ func (g *FakeGit) ImportFetch(ctx context.Context, gid int64, f importer.Fetch) 
 	}
 	var us []RefUpdate
 	for _, spec := range f.Refspecs {
-		from, _, _ := strings.Cut(strings.TrimPrefix(spec, "+"), ":")
+		from, to, _ := strings.Cut(strings.TrimPrefix(spec, "+"), ":")
 		prefix, suffix, _ := strings.Cut(from, "*")
 		have := r.branches
 		switch {
-		case strings.HasPrefix(prefix, "refs/pull/"):
-			g.fetchPulls(r, src, prefix, suffix, f.Prune, &us)
+		case !strings.HasPrefix(prefix, "refs/heads/") && prefix != "refs/tags/":
+			toPrefix, toSuffix, _ := strings.Cut(to, "*")
+			g.fetchPulls(r, src, prefix, suffix, toPrefix, toSuffix, f.Prune, &us)
 			continue
 		case prefix == "refs/tags/":
 			have = r.tags
@@ -102,22 +103,33 @@ func (g *FakeGit) ImportFetch(ctx context.Context, gid int64, f importer.Fetch) 
 	return importer.Fetched{Generation: r.gen, Changed: len(us)}, nil
 }
 
-// fetchPulls brings the heads of pull requests, each a commit on main.
-func (g *FakeGit) fetchPulls(r *fakeRepo, src map[string]string, prefix, suffix string, prune bool, us *[]RefUpdate) {
+// fetchPulls brings the heads of pull requests (or GitLab's merge
+// requests), each a commit on main, from prefix*suffix there to
+// toPrefix*toSuffix here.
+func (g *FakeGit) fetchPulls(r *fakeRepo, src map[string]string, prefix, suffix, toPrefix, toSuffix string, prune bool, us *[]RefUpdate) {
 	if r.refs == nil {
 		r.refs = map[string]string{}
 	}
 	in := func(ref string) bool { return strings.HasPrefix(ref, prefix) && strings.HasSuffix(ref, suffix) }
+	here := func(ref string) string {
+		return toPrefix + strings.TrimSuffix(strings.TrimPrefix(ref, prefix), suffix) + toSuffix
+	}
+	there := map[string]bool{}
 	for ref, text := range src {
-		if old := r.refs[ref]; in(ref) && (r.commits[old] == nil || r.commits[old].message != text) {
+		if !in(ref) {
+			continue
+		}
+		dst := here(ref)
+		there[dst] = true
+		if old := r.refs[dst]; r.commits[old] == nil || r.commits[old].message != text {
 			r.commit(fakeChange{branch: "import/tmp", from: "main", message: text, set: map[string]string{"change.txt": text}}, g.clock())
-			r.refs[ref] = r.branches["import/tmp"]
+			r.refs[dst] = r.branches["import/tmp"]
 			delete(r.branches, "import/tmp")
-			*us = append(*us, RefUpdate{Name: ref, Old: old, New: r.refs[ref]})
+			*us = append(*us, RefUpdate{Name: dst, Old: old, New: r.refs[dst]})
 		}
 	}
 	for ref, old := range r.refs {
-		if _, ok := src[ref]; prune && in(ref) && !ok {
+		if prune && strings.HasPrefix(ref, toPrefix) && strings.HasSuffix(ref, toSuffix) && !there[ref] {
 			delete(r.refs, ref)
 			*us = append(*us, RefUpdate{Name: ref, Old: old})
 		}

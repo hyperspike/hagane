@@ -19471,9 +19471,9 @@ export interface components {
          */
         IdpKind: "oidc" | "entra" | "saml";
         /** @enum {string} */
-        ImportSourceKind: "github";
+        ImportSourceKind: "github" | "gitlab";
         /**
-         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
          * @enum {string}
          */
         ImportAuth: "app" | "token";
@@ -19536,7 +19536,7 @@ export interface components {
             /** @description The forge's address, such as https://github.com. */
             host: string;
             auth: components["schemas"]["ImportAuth"];
-            /** @description Whose it is there: the App's owner, or the token's person. */
+            /** @description Whose it is there: the App's owner, or the token's person (on GitLab, a group token's bot). */
             account: string;
             /** Format: int64 */
             app_id?: number;
@@ -19566,7 +19566,7 @@ export interface components {
         CreateImportConnection: {
             name: string;
             kind?: components["schemas"]["ImportSourceKind"];
-            /** @description An https address; https://github.com by default. */
+            /** @description An https address; https://github.com by default, or https://gitlab.com for kind gitlab. */
             host?: string;
             auth: components["schemas"]["ImportAuth"];
             /**
@@ -19821,8 +19821,9 @@ export interface components {
             repos: components["schemas"]["CreateImportRepo"][];
         };
         CreateImportRepo: {
+            /** @description owner/name; on GitLab, a project's whole path, subgroups too. */
             source: string;
-            /** @description The source's own by default. */
+            /** @description The source's own by default; for a project in a subgroup, its group's and its own, as b-project for a/b/project. */
             name?: string;
             /** @description private by default. */
             visibility?: components["schemas"]["Visibility"];

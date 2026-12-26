@@ -38474,8 +38474,10 @@ components:
       type: string
       enum:
         - github
+        - gitlab
       x-enum-varnames:
         - ImportSourceGithub
+        - ImportSourceGitlab
     ImportAuth:
       type: string
       enum:
@@ -38484,7 +38486,7 @@ components:
       x-enum-varnames:
         - ImportAuthApp
         - ImportAuthToken
-      description: app is a GitHub App, which acts as itself with read permissions; token is a person's access token.
+      description: app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
     ImportIdentity:
       type: object
       required:
@@ -38631,7 +38633,7 @@ components:
           $ref: '#/components/schemas/ImportAuth'
         account:
           type: string
-          description: 'Whose it is there: the App''s owner, or the token''s person.'
+          description: 'Whose it is there: the App''s owner, or the token''s person (on GitLab, a group token''s bot).'
         app_id:
           type: integer
           format: int64
@@ -38688,7 +38690,7 @@ components:
         host:
           type: string
           maxLength: 300
-          description: An https address; https://github.com by default.
+          description: An https address; https://github.com by default, or https://gitlab.com for kind gitlab.
         auth:
           $ref: '#/components/schemas/ImportAuth'
         app_id:
@@ -39380,11 +39382,13 @@ components:
       properties:
         source:
           type: string
-          pattern: ^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$
+          maxLength: 400
+          pattern: ^[A-Za-z0-9._-]{1,100}(/[A-Za-z0-9._-]{1,100})+$
+          description: owner/name; on GitLab, a project's whole path, subgroups too.
         name:
           type: string
           pattern: ^[A-Za-z0-9._-]{1,100}$
-          description: The source's own by default.
+          description: The source's own by default; for a project in a subgroup, its group's and its own, as b-project for a/b/project.
         visibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'

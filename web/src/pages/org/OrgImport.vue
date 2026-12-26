@@ -171,7 +171,7 @@ const noteClass = { error: "text-danger", warning: "text-attention", info: "seco
               >
             </p>
             <p v-if="r.report.reactions && r.report.reactions.source > r.report.reactions.arrived" class="small secondary">
-              {{ plural(r.report.reactions.source - r.report.reactions.arrived, "reaction") }} didn't come. Those on reviews and line comments are left behind, and GitHub no longer says whose some others are.
+              {{ plural(r.report.reactions.source - r.report.reactions.arrived, "reaction") }} didn't come. Those on reviews and line comments are left behind, and the source no longer says whose some others are.
             </p>
             <details v-if="r.report.lfs && r.report.lfs.source > r.report.lfs.arrived" class="small">
               <summary class="text-attention">{{ plural(r.report.lfs.source - r.report.lfs.arrived, "Git LFS file") }} didn't come</summary>

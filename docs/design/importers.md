@@ -1,6 +1,6 @@
 # Importers: GitHub, GitLab, Gitea and Forgejo
 
-*Design, 2026-12-23. Slices G (gitdb's part) and M0 to M4 are built, and part of M5: a repo comes from GitHub with its branches, tags, issues and pull requests (§12). Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/forge-gaps.md), and adds GitLab to it.*
+*Design, 2026-12-23. Slices G (gitdb's part) and M0 to M5 are built: a repo comes from GitHub or GitLab with its branches, tags, issues and pull or merge requests (§12). GitLab's part has met only a fake built from its documentation. Dan has decided the main questions (§13). It fills the "Migration" row of the [gap document](../research/forge-gaps.md), and adds GitLab to it.*
 
 An importer copies a repo and its history (issues, pull requests, reviews, comments) from another forge into Hagane, so that a team can move without losing its past. The numbers, dates and authors stay as they were wherever Hagane can hold them. Whatever can't be carried over is reported, never dropped silently.
 
@@ -225,7 +225,7 @@ The row and the flag are written together, so an imported issue is never readabl
 What the importer does:
 - If the source's flag is missing or unclear, the issue is imported as confidential.
 - A sync applies a change in either direction, and the report lists what became readable.
-- **Internal notes are left out and counted,** with any answers to them, until Hagane has comments that only some can read. So is a note that doesn't say which it is.
+- **Internal notes come as confidential comments** (P3, 00193), with every answer after them in the same discussion. So does a note that doesn't say which it is. An internal answer inside a public line thread is still left out and counted, since a review's comments have no such flag.
 - **A credential below Planner doesn't see them,** and GitLab doesn't say they were withheld. The plan checks the role, and refuses to call the count complete without it.
 
 GitHub's private security advisories are not issues, and are not imported. The plan says so.
@@ -376,11 +376,11 @@ GitHub first, then GitLab (decided 2026-12-23), with Gitea and Forgejo after the
 | **M2** (built) | GitHub's labels, milestones, issues, comments and reactions; identities; the embedder's queue (§6) | Issues match by count and number, and search finds them | M1, collaboration C1 |
 | **M3** (built) | GitHub's pull requests, reviews, line comments and timeline events; §9's 3 and 4 | An open fork pull request can be reviewed and merged. An imported approval doesn't count. A repo of 10,000 issues and pull requests arrives within the rate limits | M2 |
 | **M4** (built) | Mapping, whole orgs, syncing, LFS objects | An org of 50 repos is cut over, with a second sync that brings only the changes. An owner maps 200 people from a CSV | M3; LFS on main |
-| **M5** (part built) | GitLab: its connections, interleaved numbers, commit messages through the map, discussions, subgroups | `!87` is found from its old number. Merging an imported merge request closes the issue its commits meant. A confidential issue is readable only by those it should be | M4, **M0** |
+| **M5** (built, 00194) | GitLab: its connections, interleaved numbers, commit messages through the map, discussions, subgroups | `!87` is found from its old number. Merging an imported merge request closes the issue its commits meant. A confidential issue is readable only by those it should be | M4, **M0** |
 | **M6** | Gitea and Forgejo | A Forgejo repo arrives with its reviews | M3 |
 | **Later** | Attachments (C4), releases, wiki; protection rules into rulesets; Bitbucket | | Each needs the feature itself first |
 
-**M5 so far:** GitLab's client, its issues and merge requests read into records in no forge's shape, its numbers kept and its texts rewritten, and `gitlabRepo` (00131) behind the worker's interface. PL7 adds `gitlabRepo`'s planning methods and their mapping, which are unit tested. Still to do: `kind: gitlab` connections, fetching merge request heads, wiring `gitlabRepo` into the worker, epics' repo and numbers, a fake GitLab and whole-import tests. None of it has met a real GitLab.
+**M5 as built:** GitLab's client, its issues and merge requests read into records in no forge's shape, its numbers kept and its texts rewritten, and `gitlabRepo` (00131) behind the worker's interface. PL7 adds `gitlabRepo`'s planning methods and their mapping. 00194 adds `kind: gitlab` connections, by a group's or a person's token only. Its plan refuses a role below Planner. The worker fetches merge request heads to `refs/import/mr/` and moves each to its number's `refs/pull/N/head`. Git LFS files come through GitLab's batch API, and internal notes come as confidential comments. A fake GitLab (`internal/importer/gitlabtest`) drives the client's tests and the whole-import tests. Left: OAuth connections, and epics' repo and numbers. None of it has met a real GitLab.
 
 **G comes before everything,** and M0 before importers ship. Only M5 uses M0 in code, because GitHub has no confidential issues, so M1 to M4 can be built beside it.
 

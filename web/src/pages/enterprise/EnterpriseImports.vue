@@ -23,11 +23,11 @@ const link = (id: string) => ({ name: "enterprise-import", params: { enterprise:
       <div>
         <h2 class="h">Imports</h2>
         <p class="secondary small intro">
-          Connections to GitHub that organizations import repositories through. Whoever owns an organization you give one to can import whatever it can read.
+          Connections to GitHub and GitLab that organizations import repositories through. Whoever owns an organization you give one to can import whatever it can read.
         </p>
       </div>
       <RouterLink :to="{ name: 'enterprise-import-people', params: { enterprise: slug } }" class="btn"><Icon name="people" />Imported people</RouterLink>
-      <RouterLink v-if="write" :to="{ name: 'enterprise-import-new', params: { enterprise: slug } }" class="btn btn-primary"><Icon name="plus" />Connect GitHub</RouterLink>
+      <RouterLink v-if="write" :to="{ name: 'enterprise-import-new', params: { enterprise: slug } }" class="btn btn-primary"><Icon name="plus" />Connect a forge</RouterLink>
     </div>
     <section class="box" aria-labelledby="ic-h">
       <h3 id="ic-h" class="box-header hh">Connections</h3>
@@ -36,7 +36,7 @@ const link = (id: string) => ({ name: "enterprise-import", params: { enterprise:
       <p v-else-if="!list.data.items.length" class="box-empty">None yet.</p>
       <ul v-else class="list">
         <li v-for="c in list.data.items" :key="c.id" class="item">
-          <Icon name="mark-github" class="secondary" />
+          <Icon :name="c.kind === 'gitlab' ? 'repo' : 'mark-github'" class="secondary" />
           <div class="grow">
             <p>
               <RouterLink :to="link(c.id)" class="strong">{{ c.name }}</RouterLink>{{ " " }}<span class="tag tag-outline">{{ c.auth === "app" ? "App" : "Token" }}</span>

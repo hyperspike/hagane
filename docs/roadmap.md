@@ -18,7 +18,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Part 1 on main (00131): client, numbers, text; not wired into the worker yet |
+| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Done (00131, 00194): token connections, plan, fetch with merge request heads, issues, merge requests, internal notes as confidential comments, LFS, and the SPA. Tested only against a fake GitLab. Left: OAuth, epics' numbers |
 | 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
@@ -61,7 +61,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Push rules | S | Done (#9); GitLab's "author is a known user" and branch name patterns aren't, though creation rules cover names |
 | AGit (`refs/for/`) | M | Later; needs gitdb |
 | Snippets, Pages, discussions, service desk | M each | When a customer asks |
-| Confidential comments (P3) | S | With importers M5 (#2) |
+| Confidential comments (P3) | S | Done (00193) |
 | Release notifications, download counts | S | Later |
 | Translations | M | Later; the SPA has no i18n plumbing, though the architecture called for it from day one |
 | OAuth apps, for Woodpecker (T3) | M | When someone asks |
@@ -90,7 +90,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| M5: GitLab | M | Now (#2) |
+| M5: GitLab | M | Done (#2) |
 | M6: Gitea and Forgejo | S | After M5 |
 | Bitbucket | M | When a customer asks |
 | Releases and wikis in imports | S each | Later; wikis need the wiki first |

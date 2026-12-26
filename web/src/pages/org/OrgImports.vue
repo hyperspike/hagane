@@ -23,7 +23,7 @@ const imports = usePaged(login, (cursor) => call(api.GET("/orgs/{org}/imports", 
     <div class="head">
       <div>
         <h2 class="h-section">Imports</h2>
-        <p class="muted small intro">Bring repositories here from GitHub: their branches and tags. What arrives stays closed until you finish the import.</p>
+        <p class="muted small intro">Bring repositories here from GitHub or GitLab: their code, issues, pull or merge requests and more. What arrives stays closed until you finish the import.</p>
       </div>
       <RouterLink v-if="write" :to="{ name: 'org-import-new', params: { org: login } }" class="btn btn-primary"><Icon name="plus" />New import</RouterLink>
     </div>
