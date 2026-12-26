@@ -1,6 +1,6 @@
 # Backup and restore (roadmap #11)
 
-Status: proposed 2026-12-26, for Dan to decide the questions under [To decide](#to-decide). Nothing is built.
+Status: agreed 2026-12-26, with the answers under [Decided](#decided). Nothing is built.
 
 A buyer's first operations question is "how do you get us back?", and DORA asks for recovery that is tested and timed. Hagane's data is in seven places, and each already has, or can have, its own backup. What's missing is one procedure that brings them back **to the same moment**, and a check that what comes back agrees with itself. GitHub Enterprise Server's backup service says it plainly: a replica is not a backup. This design is about the backup.
 
@@ -22,17 +22,18 @@ Derived, and rebuilt rather than restored: the search index (`HAGANE_SEARCH_DIR`
 
 ### 1. A restore lands on a cut
 
-Every 5 minutes, the worker makes a **cut**: it calls `pg_create_restore_point('hagane-<time>')` in each of Hagane's three databases, asks gitdb for the same in its own (a new gitdb RPC, `CreateRestorePoint`, which returns its Postgres LSN and timeline), and writes a manifest to the anchor bucket under object lock. The manifest names the time, each database's LSN and timeline, and gitdb's.
+Every hour by default (`HAGANE_BACKUP_CUT_INTERVAL`), the worker makes a **cut**: it calls `pg_create_restore_point('hagane-<time>')` in each of Hagane's three databases, asks gitdb for the same in its own (a new gitdb RPC, `CreateRestorePoint`, which returns its Postgres LSN and timeline), and writes a manifest to the anchor bucket under object lock. The manifest names the time, each database's LSN and timeline, and gitdb's.
 
 A cut isn't one transaction across four clusters: nothing could make it one. The few milliseconds between its four points are a seam the reconcile step (§3) closes, as it closes every other disagreement. What the cut gives is exact targets (`recovery_target_name`), no reliance on four clusters' clocks agreeing, and something to check continuously.
 
-Restoring to any other time T (between cuts) is allowed too, with `recovery_target_time`; the reconcile step is the same.
+Restoring to any other time T (between cuts) is allowed too, with `recovery_target_time`; the reconcile step is the same. So the cut interval doesn't bound what a restore loses: the WAL archive does. Cuts are the named, checked targets, for the drill and for restoring to "before the bad migration" without reading four clusters' clocks.
 
 ### 2. "Restorable" is checked all the time, not on the day
 
 Each cut is **restorable** when every database has a base backup older than it and an unbroken WAL archive up to it. The worker checks each new cut against the archive (WAL-G's `backup-list` and `wal-verify`) and records it.
 
-- `hagane_backup_restorable_age_seconds`: the age of the latest cut restorable in every store. **This is the RPO**, as one number; the alert pages at twice the cut interval plus `archive_timeout`.
+- `hagane_backup_restorable_age_seconds`: how far behind now the WAL archives of all four databases reach, unbroken, from a base backup: the latest time a restore could land on in every store. **This is the RPO**, as one number; the alert pages past twice `archive_timeout`.
+- `hagane_backup_cut_age_seconds`: the age of the latest cut restorable in every store; the alert pages past twice the cut interval.
 - `hagane backup status` prints each store's latest restorable cut and what's missing from the others.
 
 ### 3. A restore ends in a reconcile, and Hagane doesn't serve until it's clean
@@ -58,7 +59,7 @@ It prints what it found and what it did, and records it in the audit log (§6).
 
 Blob keys are already written once (`attachments/<repo>/<uuid>`, `lfs/<enterprise>/<uuid>`) and deleted through `blob_garbage`. A database restored to T still names the blobs deleted after T, so `blob_garbage` gets a `not_before`: a key is deleted only once it has been garbage for longer than the restore window. This works on every S3-compatible store, Garage and directories too, where bucket versioning doesn't. The registry's own garbage collect (`registry-forget`, then distribution's) waits the same way.
 
-The window is the PITR retention: 30 days by default, as gitdb's.
+The window is the PITR retention of Hagane's databases: 14 days by default (`HAGANE_BACKUP_WINDOW`). gitdb keeps 30 days of its own; a restore of the whole install reaches back as far as the shorter of the two, and `hagane backup status` says which.
 
 ### 5. Security state never goes back in time
 
@@ -106,7 +107,7 @@ It reports the RPO (time from the cut to the kill) and the RTO (time from the ki
 | Losing | RPO | RTO |
 |---|---|---|
 | A Postgres member, a gitdb node, a zone | 0: replicas, not backups | minutes (Patroni, gitdb's heal) |
-| A bad migration or a mass change: restore to a cut | at most the cut interval, 5 minutes | under 2 hours for a mid-sized install, measured by the drill |
+| A bad migration or a mass change: restore to just before it, within 14 days | `archive_timeout`, about a minute | under 2 hours for a mid-sized install, measured by the drill |
 | Every gitdb replica of some repos | those repos' pushes since their last bundle, at most 1 hour (gitdb's `backup_interval`) | bundle download plus `index-pack`, per repo |
 | Object storage | the bucket's own durability; replicate it to another region for more | as long as replication takes to fail over |
 
@@ -125,9 +126,10 @@ A restore guide (`docs/guides/backup-restore.md`) grows with each slice.
 - **Backing up Valkey, the search index or the Actions cache.** They're rebuilt.
 - **Running the Postgres backups ourselves.** WAL-G (gitdb's choice) or pgBackRest does that; Hagane sets restore points, checks the archive, and reconciles. The compose stack and the Helm chart ship WAL-G set up for all four databases.
 
-## To decide
+## Decided
 
-1. **The cut interval:** every 5 minutes (proposed), or every minute for a smaller RPO at the cost of more restore points and checks.
-2. **The restore window:** 30 days, as gitdb's (proposed). Deleted blobs cost storage for as long.
-3. **Ending every session after a restore:** proposed, as the safe choice. The alternative replays sign-outs from the tail and keeps the rest, which fails open when there is no tail.
-4. **No tail to save** (the damaged database can't be read): restore anyway, with the replay and numbers done from gitdb and the fixed gap (proposed), or refuse unless `--no-tail`.
+Dan, 2026-12-26:
+1. **Cuts every hour** by default, configurable. Restores to a time between cuts still lose only what the WAL archive hadn't taken.
+2. **A 14-day window**: Hagane's databases' PITR retention, and how long deleted blobs stay.
+3. **A restore signs everyone out.**
+4. **With no tail to save, the restore goes ahead**, replaying and numbering from gitdb and with the fixed gap, and its `system.restore` record says no tail was saved.
