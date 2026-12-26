@@ -15,9 +15,11 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/google/uuid"
 	lru "github.com/hashicorp/golang-lru/v2"
@@ -287,15 +289,27 @@ func New(s *Server) http.Handler {
 	return mux
 }
 
+// validatorSpec is the spec the validators check against, decoded once
+// per process: decoding it is about half a gigabyte of allocation, New
+// makes two validators for each mount, and the tests make a server for
+// each test. The validators only read it.
+var validatorSpec = sync.OnceValues(func() (*openapi3.T, error) {
+	spec, err := api.GetSwagger()
+	if err != nil {
+		return nil, err
+	}
+	spec.Servers = nil // matched by Prefix instead
+	return spec, nil
+})
+
 // validator checks requests against the spec (patterns, lengths, enums,
 // required fields), which the strict server's binding does not. With
 // bodyless it leaves the body unread, and unchecked.
 func validator(prefix string, bodyless bool) func(http.Handler) http.Handler {
-	spec, err := api.GetSwagger()
+	spec, err := validatorSpec()
 	if err != nil {
 		panic(err)
 	}
-	spec.Servers = nil // matched by Prefix instead
 	return middleware.OapiRequestValidatorWithOptions(spec, &middleware.Options{
 		Prefix: prefix,
 		Options: openapi3filter.Options{

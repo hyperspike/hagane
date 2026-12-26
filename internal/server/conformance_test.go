@@ -40,22 +40,35 @@ func init() {
 	openapi3filter.RegisterBodyDecoder("application/x-ndjson", openapi3filter.PlainBodyDecoder)
 }
 
-func newConformance(t *testing.T) *conformance {
-	t.Helper()
+// specRouter is the spec's router and the shared default response's
+// x-statuses, made once per test binary: decoding the spec is most of
+// what a small test allocates (about a gigabyte), and nothing changes
+// either after it's made.
+var specRouter = sync.OnceValues(func() (*conformance, error) {
 	spec, err := api.GetSwagger()
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	// Match any host; the two mounts are the spec's two servers.
 	spec.Servers = openapi3.Servers{{URL: "/api/v1"}, {URL: "/api/ui"}}
 	router, err := gorillamux.NewRouter(spec)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	c := &conformance{router: router}
 	for _, v := range spec.Components.Responses["ErrorResponse"].Value.Extensions["x-statuses"].([]any) {
 		c.allowed = append(c.allowed, int(v.(float64)))
 	}
+	return c, nil
+})
+
+func newConformance(t *testing.T) *conformance {
+	t.Helper()
+	shared, err := specRouter()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &conformance{router: shared.router, allowed: shared.allowed}
 	t.Cleanup(func() {
 		for _, e := range c.errs {
 			t.Error("spec conformance: " + e)
