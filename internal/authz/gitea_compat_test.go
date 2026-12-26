@@ -307,3 +307,44 @@ func TestNumID(t *testing.T) {
 		}
 	}
 }
+
+// TestGiteaCompatConfidential: Gitea has no confidential issues, so its API
+// here shows a confidential issue or comment only to whoever may read them,
+// as Hagane's does.
+func TestGiteaCompatConfidential(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := giteaStack(t)
+	native := st.client(t, fixture.TokenAlice)
+	const word = "walrus-in-the-attic"
+	secret, err := native.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: word, Confidential: ptr(true)})
+	if err != nil || secret.StatusCode() != 201 {
+		t.Fatalf("confidential issue: %v %s", err, secret.Body)
+	}
+	pub, err := native.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Ordinary"})
+	if err != nil || pub.StatusCode() != 201 {
+		t.Fatalf("issue: %v %s", err, pub.Body)
+	}
+	for _, c := range []client.IssueCommentBody{{Body: "Internally: " + word, Confidential: ptr(true)}, {Body: "Out loud"}} {
+		if r, err := native.CreateIssueCommentWithResponse(ctx, "acme", "site", pub.JSON201.Number, c); err != nil || r.StatusCode() != 201 {
+			t.Fatalf("comment: %v %s", err, r.Body)
+		}
+	}
+	alice, dave := tool{t, st.ts.URL, fixture.TokenAlice}, tool{t, st.ts.URL, fixture.TokenDave}
+	const R = "/repos/acme/site"
+	s, p := fmt.Sprint(secret.JSON201.Number), fmt.Sprint(pub.JSON201.Number)
+	has := func(v any) bool { b, _ := json.Marshal(v); return strings.Contains(string(b), word) }
+	if !has(alice.call(200, "GET", R+"/issues?state=all&limit=50", nil)) || !has(alice.call(200, "GET", R+"/issues/"+p+"/comments", nil)) {
+		t.Error("alice, who may, doesn't see them")
+	}
+	alice.call(200, "GET", R+"/issues/"+s, nil)
+	if has(dave.call(200, "GET", R+"/issues?state=all&limit=50", nil)) {
+		t.Error("dave lists the confidential issue")
+	}
+	dave.call(404, "GET", R+"/issues/"+s, nil)
+	dave.call(404, "GET", R+"/issues/"+s+"/comments", nil)
+	cs := dave.call(200, "GET", R+"/issues/"+p+"/comments", nil)
+	if has(cs) || len(cs.([]any)) != 1 {
+		t.Errorf("dave's comments: %v", cs)
+	}
+}

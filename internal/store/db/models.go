@@ -946,6 +946,7 @@ type ImportNumber struct {
 	Merge        bool
 	Iid          int64
 	Number       int64
+	Epic         bool
 }
 
 type ImportPending struct {
@@ -1017,6 +1018,7 @@ type ImportRepo struct {
 	FinishedAt    *time.Time
 	Numbered      bool
 	Tally         []byte
+	Epics         bool
 }
 
 type ImportReviewer struct {

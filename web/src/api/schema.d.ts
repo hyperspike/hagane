@@ -19953,6 +19953,8 @@ export interface components {
             name?: string;
             /** @description private by default. */
             visibility?: components["schemas"]["Visibility"];
+            /** @description GitLab only: this repo takes the epics of its project's group, as issues of type Epic numbered after its own, with their child epics and issues as sub-issues. One repo of an import for each group. Epics come only from a group whose plan has them (Premium and Ultimate), without their comments. */
+            epics?: boolean;
         };
         UpdateImport: {
             /** @description This can change until the import is over, the repos only until it starts. */

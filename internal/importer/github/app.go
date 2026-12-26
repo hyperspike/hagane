@@ -20,9 +20,11 @@ import (
 // Permissions are what the importer's App may do: read, and nothing else.
 // The optional ones are asked for only when the admin wants what they give.
 // An App installed without organization_projects imports no projects, and
-// says so in the report.
+// one without repository_advisories no security advisories; the report and
+// the plan say so.
 var (
-	Permissions         = map[string]string{"contents": "read", "issues": "read", "metadata": "read", "organization_projects": "read", "pull_requests": "read"}
+	Permissions = map[string]string{"contents": "read", "issues": "read", "metadata": "read", "organization_projects": "read", "pull_requests": "read",
+		"repository_advisories": "read"}
 	OptionalPermissions = map[string]string{
 		"administration": "read", // report branch protection
 		"members":        "read", // help suggest who is who

@@ -11,8 +11,8 @@ import (
 
 // GitLab's planning (PL7), as the planning phase asks for it. Nothing
 // makes a gitlabRepo yet: GitLab's import (M5) isn't wired into the
-// worker, and this comes with it. Epics, which are a group's, wait for
-// that too: they need a repo chosen for them, and numbers there.
+// worker, and this comes with it. Epics, which are a group's, come to the
+// repo chosen for them (import_gitlab_epics.go).
 
 var _ importForge = (*gitlabRepo)(nil)
 
@@ -71,6 +71,18 @@ func (g *gitlabRepo) Relations(ctx context.Context, number int64, _, _ bool) (im
 	k, err := g.was(ctx, number)
 	if err != nil {
 		return importer.Relations{}, err
+	}
+	if k.Epic {
+		r, err := g.epicRelations(ctx, k, number)
+		if err != nil {
+			return r, err
+		}
+		for i, x := range r.Children { // by number already, for its own epics
+			if x.IID == 0 {
+				r.Children[i] = importer.IssueRef{Number: x.Number}
+			}
+		}
+		return r, nil
 	}
 	ws, err := g.r.Client.WorkItems(ctx, g.at.Project, []int64{k.IID})
 	if gitlabPlanless(err) {

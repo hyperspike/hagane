@@ -15,11 +15,11 @@ var at = Place{Web: "https://gitlab.example", Project: "acme/api"}
 // project's issue 5.
 func here(t Target) string {
 	switch t {
-	case Target{"acme/api", Key{false, 12}}:
+	case Target{"acme/api", Key{Merge: false, IID: 12}}:
 		return "#31"
-	case Target{"acme/api", Key{true, 87}}:
+	case Target{"acme/api", Key{Merge: true, IID: 87}}:
 		return "#40"
-	case Target{"acme/tools", Key{false, 5}}:
+	case Target{"acme/tools", Key{Merge: false, IID: 5}}:
 		return "acme/tools#9"
 	}
 	return ""
@@ -117,14 +117,14 @@ func TestCloses(t *testing.T) {
 
 func TestOrder(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
-	i, m := func(n int64, d int) Item { return Item{Key{false, n}, day(d)} }, func(n int64, d int) Item { return Item{Key{true, n}, day(d)} }
+	i, m := func(n int64, d int) Item { return Item{Key{Merge: false, IID: n}, day(d)} }, func(n int64, d int) Item { return Item{Key{Merge: true, IID: n}, day(d)} }
 	is := []Item{m(1, 2), i(2, 3), i(1, 1), m(2, 3), i(3, 3)}
 	Order(is)
 	got := ""
 	for _, x := range is {
 		got += fmt.Sprint(x.Key)
 	}
-	if got != "{false 1}{true 1}{false 2}{false 3}{true 2}" {
+	if got != "{false false 1}{true false 1}{false false 2}{false false 3}{true false 2}" {
 		t.Error(got)
 	}
 }

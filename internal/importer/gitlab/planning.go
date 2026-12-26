@@ -232,6 +232,24 @@ type Epic struct {
 	ClosedAt     *time.Time `json:"closed_at"`
 }
 
+// Issue is the epic as an issue of type Epic, numbered number here.
+func (e Epic) Issue(number int64) importer.Issue {
+	i := importer.Issue{ID: "epic" + strconv.FormatInt(e.ID, 10), Number: number, Title: e.Title, Body: e.Description,
+		Closed: e.State == "closed", Confidential: e.Confidential, Author: e.Author.neutral(), Created: e.Created, Updated: e.Updated,
+		Plan: &importer.IssuePlan{Type: &importer.IssueType{Name: "Epic", Color: "purple"}, Values: []importer.IssueValue{}}}
+	if i.Closed {
+		i.ClosedAt = e.ClosedAt
+	}
+	return i
+}
+
+// Epic reads one of a group's epics, by its iid.
+func (c *Client) Epic(ctx context.Context, group string, iid int64) (Epic, error) {
+	var e Epic
+	_, err := c.get(ctx, "/groups/"+escape(group)+"/epics/"+strconv.FormatInt(iid, 10), &e)
+	return e, err
+}
+
 // Epics says a group's epics as issues of type Epic, numbered from first
 // on in the repo chosen for them, oldest first. Each has its child epics
 // and its issues (issues, by the epic's id) as sub-issues, those of the
@@ -246,12 +264,7 @@ func Epics(es []Epic, issues map[int64][]importer.IssueRef, first int64) ([]impo
 	var out []importer.Issue
 	var rels []importer.Relations
 	for _, e := range es {
-		i := importer.Issue{ID: "epic" + strconv.FormatInt(e.ID, 10), Number: number[e.ID], Title: e.Title, Body: e.Description,
-			Closed: e.State == "closed", Confidential: e.Confidential, Author: e.Author.neutral(), Created: e.Created, Updated: e.Updated,
-			Plan: &importer.IssuePlan{Type: &importer.IssueType{Name: "Epic", Color: "purple"}, Values: []importer.IssueValue{}}}
-		if i.Closed {
-			i.ClosedAt = e.ClosedAt
-		}
+		i := e.Issue(number[e.ID])
 		r := importer.Relations{Number: i.Number, Children: []importer.IssueRef{}}
 		for _, c := range es {
 			if c.ParentID != nil && *c.ParentID == e.ID {

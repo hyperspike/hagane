@@ -247,6 +247,23 @@ func (q *Queries) HoldImportOauth(ctx context.Context, id uuid.UUID) ([]HoldImpo
 	return items, nil
 }
 
+const importAdvisory = `-- name: ImportAdvisory :one
+SELECT hagane_import_advisory($1::uuid, $2::uuid, $3::bigint)::text AS source_id
+`
+
+type ImportAdvisoryParams struct {
+	ID     uuid.UUID
+	Lease  uuid.UUID
+	Number int64
+}
+
+func (q *Queries) ImportAdvisory(ctx context.Context, arg ImportAdvisoryParams) (string, error) {
+	row := q.db.QueryRow(ctx, importAdvisory, arg.ID, arg.Lease, arg.Number)
+	var source_id string
+	err := row.Scan(&source_id)
+	return source_id, err
+}
+
 const importArrived = `-- name: ImportArrived :one
 SELECT hagane_import_arrived($1::uuid, $2::uuid, $3::jsonb, $4::timestamptz)::boolean AS held
 `
@@ -596,6 +613,40 @@ func (q *Queries) ImportEnterprise(ctx context.Context, arg ImportEnterprisePara
 	var enterprise_id uuid.UUID
 	err := row.Scan(&enterprise_id)
 	return enterprise_id, err
+}
+
+const importEpics = `-- name: ImportEpics :many
+SELECT e.iid::bigint AS iid, e.number::bigint AS number FROM hagane_import_epics($1::uuid, $2::uuid) e
+`
+
+type ImportEpicsParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+type ImportEpicsRow struct {
+	Iid    int64
+	Number int64
+}
+
+func (q *Queries) ImportEpics(ctx context.Context, arg ImportEpicsParams) ([]ImportEpicsRow, error) {
+	rows, err := q.db.Query(ctx, importEpics, arg.ID, arg.Lease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportEpicsRow{}
+	for rows.Next() {
+		var i ImportEpicsRow
+		if err := rows.Scan(&i.Iid, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importEven = `-- name: ImportEven :one
@@ -1720,6 +1771,43 @@ func (q *Queries) ImportSiblings(ctx context.Context, arg ImportSiblingsParams) 
 	return items, nil
 }
 
+const importSpare = `-- name: ImportSpare :many
+
+SELECT s.source_id::text AS source_id, s.number::bigint AS number FROM hagane_import_spare($1::uuid, $2::uuid, $3::text[]) s
+`
+
+type ImportSpareParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+	Ids   []string
+}
+
+type ImportSpareRow struct {
+	SourceID string
+	Number   int64
+}
+
+// GitHub's security advisories (00204).
+func (q *Queries) ImportSpare(ctx context.Context, arg ImportSpareParams) ([]ImportSpareRow, error) {
+	rows, err := q.db.Query(ctx, importSpare, arg.ID, arg.Lease, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportSpareRow{}
+	for rows.Next() {
+		var i ImportSpareRow
+		if err := rows.Scan(&i.SourceID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importStage = `-- name: ImportStage :one
 
 SELECT hagane_import_stage($1::uuid, $2::uuid, $3::jsonb)::boolean AS held
@@ -1737,6 +1825,24 @@ func (q *Queries) ImportStage(ctx context.Context, arg ImportStageParams) (bool,
 	var held bool
 	err := row.Scan(&held)
 	return held, err
+}
+
+const importTakesEpics = `-- name: ImportTakesEpics :one
+
+SELECT hagane_import_takes_epics($1::uuid, $2::uuid)::boolean AS takes
+`
+
+type ImportTakesEpicsParams struct {
+	ID    uuid.UUID
+	Lease uuid.UUID
+}
+
+// GitLab's epics (00203).
+func (q *Queries) ImportTakesEpics(ctx context.Context, arg ImportTakesEpicsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importTakesEpics, arg.ID, arg.Lease)
+	var takes bool
+	err := row.Scan(&takes)
+	return takes, err
 }
 
 const importTallied = `-- name: ImportTallied :one
@@ -1922,7 +2028,8 @@ func (q *Queries) ImportValues(ctx context.Context, arg ImportValuesParams) (int
 }
 
 const importWas = `-- name: ImportWas :many
-SELECT w.merge::boolean AS merge, w.iid::bigint AS iid FROM hagane_import_was($1::uuid, $2::uuid, $3::bigint) w
+SELECT w.merge::boolean AS merge, w.iid::bigint AS iid, w.epic::boolean AS epic
+FROM hagane_import_was($1::uuid, $2::uuid, $3::bigint) w
 `
 
 type ImportWasParams struct {
@@ -1934,6 +2041,7 @@ type ImportWasParams struct {
 type ImportWasRow struct {
 	Merge bool
 	Iid   int64
+	Epic  bool
 }
 
 func (q *Queries) ImportWas(ctx context.Context, arg ImportWasParams) ([]ImportWasRow, error) {
@@ -1945,7 +2053,7 @@ func (q *Queries) ImportWas(ctx context.Context, arg ImportWasParams) ([]ImportW
 	items := []ImportWasRow{}
 	for rows.Next() {
 		var i ImportWasRow
-		if err := rows.Scan(&i.Merge, &i.Iid); err != nil {
+		if err := rows.Scan(&i.Merge, &i.Iid, &i.Epic); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

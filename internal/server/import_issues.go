@@ -192,7 +192,7 @@ func (j *importJob) issueSource(ctx context.Context) (*issueJob, error) {
 		return nil, err
 	}
 	owner, name, _ := strings.Cut(r.FullName, "/")
-	g := &githubRepo{c: c, owner: owner, name: name, siblings: map[string]string{}}
+	g := &githubRepo{c: c, owner: owner, name: name, siblings: map[string]string{}, job: j}
 	rows, err := j.q.ImportSiblings(ctx, db.ImportSiblingsParams{ID: j.c.ID, Lease: j.c.Lease})
 	if err != nil {
 		return nil, err

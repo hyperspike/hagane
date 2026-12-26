@@ -1,14 +1,17 @@
 package server_test
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/webhook"
 )
 
 // TestConfidentialComments: a confidential comment on an ordinary issue is
@@ -149,4 +152,54 @@ func TestConfidentialCommentNotifications(t *testing.T) {
 	h.check("dave, the issue's author", dave)
 	h.check("bob, named, who only reads the repo", bob)
 	h.check("alice, named, who holds the permission", alice, "site#"+strconv.FormatInt(n, 10)+" mention issue_comment.created by carol")
+}
+
+// TestConfidentialForeignHooks: hooks in GitHub's and Gitea's formats, which
+// have no word for confidential, get a confidential issue or comment only
+// when they are set to send them.
+func TestConfidentialForeignHooks(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	rcv := newReceiver(t)
+	now := fixture.Now
+	w := webhook.New(h.srv.DB.App, webhook.Options{HTTP: rcv.Client(), Secrets: h.srv.Secrets, URL: "https://forge.example/", Now: func() time.Time { return now }})
+	tick := func() {
+		t.Helper()
+		if _, err := w.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []client.WebhookFormat{client.WebhookGitHub, client.WebhookGitea} {
+		for _, conf := range []bool{false, true} {
+			r, err := alice.CreateRepoWebhookWithResponse(ctx, "acme", "site", client.CreateWebhook{Url: fmt.Sprintf("%s/%s/%v", rcv.URL, f, conf),
+				Events: []string{"*"}, Secret: ptr("sixteen-chars-or-more"), Format: ptr(f), Confidential: &conf})
+			want(t, "hook", r, err, 201)
+		}
+	}
+	tick()
+	for _, f := range []string{"github", "gitea"} {
+		rcv.take("/" + f + "/false")
+		rcv.take("/" + f + "/true")
+	}
+	secret, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: secretWord, Confidential: ptr(true)})
+	want(t, "a confidential issue", secret, err, 201)
+	pub, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Ordinary"})
+	want(t, "a public issue", pub, err, 201)
+	c, err := alice.CreateIssueCommentWithResponse(ctx, "acme", "site", pub.JSON201.Number, client.IssueCommentBody{Body: "Internally: " + secretWord, Confidential: ptr(true)})
+	want(t, "a confidential comment", c, err, 201)
+	open, err := alice.CreateIssueCommentWithResponse(ctx, "acme", "site", pub.JSON201.Number, client.IssueCommentBody{Body: "Out loud"})
+	want(t, "a public comment", open, err, 201)
+	tick()
+	for _, f := range []string{"github", "gitea"} {
+		plain, asked := rcv.take("/"+f+"/false"), rcv.take("/"+f+"/true")
+		for _, d := range plain {
+			if strings.Contains(string(d.body), secretWord) {
+				t.Errorf("%s: a plain hook got %s", f, d.body)
+			}
+		}
+		if len(plain) != 2 || len(asked) != 4 {
+			t.Errorf("%s: plain got %d, asked %d", f, len(plain), len(asked))
+		}
+	}
 }

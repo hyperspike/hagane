@@ -109,6 +109,15 @@ func gitlabSourceName(path string) string {
 	return parts[len(parts)-2] + "-" + parts[len(parts)-1]
 }
 
+// gitlabGroup is the group a project at path is in: its whole path.
+func gitlabGroup(path string) string {
+	i := strings.LastIndex(path, "/")
+	if i < 0 {
+		return ""
+	}
+	return path[:i]
+}
+
 // gitlab signs in to the job's GitLab and reads its project.
 func (j *importJob) gitlab(ctx context.Context) (*gitlab.Client, gitlab.Project, string, error) {
 	return j.gitlabFor(ctx, oauthCall)
@@ -229,6 +238,15 @@ func (j *importJob) planGitlab(ctx context.Context) error {
 	}
 	if p.Archived {
 		note(api.ImportNoteInfo, "archived", "It is archived there, and will be here.")
+	}
+	switch es, err := g.groupEpics(ctx); {
+	case err != nil:
+		return err
+	case !g.epics:
+	case len(es) == 0:
+		note(api.ImportNoteWarning, "epics", "It was chosen for the epics of "+gitlabGroup(p.FullPath)+", but GitLab shows none: the group has none, or its plan has no epics.")
+	default:
+		note(api.ImportNoteInfo, "epics", fmt.Sprintf("The %d epics of %s come here as issues of type Epic, numbered after its own, with their child epics and issues as sub-issues. Their comments don't.", len(es), gitlabGroup(p.FullPath)))
 	}
 	return j.planned(ctx, p, notes, lfs)
 }

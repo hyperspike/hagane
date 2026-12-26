@@ -7629,6 +7629,9 @@ type CreateImportConnection struct {
 
 // CreateImportRepo defines model for CreateImportRepo.
 type CreateImportRepo struct {
+	// Epics GitLab only: this repo takes the epics of its project's group, as issues of type Epic numbered after its own, with their child epics and issues as sub-issues. One repo of an import for each group. Epics come only from a group whose plan has them (Premium and Ultimate), without their comments.
+	Epics *bool `json:"epics,omitempty"`
+
 	// Name The source's own by default; for a project in a subgroup, its group's and its own, as b-project for a/b/project.
 	Name *string `json:"name,omitempty"`
 

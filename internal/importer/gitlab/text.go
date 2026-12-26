@@ -26,6 +26,10 @@ type Target struct {
 
 // URL is the page of a target there.
 func (p Place) URL(t Target) string {
+	if t.Epic {
+		group := t.Project[:max(strings.LastIndex(t.Project, "/"), 0)]
+		return fmt.Sprintf("%s/groups/%s/-/epics/%d", p.Web, group, t.IID)
+	}
 	kind := "issues"
 	if t.Merge {
 		kind = "merge_requests"
@@ -88,7 +92,7 @@ func scan(plain string, at Place) []found {
 				end := from + len(m[0])
 				// One that goes on, to a comment say, leads there still.
 				if wordEnds(plain, end) && (end == len(plain) || strings.IndexByte("#?/", plain[end]) < 0) {
-					out = append(out, found{start: i, end: end, url: true, Target: Target{m[1], Key{m[2] == "merge_requests", number(m[3])}}})
+					out = append(out, found{start: i, end: end, url: true, Target: Target{m[1], Key{Merge: m[2] == "merge_requests", IID: number(m[3])}}})
 				}
 			}
 			i += len(token(plain, i))
@@ -114,11 +118,11 @@ func scan(plain string, at Place) []found {
 		case get(7) != "":
 			f.who = get(7)
 		case get(4) != "":
-			f.Target = Target{at.Project, Key{false, number(get(4))}}
+			f.Target = Target{at.Project, Key{Merge: false, IID: number(get(4))}}
 		case get(6) != "":
-			f.Target = Target{project(get(5)), Key{false, number(get(6))}}
+			f.Target = Target{project(get(5)), Key{Merge: false, IID: number(get(6))}}
 		default:
-			f.Target = Target{project(get(1)), Key{get(2) == "!", number(get(3))}}
+			f.Target = Target{project(get(1)), Key{Merge: get(2) == "!", IID: number(get(3))}}
 		}
 		out = append(out, f)
 		i = f.end

@@ -67,6 +67,10 @@ type githubRepo struct {
 	owner, name string
 	siblings    map[string]string     // the import's other repos: a name there, in lower case, to the one here
 	fields      []importer.IssueField // the owner's issue fields, once read
+	job         *importJob
+	// The repo's security advisories, once read (import_github_advisories.go).
+	advisoryList          []importer.Issue
+	advised, advisoryRead bool
 }
 
 func (g *githubRepo) repo() string { return g.owner + "/" + g.name }
@@ -79,7 +83,13 @@ func (g *githubRepo) There(ctx context.Context) error {
 }
 
 func (g *githubRepo) Counts(ctx context.Context) (importer.Counts, error) {
-	return g.c.Counts(ctx, g.owner, g.name)
+	n, err := g.c.Counts(ctx, g.owner, g.name)
+	if err != nil || g.job == nil {
+		return n, err
+	}
+	as, _, err := g.advisories(ctx)
+	n.Issues += len(as)
+	return n, err
 }
 
 func (g *githubRepo) Labels(ctx context.Context) ([]importer.Label, error) {
@@ -91,14 +101,25 @@ func (g *githubRepo) Milestones(ctx context.Context) ([]importer.Milestone, erro
 }
 
 func (g *githubRepo) IssuesPage(ctx context.Context, next string) ([]importer.Issue, string, error) {
+	if next == inAdvisories {
+		return g.advisoryPage(ctx)
+	}
 	is, after, err := g.c.IssuesPage(ctx, g.owner, g.name, next)
 	if err == nil {
 		err = g.named(ctx, is)
+	}
+	if err == nil && after == "" && g.job != nil {
+		after = inAdvisories
 	}
 	return is, after, err
 }
 
 func (g *githubRepo) Issue(ctx context.Context, number int64) (importer.Issue, error) {
+	if g.job != nil {
+		if a, ok, err := g.advisoryAt(ctx, number); ok || err != nil {
+			return a, err
+		}
+	}
 	i, err := g.c.Issue(ctx, g.owner, g.name, number)
 	if err == nil {
 		err = g.named(ctx, []importer.Issue{i})
@@ -129,6 +150,11 @@ func (g *githubRepo) CommentsPage(ctx context.Context, next string) ([]importer.
 }
 
 func (g *githubRepo) Comments(ctx context.Context, number int64) ([]importer.Comment, int, error) {
+	if g.job != nil {
+		if _, ok, err := g.advisoryAt(ctx, number); ok || err != nil {
+			return nil, 0, err
+		}
+	}
 	cs, err := g.c.IssueComments(ctx, g.owner, g.name, number)
 	return cs, 0, err
 }
@@ -137,8 +163,31 @@ func (g *githubRepo) Pulls(ctx context.Context, nodes []string) ([]*importer.Pul
 	return g.c.Pulls(ctx, nodes)
 }
 
+// Timelines: an advisory, which has no node, has none.
 func (g *githubRepo) Timelines(ctx context.Context, nodes []string) ([][]importer.Event, error) {
-	return g.c.Timelines(ctx, g.repo(), nodes)
+	var ask []string
+	for _, n := range nodes {
+		if n != "" {
+			ask = append(ask, n)
+		}
+	}
+	if len(ask) == len(nodes) {
+		return g.c.Timelines(ctx, g.repo(), nodes)
+	}
+	out := make([][]importer.Event, len(nodes))
+	if len(ask) == 0 {
+		return out, nil
+	}
+	got, err := g.c.Timelines(ctx, g.repo(), ask)
+	if err != nil {
+		return nil, err
+	}
+	for i, k := 0, 0; i < len(nodes); i++ {
+		if nodes[i] != "" {
+			out[i], k = got[k], k+1
+		}
+	}
+	return out, nil
 }
 
 func (g *githubRepo) Reactions(ctx context.Context, nodes []string) ([]importReactions, error) {

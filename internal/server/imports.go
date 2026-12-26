@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -143,11 +144,19 @@ func (s *Server) CreateImport(ctx context.Context, req api.CreateImportRequestOb
 		Source     string `json:"source"`
 		Name       string `json:"name"`
 		Visibility string `json:"visibility"`
+		Epics      bool   `json:"epics"`
 	}
 	repos := make([]repo, 0, len(req.Body.Repos))
-	names, sources := map[string]bool{}, map[string]bool{}
+	names, sources, groups := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, r := range req.Body.Repos {
-		x := repo{Source: r.Source, Name: r.Name, Visibility: string(r.Visibility)}
+		x := repo{Source: r.Source, Name: r.Name, Visibility: string(r.Visibility), Epics: r.Epics}
+		if x.Epics {
+			g := strings.ToLower(gitlabGroup(r.Source))
+			if groups[g] {
+				return nil, invalid("repos", "only one repo may take the epics of "+gitlabGroup(r.Source))
+			}
+			groups[g] = true
+		}
 		if x.Name == "" {
 			x.Name = gitlabSourceName(r.Source)
 		}
@@ -168,6 +177,15 @@ func (s *Server) CreateImport(ctx context.Context, req api.CreateImportRequestOb
 			sources[n] = true
 		}
 		repos = append(repos, x)
+	}
+	if len(groups) > 0 {
+		cs, err := q(ctx).OrgImportConnections(ctx, oid)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if i := slices.IndexFunc(cs, func(c db.OrgImportConnectionsRow) bool { return c.ID == req.Body.ConnectionId }); i >= 0 && cs[i].Kind != "gitlab" {
+			return nil, invalid("repos", "only GitLab has epics")
+		}
 	}
 	b, err := json.Marshal(repos)
 	if err != nil {

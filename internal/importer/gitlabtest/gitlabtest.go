@@ -136,6 +136,8 @@ type Server struct {
 
 	mu       sync.Mutex
 	Projects []*Project
+	// Groups are those with epics.
+	Groups []*Group
 	// Role is the token's access level in every project.
 	Role int
 	// Scopes and Expires are the token's; a zero Expires is never.
@@ -149,7 +151,7 @@ type Server struct {
 	// query.
 	Asked map[string]int
 	// Git serves the repos themselves, when set.
-	Git http.Handler
+	Git   http.Handler
 	ids   map[string]int64
 	now   func() time.Time
 	oauth *oauthState
@@ -371,7 +373,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.serveProject(w, r, p, parts[2:])
 	case parts[0] == "groups" && len(parts) >= 3 && parts[2] == "epics":
-		no(w, http.StatusForbidden, "403 Forbidden") // epics are a paid tier's
+		s.serveEpics(w, r, parts)
 	default:
 		no(w, http.StatusNotFound, "404 Not Found")
 	}

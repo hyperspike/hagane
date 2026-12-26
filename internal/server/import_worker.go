@@ -396,6 +396,19 @@ func (j *importJob) plan(ctx context.Context) error {
 	if r.Archived {
 		note(api.ImportNoteInfo, "archived", "It is archived there, and will be here.")
 	}
+	if ac, owner, name, err := j.advisorySource(ctx); err != nil {
+		return err
+	} else {
+		var as []importer.Issue
+		readable := false
+		if ac != nil {
+			if as, readable, err = ac.Advisories(ctx, owner, name); err != nil {
+				return err
+			}
+		}
+		level, msg := advisoryNote(as, readable)
+		note(level, "advisories", msg)
+	}
 	b, err := json.Marshal(notes)
 	if err != nil {
 		return err

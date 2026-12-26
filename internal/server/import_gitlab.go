@@ -29,6 +29,8 @@ type gitlabRepo struct {
 	r                  *gitlab.Reader
 	at                 gitlab.Place
 	noIssues, noMerges bool // turned off there
+	epics, epicsKnown  bool // whether it takes its group's epics
+	epicList           []gitlab.Epic
 }
 
 // The two listings, one after the other, as a cursor has them.
@@ -38,6 +40,9 @@ const (
 )
 
 func gitlabNode(k gitlab.Key) string {
+	if k.Epic {
+		return inEpics + strconv.FormatInt(k.IID, 10)
+	}
 	if k.Merge {
 		return inMerges + strconv.FormatInt(k.IID, 10)
 	}
@@ -47,7 +52,7 @@ func gitlabNode(k gitlab.Key) string {
 func gitlabKey(node string) (gitlab.Key, error) {
 	if len(node) > 1 {
 		if n, err := strconv.ParseInt(node[1:], 10, 64); err == nil && n > 0 {
-			return gitlab.Key{Merge: node[:1] == inMerges, IID: n}, nil
+			return gitlab.Key{Merge: node[:1] == inMerges, Epic: node[:1] == inEpics, IID: n}, nil
 		}
 	}
 	return gitlab.Key{}, fmt.Errorf("%q names nothing on GitLab", node)
@@ -75,6 +80,11 @@ func (g *gitlabRepo) number(ctx context.Context) error {
 		}
 	}
 	gitlab.Order(items)
+	epics, err := g.epicItems(ctx)
+	if err != nil {
+		return err
+	}
+	items = append(items, epics...)
 	for {
 		n := min(len(items), importNumbered)
 		if err := g.give(ctx, items[:n], n == len(items)); err != nil {
@@ -89,11 +99,12 @@ func (g *gitlabRepo) number(ctx context.Context) error {
 func (g *gitlabRepo) give(ctx context.Context, items []gitlab.Item, done bool) error {
 	type row struct {
 		Merge bool  `json:"merge"`
+		Epic  bool  `json:"epic"`
 		IID   int64 `json:"iid"`
 	}
 	rows := make([]row, len(items))
 	for i, x := range items {
-		rows[i] = row{x.Merge, x.IID}
+		rows[i] = row{x.Merge, x.Epic, x.IID}
 	}
 	b, err := json.Marshal(rows)
 	if err != nil {
@@ -144,7 +155,7 @@ func (g *gitlabRepo) was(ctx context.Context, number int64) (gitlab.Key, error) 
 	if err != nil {
 		return gitlab.Key{}, err
 	}
-	return gitlab.Key{Merge: rows[0].Merge, IID: rows[0].Iid}, nil
+	return gitlab.Key{Merge: rows[0].Merge, Epic: rows[0].Epic, IID: rows[0].Iid}, nil
 }
 
 func (g *gitlabRepo) Name() string { return "GitLab" }
@@ -167,8 +178,12 @@ func (g *gitlabRepo) Counts(ctx context.Context) (n importer.Counts, err error) 
 		}
 	}
 	if !g.noMerges {
-		n.Pulls, err = g.r.Count(ctx, true)
+		if n.Pulls, err = g.r.Count(ctx, true); err != nil {
+			return n, err
+		}
 	}
+	es, err := g.groupEpics(ctx)
+	n.Issues += len(es)
 	return n, err
 }
 
@@ -238,7 +253,11 @@ func (g *gitlabRepo) IssuesPage(ctx context.Context, next string) ([]importer.Is
 		in, rest = inMerges, ""
 	}
 	if in == inMerges && g.noMerges {
-		return nil, "", nil
+		in, rest = inEpics, ""
+	}
+	if in == inEpics {
+		is, err := g.epicIssues(ctx)
+		return is, "", err
 	}
 	is, after, err := g.r.IssuesPage(ctx, in == inMerges, rest)
 	if err != nil {
@@ -255,6 +274,8 @@ func (g *gitlabRepo) IssuesPage(ctx context.Context, next string) ([]importer.Is
 		after = in + after
 	case in == inIssues:
 		after = inMerges
+	case in == inMerges:
+		after = inEpics
 	}
 	return is, after, nil
 }
@@ -263,6 +284,9 @@ func (g *gitlabRepo) Issue(ctx context.Context, number int64) (importer.Issue, e
 	k, err := g.was(ctx, number)
 	if err != nil {
 		return importer.Issue{}, err
+	}
+	if k.Epic {
+		return g.epic(ctx, k, number)
 	}
 	i, err := g.r.Issue(ctx, k)
 	if err != nil {
@@ -279,7 +303,7 @@ func (g *gitlabRepo) CommentsPage(context.Context, string) ([]importer.Comment, 
 
 func (g *gitlabRepo) Comments(ctx context.Context, number int64) ([]importer.Comment, int, error) {
 	k, err := g.was(ctx, number)
-	if err != nil {
+	if err != nil || k.Epic {
 		return nil, 0, err
 	}
 	t, err := g.r.Talk(ctx, k)
@@ -316,6 +340,9 @@ func (g *gitlabRepo) Timelines(ctx context.Context, nodes []string) ([][]importe
 		k, err := gitlabKey(n)
 		if err != nil {
 			return nil, err
+		}
+		if k.Epic {
+			continue
 		}
 		es, err := g.r.Events(ctx, k)
 		if err != nil && importer.Status(err) != http.StatusNotFound {
@@ -356,6 +383,9 @@ func (g *gitlabRepo) Reactions(ctx context.Context, nodes []string) ([]importRea
 		k, err := gitlabKey(n)
 		if err != nil {
 			return nil, err
+		}
+		if k.Epic {
+			continue
 		}
 		rs, others, err := g.r.Reactions(ctx, k)
 		if err != nil && importer.Status(err) != http.StatusNotFound {

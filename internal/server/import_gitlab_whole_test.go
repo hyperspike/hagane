@@ -309,3 +309,81 @@ func TestImportGitlabOauth(t *testing.T) {
 		t.Errorf("problem %q", gc.JSON200.Problem)
 	}
 }
+
+// TestImportGitlabEpics: the repo chosen for its group's epics takes them
+// as issues of type Epic, numbered after its own, with their child epics
+// and their issues as sub-issues.
+func TestImportGitlabEpics(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	at := func(day int) time.Time { return time.Date(2021, 5, day, 12, 0, 0, 0, time.UTC) }
+	kit := &gitlabtest.Project{ID: 7, FullPath: "old-grp/kit", Branches: []string{"main"},
+		Issues: []*gitlabtest.Item{{IID: 1, Title: "One", Author: "olga", Created: at(1), Updated: at(1)}, {IID: 2, Title: "Two", Author: "olga", Created: at(3), Updated: at(3)}},
+		Merges: []*gitlabtest.Item{{IID: 1, Title: "A merge", Author: "olga", Created: at(2), Updated: at(2), Source: "main", Target: "main", SHA: "a", Base: "b"}}}
+	site := &gitlabtest.Project{ID: 8, FullPath: "old-grp/site", Branches: []string{"main"},
+		Issues: []*gitlabtest.Item{{IID: 1, Title: "Site one", Author: "olga", Created: at(1), Updated: at(1)}}}
+	gl := h.gitlab(kit, site)
+	gl.With(func() {
+		gl.Groups = []*gitlabtest.Group{{ID: 3, Path: "old-grp", Epics: []*gitlabtest.Epic{
+			{IID: 1, Title: "Big", Author: "olga", Created: at(4), Issues: []gitlabtest.IssueRef{{Project: "old-grp/kit", IID: 1}, {Project: "old-grp/site", IID: 1}}},
+			{IID: 2, Title: "Smaller", Author: "olga", Created: at(5), Parent: 1, Confidential: true, Issues: []gitlabtest.IssueRef{{Project: "old-grp/kit", IID: 2}}}}}}
+	})
+	h.srv.Git.Remotes = map[string]map[string]string{gl.URL + "/old-grp/kit.git": {"refs/heads/main": "# kit\n"}, gl.URL + "/old-grp/site.git": {"refs/heads/main": "# site\n"}}
+	conn := h.connectGitlab(gl, "acme")
+
+	two, err := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn, Repos: []client.CreateImportRepo{
+		{Source: "old-grp/kit", Epics: ptr(true)}, {Source: "old-grp/site", Epics: ptr(true)}}})
+	want(t, "two repos for one group's epics", two, err, 400)
+	c, err := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn, Repos: []client.CreateImportRepo{
+		{Source: "old-grp/kit", Epics: ptr(true)}, {Source: "old-grp/site", Name: ptr("old-site")}}})
+	want(t, "plan", c, err, 201)
+	id := c.JSON201.Id
+	h.work()
+	g, err := alice.GetImportWithResponse(ctx, "acme", id)
+	want(t, "get", g, err, 200)
+	for _, r := range *g.JSON200.Repos {
+		var epics string
+		for _, n := range r.Plan {
+			if n.Code == "epics" {
+				epics = n.Message
+			}
+		}
+		if (r.Source == "old-grp/kit") != strings.Contains(epics, "The 2 epics of old-grp") {
+			t.Errorf("%s's plan says of epics %q", r.Source, epics)
+		}
+	}
+	s, err := alice.StartImportWithResponse(ctx, "acme", id)
+	want(t, "start", s, err, 200)
+	// Each repo waits for the other's numbers, a while at a time.
+	for range 10 {
+		h.work()
+		h.srv.Advance(time.Minute)
+	}
+	g, err = alice.GetImportWithResponse(ctx, "acme", id)
+	want(t, "get", g, err, 200)
+	for _, r := range *g.JSON200.Repos {
+		if r.State != client.ImportRepoStateImported {
+			t.Fatalf("%s: %s in %s: %s", r.Source, r.State, r.Phase, r.Problem)
+		}
+		if r.Source == "old-grp/kit" && (r.Report.Issues == nil || r.Report.Issues.Source != 4 || r.Report.Issues.Arrived != 4) {
+			t.Errorf("kit's issues %+v", r.Report.Issues)
+		}
+	}
+	// One, the merge request, Two; then the epics, oldest first.
+	for n, title := range map[int64]string{1: "One", 2: "A merge", 3: "Two", 4: "Big", 5: "Smaller"} {
+		if i := h.getIssue(alice, "kit", n); i.Title != title {
+			t.Errorf("#%d is %q, want %q", n, i.Title, title)
+		}
+	}
+	big, small := h.getIssue(alice, "kit", 4), h.getIssue(alice, "kit", 5)
+	if big.Type == nil || big.Type.Name != "Epic" || big.Confidential || !small.Confidential {
+		t.Errorf("epics: %+v %v, %v", big.Type, big.Confidential, small.Confidential)
+	}
+	if got := h.subIssues(alice, "kit", 4); !slices.Equal(got, []string{"acme/kit#5", "acme/kit#1", "acme/old-site#1"}) {
+		t.Errorf("Big's sub-issues %q", got)
+	}
+	if got := h.subIssues(alice, "kit", 5); !slices.Equal(got, []string{"acme/kit#3"}) {
+		t.Errorf("Smaller's sub-issues %q", got)
+	}
+}

@@ -19,12 +19,21 @@ onMounted(async () => {
   // Out of the address bar and the history, whatever comes of it.
   await router.replace({ query: {} });
   if (typeof code !== "string" || typeof state !== "string") {
-    error.value = "GitLab sent no code. The application wasn't authorized, or this page was reloaded.";
+    error.value =
+      "GitLab sent no code. The application wasn't authorized, or this page was reloaded.";
     return;
   }
   try {
-    const c = await call(api.POST("/enterprises/{enterprise}/import-gitlab-oauth/finish", { params: { path: { enterprise: slug.value } }, body: { code, state } }));
-    await router.replace({ name: "enterprise-import", params: { enterprise: slug.value, id: c.id } });
+    const c = await call(
+      api.POST("/enterprises/{enterprise}/import-gitlab-oauth/finish", {
+        params: { path: { enterprise: slug.value } },
+        body: { code, state },
+      }),
+    );
+    await router.replace({
+      name: "enterprise-import",
+      params: { enterprise: slug.value, id: c.id },
+    });
   } catch (e) {
     error.value = failure(e);
   }
@@ -37,8 +46,15 @@ onMounted(async () => {
     <Loading v-if="!error" />
     <div v-else class="box-body">
       <p class="text-danger" role="alert">{{ error }}</p>
-      <p class="small secondary">If GitLab shows Hagane under your authorized applications, revoke it there before you begin again.</p>
-      <RouterLink :to="{ name: 'enterprise-import-new', params: { enterprise: slug } }" class="btn">Begin again</RouterLink>
+      <p class="small secondary">
+        If GitLab shows Hagane under your authorized applications, revoke it
+        there before you begin again.
+      </p>
+      <RouterLink
+        :to="{ name: 'enterprise-import-new', params: { enterprise: slug } }"
+        class="btn"
+        >Begin again</RouterLink
+      >
     </div>
   </section>
 </template>

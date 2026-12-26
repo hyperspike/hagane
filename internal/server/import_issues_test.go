@@ -252,3 +252,83 @@ func TestImportIssuesWrong(t *testing.T) {
 		t.Error("written without the lease")
 	}
 }
+
+// TestImportGithubAdvisories: a repo's security advisories come after its
+// issues, confidential unless published, and one moves on when GitHub
+// gives its number to an issue made before the import is finished.
+func TestImportGithubAdvisories(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
+	at := func(day int) time.Time { return time.Date(2019, 3, day, 12, 0, 0, 0, time.UTC) }
+	zoe := githubtest.Account{ID: 502, Login: "zoe"}
+	repo := &githubtest.Repo{ID: 7, FullName: "old-acme/kit", Branches: []string{"main"},
+		Issues: []*githubtest.Issue{{ID: 101, Number: 1, Title: "First", By: zoe, At: at(1), Updated: at(1)}, {ID: 102, Number: 2, Title: "Second", By: zoe, At: at(2), Updated: at(2)}},
+		Advisories: []*githubtest.Advisory{
+			{GHSA: "GHSA-aaaa-bbbb-cccc", Summary: "A reported hole", Description: "It leaks.", State: "triage", Severity: "high", Author: zoe, At: at(3)},
+			{GHSA: "GHSA-dddd-eeee-ffff", Summary: "An old hole", Description: "Fixed in 1.2.", State: "published", Severity: "low", Author: zoe, At: at(4)}}}
+	gh := h.github(repo)
+	h.srv.Git.Remotes = map[string]map[string]string{gh.URL + "/old-acme/kit.git": {"refs/heads/main": "# kit\n"}}
+	conn := h.connect(gh, "acme")
+	c, err := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn, Repos: []client.CreateImportRepo{{Source: "old-acme/kit", Visibility: ptr(client.Public)}}})
+	want(t, "plan", c, err, 201)
+	id := c.JSON201.Id
+	h.work()
+	get := func() client.ImportRepo {
+		t.Helper()
+		g, err := alice.GetImportWithResponse(ctx, "acme", id)
+		want(t, "get", g, err, 200)
+		return (*g.JSON200.Repos)[0]
+	}
+	said := ""
+	for _, n := range get().Plan {
+		if n.Code == "advisories" {
+			said = n.Message
+		}
+	}
+	if !strings.Contains(said, "Its 2 security advisories come as issues") || !strings.Contains(said, "the 1 not published") {
+		t.Errorf("plan says %q", said)
+	}
+	s, err := alice.StartImportWithResponse(ctx, "acme", id)
+	want(t, "start", s, err, 200)
+	h.work()
+	if r := get(); r.State != client.ImportRepoStateImported || r.Report.Issues == nil || r.Report.Issues.Arrived != 4 || r.Report.Issues.Source != 4 {
+		t.Fatalf("%s in %s: %s; issues %+v", r.State, r.Phase, r.Problem, r.Report.Issues)
+	}
+	issue := func(n int64) client.Issue {
+		t.Helper()
+		i, err := alice.GetIssueWithResponse(ctx, "acme", "kit", n, nil)
+		want(t, "issue", i, err, 200)
+		return *i.JSON200
+	}
+	if i := issue(3); !strings.HasPrefix(i.Title, "GHSA-aaaa-bbbb-cccc: ") || !i.Confidential || i.State != "open" || !strings.Contains(i.Body, "A private vulnerability report") {
+		t.Errorf("#3 %+v", i)
+	}
+	if i := issue(4); !strings.HasPrefix(i.Title, "GHSA-dddd-eeee-ffff: ") || i.Confidential || i.State != "closed" {
+		t.Errorf("#4 %q confidential %v %s", i.Title, i.Confidential, i.State)
+	}
+	// GitHub numbers its next issue 3: the report moves on.
+	gh.With(func() {
+		repo.Issues = append(repo.Issues, &githubtest.Issue{ID: 103, Number: 3, Title: "Third", By: zoe, At: at(5), Updated: at(5)})
+	})
+	sy, err := alice.SyncImportWithResponse(ctx, "acme", id)
+	want(t, "sync", sy, err, 200)
+	h.work()
+	if r := get(); r.State != client.ImportRepoStateImported {
+		t.Fatalf("sync: %s in %s: %s", r.State, r.Phase, r.Problem)
+	}
+	if i := issue(3); i.Title != "Third" {
+		t.Errorf("#3 is %q", i.Title)
+	}
+	if i := issue(5); !strings.HasPrefix(i.Title, "GHSA-aaaa-bbbb-cccc: ") || !i.Confidential {
+		t.Errorf("#5 %q %v", i.Title, i.Confidential)
+	}
+	f, err := alice.FinishImportWithResponse(ctx, "acme", id)
+	want(t, "finish", f, err, 200)
+	if d, _ := dave.GetIssueWithResponse(ctx, "acme", "kit", 5, nil); d.StatusCode() != 404 {
+		t.Errorf("dave reads the private report: %d", d.StatusCode())
+	}
+	if d, _ := dave.GetIssueWithResponse(ctx, "acme", "kit", 4, nil); d.StatusCode() != 200 {
+		t.Errorf("dave can't read the published advisory: %d", d.StatusCode())
+	}
+}

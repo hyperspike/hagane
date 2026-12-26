@@ -10,6 +10,7 @@ import (
 // kind from 1.
 type Key struct {
 	Merge bool
+	Epic  bool // a group's epic, by its iid in the group
 	IID   int64
 }
 

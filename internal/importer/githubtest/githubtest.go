@@ -50,6 +50,8 @@ type Repo struct {
 	Issues        []*Issue // pull requests too, the oldest first
 	// LFS are the Git LFS files kept there, by hash; nil when it's off.
 	LFS map[string]string
+	// Advisories are its security advisories.
+	Advisories []*Advisory
 }
 
 // Server is the GitHub.
@@ -201,7 +203,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	install := map[string]any{"id": 9, "account": map[string]any{"id": 1, "login": "old-acme", "type": "Organization"}, "repository_selection": "all",
 		"html_url": "javascript:alert(1)"}
 	perms := map[string]string{}
-	for _, p := range []string{"contents", "issues", "metadata", "organization_projects", "pull_requests"} {
+	for _, p := range []string{"contents", "issues", "metadata", "organization_projects", "pull_requests", "repository_advisories"} {
 		if !slices.Contains(s.Missing, p) {
 			perms[p] = "read"
 		}
@@ -267,6 +269,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			perm = "metadata"
 		} else if slices.Contains([]string{"issues", "labels", "milestones"}, parts[3]) {
 			perm = "issues"
+		} else if parts[3] == "security-advisories" {
+			perm = "repository_advisories"
 		}
 		if x == nil || (!s.may(bearer, perm, x) && !(perm == "metadata" && (s.may(bearer, "contents", x) || s.may(bearer, "issues", x)))) {
 			no(http.StatusNotFound, "Not Found")
@@ -284,6 +288,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch {
+		case rest == "security-advisories":
+			reply(w, http.StatusOK, s.advisories(x))
 		case rest == "":
 			reply(w, http.StatusOK, s.json(x))
 		case rest == "branches":

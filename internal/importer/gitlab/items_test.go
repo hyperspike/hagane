@@ -75,7 +75,7 @@ func TestTalk(t *testing.T) {
 			"position_type":"text","old_line":null,"new_line":9,"line_range":{"start":{"new_line":6}}}},{"id":8,"body":"yes","confidential":false,"position":{"new_path":"b","new_line":9}}]},
 		{"notes":[{"id":9,"internal":false,"position":{"old_path":"a","new_path":"a","position_type":"text","old_line":4,"new_line":null}}]},
 		{"notes":[{"id":10,"internal":false,"position":{"new_path":"c.png","position_type":"image"}}]}]`})
-	k, err := r.Talk(t.Context(), Key{true, 8})
+	k, err := r.Talk(t.Context(), Key{Merge: true, IID: 8})
 	// Internal notes, an answer to one and one that doesn't say come as
 	// confidential comments.
 	var plain, secret []string

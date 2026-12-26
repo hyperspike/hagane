@@ -70,7 +70,9 @@ func (s *Server) gitlabRedirect(enterprise string) string {
 	return s.baseURL + "/enterprises/" + url.PathEscape(enterprise) + "/settings/imports/gitlab"
 }
 
-func flowAAD(hash []byte) string { return secrets.AAD("import_app_flows", "secret", hex.EncodeToString(hash)) }
+func flowAAD(hash []byte) string {
+	return secrets.AAD("import_app_flows", "secret", hex.EncodeToString(hash))
+}
 
 func (s *Server) StartGitlabOauth(ctx context.Context, req api.StartGitlabOauthRequestObject) (api.StartGitlabOauthResponseObject, error) {
 	eid, err := enterpriseID(ctx, req.Enterprise)

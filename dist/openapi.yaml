@@ -39633,6 +39633,9 @@ components:
           allOf:
             - $ref: '#/components/schemas/Visibility'
           description: private by default.
+        epics:
+          type: boolean
+          description: 'GitLab only: this repo takes the epics of its project''s group, as issues of type Epic numbered after its own, with their child epics and issues as sub-issues. One repo of an import for each group. Epics come only from a group whose plan has them (Premium and Ultimate), without their comments.'
     UpdateImport:
       type: object
       minProperties: 1

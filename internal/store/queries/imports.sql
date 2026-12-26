@@ -241,7 +241,16 @@ SELECT l.ord::bigint AS ord, l.own::boolean AS own, l.name::text AS name, l.numb
 FROM hagane_import_lookup(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(sources)::text[], sqlc.arg(merges)::boolean[], sqlc.arg(iids)::bigint[]) l;
 
 -- name: ImportWas :many
-SELECT w.merge::boolean AS merge, w.iid::bigint AS iid FROM hagane_import_was(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(number)::bigint) w;
+SELECT w.merge::boolean AS merge, w.iid::bigint AS iid, w.epic::boolean AS epic
+FROM hagane_import_was(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(number)::bigint) w;
+
+-- GitLab's epics (00203).
+
+-- name: ImportTakesEpics :one
+SELECT hagane_import_takes_epics(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::boolean AS takes;
+
+-- name: ImportEpics :many
+SELECT e.iid::bigint AS iid, e.number::bigint AS number FROM hagane_import_epics(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid) e;
 
 -- name: ImportByID :many
 SELECT b.source_id::text AS source_id, b.number::bigint AS number FROM hagane_import_by_id(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(ids)::text[]) b;
@@ -301,3 +310,11 @@ SELECT hagane_import_tallied(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid)::jsonb A
 
 -- name: ImportTally :one
 SELECT hagane_import_tally(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(key)::text, sqlc.arg(counts)::jsonb, sqlc.arg(now)::timestamptz)::boolean AS held;
+
+-- GitHub's security advisories (00204).
+
+-- name: ImportSpare :many
+SELECT s.source_id::text AS source_id, s.number::bigint AS number FROM hagane_import_spare(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(ids)::text[]) s;
+
+-- name: ImportAdvisory :one
+SELECT hagane_import_advisory(sqlc.arg(id)::uuid, sqlc.arg(lease)::uuid, sqlc.arg(number)::bigint)::text AS source_id;

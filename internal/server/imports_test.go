@@ -304,8 +304,8 @@ func TestImport(t *testing.T) {
 	h.work()
 	i := get(id)
 	rs := *i.Repos
-	if i.State != client.ImportStatePlanned || !slices.Equal(notes(rs[0]), []string{"warning wider", "info lfs", "warning workflows", "info brings", "info planning", "info leaves"}) ||
-		!slices.Equal(notes(rs[1]), []string{"error name_taken", "info brings", "info planning", "info leaves"}) {
+	if i.State != client.ImportStatePlanned || !slices.Equal(notes(rs[0]), []string{"warning wider", "info lfs", "warning workflows", "info brings", "info planning", "info leaves", "info advisories"}) ||
+		!slices.Equal(notes(rs[1]), []string{"error name_taken", "info brings", "info planning", "info leaves", "info advisories"}) {
 		t.Fatalf("plan: %s %v %v", i.State, notes(rs[0]), notes(rs[1]))
 	}
 	if n := count(`SELECT count(*) FROM repos WHERE importing`); n != 0 {
