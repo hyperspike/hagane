@@ -12,6 +12,10 @@ RETURNING *;
 -- written yet has no id.
 SELECT hagane_request_sees_confidential(sqlc.arg(repo_id)::uuid, sqlc.narg(id)::uuid, sqlc.narg(author_id)::uuid, sqlc.narg(on_behalf_of)::uuid)::boolean AS sees;
 
+-- name: SeesConfidentialComment :one
+-- Whether the caller would see a confidential comment they write.
+SELECT hagane_request_sees_confidential_comment(sqlc.arg(repo_id)::uuid, sqlc.narg(author_id)::uuid, sqlc.narg(on_behalf_of)::uuid)::boolean AS sees;
+
 -- name: HideIssueEvents :exec
 SELECT hagane_hide_issue_events(sqlc.arg(id)::uuid);
 
@@ -136,8 +140,8 @@ ORDER BY t.at, t.pos
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
 -- name: CreateComment :one
-INSERT INTO issue_comments (issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at)
-VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.narg(author_id), sqlc.narg(on_behalf_of), sqlc.arg(body), sqlc.arg(at), sqlc.arg(at))
+INSERT INTO issue_comments (issue_id, repo_id, author_id, on_behalf_of, body, confidential, created_at, updated_at)
+VALUES (sqlc.arg(issue_id), sqlc.arg(repo_id), sqlc.narg(author_id), sqlc.narg(on_behalf_of), sqlc.arg(body), sqlc.arg(confidential), sqlc.arg(at), sqlc.arg(at))
 RETURNING *;
 
 -- name: GetComment :one

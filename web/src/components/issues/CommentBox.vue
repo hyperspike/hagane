@@ -10,6 +10,7 @@ import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
 import { nameOf } from "@/lib/byline";
 import Reactions from "./Reactions.vue";
+import ConfidentialTag from "./ConfidentialTag.vue";
 
 const props = defineProps<{
   id: string;
@@ -24,6 +25,8 @@ const props = defineProps<{
   canReact: boolean;
   badge?: string;
   busy?: boolean;
+  /** A confidential comment: marked so that nobody quotes it in public. */
+  confidential?: boolean;
 }>();
 const emit = defineEmits<{ save: [body: string]; remove: []; react: [content: ReactionContent, on: boolean] }>();
 const editing = ref(false);
@@ -40,7 +43,7 @@ function save() {
 </script>
 
 <template>
-  <article :id="id" class="comment box">
+  <article :id="id" class="comment box" :class="{ internal: confidential }">
     <header class="box-header head">
       <Avatar :name="nameOf(author)" :src="author.avatar_url" :size="20" />
       <Byline :who="author" />
@@ -48,6 +51,7 @@ function save() {
       <span v-if="author.on_behalf_of" class="muted small">for {{ author.on_behalf_of }}</span>
       <span class="muted small"><RelTime :at="at" /><template v-if="edited"> · edited</template></span>
       <span v-if="badge" class="tag tag-outline">{{ badge }}</span>
+      <ConfidentialTag v-if="confidential" comment />
       <span class="spacer" />
       <template v-if="!editing">
         <button v-if="canEdit" type="button" class="btn btn-small" @click="edit">Edit</button>
@@ -78,6 +82,9 @@ function save() {
 </template>
 
 <style scoped>
+.internal {
+  border-color: var(--color-attention-text);
+}
 .head {
   gap: var(--space-2);
   flex-wrap: wrap;

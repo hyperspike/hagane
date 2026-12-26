@@ -10521,10 +10521,13 @@ type IssueComment struct {
 	Body string `json:"body"`
 
 	// BodyHtml The body as sanitized HTML; only with render=html.
-	BodyHtml  *string            `json:"body_html,omitempty"`
-	CreatedAt time.Time          `json:"created_at"`
-	EditedAt  *time.Time         `json:"edited_at"`
-	Id        openapi_types.UUID `json:"id"`
+	BodyHtml *string `json:"body_html,omitempty"`
+
+	// Confidential Only its author and those with repo.issues.confidential.read see it; the issue's author and assignees do not, unless they wrote it. GitLab calls it an internal note. Once set, it stays.
+	Confidential bool               `json:"confidential"`
+	CreatedAt    time.Time          `json:"created_at"`
+	EditedAt     *time.Time         `json:"edited_at"`
+	Id           openapi_types.UUID `json:"id"`
 
 	// Reactions How many of each reaction, and which of them the caller gave.
 	Reactions Reactions `json:"reactions"`
@@ -10538,6 +10541,9 @@ type IssueComment struct {
 // IssueCommentBody defines model for IssueCommentBody.
 type IssueCommentBody struct {
 	Body string `json:"body"`
+
+	// Confidential Write it as confidential. Anyone who may comment may; a token needs issues:confidential. Only when it is written: an edit that names it must give what it is.
+	Confidential *bool `json:"confidential,omitempty"`
 }
 
 // IssueCommentPage defines model for IssueCommentPage.
@@ -24483,7 +24489,7 @@ type ClientInterface interface {
 
 	// CreateIssueCommentWithBody Comment on an issue
 	//
-	// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+	// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -24492,7 +24498,7 @@ type ClientInterface interface {
 
 	// CreateIssueComment Comment on an issue
 	//
-	// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+	// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -24508,7 +24514,7 @@ type ClientInterface interface {
 
 	// UpdateIssueCommentWithBody Edit a comment
 	//
-	// Its author (while the issue is unlocked) or a triager.
+	// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -24517,7 +24523,7 @@ type ClientInterface interface {
 
 	// UpdateIssueComment Edit a comment
 	//
-	// Its author (while the issue is unlocked) or a triager.
+	// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -38624,7 +38630,7 @@ func (c *Client) ListIssueComments(ctx context.Context, owner OwnerParam, repo R
 
 // CreateIssueCommentWithBody Comment on an issue
 //
-// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 //
 // Takes any type of body and a specified content type.
 //
@@ -38643,7 +38649,7 @@ func (c *Client) CreateIssueCommentWithBody(ctx context.Context, owner OwnerPara
 
 // CreateIssueComment Comment on an issue
 //
-// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -38679,7 +38685,7 @@ func (c *Client) DeleteIssueComment(ctx context.Context, owner OwnerParam, repo 
 
 // UpdateIssueCommentWithBody Edit a comment
 //
-// Its author (while the issue is unlocked) or a triager.
+// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 //
 // Takes any type of body and a specified content type.
 //
@@ -38698,7 +38704,7 @@ func (c *Client) UpdateIssueCommentWithBody(ctx context.Context, owner OwnerPara
 
 // UpdateIssueComment Edit a comment
 //
-// Its author (while the issue is unlocked) or a triager.
+// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -89001,7 +89007,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateIssueCommentWithBodyWithResponse Comment on an issue
 	//
-	// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+	// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -89010,7 +89016,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateIssueCommentWithResponse Comment on an issue
 	//
-	// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+	// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -89028,7 +89034,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateIssueCommentWithBodyWithResponse Edit a comment
 	//
-	// Its author (while the issue is unlocked) or a triager.
+	// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -89037,7 +89043,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateIssueCommentWithResponse Edit a comment
 	//
-	// Its author (while the issue is unlocked) or a triager.
+	// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -142142,7 +142148,7 @@ func (c *ClientWithResponses) ListIssueCommentsWithResponse(ctx context.Context,
 
 // CreateIssueCommentWithBodyWithResponse Comment on an issue
 //
-// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -142157,7 +142163,7 @@ func (c *ClientWithResponses) CreateIssueCommentWithBodyWithResponse(ctx context
 
 // CreateIssueCommentWithResponse Comment on an issue
 //
-// 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+// 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -142187,7 +142193,7 @@ func (c *ClientWithResponses) DeleteIssueCommentWithResponse(ctx context.Context
 
 // UpdateIssueCommentWithBodyWithResponse Edit a comment
 //
-// Its author (while the issue is unlocked) or a triager.
+// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -142202,7 +142208,7 @@ func (c *ClientWithResponses) UpdateIssueCommentWithBodyWithResponse(ctx context
 
 // UpdateIssueCommentWithResponse Edit a comment
 //
-// Its author (while the issue is unlocked) or a triager.
+// Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

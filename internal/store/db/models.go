@@ -1074,6 +1074,7 @@ type IssueComment struct {
 	DeletedBy      *uuid.UUID
 	Pos            int64
 	ImportAuthorID *uuid.UUID
+	Confidential   bool
 }
 
 type IssueEvent struct {

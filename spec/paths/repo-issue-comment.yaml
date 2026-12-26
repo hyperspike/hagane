@@ -7,7 +7,7 @@ patch:
   operationId: updateIssueComment
   summary: Edit a comment
   description: |
-    Its author (while the issue is unlocked) or a triager.
+    Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
   tags: [issues]
   x-permission: repo.issues.create
   x-surface: both

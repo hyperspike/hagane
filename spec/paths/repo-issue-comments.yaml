@@ -28,7 +28,7 @@ post:
   operationId: createIssueComment
   summary: Comment on an issue
   description: |
-    409 locked on a locked issue, unless you can triage; archived on an archived repo.
+    409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
   tags: [issues]
   x-permission: repo.issues.create
   x-surface: both

@@ -369,6 +369,7 @@ func TestConfidentialNotifications(t *testing.T) {
 // here fails TestConfidentialFunctions: make the check, or say why not.
 var checkedFunctions = map[string]string{
 	"hagane_sees_issue":              "checks",
+	"hagane_sees_comment":            "checks",
 	"hagane_create_agent_task":       "checks",
 	"hagane_agent_tasks":             "checks",
 	"hagane_agent_task_trigger":      "checks",

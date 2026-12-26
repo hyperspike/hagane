@@ -100,8 +100,9 @@ type agentTaskPayload struct {
 		Number int64 `json:"number"`
 	} `json:"pull"`
 	Comment *struct {
-		ID   uuid.UUID `json:"id"`
-		Body string    `json:"body"`
+		ID           uuid.UUID `json:"id"`
+		Body         string    `json:"body"`
+		Confidential bool      `json:"confidential"`
 	} `json:"comment"`
 	Review *struct {
 		ID   uuid.UUID `json:"id"`
@@ -163,7 +164,9 @@ func (s *Server) agentTaskTrigger(ctx context.Context, qs *db.Queries, ev db.Age
 		_, err := qs.AgentTaskUntrigger(ctx, u)
 		return true, err
 	case "issue_comment.created":
-		if p.Comment == nil {
+		// A confidential comment starts nothing: its text would be the
+		// task's prompt, which the task's readers see.
+		if p.Comment == nil || p.Comment.Confidential {
 			return false, nil
 		}
 		arg.Prompt, arg.SourceID = p.Comment.Body, &p.Comment.ID

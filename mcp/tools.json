@@ -2725,7 +2725,7 @@
   {
     "name": "create_issue_comment",
     "title": "Comment on an issue",
-    "description": "Comment on an issue. 409 locked on a locked issue, unless you can triage; archived on an archived repo.",
+    "description": "Comment on an issue. 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2735,6 +2735,10 @@
               "maxLength": 65536,
               "minLength": 1,
               "type": "string"
+            },
+            "confidential": {
+              "description": "Write it as confidential. Anyone who may comment may; a token needs issues:confidential. Only when it is written: an edit that names it must give what it is.",
+              "type": "boolean"
             }
           },
           "required": [
@@ -22443,7 +22447,7 @@
   {
     "name": "update_issue_comment",
     "title": "Edit a comment",
-    "description": "Edit a comment. Its author (while the issue is unlocked) or a triager.",
+    "description": "Edit a comment. Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -22453,6 +22457,10 @@
               "maxLength": 65536,
               "minLength": 1,
               "type": "string"
+            },
+            "confidential": {
+              "description": "Write it as confidential. Anyone who may comment may; a token needs issues:confidential. Only when it is written: an edit that names it must give what it is.",
+              "type": "boolean"
             }
           },
           "required": [

@@ -39,7 +39,7 @@ func (s *Server) commentsAPI(ctx context.Context, sc scope, issue db.Issue, cs [
 	for _, c := range cs {
 		cid := c.ID
 		a := api.IssueComment{Id: c.ID, Body: c.Body, Author: bylineOf(by, c.AuthorID, c.ImportAuthorID), Reactions: reactionsOf(rrows, issue.ID, &cid),
-			CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+			Confidential: c.Confidential, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
 		if c.EditedAt != nil {
 			a.EditedAt = *c.EditedAt
 		}
@@ -64,7 +64,7 @@ func commentEvent(ctx context.Context, typ string, i db.Issue, c api.IssueCommen
 	if changes != nil {
 		p["changes"] = changes
 	}
-	emit(ctx, typ, issuePerm(i.Confidential), p)
+	emit(ctx, typ, issuePerm(i.Confidential || c.Confidential), p)
 }
 
 func (s *Server) getComment(ctx context.Context, i db.Issue, id uuid.UUID) (db.IssueComment, error) {
@@ -119,8 +119,18 @@ func (s *Server) CreateIssueComment(ctx context.Context, req api.CreateIssueComm
 		return nil, problem(http.StatusBadRequest, "invalid_request", "The comment is blank.")
 	}
 	actor, behalf := sc.actor()
+	conf := req.Body.Confidential != nil && *req.Body.Confidential
+	if conf {
+		sees, err := q(ctx).SeesConfidentialComment(ctx, db.SeesConfidentialCommentParams{RepoID: sc.rid, AuthorID: actor, OnBehalfOf: behalf})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if !sees {
+			return nil, problem(http.StatusForbidden, "forbidden", "You couldn't see the comment once it is confidential: a token must name issues:confidential.")
+		}
+	}
 	c, err := q(ctx).CreateComment(ctx, db.CreateCommentParams{IssueID: i.ID, RepoID: sc.rid, AuthorID: actor, OnBehalfOf: behalf,
-		Body: req.Body.Body, At: s.now()})
+		Body: req.Body.Body, Confidential: conf, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -162,6 +172,9 @@ func (s *Server) UpdateIssueComment(ctx context.Context, req api.UpdateIssueComm
 	}
 	if strings.TrimSpace(req.Body.Body) == "" {
 		return nil, problem(http.StatusBadRequest, "invalid_request", "The comment is blank.")
+	}
+	if req.Body.Confidential != nil && *req.Body.Confidential != c.Confidential {
+		return nil, problem(http.StatusBadRequest, "invalid_request", "Whether a comment is confidential is set when it is written, and stays.")
 	}
 	from := c.Body
 	if req.Body.Body != from {
@@ -207,7 +220,7 @@ func (s *Server) DeleteIssueComment(ctx context.Context, req api.DeleteIssueComm
 		return nil, internalError(err)
 	}
 	issueAudited(ctx, i, map[string]any{"comment": c.ID})
-	emit(ctx, "issue_comment.deleted", issuePerm(i.Confidential), map[string]any{
+	emit(ctx, "issue_comment.deleted", issuePerm(i.Confidential || c.Confidential), map[string]any{
 		"issue": map[string]any{"id": i.ID, "number": i.Number, "title": i.Title}, "comment": map[string]any{"id": c.ID}})
 	return api.DeleteIssueComment204Response{}, nil
 }

@@ -115,7 +115,7 @@ func (q *Queries) ChangeEvent(ctx context.Context, arg ChangeEventParams) error 
 }
 
 const commentsByID = `-- name: CommentsByID :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id FROM issue_comments WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id, confidential FROM issue_comments WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 func (q *Queries) CommentsByID(ctx context.Context, ids []uuid.UUID) ([]IssueComment, error) {
@@ -141,6 +141,7 @@ func (q *Queries) CommentsByID(ctx context.Context, ids []uuid.UUID) ([]IssueCom
 			&i.DeletedBy,
 			&i.Pos,
 			&i.ImportAuthorID,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}
@@ -219,18 +220,19 @@ func (q *Queries) CountIssues(ctx context.Context, arg CountIssuesParams) (int32
 }
 
 const createComment = `-- name: CreateComment :one
-INSERT INTO issue_comments (issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id
+INSERT INTO issue_comments (issue_id, repo_id, author_id, on_behalf_of, body, confidential, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id, confidential
 `
 
 type CreateCommentParams struct {
-	IssueID    uuid.UUID
-	RepoID     uuid.UUID
-	AuthorID   *uuid.UUID
-	OnBehalfOf *uuid.UUID
-	Body       string
-	At         time.Time
+	IssueID      uuid.UUID
+	RepoID       uuid.UUID
+	AuthorID     *uuid.UUID
+	OnBehalfOf   *uuid.UUID
+	Body         string
+	Confidential bool
+	At           time.Time
 }
 
 func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (IssueComment, error) {
@@ -240,6 +242,7 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (I
 		arg.AuthorID,
 		arg.OnBehalfOf,
 		arg.Body,
+		arg.Confidential,
 		arg.At,
 	)
 	var i IssueComment
@@ -257,6 +260,7 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (I
 		&i.DeletedBy,
 		&i.Pos,
 		&i.ImportAuthorID,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -467,7 +471,7 @@ func (q *Queries) DeleteMilestone(ctx context.Context, arg DeleteMilestoneParams
 }
 
 const getComment = `-- name: GetComment :one
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id FROM issue_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id, confidential FROM issue_comments WHERE id = $1 AND issue_id = $2 AND deleted_at IS NULL
 `
 
 type GetCommentParams struct {
@@ -492,6 +496,7 @@ func (q *Queries) GetComment(ctx context.Context, arg GetCommentParams) (IssueCo
 		&i.DeletedBy,
 		&i.Pos,
 		&i.ImportAuthorID,
+		&i.Confidential,
 	)
 	return i, err
 }
@@ -897,7 +902,7 @@ func (q *Queries) LabelsByName(ctx context.Context, arg LabelsByNameParams) ([]L
 }
 
 const listComments = `-- name: ListComments :many
-SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id FROM issue_comments WHERE issue_id = $1 AND deleted_at IS NULL
+SELECT id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id, confidential FROM issue_comments WHERE issue_id = $1 AND deleted_at IS NULL
 ORDER BY created_at, pos LIMIT $3 OFFSET $2
 `
 
@@ -930,6 +935,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]I
 			&i.DeletedBy,
 			&i.Pos,
 			&i.ImportAuthorID,
+			&i.Confidential,
 		); err != nil {
 			return nil, err
 		}
@@ -1485,6 +1491,24 @@ func (q *Queries) SeesConfidential(ctx context.Context, arg SeesConfidentialPara
 	return sees, err
 }
 
+const seesConfidentialComment = `-- name: SeesConfidentialComment :one
+SELECT hagane_request_sees_confidential_comment($1::uuid, $2::uuid, $3::uuid)::boolean AS sees
+`
+
+type SeesConfidentialCommentParams struct {
+	RepoID     uuid.UUID
+	AuthorID   *uuid.UUID
+	OnBehalfOf *uuid.UUID
+}
+
+// Whether the caller would see a confidential comment they write.
+func (q *Queries) SeesConfidentialComment(ctx context.Context, arg SeesConfidentialCommentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, seesConfidentialComment, arg.RepoID, arg.AuthorID, arg.OnBehalfOf)
+	var sees bool
+	err := row.Scan(&sees)
+	return sees, err
+}
+
 const touchIssue = `-- name: TouchIssue :exec
 UPDATE issues SET updated_at = $1 WHERE id = $2
 `
@@ -1502,7 +1526,7 @@ func (q *Queries) TouchIssue(ctx context.Context, arg TouchIssueParams) error {
 const updateComment = `-- name: UpdateComment :one
 UPDATE issue_comments SET body = $1, edited_at = $2::timestamptz, updated_at = $2::timestamptz
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id
+RETURNING id, issue_id, repo_id, author_id, on_behalf_of, body, created_at, updated_at, edited_at, deleted_at, deleted_by, pos, import_author_id, confidential
 `
 
 type UpdateCommentParams struct {
@@ -1528,6 +1552,7 @@ func (q *Queries) UpdateComment(ctx context.Context, arg UpdateCommentParams) (I
 		&i.DeletedBy,
 		&i.Pos,
 		&i.ImportAuthorID,
+		&i.Confidential,
 	)
 	return i, err
 }

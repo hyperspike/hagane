@@ -1,6 +1,6 @@
 # Confidential issues
 
-*Design, 2026-12-23. P1 and P2 are on main (migration 00104); P3 isn't built. Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
+*Design, 2026-12-23. P1 and P2 are on main (migration 00104); P3, confidential comments, is migration 00193 (2026-12-26). Dan decided the same day that it is a flag on an issue, as in GitLab, and that [importers](importers.md) depend on it.*
 
 A confidential issue is an ordinary issue that only some of the repo's readers can see. It is for a security report, a customer's data, or anything else that shouldn't be public while it is being worked on. A comment on an ordinary issue can be confidential too: GitLab calls that an internal note.
 
@@ -54,7 +54,7 @@ One SQL function, `hagane_sees_confidential`, says whether someone may see an is
 - the search by meaning filters its candidates the same way, before counting;
 - **confidential comments aren't indexed** in v1, because the index joins an issue's comments into one text.
 
-**Counts.** Open issues, a milestone's progress and a label's use are counted under row policies, so each viewer gets their own numbers. `issues.comments` is a stored count that everyone sees: it counts ordinary comments only, and confidential ones get a count of their own.
+**Counts.** Open issues, a milestone's progress and a label's use are counted under row policies, so each viewer gets their own numbers. `issues.comments` is a stored count that everyone sees: it counts ordinary comments only. Confidential ones have no stored count; their readers count what the timeline shows them.
 
 ## 3. What goes out
 
@@ -82,9 +82,11 @@ One SQL function, `hagane_sees_confidential`, says whether someone may see an is
 |---|---|---|
 | **P1** | The issue flag: permission, scope, `hagane_sees_issue`, policies, the functions of §2, search, events, webhooks, and both tests | The word test finds nothing, in every operation. Built 2026-12-23 |
 | **P2** | The SPA, and making one confidential or public | Someone without the permission can report one and follow it; publishing one is confirmed with what it shows. Built 2026-12-23 |
-| **P3** | Confidential comments | The word test, with a comment |
+| **P3** | Confidential comments | The word test, with a comment. Built 2026-12-26 (00193) |
 
 P1 is one slice on purpose: the flag mustn't exist on main while something still reads past it. Importing GitLab's issues needs P1, and its internal notes need P3.
+
+**P3 as built (00193).** `issue_comments.confidential`, set when a comment is written and kept by a trigger. `hagane_sees_confidential_comment` decides, for those who hold the permission and the comment's author; the issue's author and assignees aren't among them unless they wrote it. It is used by the comments' and reactions' policies; by references (`hagane_issue_referrers`: a reference from one shows only to those who see it); and by the inbox (`hagane_reads_thread`, for a comment's part). Email of one is link-only (`hagane_email_take`). Search leaves them out, in Postgres and in the word index. Events carry the permission, so webhooks need their setting and Actions never run on one. An agent task isn't started by a mention in one, since its text would become the task's prompt. An import writes GitLab's internal notes as confidential comments, and a sync never makes one public.
 
 **Collaboration's C2** (migration 00103) landed first. It decides who may be told of an issue in one function, `hagane_reads_thread`, which 00104 gives the check.
 

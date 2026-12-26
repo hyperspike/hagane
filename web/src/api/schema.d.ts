@@ -4159,7 +4159,7 @@ export interface paths {
         put?: never;
         /**
          * Comment on an issue
-         * @description 409 locked on a locked issue, unless you can triage; archived on an archived repo.
+         * @description 409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
          */
         post: operations["createIssueComment"];
         delete?: never;
@@ -4193,7 +4193,7 @@ export interface paths {
         head?: never;
         /**
          * Edit a comment
-         * @description Its author (while the issue is unlocked) or a triager.
+         * @description Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
          */
         patch: operations["updateIssueComment"];
         trace?: never;
@@ -15757,6 +15757,8 @@ export interface components {
             id: string;
             /** @description Markdown. */
             body: string;
+            /** @description Only its author and those with repo.issues.confidential.read see it; the issue's author and assignees do not, unless they wrote it. GitLab calls it an internal note. Once set, it stays. */
+            confidential: boolean;
             /** @description The body as sanitized HTML; only with render=html. */
             body_html?: string;
             author: components["schemas"]["PrincipalRef"];
@@ -15778,6 +15780,8 @@ export interface components {
         };
         IssueCommentBody: {
             body: string;
+            /** @description Write it as confidential. Anyone who may comment may; a token needs issues:confidential. Only when it is written: an edit that names it must give what it is. */
+            confidential?: boolean;
         };
         CreateReaction: {
             content: components["schemas"]["ReactionContent"];

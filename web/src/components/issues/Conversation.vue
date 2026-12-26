@@ -48,14 +48,22 @@ const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_p
 const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
 
 const draft = ref("");
+// A confidential comment (00193): set when it is written, and it stays.
+const secret = ref(false);
 const closeAs = ref<CloseReason>("completed");
 async function comment() {
-  await props.t.comment(draft.value);
-  if (!props.t.error) draft.value = "";
+  await props.t.comment(draft.value, secret.value);
+  if (!props.t.error) {
+    draft.value = "";
+    secret.value = false;
+  }
 }
 async function setState(s: "open" | "closed") {
-  await props.t.setState(s, closeAs.value, draft.value);
-  if (!props.t.error) draft.value = "";
+  await props.t.setState(s, closeAs.value, draft.value, secret.value);
+  if (!props.t.error) {
+    draft.value = "";
+    secret.value = false;
+  }
 }
 
 const open = reactive({ labels: false, assignees: false, milestone: false });
@@ -170,6 +178,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           :can-delete="c(item).viewer_can.delete"
           :can-react="t.canReact"
           :badge="same(c(item).author, i.author) ? 'Author' : ''"
+          :confidential="c(item).confidential"
           :busy="t.busy"
           @save="(b) => t.editComment(c(item), b)"
           @remove="t.removeComment(c(item))"
@@ -260,6 +269,16 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           <p v-if="i.confidential" class="small secondary"><Icon name="eye-closed" :size="12" /> Confidential: only those who see this issue see your comment.</p>
           <label for="ic-body" class="sr-only">Comment</label>
           <MarkdownInput id="ic-body" v-model="draft" rows="6" placeholder="Markdown is supported" :disabled="!t.canComment" />
+          <label v-if="t.canComment" class="choice">
+            <input v-model="secret" type="checkbox" />
+            <span
+              ><strong>Confidential</strong>
+              <span class="help"
+                >Only you and people who can read confidential issues here will see this comment{{ i.confidential ? ", not this issue's author or assignees" : "" }}. It
+                stays confidential.</span
+              ></span
+            >
+          </label>
           <div class="form-actions">
             <template v-if="closable && can.close">
               <template v-if="i.state === 'open'">
@@ -277,7 +296,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
               </template>
               <button v-else type="button" class="btn" :disabled="t.busy" @click="setState('open')"><Icon name="issue-reopened" />Reopen</button>
             </template>
-            <button v-if="t.canComment" type="submit" class="btn btn-primary" :disabled="t.busy || !draft.trim()">Comment</button>
+            <button v-if="t.canComment" type="submit" class="btn btn-primary" :disabled="t.busy || !draft.trim()">{{ secret ? "Comment confidentially" : "Comment" }}</button>
           </div>
         </div>
       </form>

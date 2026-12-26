@@ -29,8 +29,8 @@ export interface Thread {
   refresh: () => Promise<void>;
   act: (f: () => Promise<unknown>) => Promise<void>;
   update: (body: Record<string, unknown>) => Promise<void>;
-  comment: (body: string) => Promise<void>;
-  setState: (state: "open" | "closed", reason: CloseReason, comment: string) => Promise<void>;
+  comment: (body: string, confidential?: boolean) => Promise<void>;
+  setState: (state: "open" | "closed", reason: CloseReason, comment: string, confidential?: boolean) => Promise<void>;
   editComment: (c: IssueComment, body: string) => Promise<void>;
   removeComment: (c: IssueComment) => Promise<void>;
   reactIssue: (content: ReactionContent, on: boolean) => Promise<void>;
@@ -97,7 +97,8 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
   const canComment = computed(() => !!i()?.viewer_can.comment && !archived());
 
   const patch = (body: Record<string, unknown>) => callSettled(api.PATCH("/repos/{owner}/{repo}/issues/{number}", { params: { path: at.value }, body }));
-  const post = (body: string) => callSettled(api.POST("/repos/{owner}/{repo}/issues/{number}/comments", { params: { path: at.value }, body: { body } }));
+  const post = (body: string, confidential = false) =>
+    callSettled(api.POST("/repos/{owner}/{repo}/issues/{number}/comments", { params: { path: at.value }, body: confidential ? { body, confidential } : { body } }));
   const cpath = (c: IssueComment) => ({ ...at.value, comment_id: c.id });
 
   const labels = ref<Label[]>([]);
@@ -117,10 +118,10 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
     refresh,
     act,
     update: (body: Record<string, unknown>) => act(() => patch(body)),
-    comment: (body: string) => act(() => post(body)),
-    setState: (state: "open" | "closed", reason: CloseReason, comment: string) =>
+    comment: (body: string, confidential = false) => act(() => post(body, confidential)),
+    setState: (state: "open" | "closed", reason: CloseReason, comment: string, confidential = false) =>
       act(async () => {
-        if (comment.trim()) await post(comment);
+        if (comment.trim()) await post(comment, confidential);
         const r = await patch(state === "closed" ? { state, state_reason: reason } : { state });
         offer.value = r.parent_ready_to_close ?? null;
       }),
