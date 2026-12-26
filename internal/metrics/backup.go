@@ -17,12 +17,16 @@ var (
 		Help: "How much of a database's recent WAL isn't archived yet, as a time; -1 when nothing of it can be restored."}, []string{"database"})
 	backupArchiving = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "backup_archiving",
 		Help: "1 when the database archives its WAL (archive_mode is on and its state could be read), 0 otherwise."}, []string{"database"})
+	backupBaseAge = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "backup_base_age_seconds",
+		Help: "The age of the database's newest base backup, as its catalog lists it; -1 when it lists none or can't be read. Only databases with a catalog (HAGANE_BACKUP_BASE_*)."}, []string{"database"})
+	backupBaseReach = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "backup_base_reach_seconds",
+		Help: "How far back the database's oldest base backup reaches: a restore can't land before it. -1 when there is none."}, []string{"database"})
 	backupArchiveFailed = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "backup_archive_failed",
 		Help: "Failed attempts to archive the database's WAL, as pg_stat_archiver counts them (since its statistics were reset)."}, []string{"database"})
 )
 
 func init() {
-	Registry.MustRegister(backupCuts, backupRestorableAge, backupCutAge, backupWALBehind, backupArchiving, backupArchiveFailed)
+	Registry.MustRegister(backupCuts, backupRestorableAge, backupCutAge, backupWALBehind, backupArchiving, backupArchiveFailed, backupBaseAge, backupBaseReach)
 }
 
 // BackupArchive is one database's archive, for Backup.
@@ -32,6 +36,10 @@ type BackupArchive struct {
 	// Behind is -1 when nothing of it can be restored.
 	Behind time.Duration
 	Failed int64
+	// BaseChecked is true when a catalog lists its base backups: then
+	// BaseAge is the newest's age and BaseReach the oldest's, -1 for none.
+	BaseChecked        bool
+	BaseAge, BaseReach time.Duration
 }
 
 // BackupCut counts a cut.
@@ -54,6 +62,10 @@ func Backup(by map[string]BackupArchive, restorableAge, cutAge time.Duration) {
 		backupArchiving.WithLabelValues(n).Set(on)
 		backupArchiveFailed.WithLabelValues(n).Set(float64(a.Failed))
 		backupWALBehind.WithLabelValues(n).Set(seconds(a.Behind))
+		if a.BaseChecked {
+			backupBaseAge.WithLabelValues(n).Set(seconds(a.BaseAge))
+			backupBaseReach.WithLabelValues(n).Set(seconds(a.BaseReach))
+		}
 	}
 	backupRestorableAge.Set(seconds(restorableAge))
 	backupCutAge.Set(seconds(cutAge))

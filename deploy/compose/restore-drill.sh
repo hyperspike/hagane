@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # The restore drill (docs/design/backup-restore.md §8; make restore-drill):
 # on a stack of its own (the demo's, with docker-compose.drill.yml), it
-#   1. writes probes: an issue with an attachment, a bot with a token, a
-#      push;
+#   1. writes probes: an issue with an attachment, an LFS file, a bot
+#      with a token, a push, and waits for main's code graph;
 #   2. waits for a restorable cut;
-#   3. writes more: a second issue, the bot's token revoked, dave removed
-#      from acme, a push to a new branch;
+#   3. writes more: a second issue, a second LFS file, the bot's token
+#      revoked, dave removed from acme, a push to a new branch and its
+#      graph, and counts the signals since the cut;
 #   4. kills Hagane, saves the tail, restores Postgres (every database:
 #      they share one cluster here) to the cut from a base backup and the
 #      WAL archive, resyncs gitdb, reconciles, and starts Hagane;
-#   5. checks that the first probes are there, the attachment's bytes
-#      too, and the second issue isn't,
+#   5. checks that the first probes are there, the attachment's and LFS
+#      file's bytes too, main's graph at main, and the second issue, LFS
+#      file and branch's graph aren't (the second LFS file's blob waits as
+#      garbage), that the signals since the cut are back, and that the
+#      base backup is listed,
 #      that the next issue's number isn't the second's, that the revoked
 #      token and the removed member stay so, that the audit chain verifies
 #      through the restore record, and that gitdb-admin check --full is
@@ -18,6 +22,7 @@
 # and prints the RPO (the cut to the kill) and the RTO (the kill to the
 # first request served). KEEP=1 leaves the stack up; it's dropped otherwise.
 set -euo pipefail
+shopt -s inherit_errexit # a failure inside $(...) stops the drill too
 cd "$(dirname "$0")"
 
 export HAGANE_DEMO_PORT=${HAGANE_DRILL_PORT:-8095} HAGANE_DEMO_KEYCLOAK_PORT=${HAGANE_DRILL_KEYCLOAK_PORT:-8185} \
@@ -47,6 +52,44 @@ status() {
 	curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer ${3:-tok-alice}" "$API$2"
 }
 sql() { dc exec -T postgres psql -U postgres -d "$1" -tAq -c "$2"; }
+# lfs <operation> <oid> <size>: the batch API's answer for one object.
+lfs() {
+	curl -fsS -u "x:tok-alice" -H 'Accept: application/vnd.git-lfs+json' -H 'Content-Type: application/vnd.git-lfs+json' \
+		-d "{\"operation\":\"$1\",\"transfers\":[\"basic\"],\"objects\":[{\"oid\":\"$2\",\"size\":$3}]}" \
+		"http://127.0.0.1:$HAGANE_DEMO_PORT/acme/widgets.git/info/lfs/objects/batch"
+}
+# lfs_put <text>: uploads text to acme/widgets' LFS, as git-lfs would, and
+# prints its oid.
+lfs_put() {
+	local oid size a href
+	oid=$(printf %s "$1" | shasum -a 256 | cut -d' ' -f1) size=${#1}
+	a=$(lfs upload "$oid" "$size" | jq -c '.objects[0].actions // {}')
+	href=$(echo "$a" | jq -r '.upload.href // empty')
+	[ -n "$href" ] || fail "LFS gave no upload for $oid: $a"
+	# The action's own headers, and alice's token, as git-lfs sends them
+	# unless the action is authenticated.
+	local -a hdr=(-u "x:tok-alice")
+	while IFS= read -r h; do
+		[ -n "$h" ] && hdr+=(-H "$h")
+	done < <(echo "$a" | jq -r '.upload.header // {} | to_entries[] | "\(.key): \(.value)"')
+	printf %s "$1" | curl -fsS -X PUT "${hdr[@]}" --data-binary @- "$href" >/dev/null
+	href=$(echo "$a" | jq -r '.verify.href // empty')
+	if [ -n "$href" ]; then
+		curl -fsS -u "x:tok-alice" -H 'Content-Type: application/vnd.git-lfs+json' -d "{\"oid\":\"$oid\",\"size\":$size}" "$href" >/dev/null
+	fi
+	echo "$oid"
+}
+# lfs_get <oid> <size>: the object's bytes, or nothing when the batch says
+# it isn't there.
+lfs_get() {
+	local href
+	href=$(lfs download "$1" "$2" | jq -r '.objects[0].actions.download.href // empty')
+	[ -z "$href" ] || curl -fsS -u "x:tok-alice" "$href"
+}
+# graph_head <ref>: the commit acme/widgets' graph of a branch is at, if it has one.
+graph_head() {
+	sql codeboard "SELECT coalesce(head_commit, 'none') FROM code_graphs WHERE repo_id = '33333333-3333-4333-8333-333333333333' AND ref = '$1'"
+}
 now() { date +%s; }
 
 # All in a function, so bash reads the whole script before it runs any.
@@ -85,6 +128,14 @@ SQL"
 	git_url="http://$(echo "$gt" | jq -r .username):$(echo "$gt" | jq -r .token)@127.0.0.1:$HAGANE_DEMO_PORT/acme/widgets.git"
 	main_before=$(git ls-remote "$git_url" refs/heads/main | cut -f1)
 	[ -n "$main_before" ] || fail "acme/widgets has no main"
+	lfs1="restore drill: an LFS file from before the cut"
+	oid1=$(lfs_put "$lfs1")
+	[ "$(lfs_get "$oid1" ${#lfs1})" = "$lfs1" ] || fail "the first LFS file doesn't read back"
+	for _ in $(seq 1 60); do
+		[ "$(graph_head main)" = "$main_before" ] && break
+		sleep 2
+	done
+	[ "$(graph_head main)" = "$main_before" ] || fail "main has no code graph at $main_before"
 	written=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 	say "2. waiting for a restorable cut made after them"
@@ -94,7 +145,8 @@ SQL"
 		[ -n "$cut" ] && break
 		sleep 5
 	done
-	[ -n "$cut" ] || fail "no restorable cut within 5 minutes: $(dc exec -T hagane hagane backup status 2>&1 || true)"
+	[ -n "$cut" ] || fail "no restorable cut within 5 minutes: $(dc exec -T hagane sh -c 'export HAGANE_GITDB_FORGE_ID=$(cat /state/forge-id) HAGANE_GITDB_TOKEN=$(cat /state/forge-token)
+		hagane backup status' 2>&1 || true)"
 	cut_at=$(sql hagane "SELECT extract(epoch FROM created_at)::bigint FROM backup_cuts WHERE name = '$cut'")
 	echo "cut $cut"
 
@@ -109,12 +161,24 @@ SQL"
 	git -C "$w" checkout -q FETCH_HEAD
 	git -C "$w" -c user.name=Alice -c user.email=alice@acme.example commit -q --allow-empty -m "Restore drill: after the cut"
 	git -C "$w" push -q "$git_url" HEAD:refs/heads/drill
+	drill_head=$(git -C "$w" rev-parse HEAD)
 	rm -rf "$w"
+	lfs2="restore drill: an LFS file from after the cut"
+	oid2=$(lfs_put "$lfs2")
+	key2=$(sql hagane "SELECT blob_key FROM lfs_objects WHERE oid = '$oid2'")
+	[ -n "$key2" ] || fail "the second LFS file has no blob"
+	for _ in $(seq 1 60); do
+		[ "$(graph_head drill)" = "$drill_head" ] && break
+		sleep 2
+	done
+	[ "$(graph_head drill)" = "$drill_head" ] || fail "the drill branch has no code graph"
 	sleep 12 # past archive_timeout, as a real loss would be some time after
 
 	say "4. the loss, and the restore"
 	dc exec -T hagane sh -c 'touch /drill/hold; pkill -KILL -f "hagane serve"'
 	killed=$(now)
+	signals_after=$(sql hagane_signals "SELECT count(*) FROM signals WHERE recorded_at > to_timestamp($cut_at)")
+	[ "$signals_after" -gt 0 ] || fail "no signal was recorded after the cut"
 	rpo=$((killed - cut_at))
 	dc exec -T hagane sh -c 'export HAGANE_GITDB_FORGE_ID=$(cat /state/forge-id) HAGANE_GITDB_TOKEN=$(cat /state/forge-token)
 		hagane restore save-tail --cut '"$cut"' --out /drill/tail.json'
@@ -140,6 +204,17 @@ SQL"
 	rto=$(($(now) - killed))
 
 	say "5. checks"
+	[ "$(lfs_get "$oid1" ${#lfs1})" = "$lfs1" ] || fail "the LFS file from before the cut is gone"
+	[ -z "$(lfs_get "$oid2" ${#lfs2})" ] || fail "the LFS file from after the cut is back"
+	[ "$(sql hagane "SELECT count(*) FROM blob_garbage WHERE key = '$key2'")" = 1 ] ||
+		fail "the blob of the LFS file from after the cut isn't queued as garbage"
+	[ "$(graph_head main)" = "$main_before" ] || fail "main's code graph isn't at main: $(graph_head main)"
+	[ -z "$(graph_head drill)" ] || fail "the drill branch's code graph is back"
+	n=$(sql hagane_signals "SELECT count(*) FROM signals WHERE recorded_at > to_timestamp($cut_at)")
+	[ "$n" -ge "$signals_after" ] || fail "$n signals since the cut, of $signals_after"
+	st=$(dc exec -T hagane sh -c 'export HAGANE_GITDB_FORGE_ID=$(cat /state/forge-id) HAGANE_GITDB_TOKEN=$(cat /state/forge-token)
+		hagane backup status' 2>&1) || true
+	echo "$st" | grep -Eq '^hagane +[1-9][0-9]* ' || fail "backup status lists no base backup of hagane: $st"
 	[ "$(status GET "/repos/acme/widgets/issues/$issue1")" = 200 ] || fail "issue #$issue1, from before the cut, is gone"
 	[ "$(curl -fsS -H 'Authorization: Bearer tok-alice' "$API/repos/acme/widgets/attachments/$att")" = "restore drill" ] ||
 		fail "the attachment's bytes are gone"

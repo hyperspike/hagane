@@ -19,11 +19,21 @@ GRANT EXECUTE ON FUNCTION pg_catalog.pg_create_restore_point(text) TO <the migra
 GRANT EXECUTE ON FUNCTION pg_catalog.pg_create_restore_point(text) TO gitdb_owner;     -- in gitdb's
 ```
 
+**Where the base backups are listed**, so Hagane can check that one exists. Without it, Hagane sees only the WAL archive, and a cut with no base backup before it would still be called restorable. For each database, `HAGANE_BACKUP_BASE_<DATABASE>` (`HAGANE`, `SIGNALS`, `GRAPH`, `GITDB`) names its catalog:
+
+| Setting | Reads |
+|---|---|
+| `wal-g:s3://bucket/prefix` | WAL-G's backups at `WALG_S3_PREFIX`: the stop sentinel it writes once each base backup is complete |
+| `pgbackrest:s3://bucket/prefix#stanza` | pgBackRest's repository (`repo1-path`): the stanza's `backup.info`, leaving out backups it marked damaged |
+| `archive:s3://bucket/prefix` | a WAL archive of plain files, from an `archive_command` such as `cp` or `aws s3 cp`: the backup history files Postgres archives at the end of every base backup |
+
+Any of them may be `file:///path` instead of `s3://`. Databases sharing a cluster share its catalog: give each of them the same setting. `HAGANE_BACKUP_S3_ENDPOINT`, `HAGANE_BACKUP_S3_PATH_STYLE=1` and `HAGANE_BACKUP_S3_REGION` set up the s3:// ones, or `?endpoint=…&path_style=1&region=…` on one location; `AWS_*` gives the credentials, read-only being enough. gitdb's catalog is its WAL-G bucket. Catalogs are read every 10 minutes.
+
 **The anchor bucket** (`HAGANE_AUDIT_ANCHOR_BUCKET`, under object lock), if you have one: each cut's manifest goes there too. The database's own record of its cuts goes back in time with a restore; the manifest doesn't.
 
 ## Cuts
 
-Every hour, one server makes a **cut**: a restore point named `hagane-<time>` (such as `hagane-20261226T100000Z`) in each of the four databases. A cut is **restorable** once every database's WAL archive has the segment that holds its point. Restoring to a cut means `recovery_target_name = 'hagane-…'` in each database, which is exact and needs no agreement between four clusters' clocks. A restore can also land on any time between cuts (`recovery_target_time`): what bounds the loss is the WAL archive, not the cut interval.
+Every hour, one server makes a **cut**: a restore point named `hagane-<time>` (such as `hagane-20261226T100000Z`) in each of the four databases. A cut is **restorable** once every database's WAL archive has the segment that holds its point, and every database whose catalog Hagane reads has a base backup that ended before it, on its timeline or an earlier one. Restoring to a cut means `recovery_target_name = 'hagane-…'` in each database, which is exact and needs no agreement between four clusters' clocks. A restore can also land on any time between cuts (`recovery_target_time`): what bounds the loss is the WAL archive, not the cut interval.
 
 | Setting | Default | |
 |---|---|---|
@@ -40,7 +50,7 @@ Every hour, one server makes a **cut**: a restore point named `hagane-<time>` (s
 hagane backup status
 ```
 
-It uses `serve`'s settings, prints each database's WAL archive and the cuts inside the window (what each is missing, if anything), and fails unless every database can be restored.
+It uses `serve`'s settings. It prints each database's WAL archive, its base backups (how many, the newest and the oldest, or `unchecked` without a catalog), and the cuts inside the window, with what each is missing, if anything. It fails unless every database can be restored.
 
 | Metric | |
 |---|---|
@@ -49,8 +59,10 @@ It uses `serve`'s settings, prints each database's WAL archive and the cuts insi
 | `hagane_backup_wal_behind_seconds{database}` | how much of each database's WAL isn't archived yet |
 | `hagane_backup_archiving{database}`, `hagane_backup_archive_failed{database}` | whether it archives, and its failed attempts |
 | `hagane_backup_cuts_total{result}` | cuts made, complete or not |
+| `hagane_backup_base_age_seconds{database}` | the age of its newest base backup; -1 when its catalog lists none or can't be read. Only databases with a catalog |
+| `hagane_backup_base_reach_seconds{database}` | the age of its oldest: a restore can't land before it. Below `HAGANE_BACKUP_WINDOW`, the window promises more than the backups keep |
 
-The alerts in `deploy/observability/hagane-rules.yaml` (group `hagane.backup`) page when a database can't be restored or is more than 10 minutes behind, and warn when archiving fails or the newest restorable cut is over 3 hours old.
+The alerts in `deploy/observability/hagane-rules.yaml` (group `hagane.backup`) page when a database can't be restored or is more than 10 minutes behind, and warn when archiving fails, the newest restorable cut is over 3 hours old, or a database's newest base backup is over 36 hours old. A database with no base backup at all can't be restored, which pages.
 
 ## Restoring
 
@@ -122,8 +134,10 @@ make restore-drill
 ```
 
 It brings up a demo stack of its own, writes to it, waits for a cut, writes more, then loses it all: it kills Hagane, saves the tail, and restores Postgres to the cut from a base backup and the WAL archive. It runs `pitr-resync` and reconcile, starts Hagane, and checks what came back and what didn't:
-- the issue, attachment, bot and push from before the cut are back;
-- the issue and branch from after it aren't, and the next issue doesn't reuse the lost one's number;
+- the issue, attachment, LFS file, bot and push from before the cut are back, and main's code graph is at main;
+- the issue, LFS file and branch from after it aren't, the branch's graph is gone, the LFS file's blob waits as garbage, and the next issue doesn't reuse the lost one's number;
+- the signals recorded after the cut are back;
+- `hagane backup status` lists the base backup the restore started from;
 - the token revoked and the member removed after the cut stay so;
 - the audit chain verifies through the restore record;
 - `gitdb-admin check --full` is clean.
@@ -132,4 +146,4 @@ It prints the RPO (the cut to the loss) and the RTO (the loss to the first reque
 
 ## Not yet
 
-- Checking base backups: Hagane sees how far each WAL archive reaches, not whether a base backup older than the cut exists. WAL-G's and pgBackRest's own checks watch that.
+- Checking that a base backup is whole: Hagane reads what the catalog says, not the backup's files. `wal-g backup-verify` or `pgbackrest verify` checks those, and a drill on a copy proves them.

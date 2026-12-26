@@ -189,6 +189,14 @@
 //	                             and gitdb's (default 1h; off for none); its
 //	                             manifest goes to the anchor bucket too
 //	                             (docs/design/backup-restore.md)
+//	HAGANE_BACKUP_BASE_HAGANE    where a database's base backups are listed, so a
+//	HAGANE_BACKUP_BASE_SIGNALS   cut is restorable only with one before it:
+//	HAGANE_BACKUP_BASE_GRAPH     wal-g:<loc>, pgbackrest:<loc>#<stanza>, or
+//	HAGANE_BACKUP_BASE_GITDB     archive:<loc> (a WAL archive of plain files);
+//	                             <loc> is s3://bucket/prefix or file:///path.
+//	                             Unset: that database's are unchecked
+//	HAGANE_BACKUP_S3_ENDPOINT, HAGANE_BACKUP_S3_PATH_STYLE, HAGANE_BACKUP_S3_REGION
+//	                             for s3:// catalogs; AWS_* the credentials
 //	HAGANE_BACKUP_WINDOW         how far back restores reach (default 14d): cuts
 //	                             are kept this long, and deleted blobs too, so
 //	                             a restored database finds what it names

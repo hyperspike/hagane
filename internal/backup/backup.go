@@ -5,9 +5,11 @@
 // A cut is a restore point of one name in each database
 // (pg_create_restore_point), made every Interval by whichever server
 // claims its slot in backup_cuts. It is restorable once every database's
-// WAL archive has the segment that holds its point. The Postgres backups
-// themselves (base backups and WAL archiving) are WAL-G's or pgBackRest's;
-// this package only names points in them and watches how far they reach.
+// WAL archive has the segment that holds its point, and, for each database
+// whose catalog Hagane reads, a base backup ended before it. The Postgres
+// backups themselves (base backups and WAL archiving) are WAL-G's or
+// pgBackRest's; this package only names points in them and watches how
+// far they reach.
 package backup
 
 import (
@@ -17,6 +19,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -141,7 +144,37 @@ type Options struct {
 	// how far back restores reach (DefaultWindow), and so how long cuts
 	// are kept.
 	Interval, Window time.Duration
-	Now              func() time.Time
+	// Catalogs list some databases' base backups, by name. A database
+	// without one is unchecked: its base backups are taken on trust.
+	Catalogs map[string]Catalog
+	// BaseEvery is how often Once reads the catalogs (DefaultBaseEvery).
+	BaseEvery time.Duration
+	Now       func() time.Time
+}
+
+// DefaultBaseEvery is how often the catalogs are read: listing a WAL
+// archive's history files means listing the archive.
+const DefaultBaseEvery = 10 * time.Minute
+
+// Bases is what one database's catalog lists.
+type Bases struct {
+	Catalog string
+	Backups []BaseBackup // oldest first
+	Err     error
+	Read    time.Time
+}
+
+// Newest is the newest base backup, if any.
+func (b Bases) Newest() (BaseBackup, bool) {
+	if len(b.Backups) == 0 {
+		return BaseBackup{}, false
+	}
+	return b.Backups[len(b.Backups)-1], true
+}
+
+// Before says whether a base backup ended before p.
+func (b Bases) Before(p Point) bool {
+	return slices.ContainsFunc(b.Backups, func(bb BaseBackup) bool { return bb.Before(p) })
 }
 
 // Worker makes cuts and checks them, on Hagane's database (pool, as
@@ -149,6 +182,9 @@ type Options struct {
 type Worker struct {
 	pool *pgxpool.Pool
 	o    Options
+
+	mu    sync.Mutex
+	bases map[string]Bases // the catalogs, as last read
 }
 
 // New makes a Worker.
@@ -162,7 +198,10 @@ func New(pool *pgxpool.Pool, o Options) *Worker {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Worker{pool: pool, o: o}
+	if o.BaseEvery <= 0 {
+		o.BaseEvery = DefaultBaseEvery
+	}
+	return &Worker{pool: pool, o: o, bases: map[string]Bases{}}
 }
 
 // Name is the cut's name for slot: the same in every database.
@@ -193,6 +232,8 @@ type Status struct {
 	Archives map[string]Archive
 	// Errors are the databases whose archive couldn't be read.
 	Errors map[string]error
+	// Bases are the base backups of the databases with a catalog.
+	Bases map[string]Bases
 	// RestorableAge is how far behind now a restore of every database
 	// could land (the RPO); ok false when one can't be restored at all.
 	RestorableAge time.Duration
@@ -231,7 +272,7 @@ func (w *Worker) round(ctx context.Context, act bool) (Status, error) {
 	q := db.New(w.pool)
 	now := w.o.Now()
 	slot := now.UTC().Truncate(w.o.Interval)
-	st := Status{Archives: map[string]Archive{}, Errors: map[string]error{}}
+	st := Status{Archives: map[string]Archive{}, Errors: map[string]error{}, Bases: w.readBases(ctx, now, !act)}
 	claimed := false
 	if act {
 		var err error
@@ -319,15 +360,42 @@ func (w *Worker) cut(ctx context.Context, q *db.Queries, slot, now time.Time) (C
 	return c, nil
 }
 
-// archived says whether every database's archive has c's point.
+// archived says whether every database's archive has c's point, and
+// every catalog a base backup ended before it.
 func (w *Worker) archived(st Status, c Cut) bool {
 	for n := range w.o.Databases {
 		a, ok := st.Archives[n]
 		if !ok || !a.Has(c.Points[n].WALFile) {
 			return false
 		}
+		if b, checked := st.Bases[n]; checked && (b.Err != nil || !b.Before(c.Points[n])) {
+			return false
+		}
 	}
 	return true
+}
+
+// readBases reads the catalogs that are due (all of them when fresh), and
+// returns what each last listed.
+func (w *Worker) readBases(ctx context.Context, now time.Time, fresh bool) map[string]Bases {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[string]Bases{}
+	for n, c := range w.o.Catalogs {
+		b, ok := w.bases[n]
+		// An error, or none listed, is read again every round: the first
+		// base backup counts as soon as it's there.
+		if fresh || !ok || now.Sub(b.Read) >= w.o.BaseEvery || b.Err != nil || len(b.Backups) == 0 {
+			bs, err := c.BaseBackups(ctx)
+			b = Bases{Catalog: c.String(), Backups: bs, Err: err, Read: now}
+			if err != nil {
+				slog.ErrorContext(ctx, "backup: base backups", "database", n, "catalog", c.String(), "err", err)
+			}
+			w.bases[n] = b
+		}
+		out[n] = b
+	}
+	return out
 }
 
 func (w *Worker) restorableAge(st Status) (time.Duration, bool) {
@@ -339,6 +407,10 @@ func (w *Worker) restorableAge(st Status) (time.Duration, bool) {
 		}
 		d, ok := a.Behind()
 		if !ok {
+			return 0, false
+		}
+		// With no base backup, nothing can be restored, however much WAL.
+		if b, checked := st.Bases[n]; checked && (b.Err != nil || len(b.Backups) == 0) {
 			return 0, false
 		}
 		worst = max(worst, d)
@@ -355,6 +427,14 @@ func (w *Worker) observe(st Status, now time.Time) {
 			ba.Behind = d
 		} else {
 			ba.Behind = -1
+		}
+		if b, checked := st.Bases[n]; checked {
+			ba.BaseChecked = true
+			ba.BaseAge, ba.BaseReach = -1, -1
+			if nb, ok := b.Newest(); ok && b.Err == nil {
+				ba.BaseAge = max(now.Sub(nb.Finished), 0)
+				ba.BaseReach = max(now.Sub(b.Backups[0].Finished), 0)
+			}
 		}
 		by[n] = ba
 	}

@@ -82,6 +82,33 @@ func backupDatabases(ctx context.Context, pool *pgxpool.Pool, sigs *signals.Stor
 	return dbs, done, nil
 }
 
+// backupCatalogs reads HAGANE_BACKUP_BASE_<DATABASE> (HAGANE, SIGNALS,
+// GRAPH, GITDB): where each database's base backups are listed, as
+// backup.ParseCatalog reads it. HAGANE_BACKUP_S3_ENDPOINT, _PATH_STYLE and
+// _REGION configure s3:// ones; AWS_* the credentials.
+func backupCatalogs(ctx context.Context, dbs map[string]backup.Database) (map[string]backup.Catalog, error) {
+	o := backup.CatalogOptions{Endpoint: os.Getenv("HAGANE_BACKUP_S3_ENDPOINT"),
+		PathStyle: os.Getenv("HAGANE_BACKUP_S3_PATH_STYLE") == "1", Region: os.Getenv("HAGANE_BACKUP_S3_REGION")}
+	out := map[string]backup.Catalog{}
+	for _, n := range []string{backup.Hagane, backup.Signals, backup.Graph, backup.Gitdb} {
+		key := "HAGANE_BACKUP_BASE_" + strings.ToUpper(n)
+		v := os.Getenv(key)
+		if v == "" {
+			continue
+		}
+		if _, ok := dbs[n]; !ok {
+			slog.Warn("backup: a catalog for a database Hagane doesn't cut", "setting", key)
+			continue
+		}
+		c, err := backup.ParseCatalog(ctx, v, o)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		out[n] = c
+	}
+	return out, nil
+}
+
 // runBackups makes and checks cuts (docs/design/backup-restore.md) until
 // ctx ends, unless HAGANE_BACKUP_CUT_INTERVAL is off.
 func runBackups(ctx context.Context, pool *pgxpool.Pool, sigs *signals.Store, git server.Git, anchors backup.Manifests, interval, window time.Duration) error {
@@ -96,9 +123,23 @@ func runBackups(ctx context.Context, pool *pgxpool.Pool, sigs *signals.Store, gi
 	if anchors == nil {
 		slog.Warn("backup: no HAGANE_AUDIT_ANCHOR_BUCKET, so cuts' manifests are kept only in the database")
 	}
+	cats, err := backupCatalogs(ctx, dbs)
+	if err != nil {
+		done()
+		return err
+	}
 	names := slices.Sorted(maps.Keys(dbs))
+	var unchecked []string
+	for _, n := range names {
+		if cats[n] == nil {
+			unchecked = append(unchecked, n)
+		}
+	}
 	slog.Info("backup cuts", "every", interval, "window", window, "databases", strings.Join(names, ","))
-	w := backup.New(pool, backup.Options{Databases: dbs, Manifests: anchors, Interval: interval, Window: window})
+	if len(unchecked) > 0 {
+		slog.Warn("backup: no catalog of base backups (HAGANE_BACKUP_BASE_*), so a cut may be called restorable with no base backup to restore it from", "databases", strings.Join(unchecked, ","))
+	}
+	w := backup.New(pool, backup.Options{Databases: dbs, Manifests: anchors, Interval: interval, Window: window, Catalogs: cats})
 	go func() {
 		defer done()
 		w.Run(ctx)
@@ -143,7 +184,11 @@ func backupCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer done()
-	st, err := backup.New(pool, backup.Options{Databases: dbs, Window: window}).Status(ctx)
+	cats, err := backupCatalogs(ctx, dbs)
+	if err != nil {
+		return err
+	}
+	st, err := backup.New(pool, backup.Options{Databases: dbs, Window: window, Catalogs: cats}).Status(ctx)
 	if err != nil {
 		return err
 	}
@@ -182,8 +227,28 @@ func printBackupStatus(out io.Writer, st backup.Status, names []string, now time
 		_, _ = fmt.Fprintf(out, "\nEvery database can be restored to %s (%s ago).\n",
 			now.Add(-st.RestorableAge).UTC().Format(time.RFC3339), st.RestorableAge.Round(time.Second))
 	} else {
-		_, _ = fmt.Fprintln(out, "\nNot every database can be restored: one isn't archiving its WAL, or couldn't be read.")
+		_, _ = fmt.Fprintln(out, "\nNot every database can be restored: one isn't archiving its WAL, has no base backup, or couldn't be read.")
 	}
+	_, _ = fmt.Fprintln(out)
+	tw = tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "DATABASE\tBASE BACKUPS\tNEWEST\tOLDEST\tCATALOG")
+	for _, n := range names {
+		b, ok := st.Bases[n]
+		switch {
+		case !ok:
+			_, _ = fmt.Fprintf(tw, "%s\tunchecked\t\t\tset HAGANE_BACKUP_BASE_%s\n", n, strings.ToUpper(n))
+		case b.Err != nil:
+			_, _ = fmt.Fprintf(tw, "%s\tunknown: %v\t\t\t%s\n", n, b.Err, b.Catalog)
+		case len(b.Backups) == 0:
+			_, _ = fmt.Fprintf(tw, "%s\tnone\t\t\t%s\n", n, b.Catalog)
+		default:
+			newest, _ := b.Newest()
+			oldest := b.Backups[0]
+			_, _ = fmt.Fprintf(tw, "%s\t%d\t%s (%s ago)\t%s\t%s\n", n, len(b.Backups), newest.Finished.UTC().Format(time.RFC3339),
+				now.Sub(newest.Finished).Round(time.Second), oldest.Finished.UTC().Format(time.RFC3339), b.Catalog)
+		}
+	}
+	_ = tw.Flush()
 	_, _ = fmt.Fprintln(out)
 	tw = tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "CUT\tCOMPLETE\tRESTORABLE\tMISSING")
@@ -198,6 +263,8 @@ func printBackupStatus(out io.Writer, st backup.Status, names []string, now time
 				missing = append(missing, n+": "+p.Error)
 			case c.Restorable == nil && !st.Archives[n].Has(p.WALFile):
 				missing = append(missing, n+": "+p.WALFile+" not archived")
+			case c.Restorable == nil && st.Bases[n].Err == nil && hasBases(st, n) && !st.Bases[n].Before(p):
+				missing = append(missing, n+": no base backup before it")
 			}
 		}
 		restorable := "no"
@@ -211,3 +278,5 @@ func printBackupStatus(out io.Writer, st backup.Status, names []string, now time
 		_, _ = fmt.Fprintln(out, "No cuts inside the window.")
 	}
 }
+
+func hasBases(st backup.Status, n string) bool { _, ok := st.Bases[n]; return ok }

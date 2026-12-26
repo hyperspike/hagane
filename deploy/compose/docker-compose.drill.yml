@@ -12,7 +12,8 @@ services:
       - -c
       - archive_mode=on
       - -c
-      - archive_command=test ! -f /archive/wal/%f && cp %p /archive/wal/%f
+      # Readable by Hagane, which reads the backup history files.
+      - archive_command=test ! -f /archive/wal/%f && cp %p /archive/wal/%f && chmod 644 /archive/wal/%f
       - -c
       - archive_timeout=10s
     volumes: ["pg-data:/var/lib/postgresql", "archive:/archive"]
@@ -38,7 +39,13 @@ services:
         done
     environment:
       HAGANE_BACKUP_CUT_INTERVAL: 1m
-    volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs", "drill:/drill"]
+      # The base backups are the history files Postgres archives with the
+      # WAL: one cluster, so one catalog for all four.
+      HAGANE_BACKUP_BASE_HAGANE: archive:file:///archive/wal
+      HAGANE_BACKUP_BASE_SIGNALS: archive:file:///archive/wal
+      HAGANE_BACKUP_BASE_GRAPH: archive:file:///archive/wal
+      HAGANE_BACKUP_BASE_GITDB: archive:file:///archive/wal
+    volumes: ["state:/state:ro", "authz:/run/hagane", "blobs:/blobs", "drill:/drill", "archive:/archive:ro"]
 
 volumes:
   archive: {}

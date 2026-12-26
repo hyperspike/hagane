@@ -135,7 +135,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "Hagane's databases can't all be restored"
-          description: "A database isn't archiving its WAL (archive_mode off, or nothing archived yet), or its state can't be read. `hagane backup status` says which."
+          description: "A database isn't archiving its WAL (archive_mode off, or nothing archived yet), has no base backup (hagane_backup_base_age_seconds is -1), or its state can't be read. `hagane backup status` says which."
       - alert: HaganeBackupBehind
         expr: max(hagane_backup_restorable_age_seconds) > 600
         for: 10m
@@ -163,3 +163,10 @@ groups:
         annotations:
           summary: "No cut inside the backup window can be restored"
           description: "No cut has a point archived in every database. `hagane backup status` shows why."
+      - alert: HaganeBackupBaseStale
+        expr: max by (database) (hagane_backup_base_age_seconds) > 36 * 3600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The {{ $labels.database }} database's newest base backup is {{ $value | humanizeDuration }} old"
+          description: "Base backups are expected at least nightly. A restore replays all the WAL since the newest, so the RTO grows with its age. WAL-G's or pgBackRest's own schedule and log say why."
