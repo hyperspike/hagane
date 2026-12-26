@@ -309,7 +309,6 @@ import (
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
-	"github.com/hyperspike/hagane/internal/taint"
 	"github.com/hyperspike/hagane/internal/wag"
 	"github.com/hyperspike/hagane/internal/webhook"
 	"github.com/hyperspike/hagane/web"
@@ -986,7 +985,7 @@ func serve(ctx context.Context, args []string) error {
 	wakes := wake.New()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Taint: taint.New(valkeyState)})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}

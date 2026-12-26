@@ -89,6 +89,24 @@ type AgentIssuer struct {
 	CreatedAt    time.Time
 }
 
+type AgentRun struct {
+	Run         string
+	PrincipalID uuid.UUID
+	Untrusted   string
+	UpdatedAt   time.Time
+}
+
+type AgentRunPrivate struct {
+	Run   string
+	Owner uuid.UUID
+	What  string
+}
+
+type AgentRunRepo struct {
+	Run  string
+	Repo uuid.UUID
+}
+
 type AgentTask struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

@@ -127,3 +127,15 @@ SELECT coalesce(hagane_agent_refused(sqlc.arg(principal)::uuid, sqlc.narg(creden
 
 -- name: CredentialRun :one
 SELECT hagane_credential_run(sqlc.arg(id)::uuid)::text AS run;
+
+-- name: TaintEnter :one
+SELECT t.refused::boolean AS refused, t.repos::int AS repos, t.untrusted::text AS untrusted, t.private::jsonb AS private
+FROM hagane_taint_enter(sqlc.arg(run)::text, sqlc.arg(principal)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(lim)::int,
+  sqlc.arg(at)::timestamptz, sqlc.arg(ttl)::interval) AS t;
+
+-- name: TaintMark :exec
+SELECT hagane_taint_mark(sqlc.arg(run)::text, sqlc.arg(principal)::uuid, sqlc.arg(why)::text, sqlc.narg(owner)::uuid,
+  sqlc.arg(what)::text, sqlc.arg(at)::timestamptz);
+
+-- name: TaintSweep :one
+SELECT hagane_taint_sweep(sqlc.arg(before)::timestamptz)::bigint AS swept;

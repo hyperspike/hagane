@@ -172,9 +172,6 @@ type Options struct {
 	Import ImportOptions
 	// Registry is the OCI registry; without its Storage, there's none.
 	Registry RegistryOptions
-	// Taint keeps agents' runs' state for the trust boundary
-	// (security-signals.md §6); without one, a store in this process.
-	Taint *taint.Store
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
 	// Results is the read-through cache; without it, everything is
@@ -210,9 +207,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
-	if s.taint = opts.Taint; s.taint == nil {
-		s.taint = taint.New(nil)
-	}
+	s.taint = taint.New(s.store.Queries(), s.now)
 	s.results = opts.Results
 	s.wake = opts.Wake
 	s.listens = cache.NewLocal(opts.Results, listensKind, maxListens)

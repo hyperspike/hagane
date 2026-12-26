@@ -156,6 +156,10 @@ func (d *detector) step(ctx context.Context) (int, error) {
 	}
 	if now := time.Now(); now.Sub(d.swept) > time.Minute {
 		d.engine.Sweep(d.s.now())
+		// Agents' runs a day unchanged (the trust boundary's, 00189).
+		if _, err := d.s.taint.Sweep(ctx); err != nil {
+			slog.WarnContext(ctx, "trust boundary: sweep old runs", "err", err)
+		}
 		d.swept = now
 	}
 	return len(gs), nil

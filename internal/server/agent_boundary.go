@@ -136,9 +136,9 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 	run := s.runKey(ctx, p, cred)
 	eid, agent := uuid.MustParse(p.Enterprise), uuid.MustParse(p.ID)
 	repo, _ := ctx.Value(repoKey).(*repoRow)
-	repoID := ""
+	repoID := uuid.Nil
 	if repo != nil {
-		repoID = repo.ID
+		repoID = uuid.MustParse(repo.ID)
 	}
 	tbRule, _ := detect.Builtin(ruleTrustBoundary)
 	foRule, _ := detect.Builtin(ruleFanOut)
@@ -151,11 +151,11 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 	if checked && repo != nil && foMode != detect.Off && !foSet.Exclusions[agent] && (cred == nil || len(cred.Repos) == 0) {
 		limit = foRule.ThresholdOf(0, foSet)
 	}
-	st, fanned, err := s.taint.Enter(ctx, run, repoID, limit)
+	st, fanned, err := s.taint.Enter(ctx, run, agent, repoID, limit)
 	if err != nil {
-		// Without the run's state there is nothing to check against;
-		// the call goes on, as a rate limit's does without Valkey.
-		slog.WarnContext(ctx, "trust boundary: read the run's state", "err", err)
+		// Without the run's state there is nothing to check against: the
+		// call is refused, never let through unchecked.
+		return nil, boundaryUnavailable(ctx, err)
 	}
 	digest, body := requestDigest(meta.ID, r, req)
 
@@ -166,7 +166,9 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 		}
 		ctx = context.WithValue(ctx, approvalKey, a)
 		if repo != nil {
-			_, _, _ = s.taint.Enter(ctx, run, repoID, 0) // the approved repo counts from now
+			if _, _, err := s.taint.Enter(ctx, run, agent, repoID, 0); err != nil { // the approved repo counts from now
+				return nil, boundaryUnavailable(ctx, err)
+			}
 		}
 	}
 
@@ -201,17 +203,30 @@ func (s *Server) boundary(ctx context.Context, r *http.Request, req any, meta sp
 
 	resp, err := next(ctx)
 	if err == nil && !write && repo != nil {
-		s.markRead(ctx, run, meta, p, repo, st)
+		// What the read gave the agent is recorded before it has it: a
+		// read that can't be recorded isn't answered.
+		if err := s.markRead(ctx, run, meta, p, repo, st); err != nil {
+			return nil, boundaryUnavailable(ctx, err)
+		}
 	}
 	return resp, err
 }
 
+// boundaryUnavailable is the 503 for a call whose run's state can't be
+// read or written.
+func boundaryUnavailable(ctx context.Context, err error) error {
+	slog.ErrorContext(ctx, "trust boundary: the run's state", "err", err)
+	metrics.SecurityRefused("trust_boundary_unavailable")
+	return problem(http.StatusServiceUnavailable, "trust_boundary_unavailable",
+		"The trust boundary can't read or record this agent run's state just now; try again.")
+}
+
 // markRead adds what a successful read of repo tells the run's state.
-func (s *Server) markRead(ctx context.Context, run string, meta specmeta.Operation, p *Principal, repo *repoRow, st taintState) {
+func (s *Server) markRead(ctx context.Context, run string, meta specmeta.Operation, p *Principal, repo *repoRow, st taintState) error {
 	name := repo.Owner + "/" + repo.Name
-	owner := ""
+	owner := uuid.Nil
 	if _, seen := st.Private[repo.OrgID]; !seen && (repo.Visibility != "public" || secretPerms[meta.Permission]) {
-		owner = repo.OrgID
+		owner = uuid.MustParse(repo.OrgID)
 	}
 	why := ""
 	if meta.Taint == "untrusted" && st.Untrusted == "" {
@@ -223,12 +238,10 @@ func (s *Server) markRead(ctx context.Context, run string, meta specmeta.Operati
 			why = name + " (" + meta.ID + ")"
 		}
 	}
-	if owner == "" && why == "" {
-		return
+	if owner == uuid.Nil && why == "" {
+		return nil
 	}
-	if err := s.taint.Mark(ctx, run, why, owner, name); err != nil {
-		slog.WarnContext(ctx, "trust boundary: mark the run", "err", err)
-	}
+	return s.taint.Mark(ctx, run, uuid.MustParse(p.ID), why, owner, name)
 }
 
 // audience is what a write reaches, and whether that is wider than the

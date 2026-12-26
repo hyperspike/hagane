@@ -145,6 +145,15 @@ func TestTrustBoundary(t *testing.T) {
 	if again, _ := agent.GetRepositoryWithResponse(ctx, "acme", "widgets"); again.StatusCode() != 200 {
 		t.Fatalf("a repo it had: %d", again.StatusCode())
 	}
+	// Fail closed: without the run's state the agent's call is refused,
+	// a read too; bob's calls don't need it.
+	sql(`REVOKE EXECUTE ON FUNCTION hagane_taint_enter(text, uuid, uuid, int, timestamptz, interval) FROM hagane_app`)
+	down, err := agent.GetRepositoryWithResponse(ctx, "acme", "widgets")
+	if err != nil || down.StatusCode() != 503 || code(t, down.Body) != "trust_boundary_unavailable" {
+		t.Fatalf("without the run's state: %v %d %s", err, down.StatusCode(), down.Body)
+	}
+	sql(`GRANT EXECUTE ON FUNCTION hagane_taint_enter(text, uuid, uuid, int, timestamptz, interval) TO hagane_app`)
+
 	// bob's own calls are no agent's.
 	if b, _ := bob.GetRepositoryWithResponse(ctx, "acme", "handbook"); b.StatusCode() != 200 {
 		t.Fatalf("bob: %d", b.StatusCode())

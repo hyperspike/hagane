@@ -1009,3 +1009,81 @@ func (q *Queries) SetSecurityRule(ctx context.Context, arg SetSecurityRuleParams
 	err := row.Scan(&result)
 	return result, err
 }
+
+const taintEnter = `-- name: TaintEnter :one
+SELECT t.refused::boolean AS refused, t.repos::int AS repos, t.untrusted::text AS untrusted, t.private::jsonb AS private
+FROM hagane_taint_enter($1::text, $2::uuid, $3::uuid, $4::int,
+  $5::timestamptz, $6::interval) AS t
+`
+
+type TaintEnterParams struct {
+	Run       string
+	Principal uuid.UUID
+	Repo      *uuid.UUID
+	Lim       int32
+	At        time.Time
+	Ttl       pgtype.Interval
+}
+
+type TaintEnterRow struct {
+	Refused   bool
+	Repos     int32
+	Untrusted string
+	Private   []byte
+}
+
+func (q *Queries) TaintEnter(ctx context.Context, arg TaintEnterParams) (TaintEnterRow, error) {
+	row := q.db.QueryRow(ctx, taintEnter,
+		arg.Run,
+		arg.Principal,
+		arg.Repo,
+		arg.Lim,
+		arg.At,
+		arg.Ttl,
+	)
+	var i TaintEnterRow
+	err := row.Scan(
+		&i.Refused,
+		&i.Repos,
+		&i.Untrusted,
+		&i.Private,
+	)
+	return i, err
+}
+
+const taintMark = `-- name: TaintMark :exec
+SELECT hagane_taint_mark($1::text, $2::uuid, $3::text, $4::uuid,
+  $5::text, $6::timestamptz)
+`
+
+type TaintMarkParams struct {
+	Run       string
+	Principal uuid.UUID
+	Why       string
+	Owner     *uuid.UUID
+	What      string
+	At        time.Time
+}
+
+func (q *Queries) TaintMark(ctx context.Context, arg TaintMarkParams) error {
+	_, err := q.db.Exec(ctx, taintMark,
+		arg.Run,
+		arg.Principal,
+		arg.Why,
+		arg.Owner,
+		arg.What,
+		arg.At,
+	)
+	return err
+}
+
+const taintSweep = `-- name: TaintSweep :one
+SELECT hagane_taint_sweep($1::timestamptz)::bigint AS swept
+`
+
+func (q *Queries) TaintSweep(ctx context.Context, before time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, taintSweep, before)
+	var swept int64
+	err := row.Scan(&swept)
+	return swept, err
+}
