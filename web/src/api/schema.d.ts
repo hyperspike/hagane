@@ -601,6 +601,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/bots/{login}/wag/taint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear the outside agent's trust-boundary taint
+         * @description Forgets what the bot's outside agent has read today: the untrusted
+         *     content, whose non-public data, and how many repos. Its sessions share
+         *     one run for a day, so one session's taint holds them all back until
+         *     this, or until it lapses. The org's owners.
+         */
+        delete: operations["clearBotWagTaint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/bots/{login}/tokens": {
         parameters: {
             query?: never;
@@ -779,6 +806,33 @@ export interface paths {
          * @description Revokes the tokens the outside agent holds as it, at once.
          */
         delete: operations["deleteAgentWag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/agents/{login}/wag/taint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear the outside agent's trust-boundary taint
+         * @description Forgets what the agent's outside agent has read today: the untrusted
+         *     content, whose non-public data, and how many repos. Its sessions share
+         *     one run for a day, so one session's taint holds them all back until
+         *     this, or until it lapses. Its human, or the org's owners.
+         */
+        delete: operations["clearAgentWagTaint"];
         options?: never;
         head?: never;
         patch?: never;
@@ -18384,7 +18438,9 @@ export interface components {
              *     lfs.download, registry.pull, archive.download (a source archive or
              *     release file), api.refused (an API request refused: 401, 403, 429,
              *     or 404 for a repo or org the caller can't see), credential.use (a
-             *     credential used from a new place, or again an hour later).
+             *     credential used from a new place, or again an hour later),
+             *     auth.grant (an outside agent's request for a token by a workload
+             *     authorization grant).
              */
             class: string;
             /** @enum {string} */
@@ -18426,7 +18482,12 @@ export interface components {
              *     ip_not_allowed, token_policy, agent_denied, not_found,
              *     rate_limited), method, operation, org, repo, and for a token that
              *     didn't authenticate token_sha256_prefix (8 hex characters).
-             *     credential.use: network, ua_family, credential_kind. Any class,
+             *     credential.use: network, ua_family, credential_kind. auth.grant:
+             *     issuer, platform, agent_id, workspace, scope, verified (false when
+             *     the signature didn't verify, so the rest is only claimed), and
+             *     for a refusal reason (issuer, aud_tenant, signature, typ, aud,
+             *     time, unbound, binding, jti, replay, resource, scope, policy,
+             *     store) and code (the OAuth error). Any class,
              *     with an ASN database: asn_name, and network_tags (hosting, vpn,
              *     tor).
              */
@@ -18596,7 +18657,7 @@ export interface components {
             credential_id: string;
             run: string;
             source_ip: string;
-            /** @description What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>. */
+            /** @description What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>, issuer:<url>. */
             group: string;
             /** Format: date-time */
             first_at: string;
@@ -18669,8 +18730,11 @@ export interface components {
         /** @enum {string} */
         SecurityRuleMode: "off" | "notify" | "enforce";
         SecurityRuleLimit: {
-            /** @enum {string} */
-            group: "principal" | "credential" | "address" | "repo";
+            /**
+             * @description issuer: an outside agent's grant issuer, for auth.grant signals.
+             * @enum {string}
+             */
+            group: "principal" | "credential" | "address" | "repo" | "issuer";
             /** Format: int64 */
             window_seconds: number;
             threshold: number;
@@ -18695,7 +18759,7 @@ export interface components {
         /** @description Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds. */
         SecurityRuleMatch: {
             /** @description At least one for a custom rule; none for a built-in sequence whose first step is a finding. */
-            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created")[];
+            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created" | "auth.grant")[];
             /** @enum {string} */
             outcome?: "allowed" | "refused" | "error";
             /** @description Each detail key's value must be one of these. */
@@ -18738,8 +18802,11 @@ export interface components {
             learning_seconds?: number;
         };
         SecurityRuleLimitBody: {
-            /** @enum {string} */
-            group: "principal" | "credential" | "address" | "repo";
+            /**
+             * @description issuer: an outside agent's grant issuer, for auth.grant signals.
+             * @enum {string}
+             */
+            group: "principal" | "credential" | "address" | "repo" | "issuer";
             /** Format: int64 */
             window_seconds: number;
             threshold: number;
@@ -19012,15 +19079,15 @@ export interface components {
          *     OCSF 1.3 Detection Finding (class_uid 2004), in batches carrying
          *     X-Hagane-Content: findings (Splunk's sourcetype hagane:finding).
          *     The others are security signals' classes (Signal): credential.use, a
-         *     sign-in from a new place, is an OCSF Authentication event (class_uid
-         *     3002); the rest are API Activity events (class_uid 6003). Each has the
+         *     sign-in from a new place, and auth.grant, an outside agent's token
+         *     request, are OCSF Authentication events (class_uid 3002); the rest are API Activity events (class_uid 6003). Each has the
          *     Signal's detail under unmapped. A batch of signals carries X-Hagane-Content: signals
          *     and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
          *     Signals are sent from when the class is added, a minute or so behind,
          *     and only by a forge with a signals database.
          * @enum {string}
          */
-        AuditStreamClass: "audit" | "git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "security.finding";
+        AuditStreamClass: "audit" | "git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "security.finding" | "auth.grant";
         AuditStream: {
             /** Format: uuid */
             id: string;
@@ -19916,7 +19983,25 @@ export interface components {
             sub?: string;
             /** @description The platform's label for it, as last seen. */
             nickname?: string;
+            taint?: components["schemas"]["WagTaint"];
         };
+        /**
+         * @description What the outside agent's sessions have read today, for the trust
+         *     boundary: all its sessions and renewed tokens share one run, so one
+         *     session's taint holds them all back until it lapses or is cleared.
+         *     Absent when the run is clean.
+         */
+        WagTaint: {
+            /** @description The untrusted content it read first, such as issues:owner/repo. */
+            untrusted: string;
+            /** @description How many owners' non-public data it has read. */
+            owners: number;
+            /**
+             * Format: date-time
+             * @description When the taint lapses, a day after the run last changed.
+             */
+            until: string;
+        } | null;
         /** @description Changing a binding revokes the tokens it had. */
         SetWagBinding: {
             /** @description An issuer the enterprise trusts. */
@@ -21519,6 +21604,30 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    clearBotWagTaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listBotTokens: {
         parameters: {
             query?: never;
@@ -21869,6 +21978,30 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Unbound. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    clearAgentWagTaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
             204: {
                 headers: {
                     [name: string]: unknown;

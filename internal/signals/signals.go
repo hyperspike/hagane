@@ -42,6 +42,10 @@ const (
 	ArchiveDownload = "archive.download" // a source archive or release asset downloaded
 	APIRefused      = "api.refused"      // an API request refused: 401, 403, 429, or a hidden repo's 404
 	CredentialUse   = "credential.use"   // a credential used from a new place, or again an hour later (§3.1)
+	// AuthGrant is a request for a token by a workload authorization grant
+	// (wag.md §4): detail issuer, agent_id, workspace, scope, verified, and
+	// the reason and code of a refusal.
+	AuthGrant = "auth.grant"
 	// From the API's audit records, once the change commits (slice 3):
 	RepoCreated       = "repo.created"       // a repo made
 	RepoExposed       = "repo.exposed"       // a repo made public (detail.how visibility), or a transfer out begun (transfer)
@@ -289,6 +293,27 @@ func (s *Store) SeenBefore(ctx context.Context, eid, credential uuid.UUID, asn i
 			eid, credential, asn, network, at).Scan(&seen)
 	})
 	return seen, err
+}
+
+// GrantSeen says whether a principal (or, with issuer set, an issuer) was
+// granted a token before at, and whether from workspace: what the
+// grant-new-workspace rule compares (wag.md §4). It reads the auth.grant
+// signals the enterprise's retention keeps.
+func (s *Store) GrantSeen(ctx context.Context, eid uuid.UUID, principal *uuid.UUID, issuer, workspace string, at time.Time) (prior, seen bool, err error) {
+	if s == nil {
+		return false, false, nil
+	}
+	err = pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT count(*) > 0, coalesce(bool_or(detail->>'workspace' = $4), false) FROM (
+			SELECT detail FROM signals WHERE enterprise_id = $1 AND class = 'auth.grant' AND outcome = 'allowed' AND at < $5
+			  AND ($2::uuid IS NULL OR principal_id = $2) AND ($3 = '' OR detail->>'issuer' = $3)
+			ORDER BY detail->>'workspace' = $4 DESC LIMIT 1) x`,
+			eid, principal, issuer, workspace, at).Scan(&prior, &seen)
+	})
+	return prior, seen, err
 }
 
 // Use is how one credential of a principal's was used, a day at a time:

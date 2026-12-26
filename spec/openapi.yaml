@@ -191,6 +191,8 @@ paths:
     $ref: paths/org-bot.yaml
   /orgs/{org}/bots/{login}/wag:
     $ref: paths/org-bot-wag.yaml
+  /orgs/{org}/bots/{login}/wag/taint:
+    $ref: paths/org-bot-wag-taint.yaml
   /orgs/{org}/bots/{login}/tokens:
     $ref: paths/org-bot-tokens.yaml
   /orgs/{org}/bots/{login}/tokens/{token_id}:
@@ -205,6 +207,8 @@ paths:
     $ref: paths/org-agent.yaml
   /orgs/{org}/agents/{login}/wag:
     $ref: paths/org-agent-wag.yaml
+  /orgs/{org}/agents/{login}/wag/taint:
+    $ref: paths/org-agent-wag-taint.yaml
   /orgs/{org}/agents/{login}/tokens:
     $ref: paths/org-agent-tokens.yaml
   /orgs/{org}/agents/{login}/tokens/{token_id}:
@@ -3160,6 +3164,8 @@ components:
       $ref: components/wag.yaml#/CreateAgentIssuer
     WagBinding:
       $ref: components/wag.yaml#/WagBinding
+    WagTaint:
+      $ref: components/wag.yaml#/WagTaint
     SetWagBinding:
       $ref: components/wag.yaml#/SetWagBinding
     TrustDomainKey:

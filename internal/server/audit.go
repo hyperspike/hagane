@@ -324,7 +324,8 @@ func streamClasses(cs []api.AuditStreamClass) []string {
 		return nil
 	}
 	out := []string{}
-	for _, c := range []string{"audit", "git.access", "git.refused", "lfs.download", "registry.pull", "archive.download"} {
+	for _, c := range []string{"audit", "git.access", "git.refused", "lfs.download", "registry.pull", "archive.download",
+		"api.refused", "credential.use", "security.finding", "auth.grant"} {
 		if slices.Contains(cs, api.AuditStreamClass(c)) {
 			out = append(out, c)
 		}

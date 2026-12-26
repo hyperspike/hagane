@@ -11,7 +11,7 @@ import (
 
 // Signals go to streams shaped as OCSF 1.3 events (security-signals.md
 // §2.6): API Activity (class 6003) for git access, refusals and downloads,
-// a read in each case, and Authentication (3002) for credential.use. What OCSF has no place for is under unmapped, as
+// a read in each case, and Authentication (3002) for credential.use and auth.grant. What OCSF has no place for is under unmapped, as
 // the API's Signal detail.
 
 const ocsfVersion = "1.3.0"
@@ -49,7 +49,7 @@ func OCSF(g signals.Signal, enterprise string, n Names) map[string]any {
 		},
 		"api": map[string]any{"operation": g.Class, "service": map[string]any{"name": "hagane"}},
 	}
-	if g.Class == signals.CredentialUse {
+	if g.Class == signals.CredentialUse || g.Class == signals.AuthGrant {
 		// A sign-in from a new place (or the hour's first from one): OCSF
 		// Authentication, a logon.
 		delete(e, "api")
@@ -60,6 +60,10 @@ func OCSF(g signals.Signal, enterprise string, n Names) map[string]any {
 		}
 		if k, ok := g.Detail["credential_kind"].(string); ok {
 			e["auth_protocol"] = k
+		}
+		if g.Class == signals.AuthGrant {
+			// RFC 7523's JWT bearer grant, of the WAG profile.
+			e["auth_protocol"] = "wag"
 		}
 	}
 	if g.SourceIP != "" {

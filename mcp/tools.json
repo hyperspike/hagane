@@ -2106,11 +2106,13 @@
                         "type": "boolean"
                       },
                       "group": {
+                        "description": "issuer: an outside agent's grant issuer, for auth.grant signals.",
                         "enum": [
                           "principal",
                           "credential",
                           "address",
-                          "repo"
+                          "repo",
+                          "issuer"
                         ],
                         "type": "string"
                       },
@@ -2174,7 +2176,8 @@
                           "credential.use",
                           "repo.created",
                           "repo.exposed",
-                          "credential.created"
+                          "credential.created",
+                          "auth.grant"
                         ],
                         "type": "string"
                       },
@@ -2296,7 +2299,8 @@
                           "credential.use",
                           "repo.created",
                           "repo.exposed",
-                          "credential.created"
+                          "credential.created",
+                          "auth.grant"
                         ],
                         "type": "string"
                       },
@@ -3257,11 +3261,13 @@
                         "type": "boolean"
                       },
                       "group": {
+                        "description": "issuer: an outside agent's grant issuer, for auth.grant signals.",
                         "enum": [
                           "principal",
                           "credential",
                           "address",
-                          "repo"
+                          "repo",
+                          "issuer"
                         ],
                         "type": "string"
                       },
@@ -3325,7 +3331,8 @@
                           "credential.use",
                           "repo.created",
                           "repo.exposed",
-                          "credential.created"
+                          "credential.created",
+                          "auth.grant"
                         ],
                         "type": "string"
                       },
@@ -3447,7 +3454,8 @@
                           "credential.use",
                           "repo.created",
                           "repo.exposed",
-                          "credential.created"
+                          "credential.created",
+                          "auth.grant"
                         ],
                         "type": "string"
                       },

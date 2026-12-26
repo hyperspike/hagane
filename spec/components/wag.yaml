@@ -44,6 +44,21 @@ WagBinding:
     repositories: {type: array, nullable: true, items: {type: string}, description: 'The repositories it may touch; absent for any.'}
     sub: {type: string, description: 'The platform''s subject, as last seen; shown, never decided on.'}
     nickname: {type: string, description: 'The platform''s label for it, as last seen.'}
+    taint: {$ref: '../openapi.yaml#/components/schemas/WagTaint'}
+WagTaint:
+  type: object
+  nullable: true
+  x-go-type-skip-optional-pointer: false
+  required: [untrusted, owners, until]
+  description: |
+    What the outside agent's sessions have read today, for the trust
+    boundary: all its sessions and renewed tokens share one run, so one
+    session's taint holds them all back until it lapses or is cleared.
+    Absent when the run is clean.
+  properties:
+    untrusted: {type: string, description: 'The untrusted content it read first, such as issues:owner/repo.'}
+    owners: {type: integer, description: 'How many owners'' non-public data it has read.'}
+    until: {type: string, format: date-time, description: 'When the taint lapses, a day after the run last changed.'}
 SetWagBinding:
   type: object
   required: [issuer, agent_id]

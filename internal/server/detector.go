@@ -325,6 +325,26 @@ func (d *detector) Known(ctx context.Context, eid uuid.UUID, rule, group string,
 	if err != nil || known {
 		return known, err
 	}
+	if field == detect.FieldWorkspace {
+		// An outside agent's (or issuer's) first grant is no new
+		// workspace: there's nothing yet to compare it with.
+		var p *uuid.UUID
+		issuer, isIssuer := strings.CutPrefix(group, "issuer:")
+		if !isIssuer {
+			issuer = ""
+		}
+		if id, ok := strings.CutPrefix(group, "principal:"); ok {
+			u, err := uuid.Parse(id)
+			if err != nil {
+				return false, nil
+			}
+			p = &u
+		} else if !isIssuer {
+			return false, nil
+		}
+		prior, seen, err := d.s.sigStore.GrantSeen(ctx, eid, p, issuer, value, before)
+		return !prior || seen, err
+	}
 	if field != detect.FieldASN {
 		return false, nil
 	}
@@ -404,6 +424,9 @@ func (d *detector) respond(ctx context.Context, fid uuid.UUID, h detect.Hit) err
 		switch {
 		case strings.HasPrefix(h.GroupKey, "address:"):
 			id = "ip:" + strings.TrimPrefix(h.GroupKey, "address:")
+		case strings.HasPrefix(h.GroupKey, "issuer:"):
+			// The token endpoint spends its budget by issuer as wag:<iss>.
+			id = "wag:" + strings.TrimPrefix(h.GroupKey, "issuer:")
 		case h.PrincipalID != nil:
 			id = h.PrincipalID.String()
 		default:

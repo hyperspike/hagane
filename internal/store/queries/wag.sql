@@ -53,3 +53,12 @@ FROM hagane_mint_wag(sqlc.arg(principal_id)::uuid, sqlc.arg(issuer_id)::uuid, sq
 
 -- name: WagGC :one
 SELECT hagane_wag_gc(sqlc.arg(at)::timestamptz)::bigint AS removed;
+
+-- ---- slice 3 (00191) ----
+
+-- name: WagTaint :many
+SELECT principal_id::uuid AS principal_id, untrusted::text AS untrusted, owners::int AS owners, updated_at::timestamptz AS updated_at
+FROM hagane_wag_taint(sqlc.arg(principals)::uuid[], sqlc.arg(at)::timestamptz);
+
+-- name: WagClearTaint :one
+SELECT hagane_wag_clear_taint(sqlc.arg(principal_id)::uuid)::text AS problem;

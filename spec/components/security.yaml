@@ -21,7 +21,7 @@ SecurityFinding:
     credential_id: {type: string, description: 'The credential, a uuid; empty for none.'}
     run: {type: string}
     source_ip: {type: string}
-    group: {type: string, description: 'What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>.'}
+    group: {type: string, description: 'What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>, issuer:<url>.'}
     first_at: {type: string, format: date-time}
     last_at: {type: string, format: date-time}
     count: {type: integer, format: int64}
@@ -96,7 +96,7 @@ SecurityRuleLimit:
   type: object
   required: [group, window_seconds, threshold, default_threshold, anonymous, response]
   properties:
-    group: {type: string, enum: [principal, credential, address, repo]}
+    group: {type: string, enum: [principal, credential, address, repo, issuer], description: 'issuer: an outside agent''s grant issuer, for auth.grant signals.'}
     window_seconds: {type: integer, format: int64}
     threshold: {type: integer}
     default_threshold: {type: integer}
@@ -119,9 +119,9 @@ SecurityRuleMatch:
       maxItems: 10
       items:
         type: string
-        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created]
+        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created, auth.grant]
         x-enum-varnames: [MatchGitAccess, MatchGitRefused, MatchLFSDownload, MatchRegistryPull, MatchArchiveDownload, MatchAPIRefused,
-          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated]
+          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated, MatchAuthGrant]
     outcome: {type: string, enum: [allowed, refused, error]}
     detail:
       type: object
@@ -173,7 +173,7 @@ SecurityRuleLimitBody:
   type: object
   required: [group, window_seconds, threshold]
   properties:
-    group: {type: string, enum: [principal, credential, address, repo]}
+    group: {type: string, enum: [principal, credential, address, repo, issuer], description: 'issuer: an outside agent''s grant issuer, for auth.grant signals.'}
     window_seconds: {type: integer, format: int64, minimum: 60, maximum: 604800}
     threshold: {type: integer, minimum: 1, maximum: 1000000}
     anonymous: {type: boolean}

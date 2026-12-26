@@ -261,7 +261,9 @@ func UnverifiedIssuer(assertion string) string {
 }
 
 // Verify checks a grant's issuer and tenant, signature, typ, aud, times
-// and aud_tenant, in that order.
+// and aud_tenant, in that order. Refused once its issuer is known, the
+// Grant it returns has the Issuer and the claims as the grant made them,
+// unverified, for the refusal's signal; else it's zero.
 func (v *Verifier) Verify(ctx context.Context, assertion string) (Grant, error) {
 	tok, err := jwt.ParseSigned(assertion, algs)
 	if err != nil {
@@ -299,6 +301,11 @@ func (v *Verifier) Verify(ctx context.Context, assertion string) (Grant, error) 
 		return Grant{}, refuse("aud_tenant", "no enterprise %q trusts the issuer", un.AudTenant)
 	}
 
+	// From here a refusal says which issuer's grant it was, and what the
+	// grant claims (unverified until the signature is), for its signal.
+	part := Grant{Issuer: Issuer{ID: row.ID, EnterpriseID: row.EnterpriseID, URL: un.Issuer, EnterpriseSlug: row.EnterpriseSlug,
+		Platform: row.Platform}, AgentID: un.AgentID, Subject: un.Subject, Workspace: un.Workspace, Scope: un.Scope}
+
 	// 2. The signature, by the key kid names, with its own alg.
 	h := tok.Headers[0]
 	c, found, err := verifyWith(tok, row.Jwks, h)
@@ -308,40 +315,40 @@ func (v *Verifier) Verify(ctx context.Context, assertion string) (Grant, error) 
 		}
 	}
 	if err != nil {
-		return Grant{}, err
+		return part, err
 	}
 	if !found {
-		return Grant{}, refuse("signature", "no key %q of the issuer's", h.KeyID)
+		return part, refuse("signature", "no key %q of the issuer's", h.KeyID)
 	}
 
 	// 3. typ.
 	if typ, _ := h.ExtraHeaders["typ"].(string); typ != Type {
-		return Grant{}, refuse("typ", "typ must be %s", Type)
+		return part, refuse("typ", "typ must be %s", Type)
 	}
 	// 4. aud: exactly Hagane's issuer, alone.
 	if len(c.Audience) != 1 || c.Audience[0] != v.opt.Audience {
-		return Grant{}, refuse("aud", "aud must be %s alone", v.opt.Audience)
+		return part, refuse("aud", "aud must be %s alone", v.opt.Audience)
 	}
 	// 5. Times.
 	now := v.opt.Now()
 	if c.Expiry == nil || c.IssuedAt == nil {
-		return Grant{}, refuse("time", "a grant needs iat and exp")
+		return part, refuse("time", "a grant needs iat and exp")
 	}
 	exp, iat := c.Expiry.Time(), c.IssuedAt.Time()
 	if c.NotBefore != nil && now.Add(Skew).Before(c.NotBefore.Time()) {
-		return Grant{}, refuse("time", "the grant isn't valid yet")
+		return part, refuse("time", "the grant isn't valid yet")
 	}
 	if now.Add(-Skew).After(exp) {
-		return Grant{}, refuse("time", "the grant has expired")
+		return part, refuse("time", "the grant has expired")
 	}
 	if exp.Sub(iat) > MaxLifetime {
-		return Grant{}, refuse("time", "a grant may live at most %s", MaxLifetime)
+		return part, refuse("time", "a grant may live at most %s", MaxLifetime)
 	}
 	if c.AgentID == "" || len(c.AgentID) > 255 {
-		return Grant{}, refuse("binding", "the grant names no agent_id")
+		return part, refuse("binding", "the grant names no agent_id")
 	}
 	if c.ID == "" || len(c.ID) > 255 {
-		return Grant{}, refuse("jti", "the grant has no jti")
+		return part, refuse("jti", "the grant has no jti")
 	}
 	return Grant{
 		Issuer:  Issuer{ID: row.ID, EnterpriseID: row.EnterpriseID, URL: un.Issuer, EnterpriseSlug: row.EnterpriseSlug, Platform: row.Platform},

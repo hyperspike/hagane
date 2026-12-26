@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+delete:
+  operationId: clearBotWagTaint
+  summary: Clear the outside agent's trust-boundary taint
+  description: |
+    Forgets what the bot's outside agent has read today: the untrusted
+    content, whose non-public data, and how many repos. Its sessions share
+    one run for a day, so one session's taint holds them all back until
+    this, or until it lapses. The org's owners.
+  tags: [workloads]
+  x-permission: org.bots.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agent.wag.untainted}
+  responses:
+    '204': {description: Cleared.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

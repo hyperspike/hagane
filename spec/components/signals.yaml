@@ -12,7 +12,9 @@ Signal:
         lfs.download, registry.pull, archive.download (a source archive or
         release file), api.refused (an API request refused: 401, 403, 429,
         or 404 for a repo or org the caller can't see), credential.use (a
-        credential used from a new place, or again an hour later).
+        credential used from a new place, or again an hour later),
+        auth.grant (an outside agent's request for a token by a workload
+        authorization grant).
     outcome: {type: string, enum: [allowed, refused, error]}
     actor: {type: string, description: 'The principal''s login now; empty for an anonymous caller, or one since erased.'}
     actor_id: {type: string, format: uuid, nullable: true}
@@ -41,7 +43,12 @@ Signal:
         ip_not_allowed, token_policy, agent_denied, not_found,
         rate_limited), method, operation, org, repo, and for a token that
         didn't authenticate token_sha256_prefix (8 hex characters).
-        credential.use: network, ua_family, credential_kind. Any class,
+        credential.use: network, ua_family, credential_kind. auth.grant:
+        issuer, platform, agent_id, workspace, scope, verified (false when
+        the signature didn't verify, so the rest is only claimed), and
+        for a refusal reason (issuer, aud_tenant, signature, typ, aud,
+        time, unbound, binding, jti, replay, resource, scope, policy,
+        store) and code (the OAuth error). Any class,
         with an ASN database: asn_name, and network_tags (hosting, vpn,
         tor).
 SignalPage:

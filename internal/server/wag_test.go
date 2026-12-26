@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -432,5 +433,149 @@ func TestWagTrustBoundary(t *testing.T) {
 	r, err := n.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "tainted"})
 	if err != nil || r.StatusCode() != 403 || code(t, r.Body) != "trust_boundary" {
 		t.Fatalf("a write through the newer token: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+}
+
+// TestWagSignals (wag.md §4): every token request is an auth.grant
+// signal; a replayed grant freezes the outside agent (grant-replay, in
+// enforce), unbound agents of a trusted issuer are noticed, and so is a
+// bound agent's grant from a new workspace. Its taint shows on its page,
+// and its sponsor clears it.
+func TestWagSignals(t *testing.T) {
+	h := newSignalsHarness(t)
+	srv, alice, bob := h.srv.Server, h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,
+		time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)+"/0"); err != nil {
+		t.Fatal(err)
+	}
+	k1 := newSigner(t, "k1")
+	h.trustIssuer(t, k1)
+	h.bobCoder(t)
+	b, err := bob.SetAgentWagWithResponse(ctx, "acme", "bob-coder", client.SetWagBinding{Issuer: wagIssuer, AgentId: "agent_1"})
+	want(t, "bind", b, err, 200)
+	mode := client.SecurityRuleEnforce
+	u, err := alice.UpdateEnterpriseSecurityRuleWithResponse(ctx, "acme", "grant-replay", nil, client.UpdateSecurityRule{Mode: &mode})
+	want(t, "grant-replay enforces", u, err, 200)
+
+	g1 := k1.grant(t, h.grantClaims("agent_1", "jti-1"), "oauth-wag+jwt")
+	if tok := h.exchange(t, grantForm(g1, "")); tok.status != 200 {
+		t.Fatalf("grant %+v", tok)
+	}
+	if tok := h.exchange(t, grantForm(g1, "")); tok.Error != "invalid_grant" {
+		t.Fatalf("replay %+v", tok)
+	}
+	for _, a := range []string{"u1", "u2", "u3", "u4", "u5"} {
+		if tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims(a, "jti-"+a), "oauth-wag+jwt"), "")); tok.Error != "invalid_grant" {
+			t.Fatalf("unbound %s %+v", a, tok)
+		}
+	}
+	// Forged: another key, so only claimed.
+	forged := newSigner(t, "k1").grant(t, h.grantClaims("agent_1", "jti-f"), "oauth-wag+jwt")
+	if tok := h.exchange(t, grantForm(forged, "")); tok.Error != "invalid_grant" {
+		t.Fatalf("forged %+v", tok)
+	}
+	if err := srv.FlushSignals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := h.srv.SignalsSuper.Query(ctx, `SELECT outcome, coalesce(detail->>'reason', ''), detail->>'verified', principal_id IS NOT NULL, run,
+		credential_id IS NOT NULL FROM signals WHERE class = 'auth.grant' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var outcome, reason, verified, run string
+		var who, cred bool
+		if err := rows.Scan(&outcome, &reason, &verified, &who, &run, &cred); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, strings.Join([]string{outcome, reason, verified, strconv.FormatBool(who), run, strconv.FormatBool(cred)}, "/"))
+	}
+	if len(got) != 8 || got[0] != "allowed//true/true/wag:agent_1/true" || got[1] != "refused/replay/true/true/wag:agent_1/false" ||
+		got[2] != "refused/unbound/true/false/wag:u1/false" || got[7] != "refused/signature/false/false/wag:agent_1/false" {
+		t.Fatalf("signals %q", got)
+	}
+	if err := srv.DetectOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	findings := func() map[string]client.SecurityFinding {
+		t.Helper()
+		l, err := alice.ListEnterpriseSecurityFindingsWithResponse(ctx, "acme", nil)
+		want(t, "findings", l, err, 200)
+		out := map[string]client.SecurityFinding{}
+		for _, f := range l.JSON200.Items {
+			out[f.Rule+" "+f.Group] = f
+		}
+		return out
+	}
+	fs := findings()
+	var pid string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT id FROM principals WHERE login = 'bob-coder'`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := fs["grant-replay principal:"+pid]; !ok || f.Response != "froze_principal" || f.Severity != "critical" {
+		t.Fatalf("grant-replay %+v", fs)
+	}
+	if f, ok := fs["grant-unbound issuer:"+wagIssuer]; !ok || f.Count != 5 || f.Response != "notified" {
+		t.Fatalf("grant-unbound %+v", fs)
+	}
+	for k := range fs {
+		if strings.HasPrefix(k, "grant-new-workspace") || strings.HasPrefix(k, "grant-refusals") {
+			t.Fatalf("raised %s", k)
+		}
+	}
+	// Frozen, its grants are refused.
+	if tok := h.exchange(t, grantForm(k1.grant(t, h.grantClaims("agent_1", "jti-2"), "oauth-wag+jwt"), "")); tok.Error != "invalid_grant" {
+		t.Fatalf("frozen %+v", tok)
+	}
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET frozen_at = NULL, frozen_finding = NULL WHERE id = $1`, pid); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new workspace, a second on (the baseline reads earlier grants).
+	srv.Advance(time.Second)
+	c := h.grantClaims("agent_1", "jti-3")
+	c.Workspace = "wrkspc_2"
+	if tok := h.exchange(t, grantForm(k1.grant(t, c, "oauth-wag+jwt"), "")); tok.status != 200 {
+		t.Fatalf("new workspace %+v", tok)
+	}
+	if err := srv.FlushSignals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.DetectOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fs = findings()
+	if f, ok := fs["grant-new-workspace principal:"+pid]; !ok || f.Actor != "bob-coder" {
+		t.Fatalf("grant-new-workspace %+v", fs)
+	}
+	if _, ok := fs["grant-new-workspace issuer:"+wagIssuer]; !ok {
+		t.Fatalf("grant-new-workspace by issuer %+v", fs)
+	}
+
+	// Its taint, on its page; bob, its sponsor, clears it.
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO agent_runs (run, principal_id, untrusted, updated_at) VALUES ($1, $2, 'issues:outside/lib', $3)`,
+		"run:"+pid+":wag:agent_1", pid, h.now()); err != nil {
+		t.Fatal(err)
+	}
+	a, err := bob.GetAgentWithResponse(ctx, "acme", "bob-coder")
+	want(t, "the agent", a, err, 200)
+	if a.JSON200.Wag == nil || a.JSON200.Wag.Taint == nil || a.JSON200.Wag.Taint.Untrusted != "issues:outside/lib" ||
+		!a.JSON200.Wag.Taint.Until.Equal(h.now().Add(24*time.Hour)) {
+		t.Fatalf("taint %+v", a.JSON200.Wag)
+	}
+	cl, err := h.as(fixture.TokenCarol).ClearAgentWagTaintWithResponse(ctx, "acme", "bob-coder")
+	if err != nil || cl.StatusCode() < 400 {
+		t.Fatalf("carol clears: %v %d", err, cl.StatusCode())
+	}
+	cl, err = bob.ClearAgentWagTaintWithResponse(ctx, "acme", "bob-coder")
+	want(t, "bob clears", cl, err, 204)
+	if r := h.srv.Last(t); r.Event != "agent.wag.untainted" {
+		t.Fatalf("audit %+v", r)
+	}
+	a, err = bob.GetAgentWithResponse(ctx, "acme", "bob-coder")
+	want(t, "the agent", a, err, 200)
+	if a.JSON200.Wag.Taint != nil {
+		t.Fatalf("still tainted %+v", a.JSON200.Wag.Taint)
 	}
 }

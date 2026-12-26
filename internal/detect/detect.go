@@ -76,6 +76,9 @@ const (
 	GroupCredential Group = "credential"
 	GroupAddress    Group = "address"
 	GroupRepo       Group = "repo"
+	// GroupIssuer: a workload authorization grant's issuer (detail.issuer),
+	// for auth.grant signals (wag.md §4).
+	GroupIssuer Group = "issuer"
 )
 
 // Fields a rule counts or compares.
@@ -86,6 +89,8 @@ const (
 	FieldOrg         = "org"
 	FieldPrincipal   = "principal"
 	FieldCountry     = "country"
+	FieldAgentID     = "agent_id"  // an outside agent's, of its issuer (detail.agent_id)
+	FieldWorkspace   = "workspace" // an outside agent's platform workspace (detail.workspace)
 )
 
 // Match says which signals a rule reads.
@@ -477,6 +482,10 @@ func groupKey(l Limit, g signals.Signal) string {
 		if g.RepoID != nil {
 			return "repo:" + g.RepoID.String()
 		}
+	case GroupIssuer:
+		if v := detailString(g, "issuer"); v != "" {
+			return "issuer:" + v
+		}
 	}
 	return ""
 }
@@ -506,6 +515,10 @@ func fieldValue(field string, g signals.Signal) string {
 		}
 	case FieldCountry:
 		return g.Country
+	case FieldAgentID:
+		return detailString(g, "agent_id")
+	case FieldWorkspace:
+		return detailString(g, "workspace")
 	}
 	return ""
 }

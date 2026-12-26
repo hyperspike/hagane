@@ -15,7 +15,9 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/ratelimit"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/taint"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/wag"
@@ -171,14 +173,26 @@ func (s *Server) DeleteAgentIssuer(ctx context.Context, req api.DeleteAgentIssue
 // --- bindings ---
 
 // wagBindings are ps' bindings the caller may see, by principal.
-func wagBindings(ctx context.Context, h home, ps []uuid.UUID) (map[uuid.UUID]api.WagBinding, error) {
+func (s *Server) wagBindings(ctx context.Context, h home, ps []uuid.UUID) (map[uuid.UUID]api.WagBinding, error) {
 	rows, err := q(ctx).WagBindings(ctx, ps)
 	if err != nil {
 		return nil, internalError(err)
 	}
 	out := map[uuid.UUID]api.WagBinding{}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	taints, err := q(ctx).WagTaint(ctx, db.WagTaintParams{Principals: ps, At: s.now()})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	tainted := map[uuid.UUID]*api.WagTaint{}
+	for _, t := range taints {
+		tainted[t.PrincipalID] = &api.WagTaint{Untrusted: t.Untrusted, Owners: int(t.Owners), Until: t.UpdatedAt.Add(taint.TTL)}
+	}
 	for _, r := range rows {
-		b := api.WagBinding{Issuer: r.Issuer, AgentId: r.AgentID, Scopes: r.Scopes, Sub: r.Sub, Nickname: r.Nickname}
+		b := api.WagBinding{Issuer: r.Issuer, AgentId: r.AgentID, Scopes: r.Scopes, Sub: r.Sub, Nickname: r.Nickname,
+			Taint: tainted[r.PrincipalID]}
 		if r.RepoIds != nil {
 			if b.Repositories, err = repoNames(ctx, h, r.RepoIds); err != nil {
 				return nil, err
@@ -237,7 +251,7 @@ func (s *Server) setWag(ctx context.Context, org, kind, login string, body api.S
 	st.resource = "principal:" + w.ID.String()
 	st.detail = map[string]any{"login": w.Login, "kind": kind, "issuer": body.Issuer, "agent_id": body.AgentId,
 		"scopes": scopes, "repositories": body.Repositories}
-	bs, err := wagBindings(ctx, h, []uuid.UUID{w.ID})
+	bs, err := s.wagBindings(ctx, h, []uuid.UUID{w.ID})
 	if err != nil {
 		return api.WagBinding{}, err
 	}
@@ -253,7 +267,7 @@ func (s *Server) unsetWag(ctx context.Context, org, kind, login string) error {
 	if err != nil {
 		return err
 	}
-	bs, err := wagBindings(ctx, h, []uuid.UUID{w.ID})
+	bs, err := s.wagBindings(ctx, h, []uuid.UUID{w.ID})
 	if err != nil {
 		return err
 	}
@@ -302,6 +316,49 @@ func (s *Server) DeleteBotWag(ctx context.Context, req api.DeleteBotWagRequestOb
 		return nil, err
 	}
 	return api.DeleteBotWag204Response{}, nil
+}
+
+// clearWagTaint forgets bound outside agent login's run state (§4).
+func (s *Server) clearWagTaint(ctx context.Context, org, kind, login string) error {
+	h, err := orgHome(ctx, org)
+	if err != nil {
+		return err
+	}
+	w, err := managed(ctx, h, kind, login)
+	if err != nil {
+		return err
+	}
+	pr, err := q(ctx).WagClearTaint(ctx, w.ID)
+	if err != nil {
+		return internalError(err)
+	}
+	switch pr {
+	case "", "clean":
+	case "unbound":
+		return problem(http.StatusNotFound, "not_found", "It isn't bound to an outside agent.")
+	default:
+		return cannotManage(h, kind)
+	}
+	st := stateFrom(ctx)
+	st.resource = "principal:" + w.ID.String()
+	st.detail = map[string]any{"login": w.Login, "kind": kind, "was_tainted": pr == ""}
+	return nil
+}
+
+// ClearAgentWagTaint is DELETE /orgs/{org}/agents/{login}/wag/taint.
+func (s *Server) ClearAgentWagTaint(ctx context.Context, req api.ClearAgentWagTaintRequestObject) (api.ClearAgentWagTaintResponseObject, error) {
+	if err := s.clearWagTaint(ctx, req.Org, "agent", req.Login); err != nil {
+		return nil, err
+	}
+	return api.ClearAgentWagTaint204Response{}, nil
+}
+
+// ClearBotWagTaint is DELETE /orgs/{org}/bots/{login}/wag/taint.
+func (s *Server) ClearBotWagTaint(ctx context.Context, req api.ClearBotWagTaintRequestObject) (api.ClearBotWagTaintResponseObject, error) {
+	if err := s.clearWagTaint(ctx, req.Org, "bot", req.Login); err != nil {
+		return nil, err
+	}
+	return api.ClearBotWagTaint204Response{}, nil
 }
 
 // --- the token endpoint ---
@@ -365,7 +422,8 @@ func (s *Server) OAuthToken() http.Handler {
 		if !s.takeGrantBudget(w, r, wag.UnverifiedIssuer(assertion)) {
 			return
 		}
-		tok, scope, oerr := s.grant(r, assertion, form.Get("resource"), form.Get("scope"))
+		tok, scope, rec, oerr := s.grant(r, assertion, form.Get("resource"), form.Get("scope"))
+		s.grantSignal(r, rec, scope, oerr)
 		if oerr != nil {
 			slog.Debug("wag: refused a grant", "check", oerr.Check, "detail", oerr.Detail)
 			oauthError(w, http.StatusBadRequest, oerr.Code, oerr.Detail)
@@ -409,19 +467,29 @@ func retryAfter(d time.Duration) string {
 // grant checks a grant (wag.Verify's checks, then resource, binding,
 // scope and jti) and mints its token; it returns the token and the
 // scopes it carries.
-func (s *Server) grant(r *http.Request, assertion, resource, scope string) (string, string, *wag.Error) {
+// grantRecord is what a token request was, for its auth.grant signal.
+type grantRecord struct {
+	g          wag.Grant
+	principal  *uuid.UUID
+	kind       string
+	org        *uuid.UUID
+	credential *uuid.UUID
+}
+
+func (s *Server) grant(r *http.Request, assertion, resource, scope string) (string, string, grantRecord, *wag.Error) {
 	g, err := s.wag.Verify(r.Context(), assertion)
+	rec := grantRecord{g: g}
 	var werr *wag.Error
 	if errors.As(err, &werr) {
-		return "", "", werr
+		return "", "", rec, werr
 	}
 	if err != nil {
 		slog.Error("wag: verifying a grant", "err", err)
-		return "", "", &wag.Error{Code: "server_error", Check: "store", Detail: "Try again."}
+		return "", "", rec, &wag.Error{Code: "server_error", Check: "store", Detail: "Try again."}
 	}
 	// 6. The resource.
 	if !slices.Contains(s.WagResources(), strings.TrimRight(resource, "/")) {
-		return "", "", &wag.Error{Code: "invalid_target", Check: "resource", Detail: "resource must be " + strings.Join(s.WagResources(), " or ")}
+		return "", "", rec, &wag.Error{Code: "invalid_target", Check: "resource", Detail: "resource must be " + strings.Join(s.WagResources(), " or ")}
 	}
 	if scope == "" {
 		scope = g.Scope
@@ -434,10 +502,14 @@ func (s *Server) grant(r *http.Request, assertion, resource, scope string) (stri
 		if err != nil {
 			return err
 		}
+		if b.Problem != "unbound" {
+			p, o := b.PrincipalID, b.OrgID
+			rec.principal, rec.kind, rec.org = &p, b.Kind, &o
+		}
 		switch b.Problem {
 		case "":
 		case "unbound":
-			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "That agent isn't bound to a principal of Hagane's."}
+			out = &wag.Error{Code: "invalid_grant", Check: "unbound", Detail: "That agent isn't bound to a principal of Hagane's."}
 			return nil
 		default:
 			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "The principal it's bound to can't act now."}
@@ -470,7 +542,7 @@ func (s *Server) grant(r *http.Request, assertion, resource, scope string) (stri
 		if err := meetsTokenPolicy(ctx, h, b.Kind, WagTokenLife, perms); err != nil {
 			var p *Problem
 			if errors.As(err, &p) {
-				out = &wag.Error{Code: "invalid_scope", Check: "scope", Detail: p.Detail}
+				out = &wag.Error{Code: "invalid_scope", Check: "policy", Detail: p.Detail}
 				return nil
 			}
 			return err
@@ -490,8 +562,10 @@ func (s *Server) grant(r *http.Request, assertion, resource, scope string) (stri
 		switch m.Problem {
 		case "":
 			token = secret
+			c := m.Credential
+			rec.credential = &c
 		case "replay":
-			out = &wag.Error{Code: "invalid_grant", Check: "jti", Detail: "That grant was used already."}
+			out = &wag.Error{Code: "invalid_grant", Check: "replay", Detail: "That grant was used already."}
 		default:
 			out = &wag.Error{Code: "invalid_grant", Check: "binding", Detail: "That agent isn't bound to a principal of Hagane's."}
 		}
@@ -499,12 +573,44 @@ func (s *Server) grant(r *http.Request, assertion, resource, scope string) (stri
 	})
 	if err != nil {
 		slog.Error("wag: minting a token", "err", err)
-		return "", "", &wag.Error{Code: "server_error", Check: "store", Detail: "Try again."}
+		return "", "", rec, &wag.Error{Code: "server_error", Check: "store", Detail: "Try again."}
 	}
 	if out != nil {
-		return "", "", out
+		return "", "", rec, out
 	}
-	return token, granted, nil
+	return token, granted, rec, nil
+}
+
+// grantSignal records a token request as auth.grant (wag.md §4), when
+// its issuer is one an enterprise trusts: the enterprise it's for. Its
+// detail says which check refused it, if one did (reason): issuer,
+// aud_tenant, signature, typ, aud, time, unbound, binding, jti, replay,
+// resource, scope, policy or store. verified says the agent_id and
+// workspace are the issuer's, not only claimed.
+func (s *Server) grantSignal(r *http.Request, rec grantRecord, scope string, oerr *wag.Error) {
+	g := rec.g
+	if g.Issuer.EnterpriseID == uuid.Nil {
+		return
+	}
+	sig := signals.Signal{At: s.now(), EnterpriseID: g.Issuer.EnterpriseID, OrgID: rec.org, Class: signals.AuthGrant,
+		PrincipalID: rec.principal, PrincipalKind: rec.kind, CredentialID: rec.credential, SourceIP: sourceIP(r),
+		UserAgent: r.UserAgent(), Outcome: signals.Allowed,
+		Detail: map[string]any{"issuer": g.Issuer.URL, "platform": g.Issuer.Platform, "agent_id": g.AgentID,
+			"workspace": g.Workspace, "verified": oerr == nil || oerr.Check != "signature"}}
+	if g.AgentID != "" {
+		sig.Run = "wag:" + g.AgentID
+	}
+	if scope != "" {
+		sig.Detail["scope"] = scope
+	}
+	if oerr != nil {
+		sig.Outcome = signals.Refused
+		if oerr.Code == "server_error" {
+			sig.Outcome = signals.Error
+		}
+		sig.Detail["reason"], sig.Detail["code"] = oerr.Check, oerr.Code
+	}
+	s.recordSignal(r.Context(), sig)
 }
 
 // --- metadata ---

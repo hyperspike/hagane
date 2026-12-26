@@ -1385,6 +1385,32 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/bots/{login}/wag/taint:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    delete:
+      operationId: clearBotWagTaint
+      summary: Clear the outside agent's trust-boundary taint
+      description: |
+        Forgets what the bot's outside agent has read today: the untrusted
+        content, whose non-public data, and how many repos. Its sessions share
+        one run for a day, so one session's taint holds them all back until
+        this, or until it lapses. The org's owners.
+      tags:
+        - workloads
+      x-permission: org.bots.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.wag.untainted
+      responses:
+        '204':
+          description: Cleared.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/bots/{login}/tokens:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -1741,6 +1767,32 @@ paths:
       responses:
         '204':
           description: Unbound.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agents/{login}/wag/taint:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    delete:
+      operationId: clearAgentWagTaint
+      summary: Clear the outside agent's trust-boundary taint
+      description: |
+        Forgets what the agent's outside agent has read today: the untrusted
+        content, whose non-public data, and how many repos. Its sessions share
+        one run for a day, so one session's taint holds them all back until
+        this, or until it lapses. Its human, or the org's owners.
+      tags:
+        - workloads
+      x-permission: org.agents.create
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agent.wag.untainted
+      responses:
+        '204':
+          description: Cleared.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -36255,7 +36307,9 @@ components:
             lfs.download, registry.pull, archive.download (a source archive or
             release file), api.refused (an API request refused: 401, 403, 429,
             or 404 for a repo or org the caller can't see), credential.use (a
-            credential used from a new place, or again an hour later).
+            credential used from a new place, or again an hour later),
+            auth.grant (an outside agent's request for a token by a workload
+            authorization grant).
         outcome:
           type: string
           enum:
@@ -36315,7 +36369,12 @@ components:
             ip_not_allowed, token_policy, agent_denied, not_found,
             rate_limited), method, operation, org, repo, and for a token that
             didn't authenticate token_sha256_prefix (8 hex characters).
-            credential.use: network, ua_family, credential_kind. Any class,
+            credential.use: network, ua_family, credential_kind. auth.grant:
+            issuer, platform, agent_id, workspace, scope, verified (false when
+            the signature didn't verify, so the rest is only claimed), and
+            for a refusal reason (issuer, aud_tenant, signature, typ, aud,
+            time, unbound, binding, jti, replay, resource, scope, policy,
+            store) and code (the OAuth error). Any class,
             with an ASN database: asn_name, and network_tags (hosting, vpn,
             tor).
     SignalPage:
@@ -36644,7 +36703,7 @@ components:
           type: string
         group:
           type: string
-          description: 'What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>.'
+          description: 'What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>, issuer:<url>.'
         first_at:
           type: string
           format: date-time
@@ -36820,6 +36879,8 @@ components:
             - credential
             - address
             - repo
+            - issuer
+          description: 'issuer: an outside agent''s grant issuer, for auth.grant signals.'
         window_seconds:
           type: integer
           format: int64
@@ -36895,6 +36956,7 @@ components:
               - repo.created
               - repo.exposed
               - credential.created
+              - auth.grant
             x-enum-varnames:
               - MatchGitAccess
               - MatchGitRefused
@@ -36906,6 +36968,7 @@ components:
               - MatchRepoCreated
               - MatchRepoExposed
               - MatchCredentialCreated
+              - MatchAuthGrant
         outcome:
           type: string
           enum:
@@ -37034,6 +37097,8 @@ components:
             - credential
             - address
             - repo
+            - issuer
+          description: 'issuer: an outside agent''s grant issuer, for auth.grant signals.'
         window_seconds:
           type: integer
           format: int64
@@ -37594,6 +37659,7 @@ components:
         - api.refused
         - credential.use
         - security.finding
+        - auth.grant
       x-enum-varnames:
         - Audit
         - GitAccess
@@ -37604,14 +37670,15 @@ components:
         - StreamAPIRefused
         - StreamCredentialUse
         - StreamSecurityFinding
+        - StreamAuthGrant
       description: |
         audit is the audit log, each record as AuditEvent with its enterprise.
         security.finding is each security finding once, as it's raised, as an
         OCSF 1.3 Detection Finding (class_uid 2004), in batches carrying
         X-Hagane-Content: findings (Splunk's sourcetype hagane:finding).
         The others are security signals' classes (Signal): credential.use, a
-        sign-in from a new place, is an OCSF Authentication event (class_uid
-        3002); the rest are API Activity events (class_uid 6003). Each has the
+        sign-in from a new place, and auth.grant, an outside agent's token
+        request, are OCSF Authentication events (class_uid 3002); the rest are API Activity events (class_uid 6003). Each has the
         Signal's detail under unmapped. A batch of signals carries X-Hagane-Content: signals
         and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
         Signals are sent from when the class is added, a minute or so behind,
@@ -39802,6 +39869,32 @@ components:
         nickname:
           type: string
           description: The platform's label for it, as last seen.
+        taint:
+          $ref: '#/components/schemas/WagTaint'
+    WagTaint:
+      type: object
+      nullable: true
+      x-go-type-skip-optional-pointer: false
+      required:
+        - untrusted
+        - owners
+        - until
+      description: |
+        What the outside agent's sessions have read today, for the trust
+        boundary: all its sessions and renewed tokens share one run, so one
+        session's taint holds them all back until it lapses or is cleared.
+        Absent when the run is clean.
+      properties:
+        untrusted:
+          type: string
+          description: The untrusted content it read first, such as issues:owner/repo.
+        owners:
+          type: integer
+          description: How many owners' non-public data it has read.
+        until:
+          type: string
+          format: date-time
+          description: When the taint lapses, a day after the run last changed.
     SetWagBinding:
       type: object
       required:

@@ -297,6 +297,7 @@ const (
 	LfsDownload           AuditStreamClass = "lfs.download"
 	RegistryPull          AuditStreamClass = "registry.pull"
 	StreamAPIRefused      AuditStreamClass = "api.refused"
+	StreamAuthGrant       AuditStreamClass = "auth.grant"
 	StreamCredentialUse   AuditStreamClass = "credential.use"
 	StreamSecurityFinding AuditStreamClass = "security.finding"
 )
@@ -317,6 +318,8 @@ func (e AuditStreamClass) Valid() bool {
 	case RegistryPull:
 		return true
 	case StreamAPIRefused:
+		return true
+	case StreamAuthGrant:
 		return true
 	case StreamCredentialUse:
 		return true
@@ -3214,6 +3217,7 @@ func (e SecurityRuleBodySeverity) Valid() bool {
 const (
 	SecurityRuleLimitGroupAddress    SecurityRuleLimitGroup = "address"
 	SecurityRuleLimitGroupCredential SecurityRuleLimitGroup = "credential"
+	SecurityRuleLimitGroupIssuer     SecurityRuleLimitGroup = "issuer"
 	SecurityRuleLimitGroupPrincipal  SecurityRuleLimitGroup = "principal"
 	SecurityRuleLimitGroupRepo       SecurityRuleLimitGroup = "repo"
 )
@@ -3224,6 +3228,8 @@ func (e SecurityRuleLimitGroup) Valid() bool {
 	case SecurityRuleLimitGroupAddress:
 		return true
 	case SecurityRuleLimitGroupCredential:
+		return true
+	case SecurityRuleLimitGroupIssuer:
 		return true
 	case SecurityRuleLimitGroupPrincipal:
 		return true
@@ -3238,6 +3244,7 @@ func (e SecurityRuleLimitGroup) Valid() bool {
 const (
 	SecurityRuleLimitBodyGroupAddress    SecurityRuleLimitBodyGroup = "address"
 	SecurityRuleLimitBodyGroupCredential SecurityRuleLimitBodyGroup = "credential"
+	SecurityRuleLimitBodyGroupIssuer     SecurityRuleLimitBodyGroup = "issuer"
 	SecurityRuleLimitBodyGroupPrincipal  SecurityRuleLimitBodyGroup = "principal"
 	SecurityRuleLimitBodyGroupRepo       SecurityRuleLimitBodyGroup = "repo"
 )
@@ -3248,6 +3255,8 @@ func (e SecurityRuleLimitBodyGroup) Valid() bool {
 	case SecurityRuleLimitBodyGroupAddress:
 		return true
 	case SecurityRuleLimitBodyGroupCredential:
+		return true
+	case SecurityRuleLimitBodyGroupIssuer:
 		return true
 	case SecurityRuleLimitBodyGroupPrincipal:
 		return true
@@ -3286,6 +3295,7 @@ func (e SecurityRuleLimitBodyResponse) Valid() bool {
 const (
 	MatchAPIRefused        SecurityRuleMatchClasses = "api.refused"
 	MatchArchiveDownload   SecurityRuleMatchClasses = "archive.download"
+	MatchAuthGrant         SecurityRuleMatchClasses = "auth.grant"
 	MatchCredentialCreated SecurityRuleMatchClasses = "credential.created"
 	MatchCredentialUse     SecurityRuleMatchClasses = "credential.use"
 	MatchGitAccess         SecurityRuleMatchClasses = "git.access"
@@ -3302,6 +3312,8 @@ func (e SecurityRuleMatchClasses) Valid() bool {
 	case MatchAPIRefused:
 		return true
 	case MatchArchiveDownload:
+		return true
+	case MatchAuthGrant:
 		return true
 	case MatchCredentialCreated:
 		return true
@@ -6352,8 +6364,8 @@ type AuditStream struct {
 // OCSF 1.3 Detection Finding (class_uid 2004), in batches carrying
 // X-Hagane-Content: findings (Splunk's sourcetype hagane:finding).
 // The others are security signals' classes (Signal): credential.use, a
-// sign-in from a new place, is an OCSF Authentication event (class_uid
-// 3002); the rest are API Activity events (class_uid 6003). Each has the
+// sign-in from a new place, and auth.grant, an outside agent's token
+// request, are OCSF Authentication events (class_uid 3002); the rest are API Activity events (class_uid 6003). Each has the
 // Signal's detail under unmapped. A batch of signals carries X-Hagane-Content: signals
 // and X-Hagane-Signal-Range, and Splunk's sourcetype hagane:signal.
 // Signals are sent from when the class is added, a minute or so behind,
@@ -13256,7 +13268,7 @@ type SecurityFinding struct {
 	Evidence  SecurityEvidence `json:"evidence"`
 	FirstAt   time.Time        `json:"first_at"`
 
-	// Group What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>.
+	// Group What the rule counted by: principal:<id>, credential:<id>, address:<ip>, repo:<id>, issuer:<url>.
 	Group  string             `json:"group"`
 	Id     openapi_types.UUID `json:"id"`
 	LastAt time.Time          `json:"last_at"`
@@ -13386,9 +13398,11 @@ type SecurityRuleBodySeverity string
 // SecurityRuleLimit defines model for SecurityRuleLimit.
 type SecurityRuleLimit struct {
 	// Anonymous Only callers with no credential.
-	Anonymous        bool                   `json:"anonymous"`
-	DefaultThreshold int                    `json:"default_threshold"`
-	Group            SecurityRuleLimitGroup `json:"group"`
+	Anonymous        bool `json:"anonymous"`
+	DefaultThreshold int  `json:"default_threshold"`
+
+	// Group issuer: an outside agent's grant issuer, for auth.grant signals.
+	Group SecurityRuleLimitGroup `json:"group"`
 
 	// Response This limit's response, when it isn't the rule's.
 	Response      string `json:"response"`
@@ -13396,19 +13410,21 @@ type SecurityRuleLimit struct {
 	WindowSeconds int64  `json:"window_seconds"`
 }
 
-// SecurityRuleLimitGroup defines model for SecurityRuleLimit.Group.
+// SecurityRuleLimitGroup issuer: an outside agent's grant issuer, for auth.grant signals.
 type SecurityRuleLimitGroup string
 
 // SecurityRuleLimitBody defines model for SecurityRuleLimitBody.
 type SecurityRuleLimitBody struct {
-	Anonymous     *bool                          `json:"anonymous,omitempty"`
+	Anonymous *bool `json:"anonymous,omitempty"`
+
+	// Group issuer: an outside agent's grant issuer, for auth.grant signals.
 	Group         SecurityRuleLimitBodyGroup     `json:"group"`
 	Response      *SecurityRuleLimitBodyResponse `json:"response,omitempty"`
 	Threshold     int                            `json:"threshold"`
 	WindowSeconds int64                          `json:"window_seconds"`
 }
 
-// SecurityRuleLimitBodyGroup defines model for SecurityRuleLimitBody.Group.
+// SecurityRuleLimitBodyGroup issuer: an outside agent's grant issuer, for auth.grant signals.
 type SecurityRuleLimitBodyGroup string
 
 // SecurityRuleLimitBodyResponse defines model for SecurityRuleLimitBody.Response.
@@ -13707,7 +13723,9 @@ type Signal struct {
 	// lfs.download, registry.pull, archive.download (a source archive or
 	// release file), api.refused (an API request refused: 401, 403, 429,
 	// or 404 for a repo or org the caller can't see), credential.use (a
-	// credential used from a new place, or again an hour later).
+	// credential used from a new place, or again an hour later),
+	// auth.grant (an outside agent's request for a token by a workload
+	// authorization grant).
 	Class string `json:"class"`
 
 	// Country ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city).
@@ -13724,7 +13742,12 @@ type Signal struct {
 	// ip_not_allowed, token_policy, agent_denied, not_found,
 	// rate_limited), method, operation, org, repo, and for a token that
 	// didn't authenticate token_sha256_prefix (8 hex characters).
-	// credential.use: network, ua_family, credential_kind. Any class,
+	// credential.use: network, ua_family, credential_kind. auth.grant:
+	// issuer, platform, agent_id, workspace, scope, verified (false when
+	// the signature didn't verify, so the rest is only claimed), and
+	// for a refusal reason (issuer, aud_tenant, signature, typ, aud,
+	// time, unbound, binding, jti, replay, resource, scope, policy,
+	// store) and code (the OAuth error). Any class,
 	// with an ASN database: asn_name, and network_tags (hosting, vpn,
 	// tor).
 	Detail map[string]any `json:"detail"`
@@ -14949,6 +14972,27 @@ type WagBinding struct {
 
 	// Sub The platform's subject, as last seen; shown, never decided on.
 	Sub *string `json:"sub,omitempty"`
+
+	// Taint What the outside agent's sessions have read today, for the trust
+	// boundary: all its sessions and renewed tokens share one run, so one
+	// session's taint holds them all back until it lapses or is cleared.
+	// Absent when the run is clean.
+	Taint *WagTaint `json:"taint"`
+}
+
+// WagTaint What the outside agent's sessions have read today, for the trust
+// boundary: all its sessions and renewed tokens share one run, so one
+// session's taint holds them all back until it lapses or is cleared.
+// Absent when the run is clean.
+type WagTaint struct {
+	// Owners How many owners' non-public data it has read.
+	Owners int `json:"owners"`
+
+	// Until When the taint lapses, a day after the run last changed.
+	Until time.Time `json:"until"`
+
+	// Untrusted The untrusted content it read first, such as issues:owner/repo.
+	Untrusted string `json:"untrusted"`
 }
 
 // Webhook defines model for Webhook.
@@ -20751,6 +20795,16 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
 	SetAgentWag(ctx context.Context, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ClearAgentWagTaint Clear the outside agent's trust-boundary taint
+	//
+	// Forgets what the agent's outside agent has read today: the untrusted
+	// content, whose non-public data, and how many repos. Its sessions share
+	// one run for a day, so one session's taint holds them all back until
+	// this, or until it lapses. Its human, or the org's owners.
+	//
+	// Corresponds with DELETE /orgs/{org}/agents/{login}/wag/taint (the `ClearAgentWagTaint` operationId).
+	ClearAgentWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgAuditLog Read an org's audit log
 	//
 	// The records about the org: its members, teams, rulesets and transfers,
@@ -20902,6 +20956,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
 	SetBotWag(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClearBotWagTaint Clear the outside agent's trust-boundary taint
+	//
+	// Forgets what the bot's outside agent has read today: the untrusted
+	// content, whose non-public data, and how many repos. Its sessions share
+	// one run for a day, so one session's taint holds them all back until
+	// this, or until it lapses. The org's owners.
+	//
+	// Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
+	ClearBotWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgChannels List an org's channels
 	//
@@ -30868,6 +30932,26 @@ func (c *Client) SetAgentWag(ctx context.Context, org OrgParam, login LoginParam
 	return c.Client.Do(req)
 }
 
+// ClearAgentWagTaint Clear the outside agent's trust-boundary taint
+//
+// Forgets what the agent's outside agent has read today: the untrusted
+// content, whose non-public data, and how many repos. Its sessions share
+// one run for a day, so one session's taint holds them all back until
+// this, or until it lapses. Its human, or the org's owners.
+//
+// Corresponds with DELETE /orgs/{org}/agents/{login}/wag/taint (the `ClearAgentWagTaint` operationId).
+func (c *Client) ClearAgentWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClearAgentWagTaintRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgAuditLog Read an org's audit log
 //
 // The records about the org: its members, teams, rulesets and transfers,
@@ -31200,6 +31284,26 @@ func (c *Client) SetBotWagWithBody(ctx context.Context, org OrgParam, login Logi
 // Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
 func (c *Client) SetBotWag(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetBotWagRequest(c.Server, org, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClearBotWagTaint Clear the outside agent's trust-boundary taint
+//
+// Forgets what the bot's outside agent has read today: the untrusted
+// content, whose non-public data, and how many repos. Its sessions share
+// one run for a day, so one session's taint holds them all back until
+// this, or until it lapses. The org's owners.
+//
+// Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
+func (c *Client) ClearBotWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClearBotWagTaintRequest(c.Server, org, login)
 	if err != nil {
 		return nil, err
 	}
@@ -51303,6 +51407,47 @@ func NewSetAgentWagRequestWithBody(server string, org OrgParam, login LoginParam
 	return req, nil
 }
 
+// NewClearAgentWagTaintRequest constructs an http.Request for the ClearAgentWagTaint method
+func NewClearAgentWagTaintRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agents/" + pathParam1 + "/wag/taint"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListOrgAuditLogRequest constructs an http.Request for the ListOrgAuditLog method
 func NewListOrgAuditLogRequest(server string, org OrgParam, params *ListOrgAuditLogParams) (*http.Request, error) {
 	var err error
@@ -52241,6 +52386,47 @@ func NewSetBotWagRequestWithBody(server string, org OrgParam, login LoginParam, 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewClearBotWagTaintRequest constructs an http.Request for the ClearBotWagTaint method
+func NewClearBotWagTaintRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/bots/" + pathParam1 + "/wag/taint"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -84213,6 +84399,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/agents/{login}/wag (the `SetAgentWag` operationId).
 	SetAgentWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetAgentWagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentWagResponse, error)
 
+	// ClearAgentWagTaintWithResponse Clear the outside agent's trust-boundary taint
+	//
+	// Forgets what the agent's outside agent has read today: the untrusted
+	// content, whose non-public data, and how many repos. Its sessions share
+	// one run for a day, so one session's taint holds them all back until
+	// this, or until it lapses. Its human, or the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/agents/{login}/wag/taint (the `ClearAgentWagTaint` operationId).
+	ClearAgentWagTaintWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ClearAgentWagTaintResponse, error)
+
 	// ListOrgAuditLogWithResponse Read an org's audit log
 	//
 	// The records about the org: its members, teams, rulesets and transfers,
@@ -84384,6 +84582,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/bots/{login}/wag (the `SetBotWag` operationId).
 	SetBotWagWithResponse(ctx context.Context, org OrgParam, login LoginParam, body SetBotWagJSONRequestBody, reqEditors ...RequestEditorFn) (*SetBotWagResponse, error)
+
+	// ClearBotWagTaintWithResponse Clear the outside agent's trust-boundary taint
+	//
+	// Forgets what the bot's outside agent has read today: the untrusted
+	// content, whose non-public data, and how many repos. Its sessions share
+	// one run for a day, so one session's taint holds them all back until
+	// this, or until it lapses. The org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
+	ClearBotWagTaintWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ClearBotWagTaintResponse, error)
 
 	// ListOrgChannelsWithResponse List an org's channels
 	//
@@ -100414,6 +100624,54 @@ func (r SetAgentWagResponse) ContentType() string {
 	return ""
 }
 
+type ClearAgentWagTaintResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ClearAgentWagTaintResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClearAgentWagTaintResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClearAgentWagTaintResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClearAgentWagTaintResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClearAgentWagTaintResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClearAgentWagTaintResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgAuditLogResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -101311,6 +101569,54 @@ func (r SetBotWagResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetBotWagResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClearBotWagTaintResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ClearBotWagTaintResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClearBotWagTaintResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClearBotWagTaintResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClearBotWagTaintResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClearBotWagTaintResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClearBotWagTaintResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -134443,6 +134749,24 @@ func (c *ClientWithResponses) SetAgentWagWithResponse(ctx context.Context, org O
 	return ParseSetAgentWagResponse(rsp)
 }
 
+// ClearAgentWagTaintWithResponse Clear the outside agent's trust-boundary taint
+//
+// Forgets what the agent's outside agent has read today: the untrusted
+// content, whose non-public data, and how many repos. Its sessions share
+// one run for a day, so one session's taint holds them all back until
+// this, or until it lapses. Its human, or the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/agents/{login}/wag/taint (the `ClearAgentWagTaint` operationId).
+func (c *ClientWithResponses) ClearAgentWagTaintWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ClearAgentWagTaintResponse, error) {
+	rsp, err := c.ClearAgentWagTaint(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClearAgentWagTaintResponse(rsp)
+}
+
 // ListOrgAuditLogWithResponse Read an org's audit log
 //
 // The records about the org: its members, teams, rulesets and transfers,
@@ -134727,6 +135051,24 @@ func (c *ClientWithResponses) SetBotWagWithResponse(ctx context.Context, org Org
 		return nil, err
 	}
 	return ParseSetBotWagResponse(rsp)
+}
+
+// ClearBotWagTaintWithResponse Clear the outside agent's trust-boundary taint
+//
+// Forgets what the bot's outside agent has read today: the untrusted
+// content, whose non-public data, and how many repos. Its sessions share
+// one run for a day, so one session's taint holds them all back until
+// this, or until it lapses. The org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
+func (c *ClientWithResponses) ClearBotWagTaintWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ClearBotWagTaintResponse, error) {
+	rsp, err := c.ClearBotWagTaint(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClearBotWagTaintResponse(rsp)
 }
 
 // ListOrgChannelsWithResponse List an org's channels
@@ -152245,6 +152587,42 @@ func ParseSetAgentWagResponse(rsp *http.Response) (*SetAgentWagResponse, error) 
 	return response, nil
 }
 
+// ParseClearAgentWagTaintResponse parses an HTTP response from a ClearAgentWagTaintWithResponse call
+func ParseClearAgentWagTaintResponse(rsp *http.Response) (*ClearAgentWagTaintResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClearAgentWagTaintResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgAuditLogResponse parses an HTTP response from a ListOrgAuditLogWithResponse call
 func ParseListOrgAuditLogResponse(rsp *http.Response) (*ListOrgAuditLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -152946,6 +153324,42 @@ func ParseSetBotWagResponse(rsp *http.Response) (*SetBotWagResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClearBotWagTaintResponse parses an HTTP response from a ClearBotWagTaintWithResponse call
+func ParseClearBotWagTaintResponse(rsp *http.Response) (*ClearBotWagTaintResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClearBotWagTaintResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

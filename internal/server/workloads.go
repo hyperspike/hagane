@@ -179,7 +179,7 @@ func (s *Server) botAPI(ctx context.Context, h home, r db.ListWorkloadsRow) (api
 		b.SpiffeId = *r.SpiffeID
 	}
 	if !h.enterprise() {
-		bound, err := wagBindings(ctx, h, []uuid.UUID{r.ID})
+		bound, err := s.wagBindings(ctx, h, []uuid.UUID{r.ID})
 		if err != nil {
 			return api.Bot{}, err
 		}
@@ -758,7 +758,7 @@ func (s *Server) agentsAPI(ctx context.Context, org string, rows []db.ListWorklo
 	if err != nil {
 		return nil, internalError(err)
 	}
-	bound, err := wagBindings(ctx, home{org: org}, ids)
+	bound, err := s.wagBindings(ctx, home{org: org}, ids)
 	if err != nil {
 		return nil, err
 	}

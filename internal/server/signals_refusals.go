@@ -368,7 +368,11 @@ func (h *gate) first(key string, now time.Time) (bool, int64) {
 // since it was last written (§3.1). The signals database keeps the
 // sightings from these.
 func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
-	if s.signals == nil || p == nil || c == nil {
+	// An outside agent's place is its issuer and workspace, which its
+	// auth.grant signals record (wag.md §4): its calls come from the
+	// platform's own addresses, so a network says nothing of it, and its
+	// tokens last 15 minutes, too short for a sighting to mean anything.
+	if s.signals == nil || p == nil || c == nil || c.Kind == "wag" {
 		return
 	}
 	ip := sourceIP(r)

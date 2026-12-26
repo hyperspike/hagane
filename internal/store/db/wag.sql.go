@@ -387,6 +387,17 @@ func (q *Queries) WagBindings(ctx context.Context, principals []uuid.UUID) ([]Wa
 	return items, nil
 }
 
+const wagClearTaint = `-- name: WagClearTaint :one
+SELECT hagane_wag_clear_taint($1::uuid)::text AS problem
+`
+
+func (q *Queries) WagClearTaint(ctx context.Context, principalID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, wagClearTaint, principalID)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
 const wagGC = `-- name: WagGC :one
 SELECT hagane_wag_gc($1::timestamptz)::bigint AS removed
 `
@@ -396,4 +407,48 @@ func (q *Queries) WagGC(ctx context.Context, at time.Time) (int64, error) {
 	var removed int64
 	err := row.Scan(&removed)
 	return removed, err
+}
+
+const wagTaint = `-- name: WagTaint :many
+
+SELECT principal_id::uuid AS principal_id, untrusted::text AS untrusted, owners::int AS owners, updated_at::timestamptz AS updated_at
+FROM hagane_wag_taint($1::uuid[], $2::timestamptz)
+`
+
+type WagTaintParams struct {
+	Principals []uuid.UUID
+	At         time.Time
+}
+
+type WagTaintRow struct {
+	PrincipalID uuid.UUID
+	Untrusted   string
+	Owners      int32
+	UpdatedAt   time.Time
+}
+
+// ---- slice 3 (00191) ----
+func (q *Queries) WagTaint(ctx context.Context, arg WagTaintParams) ([]WagTaintRow, error) {
+	rows, err := q.db.Query(ctx, wagTaint, arg.Principals, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WagTaintRow{}
+	for rows.Next() {
+		var i WagTaintRow
+		if err := rows.Scan(
+			&i.PrincipalID,
+			&i.Untrusted,
+			&i.Owners,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -104,6 +104,38 @@ var Builtins = []Rule{
 		Limits: []Limit{{Group: GroupCredential, Window: 24 * time.Hour, Threshold: 20}},
 	},
 	{
+		ID: "grant-replay", Name: "Grant replayed",
+		Description: "A workload authorization grant is sent again after it was traded for a token: someone other than the platform holds it. The outside agent is frozen.",
+		Kind:        Threshold, Severity: Critical, Response: FreezePrincipal, DefaultMode: Enforce,
+		Match:  Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Refused, Detail: map[string][]string{"reason": {"replay"}}},
+		Limits: []Limit{{Group: GroupPrincipal, Window: 24 * time.Hour, Threshold: 1}},
+	},
+	{
+		ID: "grant-unbound", Name: "Unbound outside agents",
+		Description: "A trusted issuer sends grants for several agents no principal is bound to: a platform account being used for more than it was set up for, or a binding forgotten.",
+		Kind:        Distinct, Field: FieldAgentID, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
+		Match: Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Refused, Detail: map[string][]string{"reason": {"unbound"},
+			"verified": {"true"}}},
+		Limits: []Limit{{Group: GroupIssuer, Window: time.Hour, Threshold: 5}},
+	},
+	{
+		ID: "grant-refusals", Name: "Grant refusals",
+		Description: "Many grants from one issuer are refused: a misconfigured platform, or someone forging grants in its name. The issuer's token requests are throttled.",
+		Kind:        Threshold, Severity: Medium, Response: Throttle, DefaultMode: Enforce,
+		Match:  Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Refused},
+		Limits: []Limit{{Group: GroupIssuer, Window: 10 * time.Minute, Threshold: 50}},
+	},
+	{
+		ID: "grant-new-workspace", Name: "Outside agent in a new workspace",
+		Description: "A bound outside agent, or an issuer, is granted a token from a platform workspace it has never had one from: the platform account was reorganised, or someone else's workspace can mint for it.",
+		Kind:        FirstSeen, Field: FieldWorkspace, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
+		Match: Match{Classes: []string{signals.AuthGrant}, Outcome: signals.Allowed},
+		Limits: []Limit{
+			{Group: GroupPrincipal, Window: 24 * time.Hour, Threshold: 1},
+			{Group: GroupIssuer, Window: 24 * time.Hour, Threshold: 1},
+		},
+	},
+	{
 		ID: "token-probe", Name: "Token probing",
 		Description: "One address presents many different invalid tokens.",
 		Kind:        Distinct, Field: FieldTokenPrefix, Severity: High, Response: Throttle, DefaultMode: Enforce,
