@@ -16,3 +16,15 @@ func (s *Server) SetLimiter(l *ratelimit.Limiter) { s.limiter = l }
 func (s *Server) SetPlanningSource(f func(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error)) {
 	s.planningFrom = f
 }
+
+// AuthCached is whether this process keeps an answer for secret.
+func (s *Server) AuthCached(secret string) bool {
+	_, ok := s.auth.cred(hashSecret(secret), s.now())
+	return ok
+}
+
+// RepoCached is whether this process keeps repo id's row.
+func (s *Server) RepoCached(id uuid.UUID) bool {
+	_, ok := s.auth.repo(id, s.now())
+	return ok
+}

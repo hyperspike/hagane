@@ -26,7 +26,7 @@ Status: agreed 2026-12-25, with the answers under [Decided](#decided). Nothing i
   - claims with `SKIP LOCKED`: webhooks, auto-merge, restacks, attachments, package cleanup, purge, Actions jobs;
   - advisory locks: the audit chain, the webhook fan-out, the SIEM streams;
   - compare-and-swap cursors: notifications (`hagane_notify_advance`);
-  - `LISTEN`/`NOTIFY`: authz changes (`hagane_authz`) and job logs.
+  - `LISTEN`/`NOTIFY`: authz changes (`hagane_authz`) and job logs; since C7 and C8, wake-ups (`hagane_wake`) and credential and repo changes (`hagane_auth`).
 - Every background worker starts on every replica (`cmd/hagane/main.go`, after the listeners). Nothing elects a leader.
 
 ## Rules
@@ -201,7 +201,7 @@ Two uses of Valkey that aren't a read-through cache, each with Postgres as its f
 
 As built (C5, 00163): `audit_streams` has `retry_wait` and `retry_after`, kept by a `BEFORE UPDATE` trigger from what the result functions already write, so none of them changed. An attempt that records an error doubles `retry_wait` (10 seconds to 15 minutes) and sets `retry_after` from the attempt's time; one without an error clears both, and so does an owner changing the stream's URL, secret, kind, classes or enabling, so a fixed stream is tried at once. `hagane_audit_pending_streams` returns `retry_after`, and the worker compares it with its own clock.
 
-## 4. Authentication and authorization (later)
+## 4. Authentication and authorization
 
 These are the largest cost per request, and the riskiest to cache.
 
@@ -222,6 +222,18 @@ These are the largest cost per request, and the riskiest to cache.
 
 `GetRepo` alone, the repo's metadata by id, dropped on the `repos_authz` notice, is low risk and could come earlier.
 
+As built (C8, 00190): `authenticate` and the `GetRepo` in `authorize` are kept in each process (`internal/server/authcache.go`); `AuthorizeRepo` is not cached.
+- **Nothing goes to Valkey.** An answer is a credential's principal and scopes, worth keeping only where a notice can drop it at once.
+- **The notice.** Triggers send `NOTIFY hagane_auth` on every change the answers depend on, whatever makes it: the API, a trigger, WAG's SQL revokes. The payloads are `c:<credential>` for any change to a credential but its `last_used_at`, and for its deletion; `p:<principal>` for any change to a principal, which also drops its agents' credentials (they carry its login and freeze); `*` when an identity provider is disabled, enabled or deleted; `r:<repo>`; and `o:<org>`, which drops its repos.
+- **Only while listening.** A process keeps answers only while its listener is connected. On connecting, and on losing the connection, it drops everything. An answer read before a drop isn't kept: a generation number, raised by every drop, is read before the query.
+- **Bounds.** An answer is kept for 30 seconds at most, and never past the credential's expiry or idle deadline: `hagane_authenticate` now returns `valid_until`, the earlier of the two. A miss is never kept, so a new token works at once. Each cache holds up to 10,000 entries.
+- **Use.** A hit still touches the credential once a minute, as before, so sessions' idle expiry and dormancy see it.
+- **This process's own writes.** A notice comes a moment after its commit. So that a request following a write can't use what the write changed (a sign-out, a revoked token, a renamed repo), a committed write request in a request transaction (the API, the web app's) drops everything its process keeps before it answers. Writes outside one (SCIM, the registry's, pushes, background workers) rely on the notice, as another replica's do. Dropping everything on each write costs hits under write-heavy load; it is the simple, safe choice.
+- **A quiet connection.** A listener that has had no notice for 5 seconds pings its connection, and one that doesn't answer within 5 seconds counts as lost: a connection dead without a reset can't keep answers past that.
+- **Drops are indexed** by credential, principal and org, so a bulk revoke's many notices don't scan the cache.
+- **Other replicas.** On another replica a revoke takes effect when its notice arrives, a few milliseconds after the commit. Until then a credential may be used there, as it could before the revoke committed.
+- `HAGANE_AUTH_CACHE=off` turns it off. `HAGANE_TEST_AUTH_CACHE=on` runs every server test with it.
+
 ## Steps
 
 | Step | What | Needs |
@@ -233,7 +245,7 @@ These are the largest cost per request, and the riskiest to cache.
 | C5 | Rate-limit settings version; SIEM backoff in its row | Built (00163) |
 | C6 | Code graph reads, rendered Markdown, signature checks | Built |
 | C7 | Waking the pollers with `NOTIFY`; Valkey pub/sub as a switch later | Built (00180), `NOTIFY` only |
-| C8 | Credentials: the revoke notice, then `authenticate`; repo metadata | A migration, and its own review |
+| C8 | Credentials: the revoke notice, then `authenticate`; repo metadata | Built (00190), in each process, not Valkey |
 
 ## Decided
 

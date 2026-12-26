@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -155,6 +156,18 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 	rc := cache.NewMemoryResults(10000, 0)
 	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
 		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc})
+	// HAGANE_TEST_AUTH_CACHE=on runs every test with the credential and
+	// repo caches (C8), as a server runs by default.
+	if os.Getenv("HAGANE_TEST_AUTH_CACHE") == "on" {
+		actx, stop := context.WithCancel(context.Background())
+		t.Cleanup(stop)
+		go s.RunAuthCache(actx)
+		for deadline := time.Now().Add(10 * time.Second); !s.AuthCacheLive(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("servertest: the auth cache's listener didn't connect")
+			}
+		}
+	}
 	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc}
 }
 

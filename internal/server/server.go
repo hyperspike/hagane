@@ -83,6 +83,7 @@ type Server struct {
 	// policies caches policy files read, by policy repo and commit, in
 	// this process: a parsed ruleset isn't stored elsewhere.
 	policies *lru.Cache[string, policyState]
+	auth     *authCache // credentials and repo metadata (C8)
 	// listens caches the events a commit's workflows run on.
 	listens *cache.Local[map[string]bool]
 	// search answers forge-wide searches; Postgres's indexes when nil.
@@ -212,6 +213,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s.wake = opts.Wake
 	s.listens = cache.NewLocal(opts.Results, listensKind, maxListens)
 	s.policies, _ = lru.New[string, policyState](maxPolicies)
+	s.auth = newAuthCache()
 	s.geo = opts.Geo
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {
@@ -323,7 +325,8 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 	if a, ok := ctx.Value(authKey).(*authResult); ok && a.secret == secret {
 		return a.p, a.c, nil
 	}
-	row, err := s.store.Queries().Authenticate(ctx, db.AuthenticateParams{SecretHash: hashSecret(secret), At: s.now()})
+	hash := hashSecret(secret)
+	row, err := s.authenticateRow(ctx, hash, s.now())
 	if store.NotFound(err) && s.spiffe != nil && spiffe.LooksLikeJWT(secret) {
 		// A JWT-SVID: verified once, then a credential like any other
 		// until it expires.
@@ -336,7 +339,7 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 			SecretHash: hashSecret(secret), ExpiresAt: id.Expires, At: s.now()}); err != nil {
 			return nil, nil, err
 		}
-		row, err = s.store.Queries().Authenticate(ctx, db.AuthenticateParams{SecretHash: hashSecret(secret), At: s.now()})
+		row, err = s.authenticateRow(ctx, hash, s.now())
 	}
 	if store.NotFound(err) {
 		return nil, nil, nil
@@ -359,6 +362,7 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 		if err := s.store.Queries().TouchCredential(ctx, db.TouchCredentialParams{ID: row.CredentialID, At: now}); err != nil {
 			return nil, nil, err
 		}
+		s.auth.touched(hash, now)
 	}
 	for _, id := range row.RepoIds {
 		c.Repos = append(c.Repos, id.String())
@@ -499,6 +503,14 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		if err == nil || errors.As(err, &pending) {
 			if cerr := tx.Commit(ctx); cerr != nil {
 				return nil, internalError(cerr)
+			}
+			// What the write changed may be kept here (a revoked token, a
+			// renamed repo), and its notice comes a moment later: the
+			// response mustn't be followed by a use of the old answer
+			// here. (Writes outside a request transaction, and other
+			// replicas, rely on the notice.)
+			if !readOnly {
+				s.auth.reset()
 			}
 			for _, a := range after {
 				a()

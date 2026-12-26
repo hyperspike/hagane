@@ -36,7 +36,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration; licences and vulnerabilities (VEX) next |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | Done (00178, 00179): encrypted assertions, signed requests, IdP-initiated sign-in (opt-in), single logout; enterprise-trusted SSH CAs, through gitdb's AddSSHCA ([design](design/saml-and-ssh-certificates.md)) |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
-| 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | C1–C7 done ([caching](design/caching.md)): the replica fixes, a shared cache keyed by commit and blob ids, compare views and highlighting, trees, blame and languages, settings seen at once (00163), graph reads, Markdown and verifications, and pollers woken by `NOTIFY` (00180). C8 (credentials cached once revoking one sends a notice) left |
+| 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | C1–C8 done ([caching](design/caching.md)): the replica fixes, a shared cache keyed by commit and blob ids, compare views and highlighting, trees, blame and languages, settings seen at once (00163), graph reads, Markdown and verifications, pollers woken by `NOTIFY` (00180), and credentials and repo metadata kept in each process and dropped by `NOTIFY` (C8, 00190) |
 | **Later, or when a customer asks** | | | | |
 | 18 | Everything else below | | | |
 
@@ -212,6 +212,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | City geo, a world map of sign-ins, and impossible travel | – |
 | Chat: org and team channels; direct messages and blocking; retention, legal holds and purges (CH2, CH3, CH6) | 00184–00186 |
 | Outside agents by workload authorization grant: trusted issuers, agents and bots bound to them, 15-minute `wag` tokens, OAuth metadata; tried only against a fake issuer, never Managed Agents | 00187, 00188 |
+| Credentials and repo metadata kept in each process for up to 30 seconds, dropped by `NOTIFY hagane_auth` on any change (cache C8) | 00190 |
 
 Earlier closures are in the git history of this file.
 

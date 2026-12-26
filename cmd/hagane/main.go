@@ -98,6 +98,10 @@
 //	                             refills it). With neither, nothing is cached
 //	HAGANE_CACHE_MAX_VALUE       the largest value the results cache stores,
 //	                             in bytes (default 5 MiB)
+//	HAGANE_AUTH_CACHE            off to look every credential and repo up in
+//	                             Postgres; on by default, kept in this
+//	                             process for up to 30 seconds and dropped by
+//	                             NOTIFY hagane_auth on any change
 //	HAGANE_RATE_LIMITS           off for no per-principal rate limits; on by
 //	                             default, shared in Valkey or, without it, per
 //	                             process (internal/ratelimit)
@@ -1081,6 +1085,10 @@ func serve(ctx context.Context, args []string) error {
 	// Chat: messages wake the streams and sockets following their conversations.
 	go srv.RunChatFeed(ctx)
 	go wakes.Listen(ctx, pool)
+	// Credentials and repo metadata: kept while the listener is connected.
+	if os.Getenv("HAGANE_AUTH_CACHE") != "off" {
+		go srv.RunAuthCache(ctx)
+	}
 	// Security signals: gitdb's git access stream, the writer, anchors and
 	// retention.
 	go srv.RunSignals(ctx)

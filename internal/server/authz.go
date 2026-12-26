@@ -207,7 +207,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if !slices.Contains(a.Effective, meta.Permission) {
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
-			row, err := q(ctx).GetRepo(ctx, a.RepoID)
+			row, err := s.getRepo(ctx, a.RepoID)
 			if err != nil {
 				return nil, internalError(err)
 			}
