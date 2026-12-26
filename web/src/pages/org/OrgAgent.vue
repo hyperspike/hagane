@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Org settings › Agents › one agent: who it acts for; its name and
 // description; the repositories it may work on and its role on each; its
-// tokens; what its agent tasks may spend; and deleting it. Its human and
+// tokens; its outside agent, if one; what its agent tasks may spend; and
+// deleting it. Its human and
 // the org's owners manage it.
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -12,6 +13,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
+import WagBinding from "@/components/WagBinding.vue";
 import WorkloadTokens from "@/components/WorkloadTokens.vue";
 import { dollars, dollarsInput, parseDollars } from "@/lib/agenttasks";
 import { orgSettingsLink, ownerLink, param, repoLink } from "@/lib/links";
@@ -217,6 +219,8 @@ const remove = () =>
           </div>
         </fieldset>
       </form>
+
+      <WagBinding kind="agent" :org="org" :login="agent.data.login" :binding="agent.data.wag" :can-manage="canManage" @changed="reload" />
 
       <WorkloadTokens v-if="canManage" kind="agent" :scope-key="key" :list="tokens.list" :mint="tokens.mint" :revoke="tokens.revoke" />
 

@@ -95,6 +95,11 @@ test("signals in words", () => {
     "Signed in from Deutsche Telekom",
   );
   assert.equal(describeSignal(signal(1, "git.refused", "", { repo: "", detail: { path: "acme/secret", reason: "not_found" } })), "Refused git access to acme/secret: not found");
+  assert.equal(describeSignal(signal(1, "auth.grant", "", { detail: { agent_id: "agent_1", workspace: "wrkspc_1" } })), "Granted a token to agent_1 of workspace wrkspc_1");
+  assert.equal(
+    describeSignal(signal(1, "auth.grant", "", { outcome: "refused", detail: { agent_id: "agent_9", reason: "pending" } })),
+    "Refused a token to agent_9: waiting for an owner's approval",
+  );
 });
 
 test("counts", () => {

@@ -87,6 +87,7 @@ const classes: Record<StreamClass, string> = {
   "archive.download": "Archive and release downloads",
   "api.refused": "Refused API requests",
   "credential.use": "Sign-ins from new places",
+  "auth.grant": "Outside agents' token requests",
   "security.finding": "Security findings",
 };
 const blank = () => ({

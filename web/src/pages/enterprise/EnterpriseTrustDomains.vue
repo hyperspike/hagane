@@ -2,10 +2,12 @@
 // Enterprise settings › Workload identity: SPIFFE trust domains whose
 // JWT-SVIDs Hagane accepts as bearer tokens, for bots bound to a SPIFFE
 // ID in the domain. Keys come from a bundle endpoint (refreshed) or a
-// pasted bundle.
+// pasted bundle. Below them, the agent platforms whose outside agents
+// may sign in (AgentIssuers).
 import { computed, reactive, ref } from "vue";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import AgentIssuers from "@/components/AgentIssuers.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
@@ -154,6 +156,8 @@ async function remove(d: Domain) {
         </li>
       </ul>
     </section>
+
+    <AgentIssuers />
   </div>
 </template>
 

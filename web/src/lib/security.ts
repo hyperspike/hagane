@@ -160,6 +160,18 @@ const refusals: Record<string, string> = {
   frozen: "frozen",
 };
 
+const grantRefusals: Record<string, string> = {
+  unbound: "not bound to anyone here",
+  pending: "waiting for an owner's approval",
+  rejected: "rejected by an owner",
+  binding: "its agent or bot can't act now",
+  replay: "the grant was used already",
+  signature: "the signature didn't verify",
+  time: "expired, or too long-lived",
+  scope: "a scope it may not have",
+  policy: "the token policy",
+};
+
 /** What a signal says, in a few words. */
 export function describeSignal(g: Signal): string {
   const repo = g.repo || (typeof g.detail.path === "string" ? g.detail.path : "") || "a repository";
@@ -192,6 +204,15 @@ export function describeSignal(g: Signal): string {
       return `Made ${repo} public`;
     case "credential.created":
       return "Made a credential";
+    case "auth.grant": {
+      // An outside agent's token request (wag.md §4).
+      const agent = String(g.detail.agent_id ?? "") || "an outside agent";
+      const ws = String(g.detail.workspace ?? "");
+      const from = ws ? ` of workspace ${ws}` : "";
+      if (g.outcome === "allowed") return `Granted a token to ${agent}${from}`;
+      const why = String(g.detail.reason ?? "");
+      return `Refused a token to ${agent}${from}${why ? `: ${grantRefusals[why] ?? why.replaceAll("_", " ")}` : ""}`;
+    }
   }
   return g.class;
 }
@@ -200,6 +221,7 @@ export function describeSignal(g: Signal): string {
 export function signalIcon(g: Signal): IconName {
   if (g.outcome === "refused") return "stop";
   if (g.class === "credential.use") return "globe";
+  if (g.class === "auth.grant") return "cpu";
   if (g.class.startsWith("git.")) return "git-branch";
   if (g.class === "credential.created") return "key";
   if (g.class.startsWith("repo.")) return "repo";

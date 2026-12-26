@@ -34,7 +34,7 @@ export const SECTIONS: Section[] = [
   { key: "ip-allowlist", label: "IP allowlist", icon: "globe", perms: ["enterprise.ipallowlist.read"] },
   { key: "ssh-cas", label: "SSH certificates", icon: "shield-lock", perms: ["enterprise.security.read"] },
   { key: "imports", label: "Imports", icon: "download", perms: ["enterprise.imports.read"] },
-  { key: "workloads", label: "Workload identity", icon: "cpu", perms: ["enterprise.spiffe.read"] },
+  { key: "workloads", label: "Workload identity", icon: "cpu", perms: ["enterprise.spiffe.read", "enterprise.agentissuers.read"] },
   { key: "holds", label: "Retention and holds", icon: "lock", perms: ["enterprise.retention.read", "enterprise.holds.read"] },
   { key: "overrides", label: "Emergency overrides", icon: "shield", perms: ["enterprise.overrides.read"] },
   { key: "security", label: "Security", icon: "shield", perms: ["enterprise.security.read"] },
