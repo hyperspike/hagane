@@ -33,6 +33,7 @@
 - [Workload authorization grants (WAG)](design/wag.md)
 - [Check runs, annotations, test and coverage reports](design/check-runs.md)
 - [Emergency override](design/emergency-override.md)
+- [Backup and restore](design/backup-restore.md)
 - [The rest of SAML, and SSH certificates](design/saml-and-ssh-certificates.md)
 
 # Research

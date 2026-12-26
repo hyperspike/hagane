@@ -1,0 +1,133 @@
+# Backup and restore (roadmap #11)
+
+Status: proposed 2026-12-26, for Dan to decide the questions under [To decide](#to-decide). Nothing is built.
+
+A buyer's first operations question is "how do you get us back?", and DORA asks for recovery that is tested and timed. Hagane's data is in seven places, and each already has, or can have, its own backup. What's missing is one procedure that brings them back **to the same moment**, and a check that what comes back agrees with itself. GitHub Enterprise Server's backup service says it plainly: a replica is not a backup. This design is about the backup.
+
+## What there is to bring back
+
+| Store | What's in it | Its own backup today | After a restore |
+|---|---|---|---|
+| Hagane's Postgres (`HAGANE_DATABASE_URL`) | everything that isn't code: issues, pull requests, permissions, credentials, the audit log and its hash chain, settings | none of ours; any Postgres PITR | restored to the point |
+| The signals database (`hagane_signals`) | sightings, refusals, `auth.grant`, the signals' hash chain | none | restored to the point |
+| The code graph's database (`HAGANE_GRAPH_DATABASE_URL`) | graphs per commit, embeddings, findings, reference packages | Codeboard's pgBackRest drill, before it moved in | restored to the point, then rebuilt where it disagrees |
+| gitdb | refs and their history in its Postgres; objects on its nodes | **built**: WAL-G PITR of its Postgres, encrypted git bundles per repo every hour, a daily restore test (gitdb's `docs/ops/backup-restore.md` and `docs/ops/pg-pitr.md`) | Postgres to the point, then `pitr-resync`; bundles only if replicas are lost |
+| Object storage (`HAGANE_BLOB_URL`, LFS, the registry's storage) | attachments, release files, Actions artifacts, LFS files, image layers | the bucket's own durability | nothing to restore, if nothing it needs was deleted (below) |
+| The audit anchor bucket | each enterprise's chain heads, under compliance-mode object lock | object lock, 7 years | never restored: it is what the restore is checked against |
+| OpenBao, or `HAGANE_SECRETS_KEY_FILE` | the keys that encrypt secrets and sign tokens | Bao's Raft snapshots | **never taken back in time** (below) |
+
+Derived, and rebuilt rather than restored: the search index (`HAGANE_SEARCH_DIR`), Valkey (caches, rate-limit buckets, wake-ups), the Actions cache.
+
+## Decisions proposed
+
+### 1. A restore lands on a cut
+
+Every 5 minutes, the worker makes a **cut**: it calls `pg_create_restore_point('hagane-<time>')` in each of Hagane's three databases, asks gitdb for the same in its own (a new gitdb RPC, `CreateRestorePoint`, which returns its Postgres LSN and timeline), and writes a manifest to the anchor bucket under object lock. The manifest names the time, each database's LSN and timeline, and gitdb's.
+
+A cut isn't one transaction across four clusters: nothing could make it one. The few milliseconds between its four points are a seam the reconcile step (§3) closes, as it closes every other disagreement. What the cut gives is exact targets (`recovery_target_name`), no reliance on four clusters' clocks agreeing, and something to check continuously.
+
+Restoring to any other time T (between cuts) is allowed too, with `recovery_target_time`; the reconcile step is the same.
+
+### 2. "Restorable" is checked all the time, not on the day
+
+Each cut is **restorable** when every database has a base backup older than it and an unbroken WAL archive up to it. The worker checks each new cut against the archive (WAL-G's `backup-list` and `wal-verify`) and records it.
+
+- `hagane_backup_restorable_age_seconds`: the age of the latest cut restorable in every store. **This is the RPO**, as one number; the alert pages at twice the cut interval plus `archive_timeout`.
+- `hagane backup status` prints each store's latest restorable cut and what's missing from the others.
+
+### 3. A restore ends in a reconcile, and Hagane doesn't serve until it's clean
+
+`hagane restore reconcile [--dry-run]` runs after the databases are back, before anything serves. It reads every place where one store names another's data, and settles each disagreement one way, always the same way:
+
+| Where | Disagreement | Settled by |
+|---|---|---|
+| Repos | in gitdb, not in Hagane (made after the point) | soft-deleted in gitdb, with its grace, so they can be brought back by hand |
+| | in Hagane, not in gitdb (only when replicas were lost and bundles are older) | the repo is marked `restore_incomplete`; its page says so |
+| Pull requests | head or base commit missing in gitdb | the pull request is marked as needing a push; its author is told |
+| Refs Hagane wrote (`agent/<login>/<n>`, merge-queue refs, `refs/pull/<n>/*`) | ahead of Hagane's idea of them | gitdb's `pitr-resync` already sets them to its Postgres; Hagane re-reads |
+| Blobs | a row names a key that isn't there | listed; with §4 this doesn't happen inside the window |
+| | a key no row names (written after the point) | queued in `blob_garbage`, deleted after the window |
+| Code graph | a graph at a commit gitdb lacks | dropped |
+| | a branch head with no graph | queued for a build |
+| Search | everything | rebuilt from Postgres |
+| Valkey | everything | flushed, and every process restarted, so in-process caches go too |
+
+It prints what it found and what it did, and records it in the audit log (§6).
+
+### 4. Nothing leaves object storage until it's older than the restore window
+
+Blob keys are already written once (`attachments/<repo>/<uuid>`, `lfs/<enterprise>/<uuid>`) and deleted through `blob_garbage`. A database restored to T still names the blobs deleted after T, so `blob_garbage` gets a `not_before`: a key is deleted only once it has been garbage for longer than the restore window. This works on every S3-compatible store, Garage and directories too, where bucket versioning doesn't. The registry's own garbage collect (`registry-forget`, then distribution's) waits the same way.
+
+The window is the PITR retention: 30 days by default, as gitdb's.
+
+### 5. Security state never goes back in time
+
+Restoring to T brings back what was true at T: a token revoked after T is live again, a member removed after T is a member, a frozen agent is unfrozen, a signed-out session is signed in. A restore must not undo a security decision. So reconcile, after its table:
+
+1. **Ends every browser session** and every OAuth grant's refresh: everyone signs in again.
+2. **Retires every signing key** (Actions', the registry's, the issuer's) and makes new ones, so no token Hagane signed after T, which the database no longer knows, still verifies. Today `rotate-signing-key` keeps the previous key; this needs a `--retire-all`.
+3. **Replays the security decisions recorded after T** in the audit tail (§6): credential revocations, deprovisioning, removals from orgs and teams, freezes, IP allowlist changes, issuer and trust-domain deletions, ruleset tightening. Each is re-applied as the `system:restore` principal, audited, and naming the record it replays.
+4. **Asks every SCIM provider for a full sync**, which settles membership from the IdP whatever the tail says.
+
+Erasure follows the same rule: a purge or crypto-shred after T is replayed, so a restore never brings back what was erased.
+
+Keys go the other way: OpenBao and the secrets key file are never restored to before the newest data they encrypted. They only gain versions, so a newer Bao serves an older database; an older one can't read a newer database's secrets. They are backed up separately, and the runbook restores them first, to their latest.
+
+### 6. The audit log keeps what happened after the point
+
+The audit log's chain is anchored in object storage, so after a restore to T the anchors go on past the database's last record: exactly what tampering looks like. And the records after T describe things that did happen, which DORA wants kept.
+
+- **Before** the databases are restored, if the damaged one can still be read, `hagane restore save-tail --after <cut>` copies its audit and signals records after the point to the anchor bucket under object lock, with their chain links. If it can't be read, the audit streams' SIEM copies are the only record, and the restore says so.
+- **After**, reconcile appends one `system.restore` record to each enterprise's chain. It links to the head at T, and names the cut, the anchors after T that the chain no longer reaches, and the saved tail. The verifier accepts a chain that skips those anchors only through such a record.
+- The saved tail is what §5 replays, and what §7 numbers past.
+
+The signals chain does the same.
+
+### 7. Numbers handed out after the point aren't handed out again
+
+Issue #120 made after T may be in a commit message, a link or a chat. After the restore, the next issue must not be #120 again. Reconcile moves every counter past what was handed out after T: each repo's issue and pull request number, from the saved tail and from gitdb's `refs/pull/<n>/*`; and each sequence or id that leaves Hagane (audit record ids, webhook delivery ids, stream positions), past the tail's highest, or by a fixed gap of a million when there is no tail. SIEMs then never see one id with two meanings.
+
+Webhooks and notifications after T are not sent again: they are in the tail, not the outbox. Those pending at T are sent again, each with its original delivery id, which receivers already dedupe on.
+
+### 8. The drill is a test, and its numbers are what we publish
+
+`make restore-drill`, on the compose stack:
+
+1. writes probes into every store (an issue with an attachment and an LFS file, a push, a graph, a signal, an audit record);
+2. waits for a cut;
+3. writes more: a second issue, a deleted attachment, a revoked token, a removed member, a push;
+4. kills everything, saves the tail, restores to the cut, reconciles;
+5. checks that the first probes are all there, the second issue's number isn't reused, the deleted attachment is back, the revoked token and the removed member stay revoked and removed, the audit chain verifies through the `system.restore` record, and `gitdb-admin check --full` is clean.
+
+It reports the RPO (time from the cut to the kill) and the RTO (time from the kill to the first served request). Those numbers, and how they grow with data, go into the published RPO and RTO.
+
+## Published RPO and RTO (proposed targets)
+
+| Losing | RPO | RTO |
+|---|---|---|
+| A Postgres member, a gitdb node, a zone | 0: replicas, not backups | minutes (Patroni, gitdb's heal) |
+| A bad migration or a mass change: restore to a cut | at most the cut interval, 5 minutes | under 2 hours for a mid-sized install, measured by the drill |
+| Every gitdb replica of some repos | those repos' pushes since their last bundle, at most 1 hour (gitdb's `backup_interval`) | bundle download plus `index-pack`, per repo |
+| Object storage | the bucket's own durability; replicate it to another region for more | as long as replication takes to fail over |
+
+## Slices
+
+1. **Cuts and status.** The cut worker, the manifests, gitdb's `CreateRestorePoint` (in gitdb), `hagane backup status`, the restorable-age metric and its alert, `blob_garbage.not_before`. One migration.
+2. **Restore and reconcile.** `save-tail`, the runbook (stop, keys first, the four databases to the cut, `pitr-resync`, reconcile, start), and reconcile's table (§3) with `--dry-run`.
+3. **Security, numbers and the chain.** §5 to §7: sessions, `--retire-all`, the replay, the SCIM sync, the counters, the `system.restore` record and the verifier's acceptance of it.
+4. **The drill.** `make restore-drill` and the measured numbers in the guide.
+
+A restore guide (`docs/guides/backup-restore.md`) grows with each slice.
+
+## Not doing
+
+- **Restoring one org or one repo back in time.** A single repo's code already comes back with `gitdb-admin restore`. Taking one org's issues and settings back while the rest go on is a different product, closer to export and import (#12), which reuses this design's reading of the stores.
+- **Backing up Valkey, the search index or the Actions cache.** They're rebuilt.
+- **Running the Postgres backups ourselves.** WAL-G (gitdb's choice) or pgBackRest does that; Hagane sets restore points, checks the archive, and reconciles. The compose stack and the Helm chart ship WAL-G set up for all four databases.
+
+## To decide
+
+1. **The cut interval:** every 5 minutes (proposed), or every minute for a smaller RPO at the cost of more restore points and checks.
+2. **The restore window:** 30 days, as gitdb's (proposed). Deleted blobs cost storage for as long.
+3. **Ending every session after a restore:** proposed, as the safe choice. The alternative replays sign-outs from the tail and keeps the rest, which fails open when there is no tail.
+4. **No tail to save** (the damaged database can't be read): restore anyway, with the replay and numbers done from gitdb and the fixed gap (proposed), or refuse unless `--no-tail`.
