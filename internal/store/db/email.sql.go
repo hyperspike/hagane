@@ -96,6 +96,61 @@ func (q *Queries) EmailTake(ctx context.Context, at time.Time) ([]EmailTakeRow, 
 	return items, nil
 }
 
+const emailTakeChat = `-- name: EmailTakeChat :many
+SELECT x.id::uuid AS id, x.reason::text AS reason, x.event::text AS event, x.actor::text AS actor, x.part_id::uuid AS part_id,
+  coalesce(x.text_, '')::text AS body, x.address::text AS address, x.token::uuid AS token, x.conversation_id::uuid AS conversation_id,
+  x.kind::text AS kind, x.name::text AS name, x.owner::text AS owner
+FROM hagane_email_take_chat($1::timestamptz) AS x
+`
+
+type EmailTakeChatRow struct {
+	ID             uuid.UUID
+	Reason         string
+	Event          string
+	Actor          string
+	PartID         uuid.UUID
+	Body           string
+	Address        string
+	Token          uuid.UUID
+	ConversationID uuid.UUID
+	Kind           string
+	Name           string
+	Owner          string
+}
+
+func (q *Queries) EmailTakeChat(ctx context.Context, at time.Time) ([]EmailTakeChatRow, error) {
+	rows, err := q.db.Query(ctx, emailTakeChat, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmailTakeChatRow{}
+	for rows.Next() {
+		var i EmailTakeChatRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reason,
+			&i.Event,
+			&i.Actor,
+			&i.PartID,
+			&i.Body,
+			&i.Address,
+			&i.Token,
+			&i.ConversationID,
+			&i.Kind,
+			&i.Name,
+			&i.Owner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const emailUnsubscribe = `-- name: EmailUnsubscribe :one
 SELECT hagane_email_unsubscribe($1::uuid, $2::text, $3::text, $4::timestamptz)::boolean AS ok
 `

@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+put:
+  operationId: muteConversation
+  summary: Mute or unmute a conversation
+  description: |
+    A muted channel or direct conversation tells you of nothing in your
+    inbox or by mail, except messages that name you. Only a member mutes
+    one; a thread is muted through its issue (setIssueSubscription).
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: chat.conversation.muted}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ConversationMute'}
+  responses:
+    '200':
+      description: Whether it is muted now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ConversationMute'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

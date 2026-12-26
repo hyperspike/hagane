@@ -15856,6 +15856,80 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/mute:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    put:
+      operationId: muteConversation
+      summary: Mute or unmute a conversation
+      description: |
+        A muted channel or direct conversation tells you of nothing in your
+        inbox or by mail, except messages that name you. Only a member mutes
+        one; a thread is muted through its issue (setIssueSubscription).
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: chat.conversation.muted
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationMute'
+      responses:
+        '200':
+          description: Whether it is muted now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationMute'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/mentionable:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    get:
+      operationId: listConversationMentionable
+      summary: Complete a mention in a conversation
+      description: |
+        Whom you could mention here: people, bots and agents of its enterprise
+        who can read it, then, in a channel, teams of its org, by the start of
+        a login or of a word of a name. Naming someone gives them no access, so
+        nobody who can't read it is offered.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+            default: ''
+      responses:
+        '200':
+          description: A few matches, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MentionableList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /conversations/{conversation_id}/members:
     parameters:
       - $ref: '#/components/parameters/ConversationIDParam'
@@ -26325,6 +26399,13 @@ components:
           format: int64
           minimum: 0
           description: The last message read. A marker only moves forward.
+    ConversationMute:
+      type: object
+      required:
+        - muted
+      properties:
+        muted:
+          type: boolean
     CopyChatToComment:
       type: object
       required:
@@ -26416,6 +26497,15 @@ components:
         chat_off:
           type: boolean
           description: Hide chat from your screens. Threads stay readable through the API.
+        email_delay:
+          type: integer
+          minimum: 0
+          maximum: 3600
+          x-go-type-skip-optional-pointer: false
+          description: |
+            Seconds chat's mail waits before it's sent, and is dropped if you
+            read it meanwhile: 120 by default, at most an hour. Left out of an
+            update, it stays as it is.
         direct_from:
           type: string
           enum:
@@ -26566,6 +26656,9 @@ components:
             - ConversationRoleMember
             - ConversationRoleAdmin
           description: Yours, when you're a member.
+        muted:
+          type: boolean
+          description: 'You muted it: only messages that name you tell you. A member''s only.'
         viewer_can:
           type: object
           required:
@@ -29695,14 +29788,19 @@ components:
       type: string
       description: |
         Why you were told, the most personal first: you were named; a team of
-        yours was; you, or a team of yours, were asked for a review; you were
-        assigned; you opened it; you commented, reviewed or are assigned; you
-        subscribed to it; you watch the repo.
+        yours was; a message in a direct conversation you're in; you, or a team
+        of yours, were asked for a review; you were assigned; @channel in a
+        channel you're in; @here in one (never mailed); you opened it; you
+        commented, reviewed, wrote in its chat or are assigned; you subscribed
+        to it; you watch the repo.
       enum:
         - mention
         - team_mention
+        - direct
         - review_requested
         - assigned
+        - channel
+        - here
         - author
         - participating
         - subscribed
@@ -29710,8 +29808,11 @@ components:
       x-enum-varnames:
         - ReasonMention
         - ReasonTeamMention
+        - ReasonDirect
         - ReasonReviewRequested
         - ReasonAssigned
+        - ReasonChannel
+        - ReasonHere
         - ReasonAuthor
         - ReasonParticipating
         - ReasonSubscribed
@@ -29729,10 +29830,14 @@ components:
     Notification:
       type: object
       description: |
-        An issue or pull request something happened on, once however much did.
-        New activity makes it unread again and moves it to the top.
+        An issue or pull request, or a channel or direct conversation, something
+        happened in, once however much did. New activity makes it unread again
+        and moves it to the top. A conversation's has conversation_kind and
+        the rest, and repository to draft empty. A message in an issue's chat
+        is the issue's, with message_id.
       required:
         - id
+        - subject
         - reason
         - state
         - event
@@ -29742,21 +29847,28 @@ components:
         - number
         - title
         - pull_request
-        - issue_state
         - merged
         - draft
       properties:
         id:
           type: string
           format: uuid
-          description: The issue's or pull request's id.
+          description: 'The issue''s or pull request''s id, or the conversation''s: what markNotification takes.'
+        subject:
+          type: string
+          enum:
+            - issue
+            - conversation
+          x-enum-varnames:
+            - SubjectIssue
+            - SubjectConversation
         reason:
           $ref: '#/components/schemas/NotificationReason'
         state:
           $ref: '#/components/schemas/NotificationState'
         event:
           type: string
-          description: The newest event's type, as in listRepoEvents.
+          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited.
           example: issue_comment.created
         actor:
           $ref: '#/components/schemas/PrincipalRef'
@@ -29776,6 +29888,10 @@ components:
           type: string
           format: uuid
           description: The line comment it was, if one.
+        message_id:
+          type: string
+          format: uuid
+          description: The chat message it was, if one.
         repository:
           type: string
           example: acme/widgets
@@ -29795,6 +29911,20 @@ components:
           type: boolean
         draft:
           type: boolean
+        conversation_kind:
+          type: string
+          enum:
+            - channel
+            - direct
+          x-enum-varnames:
+            - NotificationChannel
+            - NotificationDirect
+        conversation_name:
+          type: string
+          description: A channel's name.
+        org:
+          type: string
+          description: A channel's org.
     NotificationPage:
       type: object
       required:
@@ -29866,10 +29996,10 @@ components:
       properties:
         reasons:
           type: array
-          maxItems: 8
+          maxItems: 10
           items:
             $ref: '#/components/schemas/NotificationReason'
-          description: The notifications to mail; empty for none.
+          description: The notifications to mail; empty for none. here is never mailed.
     OrgEmailSettings:
       type: object
       required:

@@ -31,3 +31,9 @@ SELECT email_content FROM orgs WHERE id = sqlc.arg(org_id);
 
 -- name: SetOrgEmailContent :one
 SELECT hagane_set_org_email(sqlc.arg(org_id)::uuid, sqlc.arg(content)::text)::text AS was;
+
+-- name: EmailTakeChat :many
+SELECT x.id::uuid AS id, x.reason::text AS reason, x.event::text AS event, x.actor::text AS actor, x.part_id::uuid AS part_id,
+  coalesce(x.text_, '')::text AS body, x.address::text AS address, x.token::uuid AS token, x.conversation_id::uuid AS conversation_id,
+  x.kind::text AS kind, x.name::text AS name, x.owner::text AS owner
+FROM hagane_email_take_chat(sqlc.arg(at)::timestamptz) AS x;

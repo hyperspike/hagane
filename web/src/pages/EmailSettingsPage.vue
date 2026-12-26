@@ -12,8 +12,10 @@ type Reason = components["schemas"]["NotificationReason"];
 const reasons: { key: Reason; label: string }[] = [
   { key: "mention", label: "Someone mentions you" },
   { key: "team_mention", label: "Someone mentions a team of yours" },
+  { key: "direct", label: "Someone writes to you in a direct conversation" },
   { key: "review_requested", label: "Your review is asked for, or a team of yours" },
   { key: "assigned", label: "You're assigned" },
+  { key: "channel", label: "Someone pages a channel you're in with @channel" },
   { key: "author", label: "Something happens in what you opened" },
   { key: "participating", label: "Something happens in what you take part in" },
   { key: "subscribed", label: "Something happens in what you subscribed to" },

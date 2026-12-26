@@ -88,7 +88,8 @@ func (s *Server) Notifications(ctx context.Context) error {
 			return err
 		}
 		if len(evs) == 0 {
-			return nil
+			// Then chat's messages (CH4), which write no events.
+			return s.chatNotifications(ctx, qs)
 		}
 		failed := map[uuid.UUID]bool{}
 		skipped := map[uuid.UUID]int64{} // passed over, their cursor not moved yet
@@ -283,7 +284,7 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 	if len(rows) > lim {
 		rows = rows[:lim]
 		last := rows[lim-1]
-		page.NextCursor = encodeCursor(strconv.FormatInt(last.UpdatedAt.UnixMicro(), 10) + "|" + last.IssueID.String())
+		page.NextCursor = encodeCursor(strconv.FormatInt(last.UpdatedAt.UnixMicro(), 10) + "|" + last.Subject.String())
 	}
 	actors := idSet{}
 	for _, r := range rows {
@@ -294,9 +295,16 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 		return nil, internalError(err)
 	}
 	for _, r := range rows {
-		n := api.Notification{Id: r.IssueID, Reason: api.NotificationReason(r.Reason), State: api.NotificationState(r.State), Event: r.Event,
-			Actor: refOf(who, r.ActorID), UpdatedAt: r.UpdatedAt, Repository: r.Owner + "/" + r.Repo, Number: r.Number, Title: r.Title,
-			PullRequest: r.Kind == "pull", IssueState: api.IssueState(r.IssueState), Merged: r.Merged, Draft: r.Draft}
+		n := api.Notification{Id: r.Subject, Subject: api.SubjectIssue, Reason: api.NotificationReason(r.Reason),
+			State: api.NotificationState(r.State), Event: r.Event, Actor: refOf(who, r.ActorID), UpdatedAt: r.UpdatedAt}
+		if r.ConversationID != nil {
+			// A channel or direct conversation (CH4).
+			n.Subject, n.ConversationKind = api.SubjectConversation, api.NotificationConversationKind(r.ConversationKind)
+			n.ConversationName, n.Org = r.ConversationName, r.ConversationOrg
+		} else {
+			n.Repository, n.Number, n.Title = r.Owner+"/"+r.Repo, r.Number, r.Title
+			n.PullRequest, n.IssueState, n.Merged, n.Draft = r.Kind == "pull", api.IssueState(r.IssueState), r.Merged, r.Draft
+		}
 		if r.StateReason != nil {
 			n.StateReason = api.StateReason(*r.StateReason)
 		}
@@ -308,6 +316,8 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 				n.ReviewId = *r.PartID
 			case "line":
 				n.ReviewCommentId = *r.PartID
+			case "chat":
+				n.MessageId = *r.PartID
 			}
 		}
 		page.Items = append(page.Items, n)
@@ -342,12 +352,12 @@ func (s *Server) CountNotifications(ctx context.Context, _ api.CountNotification
 }
 
 func (s *Server) MarkNotification(ctx context.Context, req api.MarkNotificationRequestObject) (api.MarkNotificationResponseObject, error) {
-	n, err := q(ctx).MarkNotification(ctx, db.MarkNotificationParams{IssueID: req.NotificationId, State: string(req.Body.State), Upto: req.Body.Seen})
+	n, err := q(ctx).MarkNotification(ctx, db.MarkNotificationParams{Subject: req.NotificationId, State: string(req.Body.State), Upto: req.Body.Seen})
 	if err != nil {
 		return nil, internalError(err)
 	}
 	st := stateFrom(ctx)
-	st.resource, st.detail = "issue:"+req.NotificationId.String(), map[string]any{"state": req.Body.State, "marked": n}
+	st.resource, st.detail = "notification:"+req.NotificationId.String(), map[string]any{"state": req.Body.State, "marked": n}
 	return api.MarkNotification200JSONResponse{Marked: n}, nil
 }
 

@@ -1872,10 +1872,49 @@ func (e MergeQueueEntryState) Valid() bool {
 	}
 }
 
+// Defines values for NotificationConversationKind.
+const (
+	NotificationChannel NotificationConversationKind = "channel"
+	NotificationDirect  NotificationConversationKind = "direct"
+)
+
+// Valid indicates whether the value is a known member of the NotificationConversationKind enum.
+func (e NotificationConversationKind) Valid() bool {
+	switch e {
+	case NotificationChannel:
+		return true
+	case NotificationDirect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationSubject.
+const (
+	SubjectConversation NotificationSubject = "conversation"
+	SubjectIssue        NotificationSubject = "issue"
+)
+
+// Valid indicates whether the value is a known member of the NotificationSubject enum.
+func (e NotificationSubject) Valid() bool {
+	switch e {
+	case SubjectConversation:
+		return true
+	case SubjectIssue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationReason.
 const (
 	ReasonAssigned        NotificationReason = "assigned"
 	ReasonAuthor          NotificationReason = "author"
+	ReasonChannel         NotificationReason = "channel"
+	ReasonDirect          NotificationReason = "direct"
+	ReasonHere            NotificationReason = "here"
 	ReasonMention         NotificationReason = "mention"
 	ReasonParticipating   NotificationReason = "participating"
 	ReasonReviewRequested NotificationReason = "review_requested"
@@ -1890,6 +1929,12 @@ func (e NotificationReason) Valid() bool {
 	case ReasonAssigned:
 		return true
 	case ReasonAuthor:
+		return true
+	case ReasonChannel:
+		return true
+	case ReasonDirect:
+		return true
+	case ReasonHere:
 		return true
 	case ReasonMention:
 		return true
@@ -6784,6 +6829,11 @@ type ChatSettings struct {
 	// it stays as it is.
 	DirectFrom *ChatSettingsDirectFrom `json:"direct_from,omitempty"`
 
+	// EmailDelay Seconds chat's mail waits before it's sent, and is dropped if you
+	// read it meanwhile: 120 by default, at most an hour. Left out of an
+	// update, it stays as it is.
+	EmailDelay *int `json:"email_delay,omitempty"`
+
 	// EnterSends Enter sends a message, or else Ctrl+Enter does.
 	EnterSends bool `json:"enter_sends"`
 
@@ -7265,6 +7315,9 @@ type Conversation struct {
 	// Members A channel's members: who joined an open one, or the people of a private one.
 	Members *int `json:"members,omitempty"`
 
+	// Muted You muted it: only messages that name you tell you. A member's only.
+	Muted *bool `json:"muted,omitempty"`
+
 	// Name A channel's, such as releases; empty for a thread.
 	Name string `json:"name"`
 
@@ -7342,6 +7395,11 @@ type ConversationMemberRole string
 // ConversationMemberList defines model for ConversationMemberList.
 type ConversationMemberList struct {
 	Items []ConversationMember `json:"items"`
+}
+
+// ConversationMute defines model for ConversationMute.
+type ConversationMute struct {
+	Muted bool `json:"muted"`
 }
 
 // ConversationPage Most recently active first.
@@ -11250,32 +11308,47 @@ type NewWorkloadToken struct {
 	Token string `json:"token"`
 }
 
-// Notification An issue or pull request something happened on, once however much did.
-// New activity makes it unread again and moves it to the top.
+// Notification An issue or pull request, or a channel or direct conversation, something
+// happened in, once however much did. New activity makes it unread again
+// and moves it to the top. A conversation's has conversation_kind and
+// the rest, and repository to draft empty. A message in an issue's chat
+// is the issue's, with message_id.
 type Notification struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor PrincipalRef `json:"actor"`
 
 	// CommentId The comment it was, if one.
-	CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
-	Draft     bool                `json:"draft"`
+	CommentId        *openapi_types.UUID           `json:"comment_id,omitempty"`
+	ConversationKind *NotificationConversationKind `json:"conversation_kind,omitempty"`
 
-	// Event The newest event's type, as in listRepoEvents.
+	// ConversationName A channel's name.
+	ConversationName *string `json:"conversation_name,omitempty"`
+	Draft            bool    `json:"draft"`
+
+	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited.
 	//
 	// Example: issue_comment.created
 	Event string `json:"event"`
 
-	// Id The issue's or pull request's id.
-	Id          openapi_types.UUID `json:"id"`
-	IssueState  IssueState         `json:"issue_state"`
-	Merged      bool               `json:"merged"`
-	Number      int64              `json:"number"`
-	PullRequest bool               `json:"pull_request"`
+	// Id The issue's or pull request's id, or the conversation's: what markNotification takes.
+	Id         openapi_types.UUID `json:"id"`
+	IssueState *IssueState        `json:"issue_state,omitempty"`
+	Merged     bool               `json:"merged"`
+
+	// MessageId The chat message it was, if one.
+	MessageId *openapi_types.UUID `json:"message_id,omitempty"`
+	Number    int64               `json:"number"`
+
+	// Org A channel's org.
+	Org         *string `json:"org,omitempty"`
+	PullRequest bool    `json:"pull_request"`
 
 	// Reason Why you were told, the most personal first: you were named; a team of
-	// yours was; you, or a team of yours, were asked for a review; you were
-	// assigned; you opened it; you commented, reviewed or are assigned; you
-	// subscribed to it; you watch the repo.
+	// yours was; a message in a direct conversation you're in; you, or a team
+	// of yours, were asked for a review; you were assigned; @channel in a
+	// channel you're in; @here in one (never mailed); you opened it; you
+	// commented, reviewed, wrote in its chat or are assigned; you subscribed
+	// to it; you watch the repo.
 	Reason NotificationReason `json:"reason"`
 
 	// Repository Example: acme/widgets
@@ -11289,7 +11362,8 @@ type Notification struct {
 	State    NotificationState   `json:"state"`
 
 	// StateReason Why the issue is in its state; reopened after a reopen.
-	StateReason *StateReason `json:"state_reason,omitempty"`
+	StateReason *StateReason        `json:"state_reason,omitempty"`
+	Subject     NotificationSubject `json:"subject"`
 
 	// Title As it is now.
 	Title string `json:"title"`
@@ -11297,6 +11371,12 @@ type Notification struct {
 	// UpdatedAt When the newest event happened.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// NotificationConversationKind defines model for Notification.ConversationKind.
+type NotificationConversationKind string
+
+// NotificationSubject defines model for Notification.Subject.
+type NotificationSubject string
 
 // NotificationCount defines model for NotificationCount.
 type NotificationCount struct {
@@ -11314,9 +11394,11 @@ type NotificationPage struct {
 }
 
 // NotificationReason Why you were told, the most personal first: you were named; a team of
-// yours was; you, or a team of yours, were asked for a review; you were
-// assigned; you opened it; you commented, reviewed or are assigned; you
-// subscribed to it; you watch the repo.
+// yours was; a message in a direct conversation you're in; you, or a team
+// of yours, were asked for a review; you were assigned; @channel in a
+// channel you're in; @here in one (never mailed); you opened it; you
+// commented, reviewed, wrote in its chat or are assigned; you subscribed
+// to it; you watch the repo.
 type NotificationReason string
 
 // NotificationState defines model for NotificationState.
@@ -13654,7 +13736,7 @@ type SetConversationMemberRole string
 
 // SetEmailSettings defines model for SetEmailSettings.
 type SetEmailSettings struct {
-	// Reasons The notifications to mail; empty for none.
+	// Reasons The notifications to mail; empty for none. here is never mailed.
 	Reasons []NotificationReason `json:"reasons"`
 }
 
@@ -15837,6 +15919,11 @@ type CreateConversationAttachmentParams struct {
 type GetConversationAttachmentParams struct {
 	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ListConversationMentionableParams defines parameters for ListConversationMentionable.
+type ListConversationMentionableParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
 // ListConversationMessagesParams defines parameters for ListConversationMessages.
@@ -18133,6 +18220,9 @@ type UpdateConversationMessageJSONRequestBody = EditChatMessage
 // AddConversationReactionJSONRequestBody defines body for AddConversationReaction for application/json ContentType.
 type AddConversationReactionJSONRequestBody = CreateReaction
 
+// MuteConversationJSONRequestBody defines body for MuteConversation for application/json ContentType.
+type MuteConversationJSONRequestBody = ConversationMute
+
 // MarkConversationReadJSONRequestBody defines body for MarkConversationRead for application/json ContentType.
 type MarkConversationReadJSONRequestBody = ChatReadMarker
 
@@ -19196,6 +19286,16 @@ type ClientInterface interface {
 	// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
 	SetConversationMember(ctx context.Context, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListConversationMentionable Complete a mention in a conversation
+	//
+	// Whom you could mention here: people, bots and agents of its enterprise
+	// who can read it, then, in a channel, teams of its org, by the start of
+	// a login or of a word of a name. Naming someone gives them no access, so
+	// nobody who can't read it is offered.
+	//
+	// Corresponds with GET /conversations/{conversation_id}/mentionable (the `ListConversationMentionable` operationId).
+	ListConversationMentionable(ctx context.Context, conversationId ConversationIDParam, params *ListConversationMentionableParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListConversationMessages Read a conversation
 	//
 	// Oldest first. Without before or after, the newest messages; before pos,
@@ -19283,6 +19383,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /conversations/{conversation_id}/messages/{message_id}/reactions/{content} (the `RemoveConversationReaction` operationId).
 	RemoveConversationReaction(ctx context.Context, conversationId ConversationIDParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MuteConversationWithBody Mute or unmute a conversation
+	//
+	// A muted channel or direct conversation tells you of nothing in your
+	// inbox or by mail, except messages that name you. Only a member mutes
+	// one; a thread is muted through its issue (setIssueSubscription).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+	MuteConversationWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MuteConversation Mute or unmute a conversation
+	//
+	// A muted channel or direct conversation tells you of nothing in your
+	// inbox or by mail, except messages that name you. Only a member mutes
+	// one; a thread is muted through its issue (setIssueSubscription).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+	MuteConversation(ctx context.Context, conversationId ConversationIDParam, body MuteConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MarkConversationReadWithBody Mark a conversation read up to a message
 	//
@@ -27411,6 +27533,26 @@ func (c *Client) SetConversationMember(ctx context.Context, conversationId Conve
 	return c.Client.Do(req)
 }
 
+// ListConversationMentionable Complete a mention in a conversation
+//
+// Whom you could mention here: people, bots and agents of its enterprise
+// who can read it, then, in a channel, teams of its org, by the start of
+// a login or of a word of a name. Naming someone gives them no access, so
+// nobody who can't read it is offered.
+//
+// Corresponds with GET /conversations/{conversation_id}/mentionable (the `ListConversationMentionable` operationId).
+func (c *Client) ListConversationMentionable(ctx context.Context, conversationId ConversationIDParam, params *ListConversationMentionableParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListConversationMentionableRequest(c.Server, conversationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListConversationMessages Read a conversation
 //
 // Oldest first. Without before or after, the newest messages; before pos,
@@ -27589,6 +27731,48 @@ func (c *Client) AddConversationReaction(ctx context.Context, conversationId Con
 // Corresponds with DELETE /conversations/{conversation_id}/messages/{message_id}/reactions/{content} (the `RemoveConversationReaction` operationId).
 func (c *Client) RemoveConversationReaction(ctx context.Context, conversationId ConversationIDParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoveConversationReactionRequest(c.Server, conversationId, messageId, content)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MuteConversationWithBody Mute or unmute a conversation
+//
+// A muted channel or direct conversation tells you of nothing in your
+// inbox or by mail, except messages that name you. Only a member mutes
+// one; a thread is muted through its issue (setIssueSubscription).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+func (c *Client) MuteConversationWithBody(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMuteConversationRequestWithBody(c.Server, conversationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MuteConversation Mute or unmute a conversation
+//
+// A muted channel or direct conversation tells you of nothing in your
+// inbox or by mail, except messages that name you. Only a member mutes
+// one; a thread is muted through its issue (setIssueSubscription).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+func (c *Client) MuteConversation(ctx context.Context, conversationId ConversationIDParam, body MuteConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMuteConversationRequest(c.Server, conversationId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -44562,6 +44746,67 @@ func NewSetConversationMemberRequestWithBody(server string, conversationId Conve
 	return req, nil
 }
 
+// NewListConversationMentionableRequest constructs an http.Request for the ListConversationMentionable method
+func NewListConversationMentionableRequest(server string, conversationId ConversationIDParam, params *ListConversationMentionableParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/mentionable"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListConversationMessagesRequest constructs an http.Request for the ListConversationMessages method
 func NewListConversationMessagesRequest(server string, conversationId ConversationIDParam, params *ListConversationMessagesParams) (*http.Request, error) {
 	var err error
@@ -44994,6 +45239,53 @@ func NewRemoveConversationReactionRequest(server string, conversationId Conversa
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewMuteConversationRequest calls the generic MuteConversation builder with application/json body
+func NewMuteConversationRequest(server string, conversationId ConversationIDParam, body MuteConversationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMuteConversationRequestWithBody(server, conversationId, "application/json", bodyReader)
+}
+
+// NewMuteConversationRequestWithBody constructs an http.Request for the MuteConversation method, with any body, and a specified content type
+func NewMuteConversationRequestWithBody(server string, conversationId ConversationIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/mute"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -83551,6 +83843,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /conversations/{conversation_id}/members/{login} (the `SetConversationMember` operationId).
 	SetConversationMemberWithResponse(ctx context.Context, conversationId ConversationIDParam, login LoginParam, body SetConversationMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*SetConversationMemberResponse, error)
 
+	// ListConversationMentionableWithResponse Complete a mention in a conversation
+	//
+	// Whom you could mention here: people, bots and agents of its enterprise
+	// who can read it, then, in a channel, teams of its org, by the start of
+	// a login or of a word of a name. Naming someone gives them no access, so
+	// nobody who can't read it is offered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations/{conversation_id}/mentionable (the `ListConversationMentionable` operationId).
+	ListConversationMentionableWithResponse(ctx context.Context, conversationId ConversationIDParam, params *ListConversationMentionableParams, reqEditors ...RequestEditorFn) (*ListConversationMentionableResponse, error)
+
 	// ListConversationMessagesWithResponse Read a conversation
 	//
 	// Oldest first. Without before or after, the newest messages; before pos,
@@ -83646,6 +83950,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /conversations/{conversation_id}/messages/{message_id}/reactions/{content} (the `RemoveConversationReaction` operationId).
 	RemoveConversationReactionWithResponse(ctx context.Context, conversationId ConversationIDParam, messageId ChatMessageIDParam, content ReactionContentParam, reqEditors ...RequestEditorFn) (*RemoveConversationReactionResponse, error)
+
+	// MuteConversationWithBodyWithResponse Mute or unmute a conversation
+	//
+	// A muted channel or direct conversation tells you of nothing in your
+	// inbox or by mail, except messages that name you. Only a member mutes
+	// one; a thread is muted through its issue (setIssueSubscription).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+	MuteConversationWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MuteConversationResponse, error)
+
+	// MuteConversationWithResponse Mute or unmute a conversation
+	//
+	// A muted channel or direct conversation tells you of nothing in your
+	// inbox or by mail, except messages that name you. Only a member mutes
+	// one; a thread is muted through its issue (setIssueSubscription).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+	MuteConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, body MuteConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*MuteConversationResponse, error)
 
 	// MarkConversationReadWithBodyWithResponse Mark a conversation read up to a message
 	//
@@ -93112,6 +93438,68 @@ func (r SetConversationMemberResponse) ContentType() string {
 	return ""
 }
 
+type ListConversationMentionableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MentionableList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListConversationMentionableResponse) GetJSON200() *MentionableList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListConversationMentionableResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListConversationMentionableResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListConversationMentionableResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListConversationMentionableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListConversationMentionableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListConversationMentionableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListConversationMentionableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListConversationMessagesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -93596,6 +93984,75 @@ func (r RemoveConversationReactionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RemoveConversationReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MuteConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConversationMute
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MuteConversationResponse) GetJSON200() *ConversationMute {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r MuteConversationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MuteConversationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r MuteConversationResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MuteConversationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MuteConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MuteConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MuteConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MuteConversationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -133437,6 +133894,24 @@ func (c *ClientWithResponses) SetConversationMemberWithResponse(ctx context.Cont
 	return ParseSetConversationMemberResponse(rsp)
 }
 
+// ListConversationMentionableWithResponse Complete a mention in a conversation
+//
+// Whom you could mention here: people, bots and agents of its enterprise
+// who can read it, then, in a channel, teams of its org, by the start of
+// a login or of a word of a name. Naming someone gives them no access, so
+// nobody who can't read it is offered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations/{conversation_id}/mentionable (the `ListConversationMentionable` operationId).
+func (c *ClientWithResponses) ListConversationMentionableWithResponse(ctx context.Context, conversationId ConversationIDParam, params *ListConversationMentionableParams, reqEditors ...RequestEditorFn) (*ListConversationMentionableResponse, error) {
+	rsp, err := c.ListConversationMentionable(ctx, conversationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListConversationMentionableResponse(rsp)
+}
+
 // ListConversationMessagesWithResponse Read a conversation
 //
 // Oldest first. Without before or after, the newest messages; before pos,
@@ -133591,6 +134066,40 @@ func (c *ClientWithResponses) RemoveConversationReactionWithResponse(ctx context
 		return nil, err
 	}
 	return ParseRemoveConversationReactionResponse(rsp)
+}
+
+// MuteConversationWithBodyWithResponse Mute or unmute a conversation
+//
+// A muted channel or direct conversation tells you of nothing in your
+// inbox or by mail, except messages that name you. Only a member mutes
+// one; a thread is muted through its issue (setIssueSubscription).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+func (c *ClientWithResponses) MuteConversationWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MuteConversationResponse, error) {
+	rsp, err := c.MuteConversationWithBody(ctx, conversationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMuteConversationResponse(rsp)
+}
+
+// MuteConversationWithResponse Mute or unmute a conversation
+//
+// A muted channel or direct conversation tells you of nothing in your
+// inbox or by mail, except messages that name you. Only a member mutes
+// one; a thread is muted through its issue (setIssueSubscription).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /conversations/{conversation_id}/mute (the `MuteConversation` operationId).
+func (c *ClientWithResponses) MuteConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, body MuteConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*MuteConversationResponse, error) {
+	rsp, err := c.MuteConversation(ctx, conversationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMuteConversationResponse(rsp)
 }
 
 // MarkConversationReadWithBodyWithResponse Mark a conversation read up to a message
@@ -148025,6 +148534,53 @@ func ParseSetConversationMemberResponse(rsp *http.Response) (*SetConversationMem
 	return response, nil
 }
 
+// ParseListConversationMentionableResponse parses an HTTP response from a ListConversationMentionableWithResponse call
+func ParseListConversationMentionableResponse(rsp *http.Response) (*ListConversationMentionableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListConversationMentionableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MentionableList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListConversationMessagesResponse parses an HTTP response from a ListConversationMessagesWithResponse call
 func ParseListConversationMessagesResponse(rsp *http.Response) (*ListConversationMessagesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -148396,6 +148952,60 @@ func ParseRemoveConversationReactionResponse(rsp *http.Response) (*RemoveConvers
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMuteConversationResponse parses an HTTP response from a MuteConversationWithResponse call
+func ParseMuteConversationResponse(rsp *http.Response) (*MuteConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MuteConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConversationMute
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

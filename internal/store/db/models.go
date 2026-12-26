@@ -408,6 +408,12 @@ type ChatMessageEdit struct {
 	ReplacedAt time.Time
 }
 
+type ChatNotifyQueue struct {
+	MessageID uuid.UUID
+	OldBody   *string
+	QueuedAt  time.Time
+}
+
 type ChatReaction struct {
 	MessageID   uuid.UUID
 	PrincipalID uuid.UUID
@@ -429,6 +435,7 @@ type ChatUserSetting struct {
 	ChatOff      bool
 	UpdatedAt    time.Time
 	DirectFrom   string
+	EmailDelay   int32
 }
 
 type CheckRun struct {
@@ -558,6 +565,7 @@ type ConversationMember struct {
 	Role           string
 	JoinedAt       time.Time
 	AddedBy        *uuid.UUID
+	Muted          bool
 }
 
 type Credential struct {
@@ -642,23 +650,25 @@ type EmailPreference struct {
 }
 
 type EmailQueue struct {
-	ID          uuid.UUID
-	Seq         *int64
-	PrincipalID uuid.UUID
-	IssueID     uuid.UUID
-	Reason      string
-	Event       string
-	ActorID     *uuid.UUID
-	Part        string
-	PartID      *uuid.UUID
-	DueAt       time.Time
-	Attempts    int32
+	ID             uuid.UUID
+	Seq            *int64
+	PrincipalID    uuid.UUID
+	IssueID        *uuid.UUID
+	Reason         string
+	Event          string
+	ActorID        *uuid.UUID
+	Part           string
+	PartID         *uuid.UUID
+	DueAt          time.Time
+	Attempts       int32
+	ConversationID *uuid.UUID
 }
 
 type EmailUnsubscribe struct {
-	Token       uuid.UUID
-	PrincipalID uuid.UUID
-	IssueID     uuid.UUID
+	Token          uuid.UUID
+	PrincipalID    uuid.UUID
+	IssueID        *uuid.UUID
+	ConversationID *uuid.UUID
 }
 
 type EmergencyOverride struct {
@@ -1349,15 +1359,17 @@ type Namespace struct {
 }
 
 type Notification struct {
-	PrincipalID uuid.UUID
-	IssueID     uuid.UUID
-	Reason      string
-	State       string
-	Event       string
-	ActorID     *uuid.UUID
-	Part        string
-	PartID      *uuid.UUID
-	UpdatedAt   time.Time
+	PrincipalID    uuid.UUID
+	IssueID        *uuid.UUID
+	Reason         string
+	State          string
+	Event          string
+	ActorID        *uuid.UUID
+	Part           string
+	PartID         *uuid.UUID
+	UpdatedAt      time.Time
+	ConversationID *uuid.UUID
+	Subject        *uuid.UUID
 }
 
 type NotificationCursor struct {

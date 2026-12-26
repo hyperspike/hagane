@@ -158,7 +158,7 @@ func (s *Server) conversationAPI(ctx context.Context, c conv) (api.Conversation,
 	out := api.Conversation{Id: r.ID, Kind: api.ConversationKind(r.Kind), Org: d.Org, Team: d.Team, Repository: d.Repository,
 		IssueNumber: d.IssueNumber, Name: r.Name, Topic: r.Topic, Private: r.Private, CreatedAt: r.CreatedAt,
 		ArchivedAt: notEpoch(r.ArchivedAt), Archived: !r.ArchivedAt.Equal(epoch), LastMessageAt: notEpoch(d.LastMessageAt),
-		Role: api.ConversationRole(d.Role), Members: int(d.Members)}
+		Role: api.ConversationRole(d.Role), Members: int(d.Members), Muted: d.Muted}
 	if r.Reads {
 		out.LastPos, out.ReadPos, out.Unread = r.LastPos, d.ReadPos, max(r.LastPos-d.ReadPos, 0)
 	}
@@ -321,6 +321,9 @@ func (s *Server) CreateConversationMessage(ctx context.Context, req api.CreateCo
 	if err := blank(req.Body.Body); err != nil {
 		return nil, err
 	}
+	if err := pageAllowed(ctx, c, "", req.Body.Body); err != nil {
+		return nil, err
+	}
 	var reply *uuid.UUID
 	if req.Body.ReplyTo != uuid.Nil {
 		reply = &req.Body.ReplyTo
@@ -381,6 +384,9 @@ func (s *Server) UpdateConversationMessage(ctx context.Context, req api.UpdateCo
 		return nil, problem(http.StatusForbidden, "forbidden", "Only its author edits a message.")
 	}
 	if err := blank(req.Body.Body); err != nil {
+		return nil, err
+	}
+	if err := pageAllowed(ctx, c, m.Body, req.Body.Body); err != nil {
 		return nil, err
 	}
 	if _, err := q(ctx).ChatEdit(ctx, db.ChatEditParams{ID: m.ID, Body: req.Body.Body, At: s.now()}); err != nil {

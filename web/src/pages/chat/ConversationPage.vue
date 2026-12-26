@@ -66,6 +66,8 @@ async function act(f: () => Promise<unknown>) {
 const me = () => session.user?.login ?? "";
 const join = () => act(() => call(api.PUT("/conversations/{conversation_id}/members/{login}", { params: { path: { ...path(), login: me() } }, body: { role: "member" } })));
 const leave = () => act(() => call(api.DELETE("/conversations/{conversation_id}/members/{login}", { params: { path: { ...path(), login: me() } } })));
+// Muting tells you only of messages that name you (CH4).
+const mute = (m: boolean) => act(() => call(api.PUT("/conversations/{conversation_id}/mute", { params: { path: path() }, body: { muted: m } })));
 
 // Settings.
 const edit = ref<{ name: string; topic: string; repository: string } | undefined>();
@@ -131,6 +133,10 @@ const canPeople = computed(() => !!c.value && c.value.viewer_can.read && (c.valu
       <div class="top">
         <RouterLink :to="{ name: 'chat' }" class="back" aria-label="All conversations"><Icon name="arrow-left" /></RouterLink>
         <h1 class="h1"><Icon v-if="c.private" name="lock" label="Private" /> {{ conversationTitle(c, session.user?.login) }}</h1>
+        <button v-if="c.role || c.kind === 'direct'" type="button" class="btn btn-small" :disabled="busy" :aria-pressed="c.muted ?? false"
+          :title="c.muted ? 'Muted: only messages that name you tell you' : 'Tell me only of messages that name me'" @click="mute(!c.muted)">
+          <Icon name="bell" />{{ c.muted ? "Unmute" : "Mute" }}
+        </button>
         <button v-if="c.viewer_can.join" type="button" class="btn btn-small btn-primary" :disabled="busy" @click="join">Join</button>
         <button v-else-if="c.role && c.kind === 'channel'" type="button" class="btn btn-small" :disabled="busy" @click="leave">Leave</button>
         <button v-else-if="c.kind === 'direct'" type="button" class="btn btn-small" :disabled="busy" @click="leaveDirect">Leave</button>

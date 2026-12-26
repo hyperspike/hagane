@@ -579,8 +579,13 @@ func (s *Server) GetChatSettings(ctx context.Context, _ api.GetChatSettingsReque
 	if err != nil {
 		return nil, internalError(err)
 	}
-	df := api.ChatSettingsDirectFrom(from)
-	return api.GetChatSettings200JSONResponse{EnterSends: r.EnterSends, InlineImages: r.InlineImages, ChatOff: r.ChatOff, DirectFrom: &df}, nil
+	delay, err := q(ctx).ChatEmailDelay(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	df, d := api.ChatSettingsDirectFrom(from), int(delay)
+	return api.GetChatSettings200JSONResponse{EnterSends: r.EnterSends, InlineImages: r.InlineImages, ChatOff: r.ChatOff, DirectFrom: &df,
+		EmailDelay: &d}, nil
 }
 
 func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsRequestObject) (api.SetChatSettingsResponseObject, error) {
@@ -604,12 +609,26 @@ func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsReq
 		}
 		st.detail["direct_from"] = string(*b.DirectFrom)
 	}
+	// CH4: how long chat's mail waits; left out, it stays.
+	if b.EmailDelay != nil {
+		if *b.EmailDelay < 0 || *b.EmailDelay > 3600 {
+			return nil, invalid("email_delay", "From 0 to 3600 seconds.")
+		}
+		if err := q(ctx).SetChatEmailDelay(ctx, db.SetChatEmailDelayParams{EmailDelay: int32(*b.EmailDelay), At: s.now()}); err != nil {
+			return nil, internalError(err)
+		}
+		st.detail["email_delay"] = *b.EmailDelay
+	}
 	from, err := q(ctx).ChatDirectFrom(ctx)
 	if err != nil {
 		return nil, internalError(err)
 	}
+	delay, err := q(ctx).ChatEmailDelay(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
 	out := *b
-	df := api.ChatSettingsDirectFrom(from)
-	out.DirectFrom = &df
+	df, d := api.ChatSettingsDirectFrom(from), int(delay)
+	out.DirectFrom, out.EmailDelay = &df, &d
 	return api.SetChatSettings200JSONResponse(out), nil
 }

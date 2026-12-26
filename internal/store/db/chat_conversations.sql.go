@@ -129,7 +129,9 @@ SELECT coalesce((SELECT o.login FROM orgs o WHERE o.id = $1::uuid), '')::text AS
     AND r.principal_id = hagane_current_principal()), 0)::bigint AS read_pos,
   coalesce((SELECT m.role FROM conversation_members m WHERE m.conversation_id = $5::uuid
     AND m.principal_id = hagane_current_principal()), '')::text AS role,
-  (SELECT count(*) FROM conversation_members m WHERE m.conversation_id = $5::uuid)::int AS members
+  (SELECT count(*) FROM conversation_members m WHERE m.conversation_id = $5::uuid)::int AS members,
+  coalesce((SELECT m.muted FROM conversation_members m WHERE m.conversation_id = $5::uuid
+    AND m.principal_id = hagane_current_principal()), false)::boolean AS muted
 `
 
 type ChatConversationDetailParams struct {
@@ -149,6 +151,7 @@ type ChatConversationDetailRow struct {
 	ReadPos       int64
 	Role          string
 	Members       int32
+	Muted         bool
 }
 
 // What a conversation's page shows beyond its row, as the caller reads it:
@@ -172,6 +175,7 @@ func (q *Queries) ChatConversationDetail(ctx context.Context, arg ChatConversati
 		&i.ReadPos,
 		&i.Role,
 		&i.Members,
+		&i.Muted,
 	)
 	return i, err
 }

@@ -65,24 +65,31 @@ func (s *Server) Emails(ctx context.Context) error {
 			return err
 		}
 		if len(rows) == 0 {
-			return nil
+			// Then chat's (CH4).
+			return s.chatEmails(ctx, qs)
 		}
-		err = s.mail.Send(ctx, s.emailMessage(rows))
-		if errors.Is(err, mail.ErrRejected) {
-			slog.Warn("email: a message was refused, and is dropped", "err", err)
-		} else if err != nil {
-			return err
-		}
-		ids := make([]uuid.UUID, len(rows))
-		for i, r := range rows {
-			ids[i] = r.ID
-		}
-		// Sent: say so even if we're stopping.
-		if err := qs.EmailDone(context.WithoutCancel(ctx), ids); err != nil {
+		if err := s.sendTaken(ctx, qs, s.emailMessage(rows), len(rows), func(i int) uuid.UUID { return rows[i].ID }); err != nil {
 			return err
 		}
 	}
 	return ctx.Err()
+}
+
+// sendTaken sends msg, made of n taken rows whose ids id gives, and
+// removes them once it's sent or refused for good.
+func (s *Server) sendTaken(ctx context.Context, qs *db.Queries, msg mail.Message, n int, id func(int) uuid.UUID) error {
+	err := s.mail.Send(ctx, msg)
+	if errors.Is(err, mail.ErrRejected) {
+		slog.Warn("email: a message was refused, and is dropped", "err", err)
+	} else if err != nil {
+		return err
+	}
+	ids := make([]uuid.UUID, n)
+	for i := range ids {
+		ids[i] = id(i)
+	}
+	// Sent: say so even if we're stopping.
+	return qs.EmailDone(context.WithoutCancel(ctx), ids)
 }
 
 // emailDid is what happened, after the login of who did it.
@@ -101,6 +108,8 @@ func emailDid(r db.EmailTakeRow) string {
 	switch {
 	case r.Part == "review":
 		return "reviewed"
+	case r.Part == "chat":
+		return "wrote in its chat"
 	case r.Part != "":
 		return "commented"
 	case verb == "opened", verb == "closed", verb == "reopened", verb == "merged", verb == "edited":
@@ -183,8 +192,9 @@ func (s *Server) emailMessage(rows []db.EmailTakeRow) mail.Message {
 }
 
 // emailReasons are all the reasons, the most personal first.
-var emailReasons = []api.NotificationReason{api.ReasonMention, api.ReasonTeamMention, api.ReasonReviewRequested, api.ReasonAssigned,
-	api.ReasonAuthor, api.ReasonParticipating, api.ReasonSubscribed, api.ReasonWatching}
+// here is never mailed, so it isn't one.
+var emailReasons = []api.NotificationReason{api.ReasonMention, api.ReasonTeamMention, api.ReasonDirect, api.ReasonReviewRequested,
+	api.ReasonAssigned, api.ReasonChannel, api.ReasonAuthor, api.ReasonParticipating, api.ReasonSubscribed, api.ReasonWatching}
 
 func rank(reason string) int { return slices.Index(emailReasons, api.NotificationReason(reason)) }
 

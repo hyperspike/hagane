@@ -9021,6 +9021,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{conversation_id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mute or unmute a conversation
+         * @description A muted channel or direct conversation tells you of nothing in your
+         *     inbox or by mail, except messages that name you. Only a member mutes
+         *     one; a thread is muted through its issue (setIssueSubscription).
+         */
+        put: operations["muteConversation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/mentionable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Complete a mention in a conversation
+         * @description Whom you could mention here: people, bots and agents of its enterprise
+         *     who can read it, then, in a channel, teams of its org, by the start of
+         *     a login or of a word of a name. Naming someone gives them no access, so
+         *     nobody who can't read it is offered.
+         */
+        get: operations["listConversationMentionable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{conversation_id}/members": {
         parameters: {
             query?: never;
@@ -13936,6 +13987,9 @@ export interface components {
              */
             pos: number;
         };
+        ConversationMute: {
+            muted: boolean;
+        };
         CopyChatToComment: {
             /** @description Messages of the thread to quote in a new comment, in their order. */
             messages: string[];
@@ -13982,6 +14036,12 @@ export interface components {
             inline_images: boolean;
             /** @description Hide chat from your screens. Threads stay readable through the API. */
             chat_off: boolean;
+            /**
+             * @description Seconds chat's mail waits before it's sent, and is dropped if you
+             *     read it meanwhile: 120 by default, at most an hour. Left out of an
+             *     update, it stays as it is.
+             */
+            email_delay?: number;
             /**
              * @description Who may bring you into a direct conversation at once: people who
              *     share an org with you (orgs, the default), anyone of your
@@ -14071,6 +14131,8 @@ export interface components {
              * @enum {string}
              */
             role?: "member" | "admin";
+            /** @description You muted it: only messages that name you tell you. A member's only. */
+            muted?: boolean;
             viewer_can: {
                 read: boolean;
                 /** @description Post and react, and edit or delete your own. */
@@ -15447,28 +15509,35 @@ export interface components {
         };
         /**
          * @description Why you were told, the most personal first: you were named; a team of
-         *     yours was; you, or a team of yours, were asked for a review; you were
-         *     assigned; you opened it; you commented, reviewed or are assigned; you
-         *     subscribed to it; you watch the repo.
+         *     yours was; a message in a direct conversation you're in; you, or a team
+         *     of yours, were asked for a review; you were assigned; @channel in a
+         *     channel you're in; @here in one (never mailed); you opened it; you
+         *     commented, reviewed, wrote in its chat or are assigned; you subscribed
+         *     to it; you watch the repo.
          * @enum {string}
          */
-        NotificationReason: "mention" | "team_mention" | "review_requested" | "assigned" | "author" | "participating" | "subscribed" | "watching";
+        NotificationReason: "mention" | "team_mention" | "direct" | "review_requested" | "assigned" | "channel" | "here" | "author" | "participating" | "subscribed" | "watching";
         /** @enum {string} */
         NotificationState: "unread" | "read" | "done";
         /**
-         * @description An issue or pull request something happened on, once however much did.
-         *     New activity makes it unread again and moves it to the top.
+         * @description An issue or pull request, or a channel or direct conversation, something
+         *     happened in, once however much did. New activity makes it unread again
+         *     and moves it to the top. A conversation's has conversation_kind and
+         *     the rest, and repository to draft empty. A message in an issue's chat
+         *     is the issue's, with message_id.
          */
         Notification: {
             /**
              * Format: uuid
-             * @description The issue's or pull request's id.
+             * @description The issue's or pull request's id, or the conversation's: what markNotification takes.
              */
             id: string;
+            /** @enum {string} */
+            subject: "issue" | "conversation";
             reason: components["schemas"]["NotificationReason"];
             state: components["schemas"]["NotificationState"];
             /**
-             * @description The newest event's type, as in listRepoEvents.
+             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited.
              * @example issue_comment.created
              */
             event: string;
@@ -15493,6 +15562,11 @@ export interface components {
              * @description The line comment it was, if one.
              */
             review_comment_id?: string;
+            /**
+             * Format: uuid
+             * @description The chat message it was, if one.
+             */
+            message_id?: string;
             /** @example acme/widgets */
             repository: string;
             /** Format: int64 */
@@ -15500,10 +15574,16 @@ export interface components {
             /** @description As it is now. */
             title: string;
             pull_request: boolean;
-            issue_state: components["schemas"]["IssueState"];
+            issue_state?: components["schemas"]["IssueState"];
             state_reason?: components["schemas"]["StateReason"];
             merged: boolean;
             draft: boolean;
+            /** @enum {string} */
+            conversation_kind?: "channel" | "direct";
+            /** @description A channel's name. */
+            conversation_name?: string;
+            /** @description A channel's org. */
+            org?: string;
         };
         NotificationPage: {
             items: components["schemas"]["Notification"][];
@@ -15538,7 +15618,7 @@ export interface components {
             reasons: components["schemas"]["NotificationReason"][];
         };
         SetEmailSettings: {
-            /** @description The notifications to mail; empty for none. */
+            /** @description The notifications to mail; empty for none. here is never mailed. */
             reasons: components["schemas"]["NotificationReason"][];
         };
         OrgEmailSettings: {
@@ -35633,6 +35713,65 @@ export interface operations {
                 };
             };
             403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    muteConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationMute"];
+            };
+        };
+        responses: {
+            /** @description Whether it is muted now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationMute"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listConversationMentionable: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A few matches, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentionableList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

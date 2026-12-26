@@ -14,29 +14,40 @@ SELECT hagane_notify(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg
   sqlc.arg(opened)::boolean, sqlc.arg(everyone)::boolean, sqlc.arg(at)::timestamptz)::int AS notified;
 
 -- name: ListNotifications :many
--- The caller's, newest first, of threads they can still read (RLS).
-SELECT n.issue_id, n.reason, n.state, n.event, n.actor_id, n.part, n.part_id, n.updated_at, i.number, i.title, i.kind,
-  i.state AS issue_state, i.state_reason, o.login AS owner, r.name AS repo, coalesce(p.draft, false)::boolean AS draft,
-  (p.merged_at IS NOT NULL)::boolean AS merged
-FROM notifications n JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
-JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+-- The caller's, newest first, of threads and conversations they can still
+-- read (RLS; hagane_chat_reads for a conversation).
+SELECT n.subject::uuid AS subject, n.conversation_id, n.reason, n.state, n.event, n.actor_id, n.part, n.part_id, n.updated_at,
+  coalesce(i.number, 0)::bigint AS number, coalesce(i.title, '')::text AS title, coalesce(i.kind, '')::text AS kind,
+  coalesce(i.state, '')::text AS issue_state, i.state_reason, coalesce(o.login, '')::text AS owner, coalesce(r.name, '')::text AS repo,
+  coalesce(p.draft, false)::boolean AS draft, (p.merged_at IS NOT NULL)::boolean AS merged,
+  coalesce(v.kind, '')::text AS conversation_kind, coalesce(v.name, '')::text AS conversation_name, coalesce(vo.login, '')::text AS conversation_org
+FROM notifications n
+LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
+LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 LEFT JOIN pulls p ON p.issue_id = i.id
+LEFT JOIN conversations v ON v.id = n.conversation_id
+LEFT JOIN orgs vo ON vo.id = v.org_id
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY(sqlc.arg(states)::text[])
-  AND (i.kind = 'issue' OR p.issue_id IS NOT NULL)
-  AND (sqlc.narg(before_at)::timestamptz IS NULL OR (n.updated_at, n.issue_id) < (sqlc.narg(before_at), sqlc.narg(before_id)::uuid))
-ORDER BY n.updated_at DESC, n.issue_id DESC LIMIT sqlc.arg(lim);
+  AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
+    OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
+  AND (sqlc.narg(before_at)::timestamptz IS NULL OR (n.updated_at, n.subject) < (sqlc.narg(before_at), sqlc.narg(before_id)::uuid))
+ORDER BY n.updated_at DESC, n.subject DESC LIMIT sqlc.arg(lim);
 
 -- name: CountUnread :one
 -- At most lim.
 SELECT count(*) FROM (
-  SELECT 1 FROM notifications n JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
-  JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+  SELECT 1 FROM notifications n
+  LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
+  LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
   LEFT JOIN pulls p ON p.issue_id = i.id
-  WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread' AND (i.kind = 'issue' OR p.issue_id IS NOT NULL)
+  WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread'
+    AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
+      OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
   LIMIT sqlc.arg(lim)::int) x;
 
 -- name: MarkNotification :execrows
-UPDATE notifications SET state = sqlc.arg(state) WHERE principal_id = hagane_current_principal() AND issue_id = sqlc.arg(issue_id)
+-- By its subject: the issue's id, or the conversation's.
+UPDATE notifications SET state = sqlc.arg(state) WHERE principal_id = hagane_current_principal() AND subject = sqlc.arg(subject)::uuid
   AND updated_at <= sqlc.arg(upto)::timestamptz;
 
 -- name: MarkNotifications :execrows
@@ -45,9 +56,9 @@ UPDATE notifications SET state = sqlc.arg(state) WHERE principal_id = hagane_cur
 
 -- name: IssueSubscription :one
 -- '' for the default, and for no notification.
-SELECT coalesce((SELECT s.level FROM issue_subscriptions s WHERE s.principal_id = hagane_current_principal() AND s.issue_id = sqlc.arg(issue_id)), '')::text AS level,
-  coalesce((SELECT n.state FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = sqlc.arg(issue_id)), '')::text AS notification,
-  coalesce((SELECT n.updated_at FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = sqlc.arg(issue_id)), 'epoch')::timestamptz AS notified_at;
+SELECT coalesce((SELECT s.level FROM issue_subscriptions s WHERE s.principal_id = hagane_current_principal() AND s.issue_id = sqlc.arg(issue_id)::uuid), '')::text AS level,
+  coalesce((SELECT n.state FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = sqlc.arg(issue_id)::uuid), '')::text AS notification,
+  coalesce((SELECT n.updated_at FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = sqlc.arg(issue_id)::uuid), 'epoch')::timestamptz AS notified_at;
 
 -- name: SetIssueSubscription :exec
 INSERT INTO issue_subscriptions (principal_id, issue_id, level, at)
@@ -74,3 +85,32 @@ FROM hagane_mentionable(sqlc.arg(repo_id)::uuid, sqlc.arg(term)::text, sqlc.arg(
 
 -- name: NotifyReviewTexts :many
 SELECT x::text AS body FROM hagane_notify_review_texts(sqlc.arg(review)::uuid) AS x;
+
+-- name: ChatNotifyNext :many
+SELECT x.message_id::uuid AS message_id, x.kind::text AS kind, x.body::text AS body, coalesce(x.old_body, '')::text AS old_body,
+  x.author_kind::text AS author_kind
+FROM hagane_chat_notify_next(sqlc.arg(lim)::int) AS x;
+
+-- name: ChatNotifyMessage :one
+SELECT hagane_chat_notify_message(sqlc.arg(message)::uuid, sqlc.arg(people)::text[], sqlc.arg(teams)::text[],
+  sqlc.arg(paged)::text, sqlc.arg(edit)::boolean, sqlc.arg(at)::timestamptz)::int AS notified;
+
+-- name: ChatMayPage :one
+SELECT hagane_chat_may_page(sqlc.arg(conversation)::uuid)::boolean AS may;
+
+-- name: ChatMute :one
+SELECT hagane_chat_mute(sqlc.arg(conversation)::uuid, sqlc.arg(muted)::boolean)::boolean AS was;
+
+-- name: ChatMentionable :many
+SELECT m.login::text AS login, m.name::text AS name, m.kind::text AS kind
+FROM hagane_chat_mentionable(sqlc.arg(conversation)::uuid, sqlc.arg(term)::text, sqlc.arg(lim)::int) AS m;
+
+-- name: ChatEmailDelay :one
+SELECT coalesce((SELECT s.email_delay FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), 120)::int AS email_delay;
+
+-- name: SetChatEmailDelay :exec
+-- How long the caller's chat mail waits. Its other settings keep their
+-- defaults when it has none yet.
+INSERT INTO chat_user_settings (principal_id, email_delay, updated_at)
+VALUES (hagane_current_principal(), sqlc.arg(email_delay)::int, sqlc.arg(at)::timestamptz)
+ON CONFLICT (principal_id) DO UPDATE SET email_delay = EXCLUDED.email_delay, updated_at = EXCLUDED.updated_at;

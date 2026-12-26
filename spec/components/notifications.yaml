@@ -2,12 +2,14 @@ NotificationReason:
   type: string
   description: |
     Why you were told, the most personal first: you were named; a team of
-    yours was; you, or a team of yours, were asked for a review; you were
-    assigned; you opened it; you commented, reviewed or are assigned; you
-    subscribed to it; you watch the repo.
-  enum: [mention, team_mention, review_requested, assigned, author, participating, subscribed, watching]
-  x-enum-varnames: [ReasonMention, ReasonTeamMention, ReasonReviewRequested, ReasonAssigned, ReasonAuthor, ReasonParticipating,
-                    ReasonSubscribed, ReasonWatching]
+    yours was; a message in a direct conversation you're in; you, or a team
+    of yours, were asked for a review; you were assigned; @channel in a
+    channel you're in; @here in one (never mailed); you opened it; you
+    commented, reviewed, wrote in its chat or are assigned; you subscribed
+    to it; you watch the repo.
+  enum: [mention, team_mention, direct, review_requested, assigned, channel, here, author, participating, subscribed, watching]
+  x-enum-varnames: [ReasonMention, ReasonTeamMention, ReasonDirect, ReasonReviewRequested, ReasonAssigned, ReasonChannel, ReasonHere,
+                    ReasonAuthor, ReasonParticipating, ReasonSubscribed, ReasonWatching]
 NotificationState:
   type: string
   enum: [unread, read, done]
@@ -15,19 +17,24 @@ NotificationState:
 Notification:
   type: object
   description: |
-    An issue or pull request something happened on, once however much did.
-    New activity makes it unread again and moves it to the top.
-  required: [id, reason, state, event, actor, updated_at, repository, number, title, pull_request, issue_state, merged, draft]
+    An issue or pull request, or a channel or direct conversation, something
+    happened in, once however much did. New activity makes it unread again
+    and moves it to the top. A conversation's has conversation_kind and
+    the rest, and repository to draft empty. A message in an issue's chat
+    is the issue's, with message_id.
+  required: [id, subject, reason, state, event, actor, updated_at, repository, number, title, pull_request, merged, draft]
   properties:
-    id: {type: string, format: uuid, description: The issue's or pull request's id.}
+    id: {type: string, format: uuid, description: "The issue's or pull request's id, or the conversation's: what markNotification takes."}
+    subject: {type: string, enum: [issue, conversation], x-enum-varnames: [SubjectIssue, SubjectConversation]}
     reason: {$ref: '#/NotificationReason'}
     state: {$ref: '#/NotificationState'}
-    event: {type: string, description: 'The newest event''s type, as in listRepoEvents.', example: issue_comment.created}
+    event: {type: string, description: 'The newest event''s type, as in listRepoEvents, or chat.message.created or chat.message.edited.', example: issue_comment.created}
     actor: {$ref: 'issues.yaml#/PrincipalRef'}
     updated_at: {type: string, format: date-time, description: When the newest event happened.}
     comment_id: {type: string, format: uuid, description: 'The comment it was, if one.'}
     review_id: {type: string, format: uuid, description: 'The review it was, if one.'}
     review_comment_id: {type: string, format: uuid, description: 'The line comment it was, if one.'}
+    message_id: {type: string, format: uuid, description: 'The chat message it was, if one.'}
     repository: {type: string, example: acme/widgets}
     number: {type: integer, format: int64}
     title: {type: string, description: As it is now.}
@@ -36,6 +43,9 @@ Notification:
     state_reason: {$ref: 'issues.yaml#/StateReason'}
     merged: {type: boolean}
     draft: {type: boolean}
+    conversation_kind: {type: string, enum: [channel, direct], x-enum-varnames: [NotificationChannel, NotificationDirect]}
+    conversation_name: {type: string, description: "A channel's name."}
+    org: {type: string, description: "A channel's org."}
 NotificationPage:
   type: object
   required: [items]
@@ -131,9 +141,9 @@ SetEmailSettings:
   properties:
     reasons:
       type: array
-      maxItems: 8
+      maxItems: 10
       items: {$ref: '#/NotificationReason'}
-      description: The notifications to mail; empty for none.
+      description: The notifications to mail; empty for none. here is never mailed.
 OrgEmailSettings:
   type: object
   required: [content]

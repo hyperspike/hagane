@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+get:
+  operationId: listConversationMentionable
+  summary: Complete a mention in a conversation
+  description: |
+    Whom you could mention here: people, bots and agents of its enterprise
+    who can read it, then, in a channel, teams of its org, by the start of
+    a login or of a word of a name. Naming someone gives them no access, so
+    nobody who can't read it is offered.
+  tags: [chat]
+  x-permission: chat.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - name: q
+      in: query
+      schema: {type: string, maxLength: 100, default: ''}
+  responses:
+    '200':
+      description: A few matches, by login.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/MentionableList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

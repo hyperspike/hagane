@@ -136,6 +136,15 @@ ChatSettings:
     enter_sends: {type: boolean, description: 'Enter sends a message, or else Ctrl+Enter does.'}
     inline_images: {type: boolean, description: 'Show images in messages, or only links to them.'}
     chat_off: {type: boolean, description: 'Hide chat from your screens. Threads stay readable through the API.'}
+    email_delay:
+      type: integer
+      minimum: 0
+      maximum: 3600
+      x-go-type-skip-optional-pointer: false
+      description: |
+        Seconds chat's mail waits before it's sent, and is dropped if you
+        read it meanwhile: 120 by default, at most an hour. Left out of an
+        update, it stays as it is.
     direct_from:
       type: string
       enum: [orgs, enterprise, nobody]
@@ -197,6 +206,7 @@ Conversation:
       items: {$ref: '#/ConversationInvitation'}
       description: "A direct conversation's pending invitations, for its members to see and their inviters to withdraw."
     role: {type: string, enum: [member, admin], x-enum-varnames: [ConversationRoleMember, ConversationRoleAdmin], description: "Yours, when you're a member."}
+    muted: {type: boolean, description: "You muted it: only messages that name you tell you. A member's only."}
     viewer_can:
       type: object
       required: [read, write, moderate, manage, join]
@@ -347,3 +357,8 @@ ChatBlockList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/ChatBlock'}}
+ConversationMute:
+  type: object
+  required: [muted]
+  properties:
+    muted: {type: boolean}

@@ -12,6 +12,149 @@ import (
 	"github.com/google/uuid"
 )
 
+const chatEmailDelay = `-- name: ChatEmailDelay :one
+SELECT coalesce((SELECT s.email_delay FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), 120)::int AS email_delay
+`
+
+func (q *Queries) ChatEmailDelay(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, chatEmailDelay)
+	var email_delay int32
+	err := row.Scan(&email_delay)
+	return email_delay, err
+}
+
+const chatMayPage = `-- name: ChatMayPage :one
+SELECT hagane_chat_may_page($1::uuid)::boolean AS may
+`
+
+func (q *Queries) ChatMayPage(ctx context.Context, conversation uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, chatMayPage, conversation)
+	var may bool
+	err := row.Scan(&may)
+	return may, err
+}
+
+const chatMentionable = `-- name: ChatMentionable :many
+SELECT m.login::text AS login, m.name::text AS name, m.kind::text AS kind
+FROM hagane_chat_mentionable($1::uuid, $2::text, $3::int) AS m
+`
+
+type ChatMentionableParams struct {
+	Conversation uuid.UUID
+	Term         string
+	Lim          int32
+}
+
+type ChatMentionableRow struct {
+	Login string
+	Name  string
+	Kind  string
+}
+
+func (q *Queries) ChatMentionable(ctx context.Context, arg ChatMentionableParams) ([]ChatMentionableRow, error) {
+	rows, err := q.db.Query(ctx, chatMentionable, arg.Conversation, arg.Term, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMentionableRow{}
+	for rows.Next() {
+		var i ChatMentionableRow
+		if err := rows.Scan(&i.Login, &i.Name, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatMute = `-- name: ChatMute :one
+SELECT hagane_chat_mute($1::uuid, $2::boolean)::boolean AS was
+`
+
+type ChatMuteParams struct {
+	Conversation uuid.UUID
+	Muted        bool
+}
+
+func (q *Queries) ChatMute(ctx context.Context, arg ChatMuteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, chatMute, arg.Conversation, arg.Muted)
+	var was bool
+	err := row.Scan(&was)
+	return was, err
+}
+
+const chatNotifyMessage = `-- name: ChatNotifyMessage :one
+SELECT hagane_chat_notify_message($1::uuid, $2::text[], $3::text[],
+  $4::text, $5::boolean, $6::timestamptz)::int AS notified
+`
+
+type ChatNotifyMessageParams struct {
+	Message uuid.UUID
+	People  []string
+	Teams   []string
+	Paged   string
+	Edit    bool
+	At      time.Time
+}
+
+func (q *Queries) ChatNotifyMessage(ctx context.Context, arg ChatNotifyMessageParams) (int32, error) {
+	row := q.db.QueryRow(ctx, chatNotifyMessage,
+		arg.Message,
+		arg.People,
+		arg.Teams,
+		arg.Paged,
+		arg.Edit,
+		arg.At,
+	)
+	var notified int32
+	err := row.Scan(&notified)
+	return notified, err
+}
+
+const chatNotifyNext = `-- name: ChatNotifyNext :many
+SELECT x.message_id::uuid AS message_id, x.kind::text AS kind, x.body::text AS body, coalesce(x.old_body, '')::text AS old_body,
+  x.author_kind::text AS author_kind
+FROM hagane_chat_notify_next($1::int) AS x
+`
+
+type ChatNotifyNextRow struct {
+	MessageID  uuid.UUID
+	Kind       string
+	Body       string
+	OldBody    string
+	AuthorKind string
+}
+
+func (q *Queries) ChatNotifyNext(ctx context.Context, lim int32) ([]ChatNotifyNextRow, error) {
+	rows, err := q.db.Query(ctx, chatNotifyNext, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatNotifyNextRow{}
+	for rows.Next() {
+		var i ChatNotifyNextRow
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.Kind,
+			&i.Body,
+			&i.OldBody,
+			&i.AuthorKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearIssueSubscription = `-- name: ClearIssueSubscription :exec
 DELETE FROM issue_subscriptions WHERE principal_id = hagane_current_principal() AND issue_id = $1
 `
@@ -32,10 +175,13 @@ func (q *Queries) ClearRepoSubscription(ctx context.Context, repoID uuid.UUID) e
 
 const countUnread = `-- name: CountUnread :one
 SELECT count(*) FROM (
-  SELECT 1 FROM notifications n JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
-  JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+  SELECT 1 FROM notifications n
+  LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
+  LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
   LEFT JOIN pulls p ON p.issue_id = i.id
-  WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread' AND (i.kind = 'issue' OR p.issue_id IS NOT NULL)
+  WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread'
+    AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
+      OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
   LIMIT $1::int) x
 `
 
@@ -48,9 +194,9 @@ func (q *Queries) CountUnread(ctx context.Context, lim int32) (int64, error) {
 }
 
 const issueSubscription = `-- name: IssueSubscription :one
-SELECT coalesce((SELECT s.level FROM issue_subscriptions s WHERE s.principal_id = hagane_current_principal() AND s.issue_id = $1), '')::text AS level,
-  coalesce((SELECT n.state FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = $1), '')::text AS notification,
-  coalesce((SELECT n.updated_at FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = $1), 'epoch')::timestamptz AS notified_at
+SELECT coalesce((SELECT s.level FROM issue_subscriptions s WHERE s.principal_id = hagane_current_principal() AND s.issue_id = $1::uuid), '')::text AS level,
+  coalesce((SELECT n.state FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = $1::uuid), '')::text AS notification,
+  coalesce((SELECT n.updated_at FROM notifications n WHERE n.principal_id = hagane_current_principal() AND n.issue_id = $1::uuid), 'epoch')::timestamptz AS notified_at
 `
 
 type IssueSubscriptionRow struct {
@@ -68,16 +214,22 @@ func (q *Queries) IssueSubscription(ctx context.Context, issueID uuid.UUID) (Iss
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT n.issue_id, n.reason, n.state, n.event, n.actor_id, n.part, n.part_id, n.updated_at, i.number, i.title, i.kind,
-  i.state AS issue_state, i.state_reason, o.login AS owner, r.name AS repo, coalesce(p.draft, false)::boolean AS draft,
-  (p.merged_at IS NOT NULL)::boolean AS merged
-FROM notifications n JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
-JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
+SELECT n.subject::uuid AS subject, n.conversation_id, n.reason, n.state, n.event, n.actor_id, n.part, n.part_id, n.updated_at,
+  coalesce(i.number, 0)::bigint AS number, coalesce(i.title, '')::text AS title, coalesce(i.kind, '')::text AS kind,
+  coalesce(i.state, '')::text AS issue_state, i.state_reason, coalesce(o.login, '')::text AS owner, coalesce(r.name, '')::text AS repo,
+  coalesce(p.draft, false)::boolean AS draft, (p.merged_at IS NOT NULL)::boolean AS merged,
+  coalesce(v.kind, '')::text AS conversation_kind, coalesce(v.name, '')::text AS conversation_name, coalesce(vo.login, '')::text AS conversation_org
+FROM notifications n
+LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
+LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 LEFT JOIN pulls p ON p.issue_id = i.id
+LEFT JOIN conversations v ON v.id = n.conversation_id
+LEFT JOIN orgs vo ON vo.id = v.org_id
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY($1::text[])
-  AND (i.kind = 'issue' OR p.issue_id IS NOT NULL)
-  AND ($2::timestamptz IS NULL OR (n.updated_at, n.issue_id) < ($2, $3::uuid))
-ORDER BY n.updated_at DESC, n.issue_id DESC LIMIT $4
+  AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
+    OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
+  AND ($2::timestamptz IS NULL OR (n.updated_at, n.subject) < ($2, $3::uuid))
+ORDER BY n.updated_at DESC, n.subject DESC LIMIT $4
 `
 
 type ListNotificationsParams struct {
@@ -88,26 +240,31 @@ type ListNotificationsParams struct {
 }
 
 type ListNotificationsRow struct {
-	IssueID     uuid.UUID
-	Reason      string
-	State       string
-	Event       string
-	ActorID     *uuid.UUID
-	Part        string
-	PartID      *uuid.UUID
-	UpdatedAt   time.Time
-	Number      int64
-	Title       string
-	Kind        string
-	IssueState  string
-	StateReason *string
-	Owner       string
-	Repo        string
-	Draft       bool
-	Merged      bool
+	Subject          uuid.UUID
+	ConversationID   *uuid.UUID
+	Reason           string
+	State            string
+	Event            string
+	ActorID          *uuid.UUID
+	Part             string
+	PartID           *uuid.UUID
+	UpdatedAt        time.Time
+	Number           int64
+	Title            string
+	Kind             string
+	IssueState       string
+	StateReason      *string
+	Owner            string
+	Repo             string
+	Draft            bool
+	Merged           bool
+	ConversationKind string
+	ConversationName string
+	ConversationOrg  string
 }
 
-// The caller's, newest first, of threads they can still read (RLS).
+// The caller's, newest first, of threads and conversations they can still
+// read (RLS; hagane_chat_reads for a conversation).
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listNotifications,
 		arg.States,
@@ -123,7 +280,8 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	for rows.Next() {
 		var i ListNotificationsRow
 		if err := rows.Scan(
-			&i.IssueID,
+			&i.Subject,
+			&i.ConversationID,
 			&i.Reason,
 			&i.State,
 			&i.Event,
@@ -140,6 +298,9 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.Repo,
 			&i.Draft,
 			&i.Merged,
+			&i.ConversationKind,
+			&i.ConversationName,
+			&i.ConversationOrg,
 		); err != nil {
 			return nil, err
 		}
@@ -152,18 +313,19 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 }
 
 const markNotification = `-- name: MarkNotification :execrows
-UPDATE notifications SET state = $1 WHERE principal_id = hagane_current_principal() AND issue_id = $2
+UPDATE notifications SET state = $1 WHERE principal_id = hagane_current_principal() AND subject = $2::uuid
   AND updated_at <= $3::timestamptz
 `
 
 type MarkNotificationParams struct {
 	State   string
-	IssueID uuid.UUID
+	Subject uuid.UUID
 	Upto    time.Time
 }
 
+// By its subject: the issue's id, or the conversation's.
 func (q *Queries) MarkNotification(ctx context.Context, arg MarkNotificationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markNotification, arg.State, arg.IssueID, arg.Upto)
+	result, err := q.db.Exec(ctx, markNotification, arg.State, arg.Subject, arg.Upto)
 	if err != nil {
 		return 0, err
 	}
@@ -375,6 +537,24 @@ func (q *Queries) RepoSubscription(ctx context.Context, repoID uuid.UUID) (strin
 	var level string
 	err := row.Scan(&level)
 	return level, err
+}
+
+const setChatEmailDelay = `-- name: SetChatEmailDelay :exec
+INSERT INTO chat_user_settings (principal_id, email_delay, updated_at)
+VALUES (hagane_current_principal(), $1::int, $2::timestamptz)
+ON CONFLICT (principal_id) DO UPDATE SET email_delay = EXCLUDED.email_delay, updated_at = EXCLUDED.updated_at
+`
+
+type SetChatEmailDelayParams struct {
+	EmailDelay int32
+	At         time.Time
+}
+
+// How long the caller's chat mail waits. Its other settings keep their
+// defaults when it has none yet.
+func (q *Queries) SetChatEmailDelay(ctx context.Context, arg SetChatEmailDelayParams) error {
+	_, err := q.db.Exec(ctx, setChatEmailDelay, arg.EmailDelay, arg.At)
+	return err
 }
 
 const setIssueSubscription = `-- name: SetIssueSubscription :exec

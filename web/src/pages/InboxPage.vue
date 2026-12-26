@@ -12,7 +12,7 @@ import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import { call } from "@/lib/load";
 import { callSettled, failure } from "@/lib/mutate";
-import { icon, link, reason, refreshUnread, unread, what, type Notification } from "@/lib/notifications";
+import { icon, link, reason, refreshUnread, subjectTitle, unread, what, where, type Notification } from "@/lib/notifications";
 import { usePaged } from "@/lib/paged";
 import { session } from "@/lib/session";
 
@@ -99,15 +99,15 @@ const markAll = (to: "read" | "done") =>
       <li v-for="n in list.items" :key="n.id" class="row" :class="{ unread: n.state === 'unread' }">
         <Icon :name="icon(n).name" :class="icon(n).cls" :label="icon(n).label" />
         <div class="main">
-          <span class="muted small">{{ n.repository }}#{{ n.number }}</span>
-          <RouterLink :to="link(n)" class="title">{{ n.title }}<span v-if="n.state === 'unread'" class="sr-only"> (unread)</span></RouterLink>
+          <span class="muted small">{{ where(n) }}</span>
+          <RouterLink :to="link(n)" class="title">{{ subjectTitle(n) }}<span v-if="n.state === 'unread'" class="sr-only"> (unread)</span></RouterLink>
           <span class="small secondary line">
             <Avatar :name="n.actor.login" :src="n.actor.avatar_url" :size="16" />
             <span><strong>{{ n.actor.login }}</strong> {{ what(n) }} <RelTime :at="n.updated_at" /> · {{ reason(n) }}</span>
           </span>
         </div>
-        <button v-if="n.state === 'unread'" type="button" class="btn btn-small icon-btn" :disabled="busy" :aria-label="`Mark ${n.title} read`" title="Mark read" @click="mark(n, 'read')"><Icon name="eye" /></button>
-        <button v-if="n.state !== 'done'" type="button" class="btn btn-small icon-btn" :disabled="busy" :aria-label="`Mark ${n.title} done`" title="Mark done" @click="mark(n, 'done')"><Icon name="check" /></button>
+        <button v-if="n.state === 'unread'" type="button" class="btn btn-small icon-btn" :disabled="busy" :aria-label="`Mark ${subjectTitle(n)} read`" title="Mark read" @click="mark(n, 'read')"><Icon name="eye" /></button>
+        <button v-if="n.state !== 'done'" type="button" class="btn btn-small icon-btn" :disabled="busy" :aria-label="`Mark ${subjectTitle(n)} done`" title="Mark done" @click="mark(n, 'done')"><Icon name="check" /></button>
       </li>
     </ul>
     <LoadMore v-if="list.next" :loading="list.loadingMore" @more="list.more" />

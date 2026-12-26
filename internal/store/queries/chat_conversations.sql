@@ -30,7 +30,9 @@ SELECT coalesce((SELECT o.login FROM orgs o WHERE o.id = sqlc.narg(org)::uuid), 
     AND r.principal_id = hagane_current_principal()), 0)::bigint AS read_pos,
   coalesce((SELECT m.role FROM conversation_members m WHERE m.conversation_id = sqlc.arg(conversation)::uuid
     AND m.principal_id = hagane_current_principal()), '')::text AS role,
-  (SELECT count(*) FROM conversation_members m WHERE m.conversation_id = sqlc.arg(conversation)::uuid)::int AS members;
+  (SELECT count(*) FROM conversation_members m WHERE m.conversation_id = sqlc.arg(conversation)::uuid)::int AS members,
+  coalesce((SELECT m.muted FROM conversation_members m WHERE m.conversation_id = sqlc.arg(conversation)::uuid
+    AND m.principal_id = hagane_current_principal()), false)::boolean AS muted;
 
 -- name: ChatMyConversations :many
 -- The conversations the caller is a member of and reads, most recently
