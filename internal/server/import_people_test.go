@@ -17,6 +17,7 @@ import (
 // TestImportPeople maps the accounts of an import to people, before it is
 // finished and after, and back.
 func TestImportPeople(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	at := func(day int) time.Time { return time.Date(2019, 3, day, 12, 0, 0, 0, time.UTC) }
@@ -194,6 +195,7 @@ func TestImportPeople(t *testing.T) {
 
 // TestImportPeopleMany maps 200 people at once, as a CSV does.
 func TestImportPeopleMany(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2019, 3, 1, 12, 0, 0, 0, time.UTC)

@@ -161,6 +161,7 @@ func (j *artifactJob) download(t *testing.T, name string) (int, string, string) 
 // upload-artifact@v4 does, a later job of its run downloads it, people
 // list, download and delete it; and the refusals.
 func TestActionsArtifacts(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {

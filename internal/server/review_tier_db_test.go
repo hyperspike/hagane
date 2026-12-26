@@ -13,6 +13,7 @@ import (
 // its impact on main's graph raises it, merging needs the tier's
 // approvals, and a build still to come makes it provisional (S5, G6).
 func TestReviewTiers(t *testing.T) {
+	t.Parallel()
 	h := newGraphHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git := h.srv.Git

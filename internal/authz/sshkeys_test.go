@@ -108,6 +108,7 @@ func (s *stack) ui(t *testing.T, session string) *client.ClientWithResponses {
 // rewrites the default branch and bypasses no ruleset; a key gitdb has and
 // Hagane doesn't does nothing; and a removed key stops at once.
 func TestSSHKeysOverGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("no ssh client")
 	}

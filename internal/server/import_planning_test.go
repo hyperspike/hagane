@@ -15,6 +15,7 @@ import (
 )
 
 func TestImportPlanning(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -375,6 +376,7 @@ func TestImportPlanning(t *testing.T) {
 
 // Without the projects permission, the rest comes and the report says so.
 func TestImportPlanningNoProjects(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -416,6 +418,7 @@ func TestImportPlanningNoProjects(t *testing.T) {
 // the events or a timeline. An issue made confidential here stays so
 // through its links and its project item, and a sync keeps it so.
 func TestImportPlanningConfidential(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -659,6 +662,7 @@ func planningRun(t *testing.T, h *harness, tok string, conn uuid.UUID, sources .
 // that is open is anyone's: changing its issues takes triage, and it
 // mustn't be archived.
 func TestImportPlanningSiblings(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -726,6 +730,7 @@ func TestImportPlanningSiblings(t *testing.T) {
 // TestImportPlanningNoCreate: one who may import but not make projects
 // brings the rest, and the report says why the projects didn't come.
 func TestImportPlanningNoCreate(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
 	super := h.srv.DB.Super
@@ -769,6 +774,7 @@ func TestImportPlanningNoCreate(t *testing.T) {
 // TestImportPlanningShared: a project a later import into the same owner
 // from the same host finds is the one the earlier import made.
 func TestImportPlanningShared(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -805,6 +811,7 @@ func TestImportPlanningShared(t *testing.T) {
 // nor the repo) doesn't link it, as linkProjectRepo wouldn't let him; the
 // report says so.
 func TestImportPlanningSharedNoLink(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2021, 5, 1, 12, 0, 0, 0, time.UTC)

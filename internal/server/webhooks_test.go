@@ -70,6 +70,7 @@ func (r *receiver) take(path string) []received {
 // pattern and by what the hook's creator may read, signatures, retries
 // to a dead letter, redelivery, rotation, deactivation and deletion.
 func TestWebhooks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	rcv := newReceiver(t)

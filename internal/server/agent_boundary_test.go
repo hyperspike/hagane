@@ -18,6 +18,7 @@ import (
 // for that one call, a finding and an audit record. agent-fan-out refuses
 // the run's next new repo past its threshold.
 func TestTrustBoundary(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	agent, bob, alice := h.as(fixture.TokenAgentBob), h.as(fixture.TokenBob), h.as(fixture.TokenAlice)
 	sql := func(q string, args ...any) {

@@ -19,6 +19,7 @@ import (
 // user name, on Hagane's URL, for what the token may do and while it's
 // live.
 func TestAPITokensOverGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	var iss struct {

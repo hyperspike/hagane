@@ -17,6 +17,7 @@ import (
 // else configured, pushes and pulls files with a user's key and with a
 // deploy key, within what each may do and only while the key is there.
 func TestLFSOverSSH(t *testing.T) {
+	t.Parallel()
 	for _, c := range []string{"ssh", "git-lfs"} {
 		if _, err := exec.LookPath(c); err != nil {
 			t.Skip("no " + c)

@@ -41,6 +41,7 @@ jobs:
 // runners, deletes expired artifacts and their blobs, and runs past
 // retention unless a legal hold covers them.
 func TestActionsHousekeeping(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	sql := func(q string, args ...any) {

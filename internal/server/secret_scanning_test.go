@@ -13,6 +13,7 @@ import (
 // open and bypassed ones, set its level and approve a bypass; others
 // don't, and settings changes are audited.
 func TestSecretScanningAPI(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	const widgetsGitdb = 77
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE repos SET gitdb_id = $1 WHERE id = $2`, widgetsGitdb, fixture.RepoWidgets); err != nil {

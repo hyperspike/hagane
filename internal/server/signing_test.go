@@ -22,6 +22,7 @@ import (
 // SCIM), and stops verifying when the key goes; gitdb's own keys verify
 // what Hagane wrote.
 func TestSigningKeys(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	if _, err := h.srv.DB.Super.Exec(ctx, `WITH p AS (INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id)
@@ -193,6 +194,7 @@ func gpgSign(t *testing.T, e *openpgp.Entity, msg string, cfg *packet.Config) st
 // a key added before proof was asked for is unconfirmed, verifies nothing
 // until its owner confirms it, and goes to whoever proves they hold it.
 func TestSigningKeyProof(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	if _, err := h.srv.DB.Super.Exec(ctx, `WITH p AS (INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id)

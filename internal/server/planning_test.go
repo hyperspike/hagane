@@ -40,6 +40,7 @@ func valueOf(i client.Issue, name string) any {
 // TestIssueTypesAndFields: an owner's defaults, who defines them, the
 // limit, and a user's own.
 func TestIssueTypesAndFields(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 
@@ -186,6 +187,7 @@ func TestIssueTypesAndFields(t *testing.T) {
 // TestIssueValuesFit: a value of a field for some types goes when its
 // issue's type changes, or its field's types do, with a timeline entry.
 func TestIssueValuesFit(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	lt, err := alice.ListOrgIssueTypesWithResponse(ctx, "acme")
@@ -255,6 +257,7 @@ func TestIssueValuesFit(t *testing.T) {
 // TestIssueTypeAndValues: giving issues a type and values, who may, the
 // timeline, events, lists, search and archived types.
 func TestIssueTypeAndValues(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol) // dave and carol read site
 
@@ -451,6 +454,7 @@ func TestIssueTypeAndValues(t *testing.T) {
 // TestIssueTypeFromTemplate: a template's front matter names a type,
 // which an opener without triage gets; one the owner lacks is left out.
 func TestIssueTypeFromTemplate(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	dave := h.as(fixture.TokenDave)
 	h.srv.Git.Push(fixture.RepoSite, "main", "templates", map[string]string{
@@ -483,6 +487,7 @@ func TestIssueTypeFromTemplate(t *testing.T) {
 // TestIssuePlanningMoves: a repo moved to another owner keeps a type and
 // values by name, and drops the rest.
 func TestIssuePlanningMoves(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Dave)
@@ -546,6 +551,7 @@ func TestIssuePlanningMoves(t *testing.T) {
 // TestIssueFieldIndexes: a number field's filter reads its index, and a
 // sort's lookup of each issue's value reads the key.
 func TestIssueFieldIndexes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	plan := func(sql string) string {
 		t.Helper()

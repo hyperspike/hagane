@@ -65,6 +65,7 @@ func codes(rows []signals.Signal) map[string]int {
 // enterprise's caller (in both enterprises). A handler's own 404 is not a
 // refusal.
 func TestSignalRefusals(t *testing.T) {
+	t.Parallel()
 	h := newGeoHarness(t)
 	alice, bob, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol)
 
@@ -125,6 +126,7 @@ func TestSignalRefusals(t *testing.T) {
 // owner turns it on and later signals have the place; with org owners
 // kept from addresses, the org's signals show the network instead.
 func TestSignalSettings(t *testing.T) {
+	t.Parallel()
 	h := newGeoHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	g, err := alice.GetSignalSettingsWithResponse(ctx, "acme")
@@ -165,6 +167,7 @@ func TestSignalSettings(t *testing.T) {
 // TestSightings: each credential's place is a credential.use signal once
 // an hour, and a sighting; you read your own, the owner everyone's.
 func TestSightings(t *testing.T) {
+	t.Parallel()
 	h := newGeoHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	me, err := alice.GetAuthenticatedUserWithResponse(ctx)
@@ -200,6 +203,7 @@ func TestSightings(t *testing.T) {
 
 // TestSignalRateLimited: a 429 is a refusal, once a minute a caller.
 func TestSignalRateLimited(t *testing.T) {
+	t.Parallel()
 	f := servertest.NewWithSignals(t)
 	b := ratelimit.Budget{PerHour: 1, Burst: 2}
 	f.Server.SetLimiter(ratelimit.New(nil).WithBudgets(map[ratelimit.Class]ratelimit.Budget{
@@ -228,6 +232,7 @@ func TestSignalRateLimited(t *testing.T) {
 // api.refused signal each time, and security.refused.ip in the audit log
 // once an hour.
 func TestSignalRefusedIP(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	s, err := alice.SetOrgIPAllowlistWithResponse(ctx, "acme", client.IPAllowlist{Enabled: true,

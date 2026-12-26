@@ -127,6 +127,7 @@ func (l lfsRig) count(query string, args ...any) (n int) {
 // TestLFS: who may send and fetch files, and that nobody gets a file by
 // knowing its hash.
 func TestLFS(t *testing.T) {
+	t.Parallel()
 	l := newLFS(t, newHarness(t))
 	const w, s = "acme/widgets", "acme/site" // private, public
 	alice, bob, carol, dave := fixture.TokenAlice, fixture.TokenBob, fixture.TokenCarol, fixture.TokenDave
@@ -210,6 +211,7 @@ func TestLFS(t *testing.T) {
 // TestLFSGarbage: a file goes with the last repo that has it, never with a
 // legal hold on, and not while another repo takes it up.
 func TestLFSGarbage(t *testing.T) {
+	t.Parallel()
 	l := newLFS(t, newHarness(t))
 	bob := fixture.TokenBob
 	l.put(bob, "acme/widgets", oidOf("one"), "one", 200)
@@ -260,6 +262,7 @@ func TestLFSGarbage(t *testing.T) {
 // TestLFSForks: a fork has its source's files; the base gets a fork's only
 // for a pull request, and only those its commits name.
 func TestLFSForks(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	l := newLFS(t, r.h)
 	bob, alice, git := fixture.TokenBob, fixture.TokenAlice, l.srv.Git
@@ -340,6 +343,7 @@ func TestLFSForks(t *testing.T) {
 
 // TestLFSLocks: one lock a path; others' go only by force, by an admin.
 func TestLFSLocks(t *testing.T) {
+	t.Parallel()
 	l := newLFS(t, newHarness(t))
 	bob, alice := fixture.TokenBob, fixture.TokenAlice
 	const w = "acme/widgets"
@@ -400,6 +404,7 @@ func TestLFSLocks(t *testing.T) {
 
 // TestImportLFS: only for a repo being imported, and only the right bytes.
 func TestImportLFS(t *testing.T) {
+	t.Parallel()
 	l := newLFS(t, newHarness(t))
 	rid, eid := uuid.MustParse(fixture.RepoWidgets), uuid.MustParse(fixture.EnterpriseAcme)
 	put := func(oid, body string) (bool, error) {

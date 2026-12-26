@@ -11,6 +11,7 @@ import (
 // TestActivityTypes: activityTypes and hagane_activity_type (00082, 00111) name
 // the same event types, so the feed's indexes cover every type it reads.
 func TestActivityTypes(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../store/migrations/00111_imports.sql")
 	if err != nil {
 		t.Fatal(err)

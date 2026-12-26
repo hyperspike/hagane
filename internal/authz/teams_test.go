@@ -14,6 +14,7 @@ import (
 // given, and leaving the team (by hand, or from its IdP group) takes it
 // away at once, through Watch rather than the cache's TTL.
 func TestTeamsOverGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	g, su := st.g, st.db.Super

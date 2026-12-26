@@ -14,6 +14,7 @@ import (
 // database's triggers, and the listener wakes the pollers they're for;
 // the worker's own claims, which only put work off, wake nothing.
 func TestWakeups(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	lctx, stop := context.WithCancel(ctx)

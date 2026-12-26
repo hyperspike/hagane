@@ -44,6 +44,7 @@ func addErin(t *testing.T, h *harness) (uuid.UUID, string) {
 }
 
 func TestTeams(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erin := addErin(t, h)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
@@ -138,6 +139,7 @@ func TestTeams(t *testing.T) {
 }
 
 func TestTeamIdpGroup(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	erinID, erin := addErin(t, h)
 	alice := h.as(fixture.TokenAlice)
@@ -221,6 +223,7 @@ func TestTeamIdpGroup(t *testing.T) {
 // description, and nothing an owner keeps: deleting it, its repos, its
 // IdP group. RLS holds that line too.
 func TestTeamMaintainers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	addErin(t, h)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
@@ -306,6 +309,7 @@ func TestTeamMaintainers(t *testing.T) {
 // it, without being their members; the tree stays a tree, at most 8 deep,
 // and only owners move teams in it.
 func TestNestedTeams(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erin := addErin(t, h)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)

@@ -13,6 +13,7 @@ import (
 // and is told why. The enterprise's list holds for its orgs and for the
 // enterprise's own settings, and the CLI turns a list off.
 func TestIPAllowlists(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 

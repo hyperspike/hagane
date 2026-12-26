@@ -12,6 +12,7 @@ import (
 // ones, and a report that goes over it ends the task; raising it lets
 // held ones go. An agent's own cap is its tasks' default.
 func TestAgentTaskBudgets(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)

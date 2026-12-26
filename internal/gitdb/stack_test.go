@@ -17,6 +17,7 @@ import (
 // underneath: create a repo, push to it, read it through the code pages,
 // branch, rename, delete and restore.
 func TestHaganeOnGitdb(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	f := servertest.NewWith(t, a, time.Now)
 	ts := httptest.NewServer(server.New(f.Server))

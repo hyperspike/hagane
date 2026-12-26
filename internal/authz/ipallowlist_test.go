@@ -14,6 +14,7 @@ import (
 // pushes nothing and reads only a public repo, told why; changing the list
 // drops gitdb's cached answers at once.
 func TestIPAllowlistGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("no ssh client")
 	}

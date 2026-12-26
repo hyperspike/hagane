@@ -66,6 +66,7 @@ func addIssue(t *testing.T, c *client.ClientWithResponses, n int64, repo string,
 // TestProjects: who reads and changes an org's project, its defaults, and
 // a user's own.
 func TestProjects(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, carol, anon := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol), h.as("")
 
@@ -178,6 +179,7 @@ func TestProjects(t *testing.T) {
 // seeing only those whose issues they read; values, filters, views,
 // order, drafts, and the workflows.
 func TestProjectItems(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Work"})
@@ -382,6 +384,7 @@ func isoDate(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t
 // TestProjectAgent: an agent reads a view's items and moves them, as its
 // human may.
 func TestProjectAgent(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
 	_, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Queue"})
@@ -434,6 +437,7 @@ func TestProjectAgent(t *testing.T) {
 // seen in it only by those who see the issue; its events and timeline
 // entries likewise.
 func TestProjectConfidential(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenCarol)
 	_, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Triage", Public: ptr(true)})
@@ -492,6 +496,7 @@ func TestProjectConfidential(t *testing.T) {
 // TestProjectWebhooks: GitHub's projects_v2 and projects_v2_item, to an
 // org's hooks whose creators read the project, and the item's issue.
 func TestProjectWebhooks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	rcv := newReceiver(t)

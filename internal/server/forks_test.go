@@ -12,6 +12,7 @@ import (
 // pull request from the fork, keeps it up to date, and it merges; then he
 // syncs the fork. Alice, who can't see the fork, still reviews and merges.
 func TestForks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	git := h.srv.Git

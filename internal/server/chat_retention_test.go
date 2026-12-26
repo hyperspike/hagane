@@ -17,6 +17,7 @@ const day = 24 * time.Hour
 // Chat, CH6 (00186): the org's and the enterprise's retention, who sets
 // them, and their audit records.
 func TestChatRetentionSettings(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	bob, alice := h.as(fixture.TokenBob), h.ui(fixture.SessionAlice)
@@ -88,6 +89,7 @@ func TestChatRetentionSettings(t *testing.T) {
 // deleted messages and their attachments included; keeping for ever stops
 // it; channels and direct conversations follow their own settings.
 func TestChatRetentionExpiry(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	super := h.srv.DB.Super
@@ -315,6 +317,7 @@ func TestChatRetentionExpiry(t *testing.T) {
 // A user's purge removes their chat messages and reactions, except where a
 // legal hold keeps the conversation.
 func TestChatPurge(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	super := h.srv.DB.Super

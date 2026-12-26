@@ -131,6 +131,7 @@ func (h *indexHarness) refs(c *client.ClientWithResponses, q string) []string {
 // others answer at once from the shards' other replicas, and then make
 // new ones of those it held.
 func TestSearchIndex(t *testing.T) {
+	t.Parallel()
 	h := newIndexHarness(t, 3)
 	h.sync()
 	h.replicated(2 * indexShards)
@@ -155,6 +156,7 @@ func TestSearchIndex(t *testing.T) {
 // TestSearchIndexFollows: every write that changes what a search finds
 // reaches the index, whichever table it's to.
 func TestSearchIndexFollows(t *testing.T) {
+	t.Parallel()
 	h := newIndexHarness(t, 1) // one node: it holds one replica of each shard
 	bob := h.as(fixture.TokenBob)
 	check := func(q string, wantRefs ...string) {
@@ -236,6 +238,7 @@ func TestSearchIndexFollows(t *testing.T) {
 // replica is claimed once per epoch, a node's name is one process's, and
 // a request can't act as a worker.
 func TestSearchIndexPlacement(t *testing.T) {
+	t.Parallel()
 	h := newIndexHarness(t, 1)
 	h.sync()
 	d := h.srv.DB

@@ -23,6 +23,7 @@ func policy(days int, scopes []string, workloads bool) client.SetTokenPolicy {
 // An org's token policy holds at once for every token, made before or
 // after; the browser's session isn't a token, and isn't held to it.
 func TestOrgTokenPolicy(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, aliceUI, bob, bobRead := h.as(fixture.TokenAlice), h.ui(fixture.SessionAlice), h.as(fixture.TokenBob), h.as(fixture.TokenBobReadOnly)
@@ -126,6 +127,7 @@ func TestOrgTokenPolicy(t *testing.T) {
 // enterprise's own operations; a person's token that couldn't meet it
 // isn't made.
 func TestEnterpriseTokenPolicy(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, aliceUI := h.as(fixture.TokenAlice), h.ui(fixture.SessionAlice)
@@ -159,6 +161,7 @@ func TestEnterpriseTokenPolicy(t *testing.T) {
 // approves it; the token asks the first time it's refused, or when it
 // names the org. Bots' and agents' tokens need none.
 func TestTokenApprovals(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	aliceUI, bob := h.ui(fixture.SessionAlice), h.as(fixture.TokenBob)

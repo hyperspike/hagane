@@ -67,6 +67,7 @@ func same(t *testing.T, what string, got []string, want ...string) {
 // Assigning, labelling and mentioning start tasks; unassigning and
 // unlabelling cancel them. Agents and readers start none.
 func TestAgentTaskTriggers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, bob, dave, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenAgentBob)
@@ -188,6 +189,7 @@ func TestAgentTaskTriggers(t *testing.T) {
 // The task's pull request is linked when its agent opens one from its
 // branch, and a mention on it follows the task up, on the same branch.
 func TestAgentTaskFollowUps(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenAgentBob)

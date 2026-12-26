@@ -22,6 +22,7 @@ import (
 // reports usage; the run's end ends the task. A task no workflow takes
 // stays queued for a claim.
 func TestAgentTaskRuns(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)

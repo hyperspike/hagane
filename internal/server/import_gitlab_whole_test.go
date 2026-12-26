@@ -30,6 +30,7 @@ func (h *harness) connectGitlab(gl *gitlabtest.Server, orgs ...string) uuid.UUID
 // TestImportGitlabConnections: a GitLab connection is a token with the
 // scopes importing needs, and lists the projects it is a member of.
 func TestImportGitlabConnections(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	gl := h.gitlab(&gitlabtest.Project{ID: 7, FullPath: "old-grp/sub/kit", Branches: []string{"main"}}, &gitlabtest.Project{ID: 8, FullPath: "old-grp/site", Visibility: "public"})
@@ -76,6 +77,7 @@ func TestImportGitlabConnections(t *testing.T) {
 // rewritten, a merge request's head under its new number, a confidential
 // issue as one, and internal notes as confidential comments.
 func TestImportGitlab(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := func(day int) time.Time { return time.Date(2021, 5, day, 12, 0, 0, 0, time.UTC) }

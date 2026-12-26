@@ -165,6 +165,7 @@ jobs:
 // a reading token. pull_request_target runs the default branch's, with
 // secrets.
 func TestActionsForks(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
@@ -367,6 +368,7 @@ func TestActionsForks(t *testing.T) {
 // request that edits the workflows doesn't run its edit, sees no secret,
 // and can't write; and only an agent runner takes it.
 func TestEscapeSpike(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenAgentBob)
@@ -468,6 +470,7 @@ jobs:
 // token a cloud's trust policy accepts, verified as a cloud does, through
 // the Actions issuer's discovery and JWKS; no other job does.
 func TestActionsOIDC(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {

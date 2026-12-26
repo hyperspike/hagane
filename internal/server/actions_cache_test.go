@@ -36,6 +36,7 @@ func cacheCall(t *testing.T, r *actionsRig, token, method, path string, body []b
 // delete them, one or every one with a key, and the job that found one
 // no longer does; its chunks' blobs go at housekeeping.
 func TestActionsCacheAPI(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {

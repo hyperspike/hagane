@@ -21,6 +21,7 @@ func memberLogins(t *testing.T, h *harness, token string) map[string]client.OrgM
 }
 
 func TestOrgMembers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	erinID, erin := addErin(t, h)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
@@ -100,6 +101,7 @@ func TestOrgMembers(t *testing.T) {
 }
 
 func TestOrgMemberRemovalTakesAccess(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 
@@ -149,6 +151,7 @@ func TestOrgMemberRemovalTakesAccess(t *testing.T) {
 }
 
 func TestCollaborators(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erin := addErin(t, h)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)

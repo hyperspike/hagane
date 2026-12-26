@@ -123,6 +123,7 @@ const (
 )
 
 func TestReusableWorkflow(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	alice := r.h.as(fixture.TokenAlice)
 	for n, v := range map[string]string{"DEPLOY_KEY": "s3cr3t-deploy", "OTHER": "s3cr3t-other"} {
@@ -215,6 +216,7 @@ func TestReusableWorkflow(t *testing.T) {
 // TestReusableWorkflowErrors: a call that can't be made fails its job,
 // saying why; and what another repo's workflow must be to be called.
 func TestReusableWorkflowErrors(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	alice, git := r.h.as(fixture.TokenAlice), r.h.srv.Git
 	lib := func(perms, group string) string {
@@ -295,6 +297,7 @@ func TestReusableWorkflowErrors(t *testing.T) {
 // TestStepSummaries: what steps write to their summaries is served
 // rendered, with the job's secrets masked.
 func TestStepSummaries(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	alice := r.h.as(fixture.TokenAlice)
 	s, err := alice.PutRepoSecretWithResponse(ctx, "acme", "widgets", "KEY", client.PutActionsSecret{Value: "s3cr3t-key"})

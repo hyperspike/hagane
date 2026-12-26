@@ -17,6 +17,7 @@ import (
 // repos are public, a third internal, a third private, with bob writing
 // 100 of the private ones.
 func TestSearchScale(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("HAGANE_SEARCH_SCALE") == "" {
 		t.Skip("HAGANE_SEARCH_SCALE=1 runs it")
 	}

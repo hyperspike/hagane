@@ -14,6 +14,7 @@ import (
 // accepted, it is the new org's in Hagane at once, gitdb's reconciler moves
 // it, and git access follows Hagane's grants in the new org.
 func TestTransferOverGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStackWith(t, true)
 	g, su := st.g, st.db.Super

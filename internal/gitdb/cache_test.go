@@ -12,6 +12,7 @@ import (
 // A comparison of two commit ids is cached, mergeability apart; one that
 // names a branch isn't; and a hit answers as gitdb did.
 func TestCompareCached(t *testing.T) {
+	t.Parallel()
 	g, plain := start(t)
 	k := newRepo(t, plain, "cached", false)
 	first := g.Push(t, "acme/cached", "main", map[string]string{"a.txt": "a\n"})
@@ -50,6 +51,7 @@ func TestCompareCached(t *testing.T) {
 // Reads by branch are cached by the commit the branch names: a push is
 // seen at once, and the generation is the repo's now, for ETags.
 func TestReadsByBranchCached(t *testing.T) {
+	t.Parallel()
 	g, plain := start(t)
 	k := newRepo(t, plain, "branchy", false)
 	first := g.Push(t, "acme/branchy", "main", map[string]string{"main.go": "package main\n\nfunc main() {}\n"})

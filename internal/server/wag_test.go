@@ -127,6 +127,7 @@ func (h *harness) trustIssuer(t *testing.T, ss ...signer) client.AgentIssuer {
 }
 
 func TestAgentIssuers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	k1 := newSigner(t, "k1")
@@ -210,6 +211,7 @@ func TestAgentIssuers(t *testing.T) {
 }
 
 func TestWagGrant(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	k1, other := newSigner(t, "k1"), newSigner(t, "k1")
@@ -370,6 +372,7 @@ func TestWagGrant(t *testing.T) {
 // TestWagIssuerDeleted: no longer trusting an issuer unbinds its agents
 // and revokes their tokens.
 func TestWagIssuerDeleted(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	k1 := newSigner(t, "k1")
 	is := h.trustIssuer(t, k1)
@@ -397,6 +400,7 @@ func TestWagIssuerDeleted(t *testing.T) {
 // is its run's (wag:<agent_id>): what it read through the older token
 // refuses a write through the newer while both are live.
 func TestWagTrustBoundary(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	sql := func(q string, args ...any) {
 		t.Helper()
@@ -442,6 +446,7 @@ func TestWagTrustBoundary(t *testing.T) {
 // bound agent's grant from a new workspace. Its taint shows on its page,
 // and its sponsor clears it.
 func TestWagSignals(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	srv, alice, bob := h.srv.Server, h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,
@@ -585,6 +590,7 @@ func TestWagSignals(t *testing.T) {
 // becomes bob's agent with the binding's repo roles, and rejects
 // another. Unbinding the workspace leaves the approved agent bound.
 func TestWagWorkspaces(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	srv, alice, bob, dave := h.srv.Server, h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,

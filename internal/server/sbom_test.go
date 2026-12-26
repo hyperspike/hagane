@@ -15,6 +15,7 @@ import (
 // TestGraphSBOM: a branch's dependencies, as CycloneDX or SPDX, an
 // attachment that revalidates, for those who read the code.
 func TestGraphSBOM(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob, dave := h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	if r, err := bob.GetGraphSBOMWithResponse(ctx, "acme", "widgets", nil); err != nil || r.StatusCode() != 404 {

@@ -16,6 +16,7 @@ import (
 // the way, and syncs. Then one from a fork is reviewed and merged here,
 // where an approval from there counts for nothing.
 func TestImportPulls(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := func(day int) time.Time { return time.Date(2019, 3, day, 12, 0, 0, 0, time.UTC) }

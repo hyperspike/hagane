@@ -14,6 +14,7 @@ import (
 // TestActionsWebhookEvents (S4 A8): a run's and its job's status changes
 // reach webhooks as workflow_run and workflow_job events, GitHub-shaped.
 func TestActionsWebhookEvents(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {

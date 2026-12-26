@@ -22,6 +22,7 @@ import (
 // makes at an unsigned commit is refused, and a squash merge, which gitdb
 // signs, isn't.
 func TestSignaturesOverGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

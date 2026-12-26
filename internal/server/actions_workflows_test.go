@@ -36,6 +36,7 @@ jobs:
 // TestActionsWorkflows (S4 A7): listing a repo's workflows; running one by
 // hand, with its inputs checked; disabling one; and its schedule firing.
 func TestActionsWorkflows(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	sql := func(q string, args ...any) {
@@ -190,6 +191,7 @@ func TestActionsWorkflows(t *testing.T) {
 // a dispatch of one makes a run on the fake git, and listWorkflowRuns
 // filters by workflow.
 func TestFixtureWorkflows(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob); err != nil {

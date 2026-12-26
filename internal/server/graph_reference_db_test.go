@@ -92,6 +92,7 @@ func npmRegistry(t *testing.T, name, version string, files map[string]string) st
 // An org's private packages, in any ecosystem, and Hagane's own host are
 // never fetched (S5, §3.2).
 func TestGraphDependencies(t *testing.T) {
+	t.Parallel()
 	cg, fs, d := servertest.GraphTestDB(t)
 	var svc *graphsvc.Service
 	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { svc = graphsvc.New(cg, fs, git); return svc })
@@ -399,6 +400,7 @@ func testDependencyReads(t *testing.T, h *harness, d *testdb.DB, w *reference.Wo
 // TestGraphDependenciesEgress: the reference worker's fetches go through
 // the egress client, which refuses a registry on a private address.
 func TestGraphDependenciesEgress(t *testing.T) {
+	t.Parallel()
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("the fetch reached a loopback registry")
 	}))

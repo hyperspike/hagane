@@ -16,6 +16,7 @@ import (
 // git_access_challenge_hold, 30s, and recorded as reason anonymous only if
 // no authenticated retry follows; gitdb's own tests cover that.)
 func TestGitAccessStream(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	k := newRepo(t, a, "widgets", true)
 	g.CreateOrg(t, "other")

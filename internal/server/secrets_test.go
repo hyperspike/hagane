@@ -16,6 +16,7 @@ import (
 // TestSealedSecrets: the secrets the API is given are stored sealed, bound
 // to their row, and never read back; with no secret store they're refused.
 func TestSealedSecrets(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	stored := func(table, slug string) (id, v string) {

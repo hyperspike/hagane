@@ -18,6 +18,7 @@ import (
 // the thread's timeline, in the audit log and in the org owners' inboxes,
 // and ends on time or when ended.
 func TestEmergencyOverride(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, dave, carol, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave),
 		h.as(fixture.TokenCarol), h.as(fixture.TokenAgentBob)
@@ -193,6 +194,7 @@ func contains(xs []string, x string) bool {
 // read as the issue's are. The enterprise's readers list overrides on
 // repos they can't read (here, through a token that reads none).
 func TestEmergencyOverrideConfidential(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	// bob's token reads issues and starts overrides, but no confidential ones.
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES ($1, 'token', $2, $3)`,

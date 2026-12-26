@@ -11,6 +11,7 @@ import (
 // TestCreateOrganization: an enterprise owner makes an org (in gitdb too)
 // and owns it; others can't, and a taken name is refused.
 func TestCreateOrganization(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, carol, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol), h.as(fixture.TokenAgentBob)
 	r, err := bob.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: "beta"})
@@ -56,6 +57,7 @@ func TestCreateOrganization(t *testing.T) {
 // user's enterprise permissions say who may create orgs, and the web
 // app's top-level names are reserved.
 func TestOrgProfile(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	name := "Acme, Inc."

@@ -14,6 +14,7 @@ import (
 // An import skips the secret scan and every ref rule, so OP_IMPORT is for
 // Hagane's own account, acting for no one, on a repo being imported.
 func TestImportOp(t *testing.T) {
+	t.Parallel()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(t.Context(), d.Super, specmeta.Scopes); err != nil {
 		t.Fatal(err)

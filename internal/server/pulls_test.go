@@ -17,6 +17,7 @@ import (
 // merging by each method, conflicts, updating the branch, a renamed
 // branch, and the outbox.
 func TestPulls(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	git := h.srv.Git
@@ -316,6 +317,7 @@ func TestPulls(t *testing.T) {
 // with a CODEOWNERS that names a team and a user. Its blockers come and
 // go with approvals, threads and pushes; evaluate mode only reports.
 func TestRequiredReviews(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git := h.srv.Git
@@ -419,6 +421,7 @@ func TestRequiredReviews(t *testing.T) {
 // below it, for a request and for CODEOWNERS, and not from a team above.
 // Ruleset bypass takes a direct member.
 func TestNestedTeamReviews(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, tok := addErin(t, h)
 	alice, bob, erin := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(tok)
@@ -488,6 +491,7 @@ func TestNestedTeamReviews(t *testing.T) {
 
 // TestReviewWorkflow: team review requests, pending reviews, suggestions.
 func TestReviewWorkflow(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	git := h.srv.Git

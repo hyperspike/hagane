@@ -26,6 +26,7 @@ func (h *harness) ui(session string) *client.ClientWithResponses {
 }
 
 func TestUserTokens(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.ui("sess-bob")
 

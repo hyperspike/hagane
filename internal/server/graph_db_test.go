@@ -49,6 +49,7 @@ func newGraphHarness(t *testing.T) *harness {
 // TestGraphChangeReads: lookups, a comparison of two branches, a change's
 // impact by branch, and the rules, against a real graph.
 func TestGraphChangeReads(t *testing.T) {
+	t.Parallel()
 	h := newGraphHarness(t)
 	bob := h.as(fixture.TokenBob)
 
@@ -102,6 +103,7 @@ func TestGraphChangeReads(t *testing.T) {
 // TestGraphReadsOnTheGraphDatabase: every graph read against a real graph,
 // its responses checked against the spec (conformance).
 func TestGraphReadsOnTheGraphDatabase(t *testing.T) {
+	t.Parallel()
 	h := newGraphHarness(t)
 	bob := h.as(fixture.TokenBob)
 	tip := h.srv.Git.Tip(fixture.RepoWidgets, "main")
@@ -213,6 +215,7 @@ func TestGraphReadsOnTheGraphDatabase(t *testing.T) {
 // it, each finding in its declaration; agents can't upload, and readers
 // who can't write can't list.
 func TestGraphFindings(t *testing.T) {
+	t.Parallel()
 	h := newGraphHarness(t)
 	bob := h.as(fixture.TokenBob)
 	tip := h.srv.Git.Tip(fixture.RepoWidgets, "main")
@@ -323,6 +326,7 @@ func TestGraphFindings(t *testing.T) {
 // TestGraphSearch: grep finds lines at the graph's commit, each in its
 // declaration; semantic search, with no embedding model, is 503.
 func TestGraphSearch(t *testing.T) {
+	t.Parallel()
 	h := newGraphHarness(t)
 	bob := h.as(fixture.TokenBob)
 	r, err := bob.SearchGraphCodeWithResponse(ctx, "acme", "widgets", &client.SearchGraphCodeParams{Pattern: "clean"})
@@ -355,6 +359,7 @@ func TestGraphSearch(t *testing.T) {
 
 // TestGraphReportMarkdown: the report as GRAPH_REPORT.md has it, on asking.
 func TestGraphReportMarkdown(t *testing.T) {
+	t.Parallel()
 	h := newGraphHarness(t)
 	bob := h.as(fixture.TokenBob)
 	r, err := bob.GetGraphReportWithResponse(ctx, "acme", "widgets", &client.GetGraphReportParams{Markdown: ptr(true)})

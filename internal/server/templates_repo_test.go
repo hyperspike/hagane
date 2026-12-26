@@ -12,6 +12,7 @@ import (
 // default branch's files, in one commit of their own; a repo that isn't a
 // template, or that the caller can't read, starts nothing.
 func TestRepoTemplates(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenCarol)
 	create := func(c *client.ClientWithResponses, b client.CreateRepository) *client.CreateOrgRepositoryResponse {

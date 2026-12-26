@@ -10,6 +10,7 @@ import (
 // TestIsGitPath: the git proxy takes git's requests, with or without
 // .git, and leaves the SPA its pages.
 func TestIsGitPath(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		method, target string
 		git            bool

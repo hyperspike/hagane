@@ -3,6 +3,7 @@ package server
 import "testing"
 
 func TestParseSuggestion(t *testing.T) {
+	t.Parallel()
 	for body, want := range map[string]*string{
 		"Try:\n```suggestion\nfoo()\nbar()\n```\nThanks.": ptrTo("foo()\nbar()\n"),
 		"```suggestion\n```":                              ptrTo(""),
@@ -19,6 +20,7 @@ func TestParseSuggestion(t *testing.T) {
 }
 
 func TestApplyPatches(t *testing.T) {
+	t.Parallel()
 	src := "a\nb\nc\nd\n"
 	got, err := applyPatches(src, []patch{{start: 2, end: 3, with: "B\nC\nC2\n"}, {start: 4, end: 4, with: ""}})
 	if err != nil || got != "a\nB\nC\nC2\n" {

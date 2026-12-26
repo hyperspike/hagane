@@ -61,6 +61,7 @@ func newRepo(t *testing.T, a *gitdb.Git, name string, init bool) server.RepoKey 
 }
 
 func TestReposAndRefs(t *testing.T) {
+	t.Parallel()
 	_, a := start(t)
 	k := newRepo(t, a, "widgets", true)
 
@@ -129,6 +130,7 @@ func TestReposAndRefs(t *testing.T) {
 // SyncPrincipals creates Hagane's users and bots in gitdb (not agents,
 // which act through Hagane) and records gitdb's ids.
 func TestSyncPrincipals(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
@@ -162,6 +164,7 @@ func TestSyncPrincipals(t *testing.T) {
 }
 
 func TestPages(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	k := newRepo(t, a, "site", false)
 	first := g.Push(t, "acme/site", "main", map[string]string{
@@ -339,6 +342,7 @@ func isStatus(err error, code int) bool {
 // TestCheckActAs: the startup probe tells whether gitdb lets Hagane act for
 // its users.
 func TestCheckActAs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	g, a := start(t)
 	if err := a.CheckActAs(ctx); err != nil {
@@ -354,6 +358,7 @@ func TestCheckActAs(t *testing.T) {
 // TestMerge merges on real gitdb: a merge commit, a squash, a conflict
 // (its paths), a fast-forward that isn't one, and a target that moved.
 func TestMerge(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	k := newRepo(t, a, "merges", true)
 	tip := func(b string) string {
@@ -438,6 +443,7 @@ func TestMerge(t *testing.T) {
 }
 
 func TestCommitFiles(t *testing.T) {
+	t.Parallel()
 	_, a := start(t)
 	k := newRepo(t, a, "commits", true)
 	main, _, err := a.Branch(ctx, k, "main")
@@ -514,6 +520,7 @@ func TestCommitFiles(t *testing.T) {
 // refs/pull/1/head and merged there, and the upstream fast-forwarded into
 // the fork.
 func TestForkNetwork(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	g.CreateOrg(t, "bobs")
 	up := newRepo(t, a, "widgets", true)
@@ -561,6 +568,7 @@ func TestForkNetwork(t *testing.T) {
 // TestRefStream: a write comes through StreamRefUpdates, with a cursor
 // that resumes after it.
 func TestRefStream(t *testing.T) {
+	t.Parallel()
 	_, a := start(t)
 	k := newRepo(t, a, "stream", true)
 	sctx, cancel := context.WithCancel(ctx)
@@ -594,6 +602,11 @@ func TestRefStream(t *testing.T) {
 		}
 		select {
 		case e := <-got:
+			// On a busy machine the stream can start before the repo's
+			// first commit is published, and see that first.
+			if len(e.Updates) == 1 && e.Updates[0].Name == "refs/heads/main" && e.Updates[0].Old == "" {
+				continue
+			}
 			if e.Repo.GitdbID != k.GitdbID || len(e.Updates) != 1 || !strings.HasPrefix(e.Updates[0].Name, "refs/heads/b") ||
 				e.Updates[0].New != main || e.Updates[0].Old != "" || e.Generation == 0 {
 				t.Fatalf("event %+v", e)
@@ -610,6 +623,7 @@ func TestRefStream(t *testing.T) {
 // its ref and leaves main alone; a conflicting entry is skipped, and one
 // already in the stack adds nothing.
 func TestSpeculativeMerge(t *testing.T) {
+	t.Parallel()
 	_, a := start(t)
 	k := newRepo(t, a, "queue", true)
 	main, _, err := a.Branch(ctx, k, "main")
@@ -661,6 +675,7 @@ func TestSpeculativeMerge(t *testing.T) {
 
 // TestCreateOrg: an org made twice is one org, which takes repos.
 func TestCreateOrg(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	for range 2 {
 		if err := a.CreateOrg(ctx, "beta"); err != nil {
@@ -680,6 +695,7 @@ func TestCreateOrg(t *testing.T) {
 // Hagane writes verifies as signed by hagane, through ListSigningKeys and
 // include_signature; a pushed unsigned commit has no signature.
 func TestForgeSignatures(t *testing.T) {
+	t.Parallel()
 	g := gitdbtest.Start(t, gitdbtest.Options{PostgresDSN: pgtest.Shared(t).SuperDSN(), SigningKeyDir: t.TempDir()})
 	g.CreateOrg(t, "acme")
 	a, err := gitdb.New(gitdb.Config{Addr: g.APIAddr, Token: g.ForgeToken, Insecure: true})
@@ -725,6 +741,7 @@ func TestForgeSignatures(t *testing.T) {
 // against its parent, the root's against the empty tree; asking again is
 // answered the same, from the cache.
 func TestHistory(t *testing.T) {
+	t.Parallel()
 	_, a := start(t)
 	k := newRepo(t, a, "history", true)
 	tip, _, err := a.Branch(ctx, k, "main")

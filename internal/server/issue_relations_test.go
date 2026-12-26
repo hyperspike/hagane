@@ -44,6 +44,7 @@ func (h *harness) getIssue(c *client.ClientWithResponses, repo string, n int64) 
 // with progress, to those who read it; the tree's rules are kept; closing
 // the last open one offers to close the parent.
 func TestSubIssues(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	p := h.openIssue(alice, "site", "Launch")
@@ -157,6 +158,7 @@ func TestSubIssues(t *testing.T) {
 // TestIssueLinks: what blocks what, and what relates, both ways; a cycle
 // is refused; search finds them.
 func TestIssueLinks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	a, b, c := h.openIssue(alice, "site", "Schema"), h.openIssue(alice, "site", "API"), h.openIssue(alice, "widgets", "Client")
@@ -252,6 +254,7 @@ func TestIssueLinks(t *testing.T) {
 // TestIssueRelationsMoved: a repo moving to another owner drops what
 // crosses the new boundary, saying so on both sides.
 func TestIssueRelationsMoved(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Dave)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
@@ -289,6 +292,7 @@ func TestIssueRelationsMoved(t *testing.T) {
 // TestSubIssueWebhooks: a github hook gets sub_issues and
 // issue_dependencies as GitHub sends them.
 func TestSubIssueWebhooks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	rcv := newReceiver(t)
@@ -338,6 +342,7 @@ func TestSubIssueWebhooks(t *testing.T) {
 // TestIssueRelationsDeleted: a deleted issue leaves its parent and its
 // sub-issues free, and its links go, each other side saying so.
 func TestIssueRelationsDeleted(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	top, p, c, b, other := h.openIssue(alice, "site", "Top"), h.openIssue(alice, "site", "Doomed"), h.openIssue(alice, "site", "Child"),
@@ -383,6 +388,7 @@ func TestIssueRelationsDeleted(t *testing.T) {
 // TestSubIssuesClosedForAll: the parent is ready to close only when every
 // sub-issue is, those the closer can't see too.
 func TestSubIssuesClosedForAll(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	p, mine, hidden := h.openIssue(alice, "site", "Plan"), h.openIssue(dave, "site", "Dave's part"), h.openIssue(alice, "widgets", "Hidden part")

@@ -60,6 +60,7 @@ func policyRepo(t *testing.T, r *actionsRig, policy string) {
 // grants agent runs write permissions and OIDC tokens (with an agent
 // subject).
 func TestActionsWorkflowPolicy(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice := h.as(fixture.TokenAlice)
@@ -192,6 +193,7 @@ func TestActionsWorkflowPolicy(t *testing.T) {
 // TestActionsForkFirstTime (S4 A8): under fork_approval first_time, only a
 // fork poster with no merged pull request waits for approval.
 func TestActionsForkFirstTime(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
@@ -247,6 +249,7 @@ func TestActionsForkFirstTime(t *testing.T) {
 // an enterprise ruleset no one bypasses guards its repo, and only an org's
 // ruleset writers name the repo.
 func TestActionsPolicyRepo(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
@@ -320,6 +323,7 @@ func TestActionsPolicyRepo(t *testing.T) {
 // pull request runs CI at once when its review tier is low, and waits for
 // approval when a review_tier rule's paths make it high.
 func TestActionsTierApproval(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenAgentBob)

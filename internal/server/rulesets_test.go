@@ -20,6 +20,7 @@ func branchRuleset(name string, refs []string, repos []string, rules ...client.R
 }
 
 func TestRulesetLayers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 
@@ -120,6 +121,7 @@ func TestRulesetLayers(t *testing.T) {
 }
 
 func TestRulesetEvaluateAndAgents(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 
@@ -163,6 +165,7 @@ func TestRulesetEvaluateAndAgents(t *testing.T) {
 // TestPushRuleParams: push rules need their parameters, take only their
 // own, appear once a ruleset, and read back as they were kept.
 func TestPushRuleParams(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	with := func(rules ...client.RulesetRule) client.CreateRuleset {

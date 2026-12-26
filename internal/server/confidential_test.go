@@ -89,6 +89,7 @@ func (h *harness) total(c *client.ClientWithResponses, q string) int {
 // TestConfidentialIssues: who sees one, through every read there is; who may
 // make one, or make it public; and what each does to what was already there.
 func TestConfidentialIssues(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 
@@ -192,6 +193,7 @@ func TestConfidentialIssues(t *testing.T) {
 // TestConfidentialNarrowed: an agent, and a token that doesn't name the
 // permission, don't get it from whom they act for.
 func TestConfidentialNarrowed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob, agent := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES
@@ -223,6 +225,7 @@ func TestConfidentialNarrowed(t *testing.T) {
 // TestConfidentialAssigneeLeaves: an assignee without the permission takes
 // themselves off, and that works though they can't see it after.
 func TestConfidentialAssigneeLeaves(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	r, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Hush", Confidential: ptr(true), Assignees: &[]string{"dave"}})
@@ -247,6 +250,7 @@ func TestConfidentialAssigneeLeaves(t *testing.T) {
 // TestConfidentialWebhooks: a hook gets confidential issues' events only
 // when it asks; one queued before the issue became confidential isn't sent.
 func TestConfidentialWebhooks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	rcv := newReceiver(t)
@@ -298,6 +302,7 @@ func TestConfidentialWebhooks(t *testing.T) {
 // TestConfidentialNotifications: only those who see a confidential issue are
 // told of it, and one who no longer does loses it from the inbox.
 func TestConfidentialNotifications(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, carol, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol), h.as(fixture.TokenDave)
 	count := func(c *client.ClientWithResponses) int {
@@ -470,6 +475,7 @@ var checkedFunctions = map[string]string{
 }
 
 func TestConfidentialFunctions(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	rows, err := h.srv.DB.Super.Query(ctx, `SELECT p.proname, p.prosrc FROM pg_proc p
 		WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.prosrc ~ '(^|[^.\w])(issues|issue_comments|issue_events)\y'`)
@@ -505,6 +511,7 @@ func TestConfidentialFunctions(t *testing.T) {
 // TestConfidentialIndex: the word index counts a confidential issue only for
 // those who see it, as Postgres does.
 func TestConfidentialIndex(t *testing.T) {
+	t.Parallel()
 	h := newIndexHarness(t, 1)
 	h.sync()
 	alice, dave, carol, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol), h.as(fixture.TokenAgentBob)
@@ -545,6 +552,7 @@ func TestConfidentialIndex(t *testing.T) {
 // TestConfidentialClosing: a commit or a pull request that names a
 // confidential issue closes it only as someone who sees it.
 func TestConfidentialClosing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Hush", Confidential: ptr(true)})
@@ -578,6 +586,7 @@ func TestConfidentialClosing(t *testing.T) {
 // confidential sub-issue and links to a confidential issue. Nobody who
 // can't see it finds it, through any read, nor counts it.
 func TestConfidentialRelations(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	r, err := carol.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "A hole: " + secretWord, Confidential: ptr(true)})

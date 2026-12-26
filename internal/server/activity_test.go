@@ -16,6 +16,7 @@ import (
 // widgets (private), dave in site (public); dave can't read widgets, and
 // carol, of another enterprise, sees only site.
 func TestActivity(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	agent := h.as(fixture.TokenAgentBob)

@@ -23,6 +23,7 @@ func val[T any](p *T) T {
 // checked against the spec. Reads by branch revalidate from the generation;
 // reads by commit id are immutable.
 func TestCodePages(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 
@@ -138,6 +139,7 @@ func TestCodePages(t *testing.T) {
 }
 
 func TestCodePageErrors(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	cases := []struct {
@@ -194,6 +196,7 @@ func TestCodePageErrors(t *testing.T) {
 
 // The history page and the tag list.
 func TestHistoryAndTags(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 
@@ -262,6 +265,7 @@ func TestHistoryAndTags(t *testing.T) {
 }
 
 func TestRenderedFile(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	h.srv.Git.Push(fixture.RepoWidgets, "main", "Docs", map[string]string{
@@ -298,6 +302,7 @@ func TestRenderedFile(t *testing.T) {
 }
 
 func TestBlobHighlight(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	r, err := bob.GetBlobWithResponse(ctx, "acme", "widgets", &client.GetBlobParams{Path: "cmd/widgets/main.go", Highlight: ptr(true)})
@@ -334,6 +339,7 @@ func TestBlobHighlight(t *testing.T) {
 }
 
 func TestBlameAndDiffHighlight(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	bl, err := bob.GetBlameWithResponse(ctx, "acme", "widgets", &client.GetBlameParams{Path: "cmd/widgets/main.go", Highlight: ptr(true)})

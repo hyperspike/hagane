@@ -11,6 +11,7 @@ import (
 )
 
 func TestBots(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 
@@ -135,6 +136,7 @@ func TestBots(t *testing.T) {
 }
 
 func TestAgents(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 
@@ -218,6 +220,7 @@ func TestAgents(t *testing.T) {
 // The fixture's agent token expires, as every agent token does, so its
 // human lists it (a NULL expiry once failed the list with a 500).
 func TestFixtureAgentToken(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET org_id = (SELECT id FROM orgs WHERE login = 'acme') WHERE id = $1`,
 		fixture.AgentBob); err != nil {

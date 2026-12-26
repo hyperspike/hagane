@@ -12,6 +12,7 @@ import (
 // its enabler once a status unblocks it; disabling, closing and a revoked
 // token end it.
 func TestAutoMerge(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenAgentBob)
 	git := h.srv.Git

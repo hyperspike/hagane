@@ -129,6 +129,7 @@ func (h *harness) lastAuth() (event, login, detail string) {
 const widgets = "/api/ui/repos/acme/widgets"
 
 func TestSignInAndOut(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	b := h.browser()
 	if got := h.get(b, widgets); got != 404 {
@@ -186,6 +187,7 @@ func TestSignInAndOut(t *testing.T) {
 }
 
 func TestRefusals(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	for _, c := range []struct {
 		name, reason string
@@ -254,6 +256,7 @@ func TestRefusals(t *testing.T) {
 }
 
 func TestProvisioning(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET auto_provision = true`); err != nil {
 		t.Fatal(err)
@@ -289,6 +292,7 @@ func TestProvisioning(t *testing.T) {
 }
 
 func TestSessionLimits(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := idptest.User{Subject: "sub-alice", PreferredUsername: "alice"}
 
@@ -342,6 +346,7 @@ func mustURL(s string) *url.URL {
 // TestSubjectClaim: an IdP whose sub doesn't match what SCIM provisioned
 // (Entra's is pairwise) names another claim as the subject.
 func TestSubjectClaim(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET subject_claim = 'oid'`); err != nil {
 		t.Fatal(err)
@@ -367,6 +372,7 @@ func TestSubjectClaim(t *testing.T) {
 // its own tenant. The store pins its issuer to the tenant's; the mock IdP
 // can't have that issuer, so this test lifts the pin and checks tid alone.
 func TestEntra(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	const tenant = "11111111-2222-4333-8444-555555555555"
 	if _, err := h.db.Super.Exec(ctx, `ALTER TABLE identity_providers DROP CONSTRAINT identity_providers_entra`); err != nil {
@@ -392,6 +398,7 @@ func TestEntra(t *testing.T) {
 // TestEntraPinned: the store won't hold an Entra provider open to other
 // tenants, or with a subject other than oid.
 func TestEntraPinned(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	const tenant = "11111111-2222-4333-8444-555555555555"
 	// Each its own client id, so only the pin can refuse it.
@@ -420,6 +427,7 @@ func TestEntraPinned(t *testing.T) {
 }
 
 func TestRequiredACR(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	if _, err := h.db.Super.Exec(ctx, `UPDATE identity_providers SET required_acr = '{phr,phrh}' WHERE slug = 'acme'`); err != nil {
 		t.Fatal(err)
@@ -445,6 +453,7 @@ func TestRequiredACR(t *testing.T) {
 }
 
 func TestOrgSSOSession(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	if _, err := h.db.Super.Exec(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id)
 		VALUES ($1, 'other', $2, 'other-client')`, fixture.EnterpriseAcme, h.idp.Issuer); err != nil {
@@ -474,6 +483,7 @@ func TestOrgSSOSession(t *testing.T) {
 // TestSignInEmail: the provider's address is kept only when it says it's
 // verified, and goes when it no longer does.
 func TestSignInEmail(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	for _, c := range []struct {
 		claims map[string]any

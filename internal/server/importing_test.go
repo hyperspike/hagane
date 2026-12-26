@@ -13,6 +13,7 @@ import (
 // pushed while it is, or up to the generation the import ended at, is no
 // push; afterwards all is as before.
 func TestImportingClosed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	drain := func() {

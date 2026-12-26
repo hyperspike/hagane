@@ -45,6 +45,7 @@ func (r *actionsRig) pushFiles(t *testing.T, files map[string]string) string {
 // TestIssueWorkflows: on: issues and on: issue_comment, with GitHub's
 // payloads; never for a confidential issue, nor for what a job did itself.
 func TestIssueWorkflows(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	bob := r.h.as(fixture.TokenBob)
 	sha := r.pushFiles(t, map[string]string{
@@ -122,6 +123,7 @@ func TestIssueWorkflows(t *testing.T) {
 // TestWorkflowRunTrigger: on: workflow_run follows the workflows it names,
 // and no more than three deep.
 func TestWorkflowRunTrigger(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	bob := r.h.as(fixture.TokenBob)
 	sha := r.pushFiles(t, map[string]string{
@@ -162,6 +164,7 @@ func TestWorkflowRunTrigger(t *testing.T) {
 
 // TestRepositoryDispatch: on: repository_dispatch, by type, with its payload.
 func TestRepositoryDispatch(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	bob := r.h.as(fixture.TokenBob)
 	r.pushFiles(t, map[string]string{

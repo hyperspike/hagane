@@ -13,6 +13,7 @@ import (
 // through it; a batch lands the prefix that passed its checks, and a
 // failed entry leaves the queue. Auto-merge queues instead of merging.
 func TestMergeQueue(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git := h.srv.Git

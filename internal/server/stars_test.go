@@ -11,6 +11,7 @@ import (
 // the repo sees the count and who; an agent can't star; your list keeps
 // only repos you can still see.
 func TestStars(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	star := func(c *client.ClientWithResponses, repo string) client.RepoStar {

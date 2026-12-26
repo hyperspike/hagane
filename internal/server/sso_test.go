@@ -9,6 +9,7 @@ import (
 )
 
 func TestEnterpriseSSO(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 

@@ -70,6 +70,7 @@ func trust(t *testing.T, h *harness, name string, ss ...signer) {
 }
 
 func TestTrustDomains(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	k1 := newSigner(t, "k1")
@@ -152,6 +153,7 @@ func TestTrustDomains(t *testing.T) {
 }
 
 func TestSPIFFEAuth(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	k1, k2 := newSigner(t, "k1"), newSigner(t, "k2")

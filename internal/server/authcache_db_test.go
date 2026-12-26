@@ -20,6 +20,7 @@ import (
 // credential isn't kept past its expiry; and without the listener nothing
 // is kept.
 func TestAuthCache(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	// other reads the repo for settled: a credential of its own, so its

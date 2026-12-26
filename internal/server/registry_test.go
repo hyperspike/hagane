@@ -338,6 +338,7 @@ const (
 
 // TestRegistry: a push and a pull, by those who may, and nobody else.
 func TestRegistry(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	alice, bob, carol, dave := fixture.TokenAlice, fixture.TokenBob, fixture.TokenCarol, fixture.TokenDave
@@ -477,6 +478,7 @@ func TestRegistry(t *testing.T) {
 // TestRegistryPaths: no path reaches another repo's packages, at the door
 // or, with its check gone, at the storage registry.
 func TestRegistryPaths(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	secretLayer := "a layer of widgets"
@@ -537,6 +539,7 @@ func TestRegistryPaths(t *testing.T) {
 // TestRegistryMounts: a layer is taken from another repo only by who may
 // pull it there, and a refusal looks like a layer that isn't there.
 func TestRegistryMounts(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	layer := "a private layer"
@@ -575,6 +578,7 @@ func TestRegistryMounts(t *testing.T) {
 // TestRegistryListings: tags by the page, an index and its manifests, and
 // referrers.
 func TestRegistryListings(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	name := ociW + "/api"
@@ -662,6 +666,7 @@ func TestRegistryListings(t *testing.T) {
 // TestRegistryQuota: no upload passes the quota, however it's sent, and an
 // image that's here may be tagged with none left.
 func TestRegistryQuota(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 2000)
 	b := o.tok(fixture.TokenBob, pushTo(ociW))
@@ -709,6 +714,7 @@ func TestRegistryQuota(t *testing.T) {
 
 // TestRegistryUploads: an upload can be asked about, and cancelled.
 func TestRegistryUploads(t *testing.T) {
+	t.Parallel()
 	o := newOCI(t, newHarness(t), 0)
 	b := o.tok(fixture.TokenBob, pushTo(ociW))
 	loc := o.want("start", o.send(b, "POST", "/v2/"+ociW+"/blobs/uploads/", "", ""), 202).head.Get("Location")
@@ -724,6 +730,7 @@ func TestRegistryUploads(t *testing.T) {
 // TestRegistryPurge: a purged repo's manifests go from the storage
 // registry, private tags and all, so that its collector frees the rest.
 func TestRegistryPurge(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	name := ociW + "/api"
@@ -762,6 +769,7 @@ func TestRegistryPurge(t *testing.T) {
 // TestRegistryBroken: the door failing at any step of a push leaves
 // nothing half there, and the client's retry works.
 func TestRegistryBroken(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	b := o.tok(fixture.TokenBob, pushTo(ociW))
@@ -833,6 +841,7 @@ func TestRegistryBroken(t *testing.T) {
 // own repo; what it pushed says which run it was; and its token ends with
 // it.
 func TestRegistryJobs(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	o.exec(`UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob)
@@ -906,6 +915,7 @@ jobs:
 // TestRegistryKeys: a rotation's new key is published before anything is
 // signed with it, as the storage registry learns of it only on a restart.
 func TestRegistryKeys(t *testing.T) {
+	t.Parallel()
 	o := newOCI(t, newHarness(t), 0)
 	b := o.tok(fixture.TokenBob, pushTo(ociW))
 	o.push(b, ociW, "v1", "one")
@@ -928,6 +938,7 @@ func TestRegistryKeys(t *testing.T) {
 // TestRegistryAddresses: an IP allowlist holds for a token fetched before
 // it, or from inside it.
 func TestRegistryAddresses(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	b := o.tok(fixture.TokenBob, pushTo(ociW))

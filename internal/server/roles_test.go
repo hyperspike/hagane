@@ -9,6 +9,7 @@ import (
 )
 
 func TestRolesList(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	l, err := h.as(fixture.TokenDave).ListRolesWithResponse(ctx, "acme", &client.ListRolesParams{Level: ptr(client.RoleLevelRepo)})
 	want(t, "a member lists repo roles", l, err, 200)
@@ -45,6 +46,7 @@ func TestRolesList(t *testing.T) {
 }
 
 func TestCustomRoles(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erin := addErin(t, h)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
@@ -111,6 +113,7 @@ func TestCustomRoles(t *testing.T) {
 }
 
 func TestCustomOrgRoles(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erin := addErin(t, h)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)

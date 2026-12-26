@@ -65,6 +65,7 @@ const (
 )
 
 func TestAttachments(t *testing.T) {
+	t.Parallel()
 	h := attachHarness{newHarness(t), t}
 	alice, carol, dave := h.as(tAlice), h.as(tCarol), h.as(tDave)
 
@@ -147,6 +148,7 @@ func TestAttachments(t *testing.T) {
 }
 
 func TestAttachmentDrafts(t *testing.T) {
+	t.Parallel()
 	h := attachHarness{newHarness(t), t}
 	alice, bob := h.as(tAlice), h.as(tBob)
 	p, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "p", Head: "feature/x", Base: "main"})
@@ -175,6 +177,7 @@ func TestAttachmentDrafts(t *testing.T) {
 }
 
 func TestAttachmentExpiry(t *testing.T) {
+	t.Parallel()
 	h := attachHarness{newHarness(t), t}
 	alice := h.as(tAlice)
 	left, held := h.upload(alice, "site", "left", "x", 201), h.upload(alice, "widgets", "held", "x", 201)

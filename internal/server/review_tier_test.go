@@ -3,6 +3,7 @@ package server
 import "testing"
 
 func TestTestPath(t *testing.T) {
+	t.Parallel()
 	for p, want := range map[string]bool{"lib/util_test.go": true, "tests/test_cart.py": true, "src/a.test.ts": true,
 		"src/a.spec.js": true, "src/FooTest.java": true, "spec/models/user_spec.rb": true, "lib/util.go": false,
 		"docs/testing.md": false, "src/latest.go": false} {
@@ -13,6 +14,7 @@ func TestTestPath(t *testing.T) {
 }
 
 func TestTierWording(t *testing.T) {
+	t.Parallel()
 	if got := count(1, "test file") + " " + verb(1, "match"); got != "1 test file matches" {
 		t.Error(got)
 	}

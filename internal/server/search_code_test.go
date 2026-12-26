@@ -59,6 +59,7 @@ func newCodeSearchHarness(t *testing.T, indexed bool) *harness {
 // their indexed text in one query or greps each repo, as it does for a
 // graph built before its text was indexed.
 func TestSearchCode(t *testing.T) {
+	t.Parallel()
 	for _, indexed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "grep", true: "indexed"}[indexed], func(t *testing.T) { testSearchCode(t, indexed) })
 	}

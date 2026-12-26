@@ -9,6 +9,7 @@ import (
 )
 
 func TestAuthenticatedUser(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 
 	r, err := h.as(fixture.TokenAlice).GetAuthenticatedUserWithResponse(ctx)
@@ -35,6 +36,7 @@ func TestAuthenticatedUser(t *testing.T) {
 }
 
 func TestIdentityProviders(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO identity_providers (enterprise_id, slug, issuer, client_id, display_name, disabled_at)
 		SELECT id, 'okta', 'https://okta.test', 'c1', 'Acme Okta', NULL FROM enterprises WHERE slug = 'acme'
@@ -65,6 +67,7 @@ func TestIdentityProviders(t *testing.T) {
 // A client learns what it may do, as the server will judge it: by role,
 // narrowed by the credential.
 func TestViewerPermissions(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	perms := func(tok, repo string) string {
 		t.Helper()
@@ -91,6 +94,7 @@ func TestViewerPermissions(t *testing.T) {
 }
 
 func TestGetOrganization(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	get := func(tok string) *client.GetOrganizationResponse {
 		t.Helper()
@@ -117,6 +121,7 @@ func TestGetOrganization(t *testing.T) {
 }
 
 func TestGetUser(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	r, err := bob.GetUserWithResponse(ctx, "Alice")

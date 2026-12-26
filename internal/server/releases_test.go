@@ -95,6 +95,7 @@ func (h releaseHarness) get(token, path, etag string) (int, http.Header, string)
 // TestReleases: drafts are the writers' own, publishing makes the tag or
 // takes the one there is, and the latest is the newest that can be.
 func TestReleases(t *testing.T) {
+	t.Parallel()
 	h := newReleases(t)
 	git, W := h.srv.Git, fixture.RepoWidgets
 	bob, dave := h.as(fixture.TokenBob), h.as(fixture.TokenDave)
@@ -208,6 +209,7 @@ func TestReleases(t *testing.T) {
 // TestReleaseFiles: files are streamed in, served only as downloads to
 // those who read the release, and counted.
 func TestReleaseFiles(t *testing.T) {
+	t.Parallel()
 	h := newReleases(t)
 	bob, dave, carol := h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	yes, no := true, false
@@ -281,6 +283,7 @@ func TestReleaseFiles(t *testing.T) {
 // TestReleaseAgent: an agent fills a draft; publishing waits for its human,
 // and it adds nothing to what's published.
 func TestReleaseAgent(t *testing.T) {
+	t.Parallel()
 	h := newReleases(t)
 	bob, agent := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
 	yes, no := true, false
@@ -296,6 +299,7 @@ func TestReleaseAgent(t *testing.T) {
 
 // TestReleaseNotes: the pull requests merged since the release before.
 func TestReleaseNotes(t *testing.T) {
+	t.Parallel()
 	h := newReleases(t)
 	git, W := h.srv.Git, fixture.RepoWidgets
 	bob := h.as(fixture.TokenBob)
@@ -334,6 +338,7 @@ func TestReleaseNotes(t *testing.T) {
 // TestReleaseWorkflow: publishing runs on: release at the tag, once; a
 // draft and an edit don't.
 func TestReleaseWorkflow(t *testing.T) {
+	t.Parallel()
 	r := callsRig(t)
 	bob := r.h.as(fixture.TokenBob)
 	h := releaseHarness{r.h, t}

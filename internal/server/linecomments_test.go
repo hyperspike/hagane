@@ -10,6 +10,7 @@ import (
 // TestLineCommentTimeline: a thread started outside a review is in the
 // timeline once; its replies aren't.
 func TestLineCommentTimeline(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})

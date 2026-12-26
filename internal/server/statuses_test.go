@@ -12,6 +12,7 @@ import (
 // TestStatusChecks: commit statuses, and a required_status_checks rule
 // that blocks merging until they succeed on an up-to-date head.
 func TestStatusChecks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	git := h.srv.Git

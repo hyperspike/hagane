@@ -16,6 +16,7 @@ import (
 // act for its human. Repo creation and branch renames are the service
 // account's alone, as is anything done by a user gitdb doesn't have yet.
 func TestActingFor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	g := st.g

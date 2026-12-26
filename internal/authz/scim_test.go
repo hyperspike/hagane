@@ -19,6 +19,7 @@ import (
 // user's gitdb identity (no sync), so Hagane's git tokens work for it; and
 // deactivating the user stops a git token already issued, at once.
 func TestSCIMDeprovision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	st.g.Admin(t, "issuer", "add", "--oidc", st.ts.URL, "--audience", server.GitdbAudience, "--user-tokens")

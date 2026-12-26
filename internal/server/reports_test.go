@@ -14,6 +14,7 @@ import (
 // its creator, the failures as annotations, and a pull request's coverage
 // of its changed lines.
 func TestCheckReports(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, outsider := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol)
 	pr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})

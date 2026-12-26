@@ -20,6 +20,7 @@ import (
 // read a checkout's, so two files that change together, with nothing in
 // the code linking them, are a change pair in the graph.
 func TestGraphHistory(t *testing.T) {
+	t.Parallel()
 	cg, fs, _ := servertest.GraphTestDB(t)
 	var svc *graphsvc.Service
 	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { svc = graphsvc.New(cg, fs, git); return svc })
@@ -51,6 +52,7 @@ func TestGraphHistory(t *testing.T) {
 // communities' links draw the whole graph; agents read the graph through
 // the other reads, so the layout is refused them.
 func TestGraphDrawing(t *testing.T) {
+	t.Parallel()
 	cg, fs, d := servertest.GraphTestDB(t)
 	var svc *graphsvc.Service
 	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { svc = graphsvc.New(cg, fs, git); return svc })

@@ -40,6 +40,7 @@ func decoded(t *testing.T, form url.Values) string {
 }
 
 func TestSAMLEncrypted(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 
@@ -175,6 +176,7 @@ func (h *harness) idpInitiated(p *samlIdP, b *http.Client, relay string) (string
 }
 
 func TestSAMLIdPInitiated(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 	p.signIn(persistent("alice@acme.example"))
@@ -271,6 +273,7 @@ func (h *harness) live(b *http.Client) bool {
 }
 
 func TestSAMLLogoutFromHagane(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 	b := h.samlSignedIn(p, "s1")
@@ -333,6 +336,7 @@ func TestSAMLLogoutFromHagane(t *testing.T) {
 }
 
 func TestSAMLLogoutFromIdP(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 	one := h.samlSignedIn(p, "s1")

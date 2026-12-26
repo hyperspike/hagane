@@ -13,6 +13,7 @@ import (
 // before it came closes the issue it meant, by its old number, and one
 // written since closes the issue of that number here.
 func TestImportedNumbers(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	alice := h.as(fixture.TokenAlice)
 	git, W := h.srv.Git, fixture.RepoWidgets
@@ -66,6 +67,7 @@ func TestImportedNumbers(t *testing.T) {
 // TestImportRows: an issue that is confidential there, or doesn't say, is
 // confidential from the moment it is here; and a number is given once.
 func TestImportRows(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	W := fixture.RepoWidgets
 	exec := func(sql string, args ...any) {

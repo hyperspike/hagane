@@ -120,6 +120,7 @@ func eq(t *testing.T, what string, got, want any) {
 }
 
 func TestGiteaCompat(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := giteaStack(t)
 	native := st.client(t, fixture.TokenAlice)
@@ -293,6 +294,7 @@ func TestGiteaCompat(t *testing.T) {
 
 // TestNumID: the number SQL gives an id is the one in webhooks and the API.
 func TestNumID(t *testing.T) {
+	t.Parallel()
 	st := newStack(t)
 	for range 50 {
 		id := uuid.New()

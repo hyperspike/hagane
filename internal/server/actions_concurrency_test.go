@@ -73,6 +73,7 @@ func (r *actionsRig) runStatus(t *testing.T, number int) string {
 // time and keeps the newest waiting; a job's group with cancel-in-progress
 // cancels the one running.
 func TestActionsConcurrency(t *testing.T) {
+	t.Parallel()
 	t.Run("queue", func(t *testing.T) {
 		r, push := concurrencyRig(t, queueCI)
 		var group string

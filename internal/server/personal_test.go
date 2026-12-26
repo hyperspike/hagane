@@ -8,6 +8,7 @@ import (
 )
 
 func TestPersonalRepositories(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob, dave, carol := h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 
@@ -128,6 +129,7 @@ func TestPersonalRepositories(t *testing.T) {
 }
 
 func TestPersonalForksAndTransfers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob, dave, alice := h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenAlice)
 

@@ -30,6 +30,7 @@ import (
 //	JOB_TOKEN    the job's
 //	SHA          main's commit
 func TestGiteaTools(t *testing.T) {
+	t.Parallel()
 	script := os.Getenv("HAGANE_TEST_GITEA_TOOLS")
 	if script == "" {
 		t.Skip("HAGANE_TEST_GITEA_TOOLS isn't set")

@@ -17,6 +17,7 @@ import (
 // TestImportIssues brings a repo's issues, is stopped at every page of
 // them, and syncs what then changes at the source.
 func TestImportIssues(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	at := func(day int) time.Time { return time.Date(2019, 3, day, 12, 0, 0, 0, time.UTC) }
@@ -205,6 +206,7 @@ func TestImportIssues(t *testing.T) {
 // TestImportIssuesWrong: a count that doesn't match stops the import, and
 // a repo without issues has none to bring.
 func TestImportIssuesWrong(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2019, 3, 1, 0, 0, 0, 0, time.UTC)

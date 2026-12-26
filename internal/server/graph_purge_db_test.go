@@ -62,6 +62,7 @@ func buildAll(t *testing.T, h *harness, svc *graphsvc.Service) {
 // TestGraphPurge: a purged repo's graphs go with it, and the sweep removes
 // the graphs of a repo Hagane doesn't have (S5, §3.2).
 func TestGraphPurge(t *testing.T) {
+	t.Parallel()
 	h, svc, cg := graphHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	h.srv.Git.Push(fixture.RepoWidgets, "main", "lib", map[string]string{"go.mod": "module example.com/w\n\ngo 1.22\n",
@@ -117,6 +118,7 @@ func TestGraphPurge(t *testing.T) {
 // TestGraphMovedRepo: a repo transferred to another org has its graphs
 // rebuilt there, every branch, since a graph's rows are its repo's org's.
 func TestGraphMovedRepo(t *testing.T) {
+	t.Parallel()
 	h, svc, cg := graphHarness(t)
 	beta := newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Dave)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)

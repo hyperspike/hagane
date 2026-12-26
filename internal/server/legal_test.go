@@ -15,6 +15,7 @@ import (
 )
 
 func TestLegalHolds(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 
@@ -90,6 +91,7 @@ func TestLegalHolds(t *testing.T) {
 }
 
 func TestRetention(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	g, err := alice.GetRetentionWithResponse(ctx, "acme")
@@ -137,6 +139,7 @@ func (g *gitPurges) EraseOrg(_ context.Context, org string) error {
 }
 
 func TestPurge(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	super := h.srv.DB.Super

@@ -18,6 +18,7 @@ import (
 // what they allow, and what goes to another branch, gets through; and a
 // branch moved onto another's commits is checked as a push of them.
 func TestPushRulesOverGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

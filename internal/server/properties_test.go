@@ -19,6 +19,7 @@ func props(t *testing.T, body []byte) map[string]any {
 }
 
 func TestCustomProperties(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 

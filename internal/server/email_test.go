@@ -76,6 +76,7 @@ const delay = 2 * time.Minute
 // TestEmailLink: by default a message says who, where and why, and nothing
 // of the text; it waits two minutes, and gathers what happens meanwhile.
 func TestEmailLink(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	n := h.issue(alice, "site", "Zanzibar", "@bob the quokka")
@@ -113,6 +114,7 @@ func TestEmailLink(t *testing.T) {
 // TestEmailFull: an org's owners may have its mail carry the title and the
 // text, but never a confidential issue's.
 func TestEmailFull(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	r, err := bob.UpdateOrganizationEmailWithResponse(ctx, "acme", client.OrgEmailSettings{Content: client.EmailFull})
@@ -156,6 +158,7 @@ func TestEmailFull(t *testing.T) {
 // TestEmailDropped: what was read, muted, deleted, or may no longer be read
 // isn't sent, nor what goes to nobody.
 func TestEmailDropped(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	h.issue(alice, "widgets", "Read", "@bob")
@@ -197,6 +200,7 @@ func TestEmailDropped(t *testing.T) {
 // TestEmailAddress: SCIM's address before the sign-in's, its primary first,
 // and for an org that requires a provider, only that provider's.
 func TestEmailAddress(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	to := func(what, addr string) {
@@ -224,6 +228,7 @@ func TestEmailAddress(t *testing.T) {
 }
 
 func TestEmailPreferences(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	s, err := bob.GetEmailSettingsWithResponse(ctx)
@@ -265,6 +270,7 @@ func TestEmailPreferences(t *testing.T) {
 // TestEmailRetry: a server that is down is tried again, later each time; a
 // refused message isn't.
 func TestEmailRetry(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	h.issue(alice, "site", "One", "@bob")
@@ -296,6 +302,7 @@ func TestEmailRetry(t *testing.T) {
 // TestUnsubscribe: opening the link does nothing; posting to it mutes the
 // one thread.
 func TestUnsubscribe(t *testing.T) {
+	t.Parallel()
 	h := newEmailHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	n, other := h.issue(alice, "site", "Zanzibar", "@bob"), h.issue(alice, "site", "Two", "")

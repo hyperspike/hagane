@@ -37,6 +37,7 @@ func newSSHKey(t *testing.T, comment string) (string, string) {
 // deploy-keys user and scoped to the repo; a key is one person's or one
 // repo's; removing one revokes it in gitdb, and it may be added again.
 func TestSSHKeys(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	const widgetsGitdb = 77
 	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = CASE id WHEN $1::uuid THEN 11 WHEN $2::uuid THEN 12 END

@@ -14,6 +14,7 @@ import (
 )
 
 func TestAuditLog(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 
@@ -111,6 +112,7 @@ func TestAuditLog(t *testing.T) {
 }
 
 func TestAuditExport(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	// The actor controls its user agent, and an auditor opens CSV in a
@@ -169,6 +171,7 @@ func TestAuditExport(t *testing.T) {
 }
 
 func TestAuditSettingsAndStreams(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 

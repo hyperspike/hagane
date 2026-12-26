@@ -14,6 +14,7 @@ import (
 // under required_linear_history is refused; a linear one isn't, nor the
 // merge on another branch.
 func TestLinearHistoryOverGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

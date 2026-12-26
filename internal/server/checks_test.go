@@ -12,6 +12,7 @@ import (
 // TestCheckRuns: a check run's life through the API, its annotations, its
 // rendered output, and its commit status, which a required check reads.
 func TestCheckRuns(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, outsider, reader := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol), h.as(fixture.TokenDave)
 	if r, err := alice.SetCollaboratorWithResponse(ctx, "acme", "widgets", "dave", client.SetCollaborator{Role: "read"}); err != nil ||

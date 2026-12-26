@@ -28,6 +28,7 @@ import (
 // gitdb, with a job's token: within its task's repo and permissions, and
 // only while the task runs.
 func TestActionsGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	var iss struct {
@@ -276,6 +277,7 @@ func wrap(err error, out string) error {
 // token. The runners fetch actions/checkout from GitHub, so this runs only
 // with HAGANE_TEST_NETWORK=1 (and the runners, from make runners).
 func TestRealCheckout(t *testing.T) {
+	t.Parallel()
 	for _, env := range []string{"HAGANE_FORGEJO_RUNNER", "HAGANE_GITEA_RUNNER"} {
 		t.Run(env, func(t *testing.T) {
 			bin := os.Getenv(env)

@@ -13,6 +13,7 @@ import (
 // bypass actors get through, and in evaluate mode it refuses nothing and
 // audits what it would have refused.
 func TestRulesetsOverGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	g, su := st.g, st.db.Super
@@ -81,6 +82,7 @@ func TestRulesetsOverGit(t *testing.T) {
 // existing ones. Without the hook (TestRulesetsOverGit) either refuses
 // both.
 func TestCreationRuleOverGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStackOpts(t, stackOptions{hook: true})
 	g, su := st.g, st.db.Super

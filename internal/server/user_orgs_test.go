@@ -12,6 +12,7 @@ import (
 )
 
 func TestListAuthenticatedUserOrgs(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	super := h.srv.DB.Super
 	labs, gone := uuid.NewString(), uuid.NewString()

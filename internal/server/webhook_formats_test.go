@@ -40,6 +40,7 @@ func at(m any, path string) any {
 // GitHub's and Gitea's webhooks, headers, signatures and all; events
 // neither has aren't delivered.
 func TestWebhookFormats(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	git, W := h.srv.Git, fixture.RepoWidgets
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
@@ -274,6 +275,7 @@ func TestWebhookFormats(t *testing.T) {
 // TestWebhookTranslates: the fan-out's list of the events each format has
 // is the translator's.
 func TestWebhookTranslates(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	types := []string{"issue.pinned", "label.created", "milestone.edited", "repo.created", "branch.created", "pull_review_thread.resolved", "nope"}
 	for typ := range webhook.Translated() {

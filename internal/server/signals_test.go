@@ -20,6 +20,7 @@ func newSignalsHarness(t *testing.T) *harness {
 }
 
 func TestSignals(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	srv, git := h.srv.Server, h.srv.Git
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
@@ -188,6 +189,7 @@ func TestSignals(t *testing.T) {
 
 // Without a signals database, the API says so and downloads still work.
 func TestSignalsOff(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	l, err := h.as(fixture.TokenAlice).ListEnterpriseSignalsWithResponse(ctx, "acme", nil)
 	want(t, "no signals database", l, err, 503)

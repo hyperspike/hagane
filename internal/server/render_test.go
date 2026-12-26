@@ -10,6 +10,7 @@ import (
 )
 
 func TestRenderIssueBodies(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	body := "**Steps**: see [the guide](docs/guide.md) and ![shot](img/s.png)\n\n<script>alert(1)</script>\n\n- [x] done"
@@ -71,6 +72,7 @@ func TestRenderIssueBodies(t *testing.T) {
 }
 
 func TestRenderReviewBodies(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	p, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "X", Head: "feature/x", Base: "main"})
@@ -104,6 +106,7 @@ func TestRenderReviewBodies(t *testing.T) {
 // links: one who can't see a confidential issue never gets the HTML made
 // for one who can, though the body is the same.
 func TestRenderCached(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	r, err := carol.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "A hole: " + secretWord, Confidential: ptr(true)})

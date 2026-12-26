@@ -17,6 +17,7 @@ import (
 // TestArchive: the source at a ref as tar.gz and zip, for those who read
 // the code; one that breaks partway fails to download.
 func TestArchive(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	sha := h.srv.Git.PushAs(fixture.RepoWidgets, "feat/x", "Add", map[string]string{"src/a.txt": "hello"}, 42)

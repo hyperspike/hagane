@@ -15,6 +15,7 @@ import (
 // seen by its author and those with the permission, and by nobody else, the
 // issue's own author included, through every read there is.
 func TestConfidentialComments(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 
@@ -107,6 +108,7 @@ func TestConfidentialComments(t *testing.T) {
 // TestConfidentialCommentsNarrowed: a token that doesn't name the
 // permission can't write one, nor read its owner's; an agent's needs it too.
 func TestConfidentialCommentsNarrowed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, permissions) VALUES
@@ -137,6 +139,7 @@ func TestConfidentialCommentsNarrowed(t *testing.T) {
 // TestConfidentialCommentNotifications: a confidential comment is told only
 // to those who see it.
 func TestConfidentialCommentNotifications(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, carol, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenCarol), h.as(fixture.TokenDave)
 	n := h.issue(dave, "site", "Hello", "")

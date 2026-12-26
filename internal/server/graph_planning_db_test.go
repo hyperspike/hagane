@@ -24,6 +24,7 @@ import (
 // confidential one, and a repo reader who can't read a private project
 // sees nothing of it, by any read.
 func TestGraphPlanning(t *testing.T) {
+	t.Parallel()
 	cg, fs := servertest.GraphDB(t)
 	var svc *graphsvc.Service
 	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { svc = graphsvc.New(cg, fs, git); return svc })

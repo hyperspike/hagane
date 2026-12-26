@@ -76,6 +76,7 @@ func remaining(t *testing.T, r *http.Response) int {
 // A caller spends their own budget, a read 1 and a write 5, and is refused
 // with a 429 and Retry-After once it's spent; asking what's left is free.
 func TestRateLimits(t *testing.T) {
+	t.Parallel()
 	ts := limited(t)
 	repo := call{"GET", "/api/v1/repos/acme/widgets", fixture.TokenAlice, ""}
 	r, _ := repo.do(t, ts)
@@ -134,6 +135,7 @@ func TestRateLimits(t *testing.T) {
 // Without a credential, or with one that isn't, a caller spends their
 // address's budget, which bounds guessing tokens.
 func TestRateLimitsByAddress(t *testing.T) {
+	t.Parallel()
 	ts := limited(t)
 	for i := range 6 {
 		r, _ := call{"GET", "/api/v1/user", "not-a-token-" + strconv.Itoa(i), ""}.do(t, ts)
@@ -160,6 +162,7 @@ func TestRateLimitsByAddress(t *testing.T) {
 
 // Actions' runners and the paths that aren't the API's aren't limited.
 func TestRateLimitsLeaveRunnersAlone(t *testing.T) {
+	t.Parallel()
 	ts := limited(t)
 	for range 20 {
 		r, _ := call{"POST", "/api/actions/runner.v1.PingService/Ping", "", ""}.do(t, ts)
@@ -173,6 +176,7 @@ func TestRateLimitsLeaveRunnersAlone(t *testing.T) {
 // enterprises keep Hagane's own. A refusal is in the audit log once an
 // hour.
 func TestEnterpriseRateLimits(t *testing.T) {
+	t.Parallel()
 	ts, f := limitedFixture(t, 40)
 	put := func(token, body string) (*http.Response, []byte) {
 		t.Helper()

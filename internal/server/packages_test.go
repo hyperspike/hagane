@@ -33,6 +33,7 @@ func imageParam(name string) *client.PackageImageParam { return ptr(client.Packa
 
 // TestPackages: what was pushed, as the API lists it, to those who may see it.
 func TestPackages(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	bob, dave := o.as(fixture.TokenBob), o.as(fixture.TokenDave)
@@ -136,6 +137,7 @@ func TestPackages(t *testing.T) {
 // TestPackageDelete: a version goes with what only it kept, its layers stop
 // counting, and the storage registry forgets it.
 func TestPackageDelete(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	alice, bob := o.as(fixture.TokenAlice), o.as(fixture.TokenBob)
@@ -314,6 +316,7 @@ func TestPackageDelete(t *testing.T) {
 // TestPackageTags: an agent's image gets a real tag only by a person's
 // approval, and an immutable tag stays where it is.
 func TestPackageTags(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	o := newOCI(t, h, 0)
 	alice, bob, agent := o.as(fixture.TokenAlice), o.as(fixture.TokenBob), o.as(fixture.TokenAgentBob)

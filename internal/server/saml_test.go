@@ -42,6 +42,7 @@ func idpMetadata(t *testing.T, entity, sso string) string {
 }
 
 func TestEnterpriseSAML(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	md := idpMetadata(t, "https://idp.acme.example/saml", "https://idp.acme.example/sso")
@@ -98,6 +99,7 @@ func TestEnterpriseSAML(t *testing.T) {
 }
 
 func TestEnterpriseSAMLOptionsAndKeys(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	md := idpMetadata(t, "https://idp.acme.example/saml", "https://idp.acme.example/sso")

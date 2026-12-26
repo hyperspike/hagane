@@ -25,6 +25,7 @@ import (
 // the header actions/checkout sets, and over SSH with a user's key and a
 // deploy key.
 func TestLFSToTheStore(t *testing.T) {
+	t.Parallel()
 	for _, c := range []string{"ssh", "git-lfs"} {
 		if _, err := exec.LookPath(c); err != nil {
 			t.Skip("no " + c)

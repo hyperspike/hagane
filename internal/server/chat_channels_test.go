@@ -14,6 +14,7 @@ import (
 // delete without reading a private one; team channels are their team's,
 // nested teams included; every write is audited.
 func TestChatChannels(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erinTok := addErin(t, h)
 	bob, dave, agent, carol, alice := h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenAgentBob), h.as(fixture.TokenCarol), h.as(fixture.TokenAlice)

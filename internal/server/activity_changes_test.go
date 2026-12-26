@@ -56,6 +56,7 @@ func changes(t *testing.T, what string, p *client.ActivityPage, code int, wantLi
 // team or a repo makes one event, a no-op none, and each is shown to those
 // who could look the same thing up.
 func TestActivityChanges(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Bob)
@@ -228,6 +229,7 @@ func TestActivityChanges(t *testing.T) {
 // policy, takes only its own types, about an org the caller is of, or their
 // own leaving; and picks what reads the event.
 func TestChangeEventGuard(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	beta := newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Bob).String()
 	gone := newOrg(t, h, "gone", fixture.EnterpriseAcme, fixture.Dave).String()
@@ -291,6 +293,7 @@ func TestChangeEventGuard(t *testing.T) {
 // TestChangeWebhooks: an org's own event goes to the org's hooks, naming
 // the org and no repo; a repo's change to both.
 func TestChangeWebhooks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	rcv := newReceiver(t)

@@ -15,6 +15,7 @@ import (
 // project auto-adds from, gets the template's labels and assignees, and
 // goes into the project.
 func TestProjectAutoAddTemplate(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Intake"})
@@ -45,6 +46,7 @@ func TestProjectAutoAddTemplate(t *testing.T) {
 // role (one carrying a repo role), not as its owner, adds its issues and
 // sees them listed.
 func TestProjectReadsThroughOrgRole(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Work"})
@@ -73,6 +75,7 @@ func TestProjectReadsThroughOrgRole(t *testing.T) {
 // for a credential that may close it as updateIssue does, and the repo's
 // audit log has the close.
 func TestProjectStatusClosesScopes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, bobUI := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.ui(fixture.SessionBob)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Work"})
@@ -122,6 +125,7 @@ func TestProjectStatusClosesScopes(t *testing.T) {
 // sub-issues as its reader reads them, and has:parent-issue holds only of
 // a parent the reader reads.
 func TestProjectRelationsInItems(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Open", Public: ptr(true)})
@@ -165,6 +169,7 @@ func TestProjectRelationsInItems(t *testing.T) {
 // TestProjectCountsAndQuotes: counts_by counts the matching items by a
 // select's option, and a quoted option name may have a comma.
 func TestProjectCountsAndQuotes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Board"})
@@ -217,6 +222,7 @@ func TestProjectCountsAndQuotes(t *testing.T) {
 // TestProjectRanks: a few hundred moves into one place keep the order, the
 // ranks spaced out again when they run out of room.
 func TestProjectRanks(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Order"})
@@ -246,6 +252,7 @@ func TestProjectRanks(t *testing.T) {
 // passes over it and says so to its admins; and a page of a big project
 // is quick.
 func TestProjectFull(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Big"})

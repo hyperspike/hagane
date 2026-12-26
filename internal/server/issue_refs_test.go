@@ -59,6 +59,7 @@ func (h refsHarness) html(c *client.ClientWithResponses, repo string, n int64) s
 // only to those who can read the other end; an edit or a delete takes it
 // away.
 func TestIssueRefs(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	alice, bob, dave, anon := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as("")
 	pub := h.issue(alice, "site", "Public", "")
@@ -138,6 +139,7 @@ func TestIssueRefs(t *testing.T) {
 // TestClosingKeywords: merging into the default branch closes what the
 // description and the commits say, as far as the merger could themselves.
 func TestClosingKeywords(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git, W := h.srv.Git, fixture.RepoWidgets
@@ -219,6 +221,7 @@ func TestClosingKeywords(t *testing.T) {
 
 // TestClosingNeedsDefaultBranch: a merge into another branch closes nothing.
 func TestClosingNeedsDefaultBranch(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	bob := h.as(fixture.TokenBob)
 	br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "next", From: "main"})
@@ -242,6 +245,7 @@ func TestClosingNeedsDefaultBranch(t *testing.T) {
 // TestClosingByPush: commits pushed to the default branch close what they
 // name, as whoever pushed; so does a pull request merged that way.
 func TestClosingByPush(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git, W := h.srv.Git, fixture.RepoWidgets
@@ -288,6 +292,7 @@ func TestClosingByPush(t *testing.T) {
 
 // TestClosingByQueue: the merge queue closes as whoever queued.
 func TestClosingByQueue(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "queue",
@@ -316,6 +321,7 @@ func TestClosingByQueue(t *testing.T) {
 // TestReviewRefs: reviews and line comments refer to things too, once
 // others can see them, and close nothing.
 func TestReviewRefs(t *testing.T) {
+	t.Parallel()
 	h := refsHarness{newHarness(t), t}
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	var is [6]int64

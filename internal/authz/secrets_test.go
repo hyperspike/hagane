@@ -39,6 +39,7 @@ func pushFile(t *testing.T, key sshKey, url, branch, name, content string, extra
 // the repo's level and approves bypasses; a live Hagane token is refused
 // with no bypass, and a revoked one gets through.
 func TestSecretScanning(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("no ssh client")
 	}

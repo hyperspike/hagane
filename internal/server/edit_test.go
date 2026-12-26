@@ -12,6 +12,7 @@ import (
 // commit, on a branch or a new one; a file someone else changed isn't
 // written over, and rulesets and permissions hold.
 func TestCommitFiles(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	commit := func(c *client.ClientWithResponses, name string, b client.CreateCommit, status int) *client.CommitFilesResponse {

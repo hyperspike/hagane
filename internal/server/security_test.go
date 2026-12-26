@@ -37,6 +37,7 @@ func fanOut(t *testing.T, h *harness, n int, cred *uuid.UUID) {
 // sixty clones, as a notify finding; the owners read it (the org's too),
 // bob reads his own and was told, and an owner dismisses it, once.
 func TestSecurityFindings(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	srv := h.srv.Server
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
@@ -114,6 +115,7 @@ func TestSecurityFindings(t *testing.T) {
 // from the start; an owner tunes one, and an enforcing repo-fan-out
 // freezes the credential it saw.
 func TestSecurityRules(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	srv := h.srv.Server
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
@@ -184,6 +186,7 @@ func TestSecurityRules(t *testing.T) {
 // token is refused while bob's session works; an org freeze holds him out
 // of the org only.
 func TestFreezing(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	alice, bob, bobUI := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.ui(fixture.SessionBob)
 
@@ -284,6 +287,7 @@ func audited(t *testing.T, h *harness, event string) bool {
 // the 30-day summary of your credentials' use, and sightings named by
 // their network's provider. Session only.
 func TestMySecurityPage(t *testing.T) {
+	t.Parallel()
 	h := newGeoHarness(t)
 	bob := h.as(fixture.TokenBob)
 	for range 2 {
@@ -347,6 +351,7 @@ func TestMySecurityPage(t *testing.T) {
 // their evidence when they open one (audited), and no one's signals or
 // sightings; people still read their own.
 func TestWorksCouncil(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO gitdb_cursors VALUES ('signals.detect', $1, now())`,
@@ -419,6 +424,7 @@ func TestWorksCouncil(t *testing.T) {
 // tunes it, exports and imports it as Sigma, and the detector raises it;
 // an org's rule reads only the org's signals, and is the org's to change.
 func TestCustomRules(t *testing.T) {
+	t.Parallel()
 	h := newSignalsHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	fanOut(t, h, 30, nil)

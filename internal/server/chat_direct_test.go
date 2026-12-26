@@ -54,6 +54,7 @@ func bodies(ms []client.ChatMessage) []string {
 // blocked person's messages from the blocker; leaving keeps the
 // conversation; and a member follows one live.
 func TestChatDirect(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	erinID, erinTok := addErin(t, h)
 	alice, bob, dave, carol, agent, erin := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave),

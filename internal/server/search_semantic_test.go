@@ -43,6 +43,7 @@ func (s synonyms) Embed(ctx context.Context, texts []string) ([][]float32, error
 // as they are by words, under the same filters and permissions; an
 // issue's likely duplicates are those closest to it.
 func TestSearchIssuesByMeaning(t *testing.T) {
+	t.Parallel()
 	gdb := testdb.NewDB(t)
 	prov := synonyms{embeddings.NewFake("issues-test", 64), map[string]string{"panic": "crash", "panics": "crash"}}
 	if err := embeddings.AddModel(ctx, gdb.Admin, prov.Model(), false); err != nil {

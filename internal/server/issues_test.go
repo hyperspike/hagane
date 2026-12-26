@@ -13,6 +13,7 @@ import (
 // owns the org, bob writes widgets (private), dave and carol (another
 // enterprise) only read site (public).
 func TestIssues(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	anon := h.as("")

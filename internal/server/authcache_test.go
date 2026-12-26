@@ -12,6 +12,7 @@ import (
 // TestAuthCacheDrops: what each notice drops, that an answer read before
 // a drop isn't kept, and that a credential isn't kept past valid_until.
 func TestAuthCacheDrops(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	human, agent, other := uuid.New(), uuid.New(), uuid.New()
 	org := uuid.New()

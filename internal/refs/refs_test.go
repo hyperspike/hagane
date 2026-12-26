@@ -3,6 +3,7 @@ package refs
 import (
 	"fmt"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -85,14 +86,25 @@ func TestLimits(t *testing.T) {
 	if len(f.Refs) != MaxRefs || len(f.Mentions) != MaxMentions {
 		t.Errorf("%d refs, %d mentions", len(f.Refs), len(f.Mentions))
 	}
-	// The longest body, made to backtrack.
+	// The longest body, made to backtrack. CPU time, not the wall clock:
+	// a busy machine stretches the one but not the other.
 	for _, s := range []string{"a.", "((a", "@a.", "a/", "fixes ", "https://hagane.example/a/"} {
-		start := time.Now()
+		start := cpuTime(t)
 		Markdown(strings.Repeat(s, 65536/len(s)), base)
-		if d := time.Since(start); d > 2*time.Second {
-			t.Errorf("%q took %s", s, d)
+		if d := cpuTime(t) - start; d > 2*time.Second {
+			t.Errorf("%q took %s of CPU", s, d)
 		}
 	}
+}
+
+// cpuTime is the CPU the process has used, user and system.
+func cpuTime(t *testing.T) time.Duration {
+	t.Helper()
+	var ru syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
 
 // FuzzMarkdown: offsets always hold, whatever the text.

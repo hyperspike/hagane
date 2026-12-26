@@ -19,6 +19,7 @@ import (
 // the author's or a triager's; reactions; read markers; copying to a
 // comment; the org's switch; your settings.
 func TestChatThreads(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	bob, agent, dave := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob), h.as(fixture.TokenDave)

@@ -105,6 +105,7 @@ func (d directRig) isDirect(what string, o directObject, want bool) {
 // TestLFSDirect: files go to the store and back by themselves, and a repo
 // still gets only what was sent for it.
 func TestLFSDirect(t *testing.T) {
+	t.Parallel()
 	d := newDirect(t, server.Options{LFSDirect: true})
 	const w, s = "acme/widgets", "acme/site" // private, public
 	alice, bob := fixture.TokenAlice, fixture.TokenBob
@@ -190,6 +191,7 @@ func TestLFSDirect(t *testing.T) {
 
 // TestLFSDirectOff: with the setting off everything goes through Hagane.
 func TestLFSDirectOff(t *testing.T) {
+	t.Parallel()
 	d := newDirect(t, server.Options{})
 	d.srv.CheckLFSUploads(ctx, time.Hour)
 	d.isDirect("upload", d.ask(fixture.TokenBob, "acme/widgets", "upload", "one"), false)
@@ -199,6 +201,7 @@ func TestLFSDirectOff(t *testing.T) {
 
 // TestLFSDirectQuota: uploads under way count, each file once.
 func TestLFSDirectQuota(t *testing.T) {
+	t.Parallel()
 	d := newDirect(t, server.Options{LFSDirect: true, LFSQuota: 100})
 	d.srv.CheckLFSUploads(ctx, time.Hour)
 	const w = "acme/widgets"
@@ -251,6 +254,7 @@ func TestLFSDirectQuota(t *testing.T) {
 // TestLFSDirectCleanup: a day later the store has the repos' files and
 // nothing else.
 func TestLFSDirectCleanup(t *testing.T) {
+	t.Parallel()
 	d := newDirect(t, server.Options{LFSDirect: true})
 	d.srv.CheckLFSUploads(ctx, time.Hour)
 	bob, alice := fixture.TokenBob, fixture.TokenAlice

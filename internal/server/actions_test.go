@@ -53,6 +53,7 @@ jobs:
 // TestActionsTrigger (S4 A2): a push runs the repo's workflow, job by job
 // as their needs finish, and its statuses gate a required check.
 func TestActionsTrigger(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git := h.srv.Git
@@ -273,6 +274,7 @@ func TestActionsTrigger(t *testing.T) {
 // TestJobTokens (S4 A3): each task gets a token of the enterprise's Actions
 // bot, for its repo, with what its permissions: asked for, until it ends.
 func TestJobTokens(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	git := h.srv.Git
@@ -384,6 +386,7 @@ jobs:
 // tasks, audited and masked; runs, jobs and logs through the API; cancel
 // and rerun.
 func TestActionsAPI(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	git := h.srv.Git

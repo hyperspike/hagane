@@ -37,6 +37,7 @@ func seedChannel(t *testing.T, h *harness, name string, private bool, members ma
 // owner manages but doesn't read a private one, outsiders and agents see
 // none, an archived one takes no messages, and chat off hides them.
 func TestChatConversations(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, erinTok := addErin(t, h)
 	bob, dave, agent, carol, alice := h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenAgentBob), h.as(fixture.TokenCarol), h.as(fixture.TokenAlice)

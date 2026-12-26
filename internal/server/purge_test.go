@@ -13,6 +13,7 @@ import (
 )
 
 func TestPurgeUsers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	super := h.srv.DB.Super
@@ -76,6 +77,7 @@ func TestPurgeUsers(t *testing.T) {
 }
 
 func TestDeleteAndPurgeOrg(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	super := h.srv.DB.Super

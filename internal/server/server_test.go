@@ -79,6 +79,7 @@ func code(t *testing.T, body []byte) string {
 var ctx = context.Background()
 
 func TestEveryOperationHasMetadata(t *testing.T) {
+	t.Parallel()
 	// specgen fails the build without it; this guards the generated table.
 	if got := len(specmeta.Operations); got != 662 {
 		t.Fatalf("specmeta has %d operations, want 662", got)
@@ -94,6 +95,7 @@ func TestEveryOperationHasMetadata(t *testing.T) {
 }
 
 func TestVisibilityAndPermissions(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	cases := []struct {
 		name, token, repo string
@@ -128,6 +130,7 @@ func TestVisibilityAndPermissions(t *testing.T) {
 }
 
 func TestListFiltersByVisibilityWithCursors(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	seen := func(token string) []string {
 		var names []string
@@ -161,6 +164,7 @@ func TestListFiltersByVisibilityWithCursors(t *testing.T) {
 }
 
 func TestBranchCursorPagingAndSlashNames(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	var all []string
@@ -200,6 +204,7 @@ func TestBranchCursorPagingAndSlashNames(t *testing.T) {
 }
 
 func TestSoftDeleteAndRestoreBranch(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	if r, _ := bob.DeleteBranchWithResponse(ctx, "acme", "widgets", "dev", nil); r.StatusCode() != 204 {
@@ -218,6 +223,7 @@ func TestSoftDeleteAndRestoreBranch(t *testing.T) {
 }
 
 func TestSoftDeleteAndRestoreRepository(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	if r, _ := alice.DeleteRepositoryWithResponse(ctx, "acme", "widgets"); r.StatusCode() != 204 {
@@ -237,6 +243,7 @@ func TestSoftDeleteAndRestoreRepository(t *testing.T) {
 }
 
 func TestAgentsAreCappedAndGoverned(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	agent := h.as(fixture.TokenAgentBob)
 
@@ -266,6 +273,7 @@ func TestAgentsAreCappedAndGoverned(t *testing.T) {
 }
 
 func TestIfMatch(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	g, _ := alice.GetRepositoryWithResponse(ctx, "acme", "widgets")
@@ -294,6 +302,7 @@ func TestIfMatch(t *testing.T) {
 }
 
 func TestValidationProblems(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", &client.CreateOrgRepositoryParams{},
@@ -315,6 +324,7 @@ func TestValidationProblems(t *testing.T) {
 }
 
 func TestIdempotentCreateIsAuditedOnce(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	params := &client.CreateOrgRepositoryParams{IdempotencyKey: ptr(client.IdempotencyKeyParam("k-1"))}
@@ -346,6 +356,7 @@ func TestIdempotentCreateIsAuditedOnce(t *testing.T) {
 }
 
 func TestUIMountSessionAndCrossOriginProtection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	do := func(method, path, site string) int {
 		req, _ := http.NewRequest(method, h.ts.URL+"/api/ui"+path, strings.NewReader(`{"name":"ui-branch","from":"main"}`))
@@ -388,6 +399,7 @@ func approvalHeader(id string) *client.ApprovalHeaderParam {
 }
 
 func TestApprovalFlow(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	agent, bob, alice := h.as(fixture.TokenAgentBob), h.as(fixture.TokenBob), h.as(fixture.TokenAlice)
 
@@ -481,6 +493,7 @@ func TestApprovalFlow(t *testing.T) {
 }
 
 func TestTokenScopes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 
 	// repo:read narrows bob's write: reads work, writes are insufficient_scope.
@@ -521,6 +534,7 @@ func TestTokenScopes(t *testing.T) {
 
 // gitdb's rules reach the API: SHA-1 only, and its name rules.
 func TestGitdbRepoRules(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	sha256 := client.CreateRepositoryObjectFormat("sha256")
@@ -539,6 +553,7 @@ func TestGitdbRepoRules(t *testing.T) {
 // A rename, a soft delete and a restore keep gitdb's path in step: the
 // lowercase name, a tombstone while deleted, and back.
 func TestGitdbPathFollowsTheRepo(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	c, _ := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateOrgRepositoryJSONRequestBody{Name: "Gadgets"})

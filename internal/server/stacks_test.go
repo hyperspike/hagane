@@ -17,6 +17,7 @@ import (
 // merge made by a push is restacked by the worker, as the pusher; a
 // restack by hand; and merging a whole stack, stopping at one blocked.
 func TestStackedPulls(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	git := h.srv.Git
@@ -264,6 +265,7 @@ func TestStackedPulls(t *testing.T) {
 // own commits conflict with the base, when gitdb fails a merge, and when
 // it fails the restack between two (which the worker then does).
 func TestStackStops(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	git, W := h.srv.Git, fixture.RepoWidgets

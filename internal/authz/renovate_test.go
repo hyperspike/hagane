@@ -21,6 +21,7 @@ import (
 // request, updates it, keeps its dashboard and merges. What it updates is
 // another repo's release, so it needs nothing from the internet.
 func TestRenovate(t *testing.T) {
+	t.Parallel()
 	image := os.Getenv("HAGANE_TEST_RENOVATE")
 	if image == "" {
 		t.Skip("HAGANE_TEST_RENOVATE isn't set")

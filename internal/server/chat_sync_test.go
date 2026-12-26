@@ -17,6 +17,7 @@ import (
 // The sync hub (/api/ui/sync): a session's socket follows a thread and
 // hears what's written in it; no session, or another origin, gets no socket.
 func TestChatSync(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -34,6 +34,7 @@ jobs:
 `
 
 func TestEnvironments(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git := h.srv.Git
@@ -239,6 +240,7 @@ func TestEnvironments(t *testing.T) {
 
 // TestRefGlob is the environments' ref patterns, as rules.Match.
 func TestRefGlob(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	for _, c := range []struct {
 		pattern, ref string

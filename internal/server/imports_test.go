@@ -67,6 +67,7 @@ func (h *harness) connect(gh *githubtest.Server, orgs ...string) uuid.UUID {
 }
 
 func TestImportConnections(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	gh := h.github(&githubtest.Repo{ID: 7, FullName: "old-acme/tools", Private: true})
@@ -247,6 +248,7 @@ func TestImportConnections(t *testing.T) {
 func aad(id uuid.UUID) string { return secrets.AAD("import_connections", "secret", id.String()) }
 
 func TestImport(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
 	gh := h.github(
@@ -446,6 +448,7 @@ func TestImport(t *testing.T) {
 // TestImportGoesWrong: what is tried again and what isn't, and cancelling
 // under a working worker.
 func TestImportGoesWrong(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	gh := h.github(&githubtest.Repo{ID: 7, FullName: "old-acme/a", Branches: []string{"main"}})

@@ -14,6 +14,7 @@ import (
 // commit on the branch: not merging by merge, not enabling auto-merge so,
 // not updating a protected head by merge. Squash still merges.
 func TestLinearHistory(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "linear",

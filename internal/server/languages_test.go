@@ -10,6 +10,7 @@ import (
 // TestLanguages: a repo's languages by bytes, prose left out; an empty
 // repo has none; someone who can't read it gets a 404.
 func TestLanguages(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, err := alice.GetLanguagesWithResponse(ctx, "acme", "widgets", nil)

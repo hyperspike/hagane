@@ -21,6 +21,7 @@ import (
 // the scope's runners permission; a token registers a runner of its scope
 // and class, and removing one stops it.
 func TestRunners(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 

@@ -39,6 +39,7 @@ func linkCount(t *testing.T, h *harness, where string, args ...any) int {
 // reads; and a repo deleted or moved, or a project deleted, takes its
 // links with it.
 func TestProjectRepos(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Dave)
 	alice, bob, dave, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenAgentBob)
@@ -275,6 +276,7 @@ func TestProjectRepos(t *testing.T) {
 // column limits and hidden columns, kept by option id through renames and
 // pruned when their columns go.
 func TestProjectBoardColumns(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	r, err := alice.CreateOrgProjectWithResponse(ctx, "acme", client.CreateProject{Title: "Work"})

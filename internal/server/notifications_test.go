@@ -86,6 +86,7 @@ func (h inboxHarness) watch(c *client.ClientWithResponses, repo string, l client
 
 // TestNotificationReasons: who is told of what, and why.
 func TestNotificationReasons(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 
@@ -135,6 +136,7 @@ func TestNotificationReasons(t *testing.T) {
 // TestNotificationsPrivate: nobody hears of what they can't read, then or
 // later.
 func TestNotificationsPrivate(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, dave, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave), h.as(fixture.TokenCarol)
 	h.issue(alice, "widgets", "Secret", "@bob @dave @carol")
@@ -171,6 +173,7 @@ func TestNotificationsPrivate(t *testing.T) {
 // TestSubscriptions: muting beats being named, a followed thread beats an
 // ignored repo, and watching hears of everything.
 func TestSubscriptions(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	n := h.issue(alice, "site", "One", "")
@@ -209,6 +212,7 @@ func TestSubscriptions(t *testing.T) {
 // TestMarkNotifications: read and done, never what came since, and only
 // one's own.
 func TestMarkNotifications(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	a := h.issue(alice, "site", "A", "@bob")
@@ -269,6 +273,7 @@ func TestMarkNotifications(t *testing.T) {
 // TestReviewNotifications: reviews asked for, given, pending and merged;
 // teams, with the teams below them, but not at an agent's word.
 func TestReviewNotifications(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	_, tok := addErin(t, h.harness)
 	alice, bob, erin := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(tok)
@@ -336,6 +341,7 @@ func TestReviewNotifications(t *testing.T) {
 // TestNotifyOnce: a second worker, or a replay, tells nobody twice, and one
 // post names at most 20.
 func TestNotifyOnce(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	h.issue(alice, "site", "One", "@bob")
@@ -357,6 +363,7 @@ func TestNotifyOnce(t *testing.T) {
 // TestMentionable: people who can read the repo, for those of its
 // enterprise.
 func TestMentionable(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	alice, carol := h.as(fixture.TokenAlice), h.as(fixture.TokenCarol)
 	tm, err := alice.CreateTeamWithResponse(ctx, "acme", client.CreateTeam{Name: "docs"})

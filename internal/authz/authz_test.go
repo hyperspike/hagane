@@ -44,6 +44,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestDecide(t *testing.T) {
+	t.Parallel()
 	writer := db.GitdbCheckRow{Known: true, Kind: "user", RepoFound: true, DefaultBranch: "main",
 		Perms: []string{"repo.contents.read", "repo.branches.write", "repo.branches.delete"}}
 	agent := writer
@@ -229,6 +230,7 @@ func (s *stack) client(t *testing.T, token string) *client.ClientWithResponses {
 }
 
 func TestGitdbAsksHagane(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	g, prov := st.g, st.prov
@@ -341,6 +343,7 @@ func ptr[T any](v T) *T { return &v }
 // users are synced and linked by subject, and the tokens Hagane signs work
 // for git over HTTPS, within the user's access and the asking credential's.
 func TestGitTokens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := newStack(t)
 	var iss struct {

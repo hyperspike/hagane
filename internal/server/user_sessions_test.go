@@ -9,6 +9,7 @@ import (
 )
 
 func TestUserSessions(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.ui(fixture.SessionAlice)
 	add := func(secret, who, created, idle, revoked string) {

@@ -23,6 +23,7 @@ func caKey(t *testing.T) (string, string) {
 }
 
 func TestEnterpriseSSHCAs(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	key, fp := caKey(t)

@@ -15,6 +15,7 @@ import (
 // handbook (internal); carol, of another enterprise, and anonymous
 // callers see only public site; bob's repo:read token can't read issues.
 func TestSearch(t *testing.T) {
+	t.Parallel()
 	testSearch(t, newHarness(t), func() {})
 }
 

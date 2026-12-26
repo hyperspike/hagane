@@ -13,6 +13,7 @@ import (
 // The Graph tab's report: read like the code pages, 404 for a branch with
 // no graph yet, revalidated by a digest of the report.
 func TestGraphReport(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 
@@ -84,6 +85,7 @@ func TestGraphReport(t *testing.T) {
 // A symbol page: the node, its neighbours both ways up to the limit, and
 // the same 404s as the report, plus one for a key the graph lacks.
 func TestGraphNode(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	g := server.SampleGraph("main", h.srv.Git.Tip(fixture.RepoWidgets, "main"), fixture.Now)
@@ -159,6 +161,7 @@ func TestGraphNode(t *testing.T) {
 // branch's graph, by file when the head has no graph and by graph when it
 // has.
 func TestPullImpact(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "impact", From: "main"})
@@ -228,6 +231,7 @@ func TestPullImpact(t *testing.T) {
 // The fake graph lists the branches it has graphs for, for the SPA's
 // branch picker when serve has no graph database.
 func TestFakeGraphBranches(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	list := func() []client.GraphBranch {

@@ -13,6 +13,7 @@ import (
 // name another or keep the markers, and takes a full one as a merge on
 // head; the head's rulesets apply.
 func TestResolveConflicts(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenDave)
 	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})

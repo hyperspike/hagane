@@ -20,6 +20,7 @@ import (
 // TestImportOrg cuts over an org of 50 repos, some of whose issues name
 // another's, and syncs it: only what changed is written again.
 func TestImportOrg(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	at := time.Date(2019, 3, 1, 12, 0, 0, 0, time.UTC)
@@ -131,6 +132,7 @@ func lfsFile(path, body string) importer.File {
 // TestImportLFSFiles brings a repo's Git LFS files: checked, each once,
 // resumed after a kill, and none missing unless that is accepted.
 func TestImportLFSFiles(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	repo := &githubtest.Repo{ID: 7, FullName: "old-acme/art", Branches: []string{"main"}, Files: map[string]string{".gitattributes": "*.psd filter=lfs"}, LFS: map[string]string{}}
@@ -275,6 +277,7 @@ func blobKey(t *testing.T, h *harness, oid string) (key string) {
 // TestImportLFSRoom: files too large, or too many, stop a repo before
 // anything is downloaded, unless it may do without them.
 func TestImportLFSRoom(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	small := lfsFile("small.psd", "small")

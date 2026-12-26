@@ -10,6 +10,7 @@ import (
 )
 
 func TestTopics(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
 	if g, _ := alice.GetTopicsWithResponse(ctx, "acme", "widgets"); g.StatusCode() != 200 || g.JSON200.Topics == nil || len(g.JSON200.Topics) != 0 {

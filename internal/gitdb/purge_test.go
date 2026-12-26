@@ -5,6 +5,7 @@ import (
 )
 
 func TestPurgeRepo(t *testing.T) {
+	t.Parallel()
 	_, a := start(t)
 	k := newRepo(t, a, "doomed", true)
 	if err := a.RenameRepo(ctx, k, "deleted-"+k.ID, 0); err != nil {
@@ -26,6 +27,7 @@ func TestPurgeRepo(t *testing.T) {
 }
 
 func TestEraseUserAndOrg(t *testing.T) {
+	t.Parallel()
 	g, a := start(t)
 	u, err := a.CreateUser(ctx, "leaver")
 	if err != nil {

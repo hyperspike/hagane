@@ -87,6 +87,7 @@ func (e *lsErr) Error() string { return e.err.Error() + ": " + e.out }
 // certificates' people in, as themselves; not bots or agents, not past
 // the orgs it's limited to, and not once it's removed.
 func TestSSHCertificatesOverGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("no ssh client")
 	}

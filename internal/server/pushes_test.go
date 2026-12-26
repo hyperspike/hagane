@@ -12,6 +12,7 @@ import (
 // push to a head, a replay, a branch made over the API, and a merge
 // pushed outside Hagane.
 func TestPushes(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
 	git := h.srv.Git
@@ -102,6 +103,7 @@ func TestPushes(t *testing.T) {
 // forced when the old tip left the branch. A new branch counts what HEAD
 // lacks, and an empty repo's first push its history.
 func TestPushCommits(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob := h.as(fixture.TokenBob)
 	git := h.srv.Git

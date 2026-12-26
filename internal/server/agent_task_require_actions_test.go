@@ -15,6 +15,7 @@ import (
 // workflow takes fails at once (no_workflow) instead of waiting for a
 // claim, and the agent can't claim one itself. A PUT without it keeps it.
 func TestAgentTaskRequireActions(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
 	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)

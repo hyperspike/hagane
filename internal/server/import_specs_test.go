@@ -10,6 +10,7 @@ import (
 // TestImportPullSpecs: every number is in one refspec, and no fetch brings
 // more than it may.
 func TestImportPullSpecs(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		last int64
 		most int

@@ -22,6 +22,7 @@ jobs:
 // repo's own files say, and blocks the merge until it succeeds; the
 // repo's own workflow posting the same status doesn't satisfy it.
 func TestActionsRequiredWorkflows(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
@@ -140,6 +141,7 @@ func TestActionsRequiredWorkflows(t *testing.T) {
 // merge goes through, and the merge's push to main runs as the merger's
 // (Hagane merges as itself: 00068).
 func TestActionsRequiredWorkflowsPass(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)

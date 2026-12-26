@@ -32,6 +32,7 @@ import (
 // signatures; only while the repo is being imported, and what is written
 // afterwards is held to every rule again.
 func TestImportOverGit(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -158,6 +159,7 @@ func TestImportOverGit(t *testing.T) {
 // the middle of the fetch, another goes on, and the repo opens with its
 // branches and tags, and as many events as that is: one.
 func TestImportFromGitHub(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

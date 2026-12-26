@@ -26,6 +26,7 @@ jobs:
 // required ones; the job that gated the pull request gates the candidate,
 // and the batch lands only once both have passed.
 func TestMergeQueueActions(t *testing.T) {
+	t.Parallel()
 	r := newActionsRig(t)
 	h, git := r.h, r.h.srv.Git
 	W := fixture.RepoWidgets

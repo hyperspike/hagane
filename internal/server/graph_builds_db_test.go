@@ -16,6 +16,7 @@ import (
 // client (S5, G5), a run of pushes builds once, and a deleted branch's
 // graph goes.
 func TestGraphBuilds(t *testing.T) {
+	t.Parallel()
 	cg, fs := servertest.GraphDB(t)
 	var svc *graphsvc.Service
 	s := servertest.NewWithGraph(t, func(git server.Git) server.Graph { svc = graphsvc.New(cg, fs, git); return svc })

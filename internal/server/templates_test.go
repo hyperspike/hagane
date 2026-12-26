@@ -22,6 +22,7 @@ body:
 `
 
 func TestTemplates(t *testing.T) {
+	t.Parallel()
 	h := newInboxHarness(t)
 	git := h.srv.Git
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave) // dave reads site, and can't triage

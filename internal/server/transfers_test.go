@@ -29,6 +29,7 @@ func newOrg(t *testing.T, h *harness, login string, enterprise, owner string) uu
 }
 
 func TestTransferAcceptedByTheNewOrg(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Dave)
 	alice, dave, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenDave), h.as(fixture.TokenBob)
@@ -107,6 +108,7 @@ func TestTransferAcceptedByTheNewOrg(t *testing.T) {
 }
 
 func TestTransferRejectWithdrawAndAtOnce(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	newOrg(t, h, "beta", fixture.EnterpriseAcme, fixture.Dave)
 	gamma := newOrg(t, h, "gamma", fixture.EnterpriseAcme, fixture.Alice)

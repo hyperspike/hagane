@@ -226,6 +226,7 @@ func persistent(nameID string) saml.Session {
 }
 
 func TestSAMLSignIn(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 	b := h.browser()
@@ -270,6 +271,7 @@ func TestSAMLSignIn(t *testing.T) {
 }
 
 func TestSAMLRefusals(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 
@@ -342,6 +344,7 @@ func TestSAMLRefusals(t *testing.T) {
 }
 
 func TestSAMLAttributeSubject(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("employeeNumber")
 	if _, err := h.db.Super.Exec(ctx, `UPDATE external_identities SET subject = 'E1001' WHERE provider_id = $1`, samlPID); err != nil {
@@ -359,6 +362,7 @@ func TestSAMLAttributeSubject(t *testing.T) {
 }
 
 func TestSAMLMetadata(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	p := h.withSAML("nameid")
 	resp, err := h.browser().Get(p.sp)

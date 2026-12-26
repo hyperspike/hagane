@@ -27,6 +27,7 @@ func pngOf(w, h int) *bytes.Reader {
 const octet = "application/octet-stream"
 
 func TestUserAvatar(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	bob, alice := h.as(fixture.TokenBob), h.as(fixture.TokenAlice)
 
@@ -111,6 +112,7 @@ func TestUserAvatar(t *testing.T) {
 }
 
 func TestOrgAvatar(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice) // acme's owner
 	if r, _ := h.as(fixture.TokenBob).SetOrganizationAvatarWithBodyWithResponse(ctx, "acme", octet, pngOf(64, 64)); r.StatusCode() != 403 {
