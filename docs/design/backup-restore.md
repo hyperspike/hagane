@@ -166,4 +166,9 @@ Slice 4, 2026-12-26: `make restore-drill` (`deploy/compose/restore-drill.sh`, wi
 - **Its stack** is the demo's, on ports of its own (project `hagane-drill`). All its databases share one Postgres, which archives WAL to a volume with `cp`, not WAL-G. It takes a base backup with `pg_backup_start`, a copy and `pg_backup_stop` before writing its probes (`pg_basebackup` fails on pgGraph's file names, too long for tar), and cuts every minute. Restoring is the guide's runbook with WAL-G's two commands replaced by copies.
 - **Its probes** are an issue with an attachment, a bot's token, dave's membership in acme and a push before the cut; and after the cut, a second issue, the token revoked, dave removed and a branch pushed. It writes no LFS file, graph or signal, and deletes no attachment, which the API can't do. Those stores' reconcile steps are covered by `internal/restore`'s tests.
 - **"Kills everything"** kills Hagane's server and stops gitdb's. The other containers share Hagane's network namespace, so its container stays up.
+- **What the drill found.**
+  - gitdb refuses reads without Hagane's authz, so reconcile serves it while it runs.
+  - `pg_basebackup` can't back up a pgGraph cluster.
+  - gitdb-admin's `check --full` and `pitr-resync` never worked: they gave gitexec no git home. `check --full` also checked I1 against a quorum of 2 whatever `write_quorum` was. Both are fixed in gitdb.
+  - Its first run: RPO 74 s, RTO 27 s.
 

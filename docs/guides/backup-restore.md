@@ -68,7 +68,7 @@ Pick the cut: the newest restorable one before the damage (`hagane backup status
    It keeps the audit records and signals written from an hour before the cut on, and every counter (issue numbers, sequences), in `tail.json` and in the anchor bucket under object lock. If the database can't be read, go on without it: the restore then replays nothing, every counter jumps by a million, and the audit log's records after the cut survive only in your SIEM's copies of the audit stream.
 3. **Keys first.** OpenBao, or `HAGANE_SECRETS_KEY_FILE`, is never restored to before the newest data it encrypted: it only gains versions, so the newest serves an older database. Restore it to its latest, if it was lost too.
 4. **Restore the four databases to the cut**, each with its base backup from before the cut and `recovery_target_name = 'hagane-20261226T100000Z'`, `recovery_target_action = 'promote'`. With WAL-G: `wal-g backup-fetch <data dir> <backup>` (one taken before the cut), `restore_command = 'wal-g wal-fetch %f %p'`, and a `recovery.signal` file. Databases sharing a cluster come back together.
-5. **gitdb**: follow its `docs/ops/pg-pitr.md` from step 4: check its schema, bring the reconciler back, and run `gitdb-admin pitr-resync`, so its replicas' refs match its restored Postgres. Then start its routers.
+5. **gitdb**: follow its `docs/ops/pg-pitr.md` from step 4: check its schema, bring the reconciler back, and run `gitdb-admin pitr-resync`, so its replicas' refs match its restored Postgres. Then start its routers. (`pitr-resync` and `check --full` need a gitdb from after 2026-12-26: before, both failed on any install, wanting a git home they weren't given.)
 6. **Reconcile**, with the same settings `serve` has, first as a dry run:
 
    ```sh
@@ -76,7 +76,7 @@ Pick the cut: the newest restorable one before the damage (`hagane backup status
    hagane restore reconcile --cut hagane-20261226T100000Z --tail tail.json
    ```
 
-   Without `--tail`, it takes the newest tail saved in the anchor bucket for that cut. It prints what it found and did, step by step (`--json` for the report as JSON), and keeps the report in `backup_restores`. If a step fails, the restore isn't reconciled and the servers still won't start. Fix what it says and run it again: it does only what's left to do.
+   Reconcile answers gitdb's authorization questions itself while it runs (on `HAGANE_AUTHZ_LISTEN`, as `serve` does), since gitdb refuses reads without them and no server is running. Without `--tail`, it takes the newest tail saved in the anchor bucket for that cut. It prints what it found and did, step by step (`--json` for the report as JSON), and keeps the report in `backup_restores`. If a step fails, the restore isn't reconciled and the servers still won't start. Fix what it says and run it again: it does only what's left to do.
 7. **Start Hagane.** Then do what reconcile's report asks of you: give the storage registry the new `hagane registry-jwks` and restart it, and start a full sync in each identity provider it names.
 
 ### What reconcile does
@@ -115,7 +115,21 @@ Pick the cut: the newest restorable one before the damage (`hagane backup status
 | Signals | every time | writes back the tail's signals that the restored database lacks |
 | Valkey | every time | deletes every `hagane:` key |
 
+## The drill
+
+```sh
+make restore-drill
+```
+
+It brings up a demo stack of its own, writes to it, waits for a cut, writes more, then loses it all: it kills Hagane, saves the tail, and restores Postgres to the cut from a base backup and the WAL archive. It runs `pitr-resync` and reconcile, starts Hagane, and checks what came back and what didn't:
+- the issue, attachment, bot and push from before the cut are back;
+- the issue and branch from after it aren't, and the next issue doesn't reuse the lost one's number;
+- the token revoked and the member removed after the cut stay so;
+- the audit chain verifies through the restore record;
+- `gitdb-admin check --full` is clean.
+
+It prints the RPO (the cut to the loss) and the RTO (the loss to the first request served). On a laptop, 2026-12-26, with the demo's data: **RPO 74 s, RTO 27 s**. The RPO here is the cut's age at the loss: a restore to the newest WAL instead of to a cut (`recovery_target_time`) loses at most `archive_timeout`. The RTO grows with the data: replaying WAL from the base backup, and the reconcile steps that read every repo and blob. Run the drill on a copy of your own data to know yours.
+
 ## Not yet
 
-- The drill that measures RPO and RTO on the compose stack (slice 4).
 - Checking base backups: Hagane sees how far each WAL archive reaches, not whether a base backup older than the cut exists. WAL-G's and pgBackRest's own checks watch that.
