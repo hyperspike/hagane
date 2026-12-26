@@ -464,7 +464,10 @@ var checkedFunctions = map[string]string{
 	"hagane_project_items_count":    "a trigger: counts a project's items when it may be full, and says nothing of them",
 	"hagane_project_items_readable": "checks",
 	"hagane_graph_queue":            "a worker's: repo ids only",
-	"hagane_graph_planning_queue":   "repo ids only, returns void",
+	// After a restore (00210): open pull requests, and a note to each one's own author.
+	"hagane_restore_pulls":        "a worker's: pull requests only",
+	"hagane_restore_mark_pull":    "a worker's: pull requests only, noted to their own authors",
+	"hagane_graph_planning_queue": "repo ids only, returns void",
 	// It excludes confidential issues, at either end of a link.
 	"hagane_graph_planning": "checks",
 	// It refuses an issue the caller can't see (hagane_sees_issue).
