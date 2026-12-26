@@ -4,7 +4,7 @@ A **workload authorization grant** (WAG) lets an agent running on another platfo
 
 This design makes Hagane the authorization server and MCP server those agents call. It also ties them into [security signals](security-signals.md): each outside agent is a principal of its own, so its behaviour is mapped, flagged, frozen and refused like any other agent's.
 
-Status: agreed 2026-12-24, with the answers under [Decided](#decided).
+Status: agreed 2026-12-24, with the answers under [Decided](#decided). All four slices built by 2026-12-26; not yet tried with a real platform ([below](#trying-it-with-claude-managed-agents)).
 
 Built 2026-12-25: slices 1 and 2 (00187, 00188), tested against a fake issuer only. They differ from the text below in these ways:
 - **Permissions** are `enterprise.agentissuers.read` and `.write`, held by the enterprise's owners. `enterprise.agents.write` didn't exist.
@@ -16,7 +16,17 @@ Built 2026-12-25: slices 1 and 2 (00187, 00188), tested against a fake issuer on
 - **Renewals overlap.** A wag token isn't revoked when the next one is minted, so for up to 15 minutes two live tokens share the run `wag:<agent_id>`. The `credentials_run` index leaves out kind `wag` to allow this. The trust boundary keys taint on the run, so both tokens share it (TestWagTrustBoundary).
 - **Grants are audited** as `agent.wag.granted` until slice 3's `auth.grant` signals exist. Refused grants are logged at debug level only.
 - **Task claims** with a wag token work, but the task token is capped at the wag token's expiry, at most 15 minutes. The agent then needs a new grant, and a new task token from it, which the claim API doesn't offer yet.
-- **No SPA** for issuers or bindings yet.
+- ~~No SPA~~: built with slice 4, below.
+
+Built 2026-12-26: slices 3 (00191) and 4 (00192), and the SPA, again tested against a fake issuer only. They differ from the text below in these ways:
+- **`auth.grant` signals** are recorded only once the grant names an issuer some enterprise trusts (and, with several, the one `aud_tenant` picks): a signal belongs to an enterprise. Their `reason` is the check that refused it: issuer, aud_tenant, signature, typ, aud, time, unbound, pending, rejected, binding, jti, replay, resource, scope, policy or store. `verified` is false when the signature didn't verify, so the `agent_id` and `workspace` are only claimed.
+- **The rules** ship in notify, as every built-in does for its first release (security-signals §9): grant-replay freezes only once an owner sets it to enforce. grant-unbound counts only verified grants. grant-refusals leaves out pending and rejected agents' retries, so a waiting agent can't throttle its approved siblings. grant-new-workspace counts by agent and by issuer, and an agent's (or issuer's) first grant is no new workspace. A fifth, **grant-pending** (low, notify), raises a finding for the org's owners when a bound workspace's agent asks to join: the "owners are notified" of §2.2.
+- **Sightings:** wag credentials keep none. A 15-minute token from the platform's addresses says nothing by network; the `auth.grant` signals are the outside agent's places, and grant-new-workspace compares them.
+- **Grants are still audited** as `agent.wag.granted`, alongside the signals: the audit log keeps them longer.
+- **Clearing the taint** is `DELETE /orgs/{org}/agents/{login}/wag/taint` (or `.../bots/...`), audited as `agent.wag.untainted`. It forgets the run's whole state, its fan-out count too. The binding's `taint` shows what it read and when it lapses.
+- **Workspace bindings** are `/orgs/{org}/agent-workspaces`, not a `wag: {issuer, workspace}` on an agent, and the requests are `/orgs/{org}/agent-requests`, not `GET /orgs/{org}/agents?state=pending`: a waiting agent is a request, not yet a principal. Approving names its login (and display name, the nickname by default) and makes the principal; an agent gets the binding's repo roles, a bot gets none (give them as to any bot). A bot workspace takes org.bots.write to bind and to approve. Rejected agents stay refused until the workspace is unbound, which forgets its requests and keeps the agents already approved. Audited as `agent.wag.workspace.bound` and `.unbound`, `agent.wag.approved` and `.rejected`.
+- **Audit streams** may carry `auth.grant`, as OCSF Authentication. (Streams also kept only the first six classes asked for; they now keep api.refused, credential.use and security.finding too.)
+- **The SPA:** the enterprise's Workload identity page trusts platforms' issuers; an agent's or org bot's page binds its outside agent, shows its taint and clears it; Org settings › Outside agents binds workspaces and approves or rejects their agents.
 
 ## How a grant works
 
@@ -150,6 +160,20 @@ Outside agents get everything the [security signals](security-signals.md) design
 4. Workspace bindings and pending approval.
 
 Slices 1 and 2 don't depend on security signals and can land first.
+
+## Trying it with Claude Managed Agents
+
+Everything above was tested against a fake issuer in `servertest`. To try it for real ([Anthropic's guide](https://platform.claude.com/docs/en/managed-agents/workload-authorization-grants), and [what a server must do](https://platform.claude.com/docs/en/managed-agents/accept-workload-authorization-grants)):
+
+1. **Access.** Workload authorization grants are a Managed Agents beta, by request ([form](https://claude.com/form/workload-authorization-grants)). Mention Hagane as the server you'll test.
+2. **A reachable Hagane.** `HAGANE_BASE_URL` must be a public `https` URL on the default port, since Anthropic calls `/oauth/token` and `/mcp` from its own addresses. Its metadata then says `issuer` and `aud` are that URL, and `resource` is `<base>/mcp`. Check: `curl <base>/.well-known/oauth-protected-resource/mcp` and `curl <base>/.well-known/oauth-authorization-server`.
+3. **A credential.** In the Claude Console or the API, make a vault and add a `wag` credential with `mcp_server_url` `<base>/mcp` and, if you like, a `scope` such as `repo:read`. Copy the `issuer` from the response.
+4. **Trust it.** As an enterprise owner: Enterprise settings › Workload identity › Trust a platform, Claude Managed Agents, the issuer. Hagane fetches its keys at once, so this also checks the egress.
+5. **Bind.** Either bind one agent (its `agent_…` id, on an agent's or bot's page), or bind the session's workspace (`wrkspc_…`) under Org settings › Outside agents, then run a session and approve the request that appears.
+6. **Run a session** with the vault and a message that needs one of Hagane's tools. In the session's events, an `agent.mcp_tool_result` without `is_error` means it worked. In Hagane: the agent's `auth.grant` signals on the enterprise's security page, its `agent.wag.granted` audit records, and `wag:<agent_id>` as the run.
+7. **Refusals to try:** unbind and check that the next call fails with `mcp_authentication_failed_error`; freeze the agent; delete the issuer. After a refusal, Anthropic backs off before it signs again, even for new sessions; replacing the credential retries at once.
+
+What only a real run shows: Anthropic's real `kid` rotation through discovery, its addresses through the egress guard and the rate limits, and whether a 401 in the middle of a session renews as the guide says.
 
 ## Decided
 

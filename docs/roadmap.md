@@ -145,7 +145,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Agent tasks | L | Done (#7) |
 | Concurrency and budget limits per agent and org | M | Done (00162) |
 | A built-in reviewer agent | M | Later; agent tasks can run one on Actions, but none ships. Today agents review through the API and the MCP `review-branch` prompt |
-| Outside agents with their own identity (workload authorization grants) | L | Slices 1 and 2 built (00187, 00188): issuers, bindings, `POST /oauth/token`, the metadata, and the gateway's 401. Signals (slice 3) and workspace bindings (slice 4) wait ([WAG](design/wag.md)) |
+| Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
 | Hiding chosen files from agents, in the API and MCP | M | Later |
 | Allowlists of models and providers | S | Later |
 
@@ -211,7 +211,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Agents' trust boundary: a run that read untrusted content and someone's private data can't write wider than that data's owner without approval; a fan-out limit | 00183 |
 | City geo, a world map of sign-ins, and impossible travel | – |
 | Chat: org and team channels; direct messages and blocking; retention, legal holds and purges (CH2, CH3, CH6) | 00184–00186 |
-| Outside agents by workload authorization grant: trusted issuers, agents and bots bound to them, 15-minute `wag` tokens, OAuth metadata; tried only against a fake issuer, never Managed Agents | 00187, 00188 |
+| Outside agents by workload authorization grant: trusted issuers, agents and bots bound to them, 15-minute `wag` tokens, OAuth metadata; `auth.grant` signals and four grant rules; workspace bindings with owners' approval; the SPA. Tried only against a fake issuer, never Managed Agents | 00187, 00188, 00191, 00192 |
 | Credentials and repo metadata kept in each process for up to 30 seconds, dropped by `NOTIFY hagane_auth` on any change (cache C8) | 00190 |
 
 Earlier closures are in the git history of this file.
