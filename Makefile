@@ -20,6 +20,24 @@ GRAPH_PG := hagane-graph-pg
 GRAPH_PG_IMAGE := hagane-graph-postgres:18
 GRAPH_PG_PORT ?= 55432
 GRAPH_TEST_DSN := postgres://codeboard:codeboard-dev@127.0.0.1:$(GRAPH_PG_PORT)/postgres?sslmode=disable
+# The tests' PostgreSQL: one long-lived server that every make test on this
+# machine shares (pgtest makes a database per test binary and per test), so
+# no run starts containers of its own. make test-pg still runs containers.
+TEST_PG := hagane-test-pg
+TEST_PG_PORT ?= 54330
+TEST_DSN := postgres://postgres:test@127.0.0.1:$(TEST_PG_PORT)/postgres?sslmode=disable
+# One make test at a time on this machine: concurrent runs from several
+# worktrees thrash the CPUs and Docker's memory, and each takes longer than
+# waiting its turn. TEST_LOCK= runs without it.
+TEST_LOCK ?= $(HOME)/.cache/hagane-test.lock
+LOCK := $(if $(shell command -v flock 2>/dev/null),flock,lockf -k)
+# Packages built and tested at once, and tests at once in each package.
+TEST_P ?= 4
+TEST_PARALLEL ?= 4
+TEST_TIMEOUT ?= 40m
+TEST_PKGS ?= ./...
+TEST_FLAGS = -p $(TEST_P) -parallel $(TEST_PARALLEL) -timeout $(TEST_TIMEOUT)
+RUNNER_ENV = HAGANE_FORGEJO_RUNNER=$(wildcard $(RUNNERS)/forgejo-runner) HAGANE_GITEA_RUNNER=$(wildcard $(RUNNERS)/gitea-runner)
 # Stock Actions runners, for TestRealRunners only (never shipped; forgejo-runner is GPL).
 RUNNERS := $(CURDIR)/bin/runners
 FORGEJO_RUNNER_VERSION := v13.3.0
@@ -62,8 +80,23 @@ check-generated: generate ## Fail if generated files differ from what is committ
 	git diff --exit-code -- dist internal/api client internal/specmeta internal/store/db mcp web/src/api web/src/styles/tokens.css web/src/icons.gen.ts internal/actions/gen internal/codeboard/postgres/db internal/codeboard/rpc/gen internal/searchidx/gen
 
 .PHONY: test
-test: ## Run the tests. PostgreSQL comes from Docker (testcontainers) or HAGANE_TEST_DATABASE_URL; runners from make runners.
-	HAGANE_FORGEJO_RUNNER=$(wildcard $(RUNNERS)/forgejo-runner) HAGANE_GITEA_RUNNER=$(wildcard $(RUNNERS)/gitea-runner) go test ./...
+test: test-db ## Run the tests (TEST_PKGS, default ./...) on make test-db, one make test on the machine at a time; runners from make runners.
+	@mkdir -p $(dir $(TEST_LOCK))
+	@echo "make test: waiting for any other make test on this machine ($(TEST_LOCK))"
+	$(if $(TEST_LOCK),$(LOCK) $(TEST_LOCK)) env HAGANE_TEST_DATABASE_URL='$(TEST_DSN)' HAGANE_TEST_REQUIRE_PG=1 $(RUNNER_ENV) \
+		go test $(TEST_FLAGS) $(TEST_ARGS) $(TEST_PKGS)
+
+.PHONY: test-db
+test-db: ## Start the tests' shared PostgreSQL in Docker on $(TEST_PG_PORT) (fsync off: it holds nothing worth keeping).
+	@docker inspect $(TEST_PG) >/dev/null 2>&1 || docker run -d --name $(TEST_PG) -p 127.0.0.1:$(TEST_PG_PORT):5432 \
+		-e POSTGRES_PASSWORD=test postgres:18-alpine \
+		-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=1000 >/dev/null
+	@docker start $(TEST_PG) >/dev/null
+	@until docker exec $(TEST_PG) pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 0.5; done
+
+.PHONY: test-db-reset
+test-db-reset: ## Remove the tests' shared PostgreSQL (when no make test is running).
+	-docker rm -f $(TEST_PG)
 
 # The PostgreSQL majors Hagane supports; make test uses pgtest's default (the newest).
 PG_VERSIONS := 17 18
@@ -71,7 +104,8 @@ PG_VERSIONS := 17 18
 .PHONY: test-pg
 test-pg: ## Run the tests on each supported PostgreSQL ($(PG_VERSIONS)).
 	@for v in $(PG_VERSIONS); do echo "== PostgreSQL $$v"; \
-		HAGANE_TEST_PG_IMAGE=postgres:$$v-alpine go test ./... || exit 1; done
+		env -u HAGANE_TEST_DATABASE_URL HAGANE_TEST_PG_IMAGE=postgres:$$v-alpine HAGANE_TEST_REQUIRE_PG=1 \
+		go test $(TEST_FLAGS) $(TEST_PKGS) || exit 1; done
 
 .PHONY: graph-db
 graph-db: ## Start the code graph's PostgreSQL (pgvector, pgGraph) in Docker on $(GRAPH_PG_PORT), building its image on first use.

@@ -6,8 +6,10 @@
 // server does and RLS applies.
 //
 // HAGANE_TEST_DATABASE_URL, a superuser DSN, uses an existing server
-// instead of a container. Without either, tests that need PostgreSQL skip,
-// unless CI is set, when they fail.
+// instead of a container (make test-db starts one that every test binary,
+// worktree and session shares). Without either, tests that need PostgreSQL
+// skip, unless CI or HAGANE_TEST_REQUIRE_PG is set, when they fail: make
+// test sets the latter, so a skip is never cached as a pass.
 package pgtest
 
 import (
@@ -16,12 +18,16 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -61,7 +67,7 @@ func Shared(t testing.TB) *Server {
 	var none *noServerError
 	switch {
 	case sharedErr == nil:
-	case errors.As(sharedErr, &none) && os.Getenv("CI") == "":
+	case errors.As(sharedErr, &none) && os.Getenv("CI") == "" && os.Getenv("HAGANE_TEST_REQUIRE_PG") == "":
 		t.Skipf("pgtest: no PostgreSQL (%v); set HAGANE_TEST_DATABASE_URL or run Docker", none.err)
 	default:
 		t.Fatalf("pgtest: %v", sharedErr)
@@ -114,6 +120,9 @@ func Start(ctx context.Context) (_ *Server, err error) {
 		return nil, &noServerError{err}
 	}
 	// A shared server may be used by several test binaries at once.
+	if s.ctr == nil {
+		dropOrphans(ctx, s.admin)
+	}
 	s.template = fmt.Sprintf("hagane_template_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err = s.admin.Exec(ctx, "CREATE DATABASE "+s.template); err != nil {
 		return nil, err
@@ -151,7 +160,8 @@ func runContainer(ctx context.Context, image string) (ctr *postgres.PostgresCont
 		postgres.WithDatabase("postgres"),
 		postgres.WithUsername("postgres"),
 		postgres.WithPassword(Password),
-		testcontainers.WithCmdArgs("-c", "fsync=off"),
+		// Parallel tests each hold pools on a database of their own.
+		testcontainers.WithCmdArgs("-c", "fsync=off", "-c", "max_connections=500"),
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).WithStartupTimeout(2*time.Minute)),
@@ -161,6 +171,29 @@ func runContainer(ctx context.Context, image string) (ctr *postgres.PostgresCont
 	}
 	return ctr, nil
 }
+
+// dropOrphans drops the databases of test binaries on this machine that
+// have gone without closing (a timeout, a kill): a shared server would
+// otherwise keep every one. Names carry the binary's pid (Start, NewDB).
+func dropOrphans(ctx context.Context, admin *pgxpool.Pool) {
+	rows, err := admin.Query(ctx, `SELECT datname FROM pg_database WHERE datname ~ '^(hagane_template_|t)[0-9]+_'`)
+	if err != nil {
+		return
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return
+	}
+	for _, name := range names {
+		pid, err := strconv.Atoi(orphanPID.FindStringSubmatch(name)[1])
+		if err != nil || pid == os.Getpid() || syscall.Kill(pid, 0) == nil || errors.Is(syscall.Kill(pid, 0), syscall.EPERM) {
+			continue
+		}
+		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
+	}
+}
+
+var orphanPID = regexp.MustCompile(`^(?:hagane_template_|t)([0-9]+)_`)
 
 // Close drops the template and stops the container, if there is one.
 func (s *Server) Close() {
