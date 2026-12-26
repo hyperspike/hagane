@@ -391,6 +391,10 @@ paths:
     $ref: paths/enterprise-import-github-app.yaml
   /enterprises/{enterprise}/import-github-app/finish:
     $ref: paths/enterprise-import-github-app-finish.yaml
+  /enterprises/{enterprise}/import-gitlab-oauth:
+    $ref: paths/enterprise-import-gitlab-oauth.yaml
+  /enterprises/{enterprise}/import-gitlab-oauth/finish:
+    $ref: paths/enterprise-import-gitlab-oauth-finish.yaml
   /orgs/{org}/import-connections:
     $ref: paths/org-import-connections.yaml
   /orgs/{org}/import-connections/{connection_id}/repos:
@@ -3092,6 +3096,12 @@ components:
       $ref: components/imports.yaml#/GithubAppRegistration
     FinishGithubApp:
       $ref: components/imports.yaml#/FinishGithubApp
+    StartGitlabOauth:
+      $ref: components/imports.yaml#/StartGitlabOauth
+    GitlabAuthorization:
+      $ref: components/imports.yaml#/GitlabAuthorization
+    FinishGitlabOauth:
+      $ref: components/imports.yaml#/FinishGitlabOauth
     OrgImportConnection:
       $ref: components/imports.yaml#/OrgImportConnection
     OrgImportConnectionPage:

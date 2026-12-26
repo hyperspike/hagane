@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -205,5 +206,106 @@ func TestImportGitlab(t *testing.T) {
 	dc, err := dave.ListIssueCommentsWithResponse(ctx, "acme", "kit", 1, nil)
 	if err == nil && dc.StatusCode() == 200 && strings.Contains(string(dc.Body), "walrus") {
 		t.Error("dave reads the internal note")
+	}
+}
+
+// TestImportGitlabOauth: an OAuth application is authorized with PKCE by
+// the session that began, imports, and has its pair renewed only once
+// nobody is using the token.
+func TestImportGitlabOauth(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice, ui := h.as(fixture.TokenAlice), h.ui(fixture.SessionAlice)
+	kit := &gitlabtest.Project{ID: 7, FullPath: "old-grp/kit", Branches: []string{"main"},
+		Issues: []*gitlabtest.Item{{IID: 1, Title: "First", Author: "olga", Created: h.now(), Updated: h.now()}}}
+	gl := h.gitlab(kit)
+	const redirect = "https://hagane.test/enterprises/acme/settings/imports/gitlab"
+	gl.UseOAuth(gitlabtest.App{ID: "app-1", Secret: "s3cret", Redirect: redirect}, 2*time.Hour)
+	h.srv.Git.Remotes = map[string]map[string]string{gl.URL + "/old-grp/kit.git": {"refs/heads/main": "# kit\n"}}
+
+	begin := func(secret string) (state, code string) {
+		t.Helper()
+		s, err := ui.StartGitlabOauthWithResponse(ctx, "acme", client.StartGitlabOauth{Name: "Old GitLab", Host: &gl.URL, ClientId: "app-1", ClientSecret: secret})
+		want(t, "begin", s, err, 200)
+		if s.JSON200.RedirectUri != redirect || !strings.HasPrefix(s.JSON200.AuthorizeUrl, gl.URL+"/oauth/authorize?") {
+			t.Fatalf("begin %s", s.Body)
+		}
+		back, err := gl.Approve(s.JSON200.AuthorizeUrl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, _ := url.Parse(back)
+		return u.Query().Get("state"), u.Query().Get("code")
+	}
+	if s, err := alice.StartGitlabOauthWithResponse(ctx, "acme", client.StartGitlabOauth{Name: "x", Host: &gl.URL, ClientId: "app-1", ClientSecret: "s3cret"}); err != nil || s.StatusCode() != 404 {
+		t.Errorf("with a token: %v %d", err, s.StatusCode())
+	}
+	state, code := begin("wrong")
+	f, err := ui.FinishGitlabOauthWithResponse(ctx, "acme", client.FinishGitlabOauth{State: state, Code: code})
+	want(t, "a wrong secret", f, err, 400)
+	state, code = begin("s3cret")
+	if g, err := ui.FinishGithubAppWithResponse(ctx, "acme", client.FinishGithubApp{State: state, Code: code}); err != nil || g.StatusCode() != 400 {
+		t.Errorf("GitLab's flow finished as GitHub's: %v %d", err, g.StatusCode())
+	}
+	state, code = begin("s3cret")
+	f, err = ui.FinishGitlabOauthWithResponse(ctx, "acme", client.FinishGitlabOauth{State: state, Code: code})
+	want(t, "finish", f, err, 201)
+	conn := f.JSON201
+	if conn.Auth != client.ImportAuthOauth || conn.Account != gitlabtest.Login || conn.ExpiresAt != nil || conn.Kind != client.ImportSourceGitlab {
+		t.Errorf("connection %s", f.Body)
+	}
+	again, err := ui.FinishGitlabOauthWithResponse(ctx, "acme", client.FinishGitlabOauth{State: state, Code: code})
+	want(t, "finish twice", again, err, 400)
+	u, err := alice.UpdateImportConnectionWithResponse(ctx, "acme", conn.Id, client.UpdateImportConnection{Token: ptr(gitlabtest.Token)})
+	want(t, "a token for an OAuth connection", u, err, 400)
+	g, err := alice.UpdateImportConnectionWithResponse(ctx, "acme", conn.Id, client.UpdateImportConnection{Orgs: &[]string{"acme"}})
+	want(t, "give it to acme", g, err, 200)
+
+	c, err := alice.CreateImportWithResponse(ctx, "acme", client.CreateImport{ConnectionId: conn.Id, Repos: []client.CreateImportRepo{{Source: "old-grp/kit"}}})
+	want(t, "plan", c, err, 201)
+	h.work()
+	s, err := alice.StartImportWithResponse(ctx, "acme", c.JSON201.Id)
+	want(t, "start", s, err, 200)
+	h.work()
+	gi, err := alice.GetImportWithResponse(ctx, "acme", c.JSON201.Id)
+	want(t, "get", gi, err, 200)
+	if r := (*gi.JSON200.Repos)[0]; r.State != client.ImportRepoStateImported {
+		t.Fatalf("%s in %s: %s", r.State, r.Phase, r.Problem)
+	}
+	if n := gl.Renewals(); n != 0 {
+		t.Errorf("renewed %d times while fresh", n)
+	}
+	sources := func(code int) {
+		t.Helper()
+		l, err := alice.ListImportSourcesWithResponse(ctx, "acme", conn.Id, nil)
+		want(t, "sources", l, err, code)
+	}
+	// The fetch borrowed the token for 65 minutes. At 55 it has too little
+	// left to lend, and can't be renewed under the fetch.
+	h.srv.Advance(55 * time.Minute)
+	sources(503)
+	if n := gl.Renewals(); n != 0 {
+		t.Errorf("renewed under a fetch")
+	}
+	h.srv.Advance(11 * time.Minute)
+	sources(200)
+	if n := gl.Renewals(); n != 1 {
+		t.Errorf("%d renewals once free", n)
+	}
+	// Long unused, the token has ended; the pair is still renewed.
+	h.srv.Advance(5 * time.Hour)
+	sources(200)
+	if n := gl.Renewals(); n != 2 {
+		t.Errorf("%d renewals after the token ended", n)
+	}
+	// GitLab forgets the pair (the application was reset): the connection
+	// shows why.
+	gl.UseOAuth(gitlabtest.App{ID: "app-1", Secret: "s3cret", Redirect: redirect}, 2*time.Hour)
+	h.srv.Advance(3 * time.Hour)
+	sources(503)
+	gc, err := alice.GetImportConnectionWithResponse(ctx, "acme", conn.Id)
+	want(t, "get", gc, err, 200)
+	if !strings.Contains(gc.JSON200.Problem, "Connect it again") {
+		t.Errorf("problem %q", gc.JSON200.Problem)
 	}
 }

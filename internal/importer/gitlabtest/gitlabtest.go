@@ -150,8 +150,9 @@ type Server struct {
 	Asked map[string]int
 	// Git serves the repos themselves, when set.
 	Git http.Handler
-	ids map[string]int64
-	now func() time.Time
+	ids   map[string]int64
+	now   func() time.Time
+	oauth *oauthState
 }
 
 // New starts one, on now's clock, closed when t is done.
@@ -294,6 +295,13 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, all []any) {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path, api := strings.CutPrefix(r.URL.EscapedPath(), "/api/v4/")
+	if r.URL.Path == "/oauth/token" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.Asked[r.Method+" "+r.URL.EscapedPath()]++
+		s.serveToken(w, r)
+		return
+	}
 	if !api && r.URL.Path != "/api/graphql" {
 		if s.Git != nil {
 			s.Git.ServeHTTP(w, r)
@@ -314,7 +322,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("Retry later\n"))
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+Token {
+	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	oauth := s.oauthToken(bearer)
+	if bearer != Token && !oauth {
 		no(w, http.StatusUnauthorized, "401 Unauthorized")
 		return
 	}
@@ -339,6 +349,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "user":
 		reply(w, http.StatusOK, s.account(Login))
+	case path == "personal_access_tokens/self" && oauth:
+		no(w, http.StatusNotFound, "404 Not Found")
 	case path == "personal_access_tokens/self":
 		var exp any
 		if !s.Expires.IsZero() {

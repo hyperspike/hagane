@@ -859,6 +859,8 @@ type ImportAppFlow struct {
 	Name         string
 	Host         string
 	ExpiresAt    time.Time
+	Kind         string
+	Secret       string
 }
 
 type ImportAssignee struct {
@@ -867,23 +869,24 @@ type ImportAssignee struct {
 }
 
 type ImportConnection struct {
-	ID           uuid.UUID
-	EnterpriseID uuid.UUID
-	Name         string
-	Kind         string
-	Host         string
-	Auth         string
-	Account      string
-	AppID        *int64
-	AppUrl       string
-	Secret       string
-	CreatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	ExpiresAt    *time.Time
-	CheckedAt    time.Time
-	CheckError   string
-	LastUsedAt   *time.Time
+	ID              uuid.UUID
+	EnterpriseID    uuid.UUID
+	Name            string
+	Kind            string
+	Host            string
+	Auth            string
+	Account         string
+	AppID           *int64
+	AppUrl          string
+	Secret          string
+	CreatedBy       *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	ExpiresAt       *time.Time
+	CheckedAt       time.Time
+	CheckError      string
+	LastUsedAt      *time.Time
+	TokenInUseUntil *time.Time
 }
 
 type ImportConnectionOrg struct {

@@ -1,0 +1,32 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+post:
+  operationId: startGitlabOauth
+  summary: Begin connecting GitLab by OAuth
+  description: |
+    Takes an OAuth application the admin made on GitLab (its id and secret,
+    with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+    here and the scopes read_api and read_repository), and gives the address
+    on GitLab where they authorize it. GitLab sends them back with a code
+    and the state, for finishGitlabOauth. Only the session that began can
+    finish, once, within the hour. The secret is sealed meanwhile.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: import.oauth.started}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/StartGitlabOauth'}
+  responses:
+    '200':
+      description: Where to send the browser.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/GitlabAuthorization'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

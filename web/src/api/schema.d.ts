@@ -3125,6 +3125,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/import-gitlab-oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin connecting GitLab by OAuth
+         * @description Takes an OAuth application the admin made on GitLab (its id and secret,
+         *     with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+         *     here and the scopes read_api and read_repository), and gives the address
+         *     on GitLab where they authorize it. GitLab sends them back with a code
+         *     and the state, for finishGitlabOauth. Only the session that began can
+         *     finish, once, within the hour. The secret is sealed meanwhile.
+         */
+        post: operations["startGitlabOauth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/import-gitlab-oauth/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish connecting GitLab by OAuth
+         * @description Exchanges the code for a pair of tokens (with PKCE), seals them with the
+         *     application's secret, and makes a connection that acts as whoever
+         *     authorized it. The worker renews the pair before it runs out; a pair
+         *     that can't be renewed shows as the connection's problem, and connecting
+         *     again makes a new connection.
+         */
+        post: operations["finishGitlabOauth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/import-connections": {
         parameters: {
             query?: never;
@@ -19524,10 +19579,10 @@ export interface components {
         /** @enum {string} */
         ImportSourceKind: "github" | "gitlab";
         /**
-         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
+         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
          * @enum {string}
          */
-        ImportAuth: "app" | "token";
+        ImportAuth: "app" | "token" | "oauth";
         /** @description An account on another forge that something imported names. No user here: whom it is mapped to is up to the enterprise's owners. */
         ImportIdentity: {
             /** Format: uuid */
@@ -19671,6 +19726,26 @@ export interface components {
             manifest: string;
         };
         FinishGithubApp: {
+            code: string;
+            state: string;
+        };
+        StartGitlabOauth: {
+            /** @description The connection's name here. */
+            name: string;
+            /** @description GitLab's address; https://gitlab.com by default. */
+            host?: string;
+            /** @description The application's id on GitLab. */
+            client_id: string;
+            /** @description The application's secret, sealed and never shown again. */
+            client_secret: string;
+        };
+        GitlabAuthorization: {
+            /** @description Where the browser goes to authorize the application, on GitLab. */
+            authorize_url: string;
+            /** @description Where GitLab sends it back: the application's redirect URI must be this. */
+            redirect_uri: string;
+        };
+        FinishGitlabOauth: {
             code: string;
             state: string;
         };
@@ -25905,6 +25980,69 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FinishGithubApp"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConnection"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startGitlabOauth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartGitlabOauth"];
+            };
+        };
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitlabAuthorization"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    finishGitlabOauth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishGitlabOauth"];
             };
         };
         responses: {

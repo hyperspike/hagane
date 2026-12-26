@@ -16,13 +16,29 @@ const router = useRouter();
 const write = computed(() => can("enterprise.imports.write"));
 const kind = ref<"github" | "gitlab">("github");
 const way = ref<"register" | "app" | "token">("register");
-const form = reactive({ host: "", name: "", organization: "", app_id: undefined as number | undefined, private_key: "", token: "" });
+const glWay = ref<"oauth" | "token">("oauth");
+const form = reactive({ host: "", name: "", organization: "", app_id: undefined as number | undefined, private_key: "", token: "", client_id: "", client_secret: "" });
 const busy = ref(false);
 const error = ref("");
 const forge = computed(() => (kind.value === "gitlab" ? "GitLab" : "GitHub"));
 const host = computed(() => form.host.trim() || (kind.value === "gitlab" ? "https://gitlab.com" : "https://github.com"));
-// GitLab is connected by token alone.
-const how = computed(() => (kind.value === "gitlab" ? "token" : way.value));
+const how = computed(() => (kind.value === "gitlab" ? glWay.value : way.value));
+// What the OAuth application on GitLab must be given.
+const redirect = computed(() => `${location.origin}/enterprises/${encodeURIComponent(slug.value)}/settings/imports/gitlab`);
+
+// GitLab's authorize page is left to; it sends the browser back to
+// EnterpriseImportGitlab.vue.
+async function authorize() {
+  const r = await call(
+    api.POST("/enterprises/{enterprise}/import-gitlab-oauth", {
+      params: { path: { enterprise: slug.value } },
+      body: { name: form.name.trim(), host: host.value, client_id: form.client_id.trim(), client_secret: form.client_secret.trim() },
+    }),
+  );
+  form.client_secret = "";
+  if (!r.authorize_url.startsWith("https://") && !r.authorize_url.startsWith("http://")) throw new Error("not a web address");
+  location.assign(r.authorize_url);
+}
 
 // GitHub takes an App's description only as a form the browser posts. The
 // page's CSP lets forms go to github.com, and nowhere else.
@@ -64,14 +80,14 @@ async function submit() {
   busy.value = true;
   error.value = "";
   try {
-    await (how.value === "register" ? register() : connect());
+    await (how.value === "register" ? register() : how.value === "oauth" ? authorize() : connect());
   } catch (e) {
     error.value = failure(e);
     busy.value = false;
     return;
   }
   // Registering, the browser is on its way to GitHub.
-  if (how.value !== "register") busy.value = false;
+  if (how.value !== "register" && how.value !== "oauth") busy.value = false;
 }
 async function readKey(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
@@ -91,6 +107,13 @@ async function readKey(e: Event) {
           <legend class="sr-only">Forge</legend>
           <label class="choice"><input v-model="kind" type="radio" value="github" /> <span><strong>GitHub</strong>github.com or GitHub Enterprise Server.</span></label>
           <label class="choice"><input v-model="kind" type="radio" value="gitlab" /> <span><strong>GitLab</strong>gitlab.com or your own GitLab.</span></label>
+        </fieldset>
+        <fieldset v-if="kind === 'gitlab'" class="plain ways">
+          <legend class="sr-only">How to connect</legend>
+          <label class="choice"
+            ><input v-model="glWay" type="radio" value="oauth" /> <span><strong>Authorize an OAuth application</strong>Acts as you, renewed as it goes. Works on every plan.</span></label
+          >
+          <label class="choice"><input v-model="glWay" type="radio" value="token" /> <span><strong>Use an access token</strong>A group's or a person's, until it expires.</span></label>
         </fieldset>
         <fieldset v-if="kind === 'github'" class="plain ways">
           <legend class="sr-only">How to connect</legend>
@@ -115,6 +138,24 @@ async function readKey(e: Event) {
           <input id="in-org" v-model="form.organization" class="input mono" required maxlength="39" autocomplete="off" spellcheck="false" />
           <p class="help small secondary">You must be able to manage its Apps. The App may only read: code, issues, pull requests and who wrote them.</p>
         </div>
+        <template v-else-if="how === 'oauth'">
+          <div class="field">
+            <p class="small secondary">
+              First make an application on GitLab, in your user settings, a group's settings, or (self-managed) the admin area, under Applications. Give it the
+              redirect URI <code class="mono">{{ redirect }}</code> and the scopes <code>read_api</code> and <code>read_repository</code>, and leave it confidential. Your role
+              must be Planner or above in what you import.
+            </p>
+          </div>
+          <div class="field">
+            <label for="in-cid">Application ID</label>
+            <input id="in-cid" v-model="form.client_id" class="input mono" required maxlength="200" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="in-cs">Secret</label>
+            <input id="in-cs" v-model="form.client_secret" type="password" class="input mono" required maxlength="500" autocomplete="off" />
+            <p class="help small secondary">It is stored encrypted, and never shown again.</p>
+          </div>
+        </template>
         <template v-else-if="how === 'app'">
           <div class="field">
             <label for="in-id">App ID</label>
@@ -139,7 +180,9 @@ async function readKey(e: Event) {
         </div>
         <div v-if="write" class="form-actions">
           <button type="submit" class="btn btn-primary" :disabled="how === 'register' && !canRegister(host)">
-            {{ how === "register" ? (busy ? "Going to GitHub…" : "Continue on GitHub") : busy ? "Checking…" : "Connect" }}
+            {{
+              how === "register" ? (busy ? "Going to GitHub…" : "Continue on GitHub") : how === "oauth" ? (busy ? "Going to GitLab…" : "Authorize on GitLab") : busy ? "Checking…" : "Connect"
+            }}
           </button>
         </div>
         <p v-if="error" class="text-danger err" role="alert">{{ error }}</p>

@@ -1332,6 +1332,7 @@ func (e IdpKind) Valid() bool {
 // Defines values for ImportAuth.
 const (
 	ImportAuthApp   ImportAuth = "app"
+	ImportAuthOauth ImportAuth = "oauth"
 	ImportAuthToken ImportAuth = "token"
 )
 
@@ -1339,6 +1340,8 @@ const (
 func (e ImportAuth) Valid() bool {
 	switch e {
 	case ImportAuthApp:
+		return true
+	case ImportAuthOauth:
 		return true
 	case ImportAuthToken:
 		return true
@@ -7608,7 +7611,7 @@ type CreateImportConnection struct {
 	// AppId For auth app: an App that exists already.
 	AppId *int64 `json:"app_id,omitempty"`
 
-	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
+	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
 	Auth ImportAuth `json:"auth"`
 
 	// Host An https address; https://github.com by default, or https://gitlab.com for kind gitlab.
@@ -8458,6 +8461,12 @@ type FinishGithubApp struct {
 	State string `json:"state"`
 }
 
+// FinishGitlabOauth defines model for FinishGitlabOauth.
+type FinishGitlabOauth struct {
+	Code  string `json:"code"`
+	State string `json:"state"`
+}
+
 // FreezeRequest defines model for FreezeRequest.
 type FreezeRequest struct {
 	// Reason Shown to the person, on their security page.
@@ -8507,6 +8516,15 @@ type GithubAppRegistration struct {
 	// Action Where the browser posts a form with one field, manifest.
 	Action   string `json:"action"`
 	Manifest string `json:"manifest"`
+}
+
+// GitlabAuthorization defines model for GitlabAuthorization.
+type GitlabAuthorization struct {
+	// AuthorizeUrl Where the browser goes to authorize the application, on GitLab.
+	AuthorizeUrl string `json:"authorize_url"`
+
+	// RedirectUri Where GitLab sends it back: the application's redirect URI must be this.
+	RedirectUri string `json:"redirect_uri"`
 }
 
 // GraphAPIChange An exported declaration that differs between the versions.
@@ -10068,7 +10086,7 @@ type Import struct {
 	State ImportState `json:"state"`
 }
 
-// ImportAuth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
+// ImportAuth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
 type ImportAuth string
 
 // ImportConnection defines model for ImportConnection.
@@ -10080,7 +10098,7 @@ type ImportConnection struct {
 	// AppUrl The App's page, where it is installed and, once done with, removed.
 	AppUrl *string `json:"app_url,omitempty"`
 
-	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
+	// Auth app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
 	Auth      ImportAuth `json:"auth"`
 	CheckedAt time.Time  `json:"checked_at"`
 	CreatedAt time.Time  `json:"created_at"`
@@ -14088,6 +14106,21 @@ type StartGithubApp struct {
 
 // StartGithubAppOptionalPermissions defines model for StartGithubApp.OptionalPermissions.
 type StartGithubAppOptionalPermissions string
+
+// StartGitlabOauth defines model for StartGitlabOauth.
+type StartGitlabOauth struct {
+	// ClientId The application's id on GitLab.
+	ClientId string `json:"client_id"`
+
+	// ClientSecret The application's secret, sealed and never shown again.
+	ClientSecret string `json:"client_secret"`
+
+	// Host GitLab's address; https://gitlab.com by default.
+	Host *string `json:"host,omitempty"`
+
+	// Name The connection's name here.
+	Name string `json:"name"`
+}
 
 // StateReason Why the issue is in its state; reopened after a reopen.
 type StateReason string
@@ -18130,6 +18163,12 @@ type StartGithubAppJSONRequestBody = StartGithubApp
 // FinishGithubAppJSONRequestBody defines body for FinishGithubApp for application/json ContentType.
 type FinishGithubAppJSONRequestBody = FinishGithubApp
 
+// StartGitlabOauthJSONRequestBody defines body for StartGitlabOauth for application/json ContentType.
+type StartGitlabOauthJSONRequestBody = StartGitlabOauth
+
+// FinishGitlabOauthJSONRequestBody defines body for FinishGitlabOauth for application/json ContentType.
+type FinishGitlabOauthJSONRequestBody = FinishGitlabOauth
+
 // MapImportIdentitiesJSONRequestBody defines body for MapImportIdentities for application/json ContentType.
 type MapImportIdentitiesJSONRequestBody = MapImportIdentities
 
@@ -19725,6 +19764,60 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 	FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartGitlabOauthWithBody Begin connecting GitLab by OAuth
+	//
+	// Takes an OAuth application the admin made on GitLab (its id and secret,
+	// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+	// here and the scopes read_api and read_repository), and gives the address
+	// on GitLab where they authorize it. GitLab sends them back with a code
+	// and the state, for finishGitlabOauth. Only the session that began can
+	// finish, once, within the hour. The secret is sealed meanwhile.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+	StartGitlabOauthWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartGitlabOauth Begin connecting GitLab by OAuth
+	//
+	// Takes an OAuth application the admin made on GitLab (its id and secret,
+	// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+	// here and the scopes read_api and read_repository), and gives the address
+	// on GitLab where they authorize it. GitLab sends them back with a code
+	// and the state, for finishGitlabOauth. Only the session that began can
+	// finish, once, within the hour. The secret is sealed meanwhile.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+	StartGitlabOauth(ctx context.Context, enterprise EnterpriseParam, body StartGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishGitlabOauthWithBody Finish connecting GitLab by OAuth
+	//
+	// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+	// application's secret, and makes a connection that acts as whoever
+	// authorized it. The worker renews the pair before it runs out; a pair
+	// that can't be renewed shows as the connection's problem, and connecting
+	// again makes a new connection.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+	FinishGitlabOauthWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishGitlabOauth Finish connecting GitLab by OAuth
+	//
+	// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+	// application's secret, and makes a connection that acts as whoever
+	// authorized it. The worker renews the pair before it runs out; a pair
+	// that can't be renewed shows as the connection's problem, and connecting
+	// again makes a new connection.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+	FinishGitlabOauth(ctx context.Context, enterprise EnterpriseParam, body FinishGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListImportIdentities List the people of other forges that imports have named
 	//
@@ -28537,6 +28630,100 @@ func (c *Client) FinishGithubAppWithBody(ctx context.Context, enterprise Enterpr
 // Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 func (c *Client) FinishGithubApp(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewFinishGithubAppRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartGitlabOauthWithBody Begin connecting GitLab by OAuth
+//
+// Takes an OAuth application the admin made on GitLab (its id and secret,
+// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+// here and the scopes read_api and read_repository), and gives the address
+// on GitLab where they authorize it. GitLab sends them back with a code
+// and the state, for finishGitlabOauth. Only the session that began can
+// finish, once, within the hour. The secret is sealed meanwhile.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+func (c *Client) StartGitlabOauthWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartGitlabOauthRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartGitlabOauth Begin connecting GitLab by OAuth
+//
+// Takes an OAuth application the admin made on GitLab (its id and secret,
+// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+// here and the scopes read_api and read_repository), and gives the address
+// on GitLab where they authorize it. GitLab sends them back with a code
+// and the state, for finishGitlabOauth. Only the session that began can
+// finish, once, within the hour. The secret is sealed meanwhile.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+func (c *Client) StartGitlabOauth(ctx context.Context, enterprise EnterpriseParam, body StartGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartGitlabOauthRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishGitlabOauthWithBody Finish connecting GitLab by OAuth
+//
+// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+// application's secret, and makes a connection that acts as whoever
+// authorized it. The worker renews the pair before it runs out; a pair
+// that can't be renewed shows as the connection's problem, and connecting
+// again makes a new connection.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+func (c *Client) FinishGitlabOauthWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishGitlabOauthRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishGitlabOauth Finish connecting GitLab by OAuth
+//
+// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+// application's secret, and makes a connection that acts as whoever
+// authorized it. The worker renews the pair before it runs out; a pair
+// that can't be renewed shows as the connection's problem, and connecting
+// again makes a new connection.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+func (c *Client) FinishGitlabOauth(ctx context.Context, enterprise EnterpriseParam, body FinishGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishGitlabOauthRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -46869,6 +47056,100 @@ func NewFinishGithubAppRequestWithBody(server string, enterprise EnterpriseParam
 	}
 
 	operationPath := "/enterprises/" + pathParam0 + "/import-github-app/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartGitlabOauthRequest calls the generic StartGitlabOauth builder with application/json body
+func NewStartGitlabOauthRequest(server string, enterprise EnterpriseParam, body StartGitlabOauthJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartGitlabOauthRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewStartGitlabOauthRequestWithBody constructs an http.Request for the StartGitlabOauth method, with any body, and a specified content type
+func NewStartGitlabOauthRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-gitlab-oauth"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFinishGitlabOauthRequest calls the generic FinishGitlabOauth builder with application/json body
+func NewFinishGitlabOauthRequest(server string, enterprise EnterpriseParam, body FinishGitlabOauthJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishGitlabOauthRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewFinishGitlabOauthRequestWithBody constructs an http.Request for the FinishGitlabOauth method, with any body, and a specified content type
+func NewFinishGitlabOauthRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/import-gitlab-oauth/finish"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -83899,6 +84180,60 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/import-github-app/finish (the `FinishGithubApp` operationId).
 	FinishGithubAppWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGithubAppJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGithubAppResponse, error)
 
+	// StartGitlabOauthWithBodyWithResponse Begin connecting GitLab by OAuth
+	//
+	// Takes an OAuth application the admin made on GitLab (its id and secret,
+	// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+	// here and the scopes read_api and read_repository), and gives the address
+	// on GitLab where they authorize it. GitLab sends them back with a code
+	// and the state, for finishGitlabOauth. Only the session that began can
+	// finish, once, within the hour. The secret is sealed meanwhile.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+	StartGitlabOauthWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartGitlabOauthResponse, error)
+
+	// StartGitlabOauthWithResponse Begin connecting GitLab by OAuth
+	//
+	// Takes an OAuth application the admin made on GitLab (its id and secret,
+	// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+	// here and the scopes read_api and read_repository), and gives the address
+	// on GitLab where they authorize it. GitLab sends them back with a code
+	// and the state, for finishGitlabOauth. Only the session that began can
+	// finish, once, within the hour. The secret is sealed meanwhile.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+	StartGitlabOauthWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*StartGitlabOauthResponse, error)
+
+	// FinishGitlabOauthWithBodyWithResponse Finish connecting GitLab by OAuth
+	//
+	// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+	// application's secret, and makes a connection that acts as whoever
+	// authorized it. The worker renews the pair before it runs out; a pair
+	// that can't be renewed shows as the connection's problem, and connecting
+	// again makes a new connection.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+	FinishGitlabOauthWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishGitlabOauthResponse, error)
+
+	// FinishGitlabOauthWithResponse Finish connecting GitLab by OAuth
+	//
+	// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+	// application's secret, and makes a connection that acts as whoever
+	// authorized it. The worker renews the pair before it runs out; a pair
+	// that can't be renewed shows as the connection's problem, and connecting
+	// again makes a new connection.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+	FinishGitlabOauthWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGitlabOauthResponse, error)
+
 	// ListImportIdentitiesWithResponse List the people of other forges that imports have named
 	//
 	// By login, with whom each is mapped to here and how much they wrote.
@@ -95760,6 +96095,151 @@ func (r FinishGithubAppResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r FinishGithubAppResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartGitlabOauthResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitlabAuthorization
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartGitlabOauthResponse) GetJSON200() *GitlabAuthorization {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartGitlabOauthResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartGitlabOauthResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StartGitlabOauthResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartGitlabOauthResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartGitlabOauthResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartGitlabOauthResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartGitlabOauthResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartGitlabOauthResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishGitlabOauthResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ImportConnection
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r FinishGitlabOauthResponse) GetJSON201() *ImportConnection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FinishGitlabOauthResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FinishGitlabOauthResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r FinishGitlabOauthResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r FinishGitlabOauthResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishGitlabOauthResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishGitlabOauthResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishGitlabOauthResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishGitlabOauthResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishGitlabOauthResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -133982,6 +134462,84 @@ func (c *ClientWithResponses) FinishGithubAppWithResponse(ctx context.Context, e
 	return ParseFinishGithubAppResponse(rsp)
 }
 
+// StartGitlabOauthWithBodyWithResponse Begin connecting GitLab by OAuth
+//
+// Takes an OAuth application the admin made on GitLab (its id and secret,
+// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+// here and the scopes read_api and read_repository), and gives the address
+// on GitLab where they authorize it. GitLab sends them back with a code
+// and the state, for finishGitlabOauth. Only the session that began can
+// finish, once, within the hour. The secret is sealed meanwhile.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+func (c *ClientWithResponses) StartGitlabOauthWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartGitlabOauthResponse, error) {
+	rsp, err := c.StartGitlabOauthWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartGitlabOauthResponse(rsp)
+}
+
+// StartGitlabOauthWithResponse Begin connecting GitLab by OAuth
+//
+// Takes an OAuth application the admin made on GitLab (its id and secret,
+// with the redirect URI /enterprises/{enterprise}/settings/imports/gitlab
+// here and the scopes read_api and read_repository), and gives the address
+// on GitLab where they authorize it. GitLab sends them back with a code
+// and the state, for finishGitlabOauth. Only the session that began can
+// finish, once, within the hour. The secret is sealed meanwhile.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth (the `StartGitlabOauth` operationId).
+func (c *ClientWithResponses) StartGitlabOauthWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*StartGitlabOauthResponse, error) {
+	rsp, err := c.StartGitlabOauth(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartGitlabOauthResponse(rsp)
+}
+
+// FinishGitlabOauthWithBodyWithResponse Finish connecting GitLab by OAuth
+//
+// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+// application's secret, and makes a connection that acts as whoever
+// authorized it. The worker renews the pair before it runs out; a pair
+// that can't be renewed shows as the connection's problem, and connecting
+// again makes a new connection.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+func (c *ClientWithResponses) FinishGitlabOauthWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishGitlabOauthResponse, error) {
+	rsp, err := c.FinishGitlabOauthWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishGitlabOauthResponse(rsp)
+}
+
+// FinishGitlabOauthWithResponse Finish connecting GitLab by OAuth
+//
+// Exchanges the code for a pair of tokens (with PKCE), seals them with the
+// application's secret, and makes a connection that acts as whoever
+// authorized it. The worker renews the pair before it runs out; a pair
+// that can't be renewed shows as the connection's problem, and connecting
+// again makes a new connection.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/import-gitlab-oauth/finish (the `FinishGitlabOauth` operationId).
+func (c *ClientWithResponses) FinishGitlabOauthWithResponse(ctx context.Context, enterprise EnterpriseParam, body FinishGitlabOauthJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishGitlabOauthResponse, error) {
+	rsp, err := c.FinishGitlabOauth(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishGitlabOauthResponse(rsp)
+}
+
 // ListImportIdentitiesWithResponse List the people of other forges that imports have named
 //
 // By login, with whom each is mapped to here and how much they wrote.
@@ -149711,6 +150269,121 @@ func ParseFinishGithubAppResponse(rsp *http.Response) (*FinishGithubAppResponse,
 	}
 
 	response := &FinishGithubAppResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ImportConnection
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartGitlabOauthResponse parses an HTTP response from a StartGitlabOauthWithResponse call
+func ParseStartGitlabOauthResponse(rsp *http.Response) (*StartGitlabOauthResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartGitlabOauthResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitlabAuthorization
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishGitlabOauthResponse parses an HTTP response from a FinishGitlabOauthWithResponse call
+func ParseFinishGitlabOauthResponse(rsp *http.Response) (*FinishGitlabOauthResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishGitlabOauthResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

@@ -709,7 +709,7 @@ func (s *Server) checkConnection(ctx context.Context) (bool, error) {
 	var who sourceAccount
 	if d.Kind == "gitlab" {
 		var c *gitlab.Client
-		if c, _, err = s.openGitlab(ctx, d.ID, d.Host, d.Secret); err == nil {
+		if c, _, err = s.openGitlab(ctx, d.ID, d.Host, d.Auth, d.Secret, 0); err == nil {
 			who, err = tryGitlab(ctx, c)
 		}
 	} else {

@@ -115,7 +115,7 @@ async function remove() {
       <section class="box" aria-labelledby="ii-h">
         <header class="box-header top">
           <h2 id="ii-h" class="hh">{{ conn.data.name }}</h2>
-          <span class="tag tag-outline">{{ conn.data.auth === "app" ? "App" : "Token" }}</span>
+          <span class="tag tag-outline">{{ conn.data.auth === "app" ? "App" : conn.data.auth === "oauth" ? "OAuth" : "Token" }}</span>
           <span class="spacer" />
           <button v-if="write" type="button" class="btn btn-small" :disabled="testing" @click="check"><Icon name="sync" />{{ testing ? "Checking…" : "Check it" }}</button>
         </header>
@@ -166,7 +166,7 @@ async function remove() {
             <input id="ii-orgs" v-model="form.orgs" class="input mono" autocomplete="off" spellcheck="false" placeholder="acme platform" />
             <p class="help small secondary">Separated by spaces. Their owners can import, and read, whatever the connection can.</p>
           </div>
-          <div class="field">
+          <div v-if="conn.data.auth !== 'oauth'" class="field">
             <template v-if="conn.data.auth === 'app'">
               <label for="ii-key">Replace the private key</label>
               <input id="ii-key" type="file" accept=".pem" @change="readKey" />

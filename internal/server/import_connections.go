@@ -279,6 +279,9 @@ func (s *Server) UpdateImportConnection(ctx context.Context, req api.UpdateImpor
 	if (b.Token != nil || b.PrivateKey != nil) && (secret == nil || (b.Token != nil && b.PrivateKey != nil)) {
 		return nil, invalid("auth", "how a connection signs in can't change: make another")
 	}
+	if secret != nil && was.Auth == api.ImportAuthOauth {
+		return nil, invalid("token", "An OAuth connection gets its tokens from GitLab: connect it again instead.")
+	}
 	if secret != nil {
 		who, err := s.tryConnection(ctx, string(was.Kind), was.Host, string(was.Auth), was.AppId, *secret)
 		if err != nil {
@@ -353,8 +356,8 @@ func (s *Server) TestImportConnection(ctx context.Context, req api.TestImportCon
 	var c *github.Client
 	if use[0].Kind == "gitlab" {
 		var gc *gitlab.Client
-		if gc, _, err = s.openGitlab(ctx, conn.Id, use[0].Host, use[0].Secret); err != nil {
-			return nil, err
+		if gc, _, err = s.openGitlab(ctx, conn.Id, use[0].Host, use[0].Auth, use[0].Secret, 0); err != nil {
+			return nil, apiLater(err)
 		}
 		who, err = tryGitlab(ctx, gc)
 	} else {
@@ -436,7 +439,7 @@ func (s *Server) StartGithubApp(ctx context.Context, req api.StartGithubAppReque
 		return nil, invalid("organization", err.Error())
 	}
 	hash := sha256.Sum256([]byte(state))
-	if err := q(ctx).BeginImportApp(ctx, db.BeginImportAppParams{EnterpriseID: eid, StateHash: hash[:], Name: b.Name, Host: h.Web(),
+	if err := q(ctx).BeginImportApp(ctx, db.BeginImportAppParams{EnterpriseID: eid, StateHash: hash[:], Kind: "github", Name: b.Name, Host: h.Web(),
 		ExpiresAt: s.now().Add(importAppFlow), Now: s.now()}); err != nil {
 		return nil, internalError(err)
 	}
@@ -451,7 +454,7 @@ func (s *Server) FinishGithubApp(ctx context.Context, req api.FinishGithubAppReq
 		return nil, err
 	}
 	hash := sha256.Sum256([]byte(req.Body.State))
-	flows, err := q(ctx).TakeImportApp(ctx, db.TakeImportAppParams{EnterpriseID: eid, StateHash: hash[:], Now: s.now()})
+	flows, err := q(ctx).TakeImportApp(ctx, db.TakeImportAppParams{EnterpriseID: eid, StateHash: hash[:], Kind: "github", Now: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -530,7 +533,7 @@ func (s *Server) ListImportSources(ctx context.Context, req api.ListImportSource
 		}
 	}
 	if use[0].Kind == "gitlab" {
-		return s.gitlabSources(ctx, req.ConnectionId, use[0].Host, use[0].Secret, string(req.Params.Cursor))
+		return s.gitlabSources(ctx, req.ConnectionId, use[0].Host, use[0].Auth, use[0].Secret, string(req.Params.Cursor))
 	}
 	c, err := s.openSource(ctx, req.ConnectionId, use[0].Host, use[0].Auth, use[0].AppID, use[0].Secret)
 	if err != nil {

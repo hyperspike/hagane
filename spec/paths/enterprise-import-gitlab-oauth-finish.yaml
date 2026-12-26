@@ -1,0 +1,32 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/EnterpriseParam'}
+post:
+  operationId: finishGitlabOauth
+  summary: Finish connecting GitLab by OAuth
+  description: |
+    Exchanges the code for a pair of tokens (with PKCE), seals them with the
+    application's secret, and makes a connection that acts as whoever
+    authorized it. The worker renews the pair before it runs out; a pair
+    that can't be renewed shows as the connection's problem, and connecting
+    again makes a new connection.
+  tags: [imports]
+  x-permission: enterprise.imports.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: import.connection.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/FinishGitlabOauth'}
+  responses:
+    '201':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ImportConnection'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

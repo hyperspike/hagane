@@ -39,7 +39,7 @@ const link = (id: string) => ({ name: "enterprise-import", params: { enterprise:
           <Icon :name="c.kind === 'gitlab' ? 'repo' : 'mark-github'" class="secondary" />
           <div class="grow">
             <p>
-              <RouterLink :to="link(c.id)" class="strong">{{ c.name }}</RouterLink>{{ " " }}<span class="tag tag-outline">{{ c.auth === "app" ? "App" : "Token" }}</span>
+              <RouterLink :to="link(c.id)" class="strong">{{ c.name }}</RouterLink>{{ " " }}<span class="tag tag-outline">{{ c.auth === "app" ? "App" : c.auth === "oauth" ? "OAuth" : "Token" }}</span>
             </p>
             <p class="small secondary">
               {{ c.account }} on {{ c.host.replace("https://", "") }}<template v-if="c.last_used_at">, last used <RelTime :at="c.last_used_at" /></template>

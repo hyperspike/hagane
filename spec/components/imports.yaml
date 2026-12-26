@@ -4,9 +4,9 @@ ImportSourceKind:
   x-enum-varnames: [ImportSourceGithub, ImportSourceGitlab]
 ImportAuth:
   type: string
-  enum: [app, token]
-  x-enum-varnames: [ImportAuthApp, ImportAuthToken]
-  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token, or on GitLab a group''s (its bot''s). GitLab takes token only, with read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.'
+  enum: [app, token, oauth]
+  x-enum-varnames: [ImportAuthApp, ImportAuthToken, ImportAuthOauth]
+  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token, or on GitLab a group''s (its bot''s); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.'
 ImportConnection:
   type: object
   required: [id, name, kind, host, auth, account, orgs, created_at, checked_at, problem, in_use]
@@ -93,6 +93,26 @@ FinishGithubApp:
   required: [code, state]
   properties:
     code: {type: string, minLength: 1, maxLength: 200}
+    state: {type: string, minLength: 1, maxLength: 200}
+StartGitlabOauth:
+  type: object
+  required: [name, client_id, client_secret]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 100, description: The connection's name here.}
+    host: {type: string, maxLength: 300, description: 'GitLab''s address; https://gitlab.com by default.'}
+    client_id: {type: string, minLength: 1, maxLength: 200, description: The application's id on GitLab.}
+    client_secret: {type: string, minLength: 1, maxLength: 500, description: 'The application''s secret, sealed and never shown again.'}
+GitlabAuthorization:
+  type: object
+  required: [authorize_url, redirect_uri]
+  properties:
+    authorize_url: {type: string, description: 'Where the browser goes to authorize the application, on GitLab.'}
+    redirect_uri: {type: string, description: 'Where GitLab sends it back: the application''s redirect URI must be this.'}
+FinishGitlabOauth:
+  type: object
+  required: [code, state]
+  properties:
+    code: {type: string, minLength: 1, maxLength: 500}
     state: {type: string, minLength: 1, maxLength: 200}
 OrgImportConnection:
   type: object

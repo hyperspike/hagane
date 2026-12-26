@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -40,8 +41,22 @@ func (s *Server) gitlabClient(host, token string) (*gitlab.Client, error) {
 	return &gitlab.Client{Host: h, HTTP: s.imports.HTTP, Now: s.now, Auth: func(context.Context) (string, error) { return token, nil }}, nil
 }
 
-// openGitlab is gitlabClient for a stored connection, with its token.
-func (s *Server) openGitlab(ctx context.Context, id uuid.UUID, host, sealed string) (*gitlab.Client, string, error) {
+// openGitlab is gitlabClient for a stored connection, with its token. An
+// OAuth connection's token is lent for need, and the client borrows it
+// again as it goes; its sealed secret is read under its lock, not taken
+// from the caller.
+func (s *Server) openGitlab(ctx context.Context, id uuid.UUID, host, auth, sealed string, need time.Duration) (*gitlab.Client, string, error) {
+	if auth == "oauth" {
+		h, err := gitlab.ParseHost(host, s.imports.Insecure)
+		if err != nil {
+			return nil, "", err
+		}
+		tok, until, err := s.gitlabOauthToken(ctx, id, host, max(need, oauthCall))
+		if err != nil {
+			return nil, "", err
+		}
+		return &gitlab.Client{Host: h, HTTP: s.imports.HTTP, Now: s.now, Auth: s.gitlabOauthAuth(id, host, tok, until)}, tok, nil
+	}
 	v, err := s.seal.Open(ctx, sealed, secrets.AAD("import_connections", "secret", id.String()))
 	if err != nil {
 		slog.Error("imports: open a connection's secret", "connection", id, "err", err)
@@ -96,7 +111,12 @@ func gitlabSourceName(path string) string {
 
 // gitlab signs in to the job's GitLab and reads its project.
 func (j *importJob) gitlab(ctx context.Context) (*gitlab.Client, gitlab.Project, string, error) {
-	c, tok, err := j.s.openGitlab(ctx, j.c.ConnectionID, j.c.Host, j.c.Secret)
+	return j.gitlabFor(ctx, oauthCall)
+}
+
+// gitlabFor is gitlab, with the token lent for need.
+func (j *importJob) gitlabFor(ctx context.Context, need time.Duration) (*gitlab.Client, gitlab.Project, string, error) {
+	c, tok, err := j.s.openGitlab(ctx, j.c.ConnectionID, j.c.Host, j.c.Auth, j.c.Secret, need)
 	if err != nil {
 		return nil, gitlab.Project{}, "", err
 	}
@@ -229,7 +249,7 @@ func (j *importJob) planned(ctx context.Context, p gitlab.Project, notes []api.I
 // number; a refspec can't renumber, so they come to refs/import/mr/, and
 // are moved from there (§9).
 func (j *importJob) fetchGitlab(ctx context.Context) error {
-	c, p, tok, err := j.gitlab(ctx)
+	c, p, tok, err := j.gitlabFor(ctx, oauthFetch)
 	if err != nil {
 		return err
 	}
@@ -349,7 +369,7 @@ func (s *Server) createGitlabConnection(ctx context.Context, eid uuid.UUID, b *a
 
 // gitlabSources lists the projects the connection is a member of, a page
 // at a time; the cursor is GitLab's next page.
-func (s *Server) gitlabSources(ctx context.Context, id uuid.UUID, host, sealed, cursor string) (api.ListImportSourcesResponseObject, error) {
+func (s *Server) gitlabSources(ctx context.Context, id uuid.UUID, host, auth, sealed, cursor string) (api.ListImportSourcesResponseObject, error) {
 	next := ""
 	if cursor != "" {
 		v, err := decodeCursor(cursor)
@@ -358,9 +378,9 @@ func (s *Server) gitlabSources(ctx context.Context, id uuid.UUID, host, sealed, 
 		}
 		next = v
 	}
-	c, _, err := s.openGitlab(ctx, id, host, sealed)
+	c, _, err := s.openGitlab(ctx, id, host, auth, sealed, 0)
 	if err != nil {
-		return nil, err
+		return nil, apiLater(err)
 	}
 	ps, after, err := c.ProjectsPage(ctx, next)
 	if err != nil {

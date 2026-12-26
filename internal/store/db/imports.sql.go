@@ -33,14 +33,16 @@ func (q *Queries) ApplyImportMapping(ctx context.Context, arg ApplyImportMapping
 
 const beginImportApp = `-- name: BeginImportApp :exec
 SELECT hagane_import_app_begin($1::uuid, $2::bytea, $3::text, $4::text,
-  $5::timestamptz, $6::timestamptz)
+  $5::text, $6::text, $7::timestamptz, $8::timestamptz)
 `
 
 type BeginImportAppParams struct {
 	EnterpriseID uuid.UUID
 	StateHash    []byte
+	Kind         string
 	Name         string
 	Host         string
+	Sealed       string
 	ExpiresAt    time.Time
 	Now          time.Time
 }
@@ -49,8 +51,10 @@ func (q *Queries) BeginImportApp(ctx context.Context, arg BeginImportAppParams) 
 	_, err := q.db.Exec(ctx, beginImportApp,
 		arg.EnterpriseID,
 		arg.StateHash,
+		arg.Kind,
 		arg.Name,
 		arg.Host,
+		arg.Sealed,
 		arg.ExpiresAt,
 		arg.Now,
 	)
@@ -212,6 +216,35 @@ func (q *Queries) GrantImportConnection(ctx context.Context, arg GrantImportConn
 	var unknown string
 	err := row.Scan(&unknown)
 	return unknown, err
+}
+
+const holdImportOauth = `-- name: HoldImportOauth :many
+SELECT h.secret::text AS secret, h.in_use_until::timestamptz AS in_use_until FROM hagane_import_oauth_hold($1::uuid) AS h
+`
+
+type HoldImportOauthRow struct {
+	Secret     string
+	InUseUntil time.Time
+}
+
+func (q *Queries) HoldImportOauth(ctx context.Context, id uuid.UUID) ([]HoldImportOauthRow, error) {
+	rows, err := q.db.Query(ctx, holdImportOauth, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HoldImportOauthRow{}
+	for rows.Next() {
+		var i HoldImportOauthRow
+		if err := rows.Scan(&i.Secret, &i.InUseUntil); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importArrived = `-- name: ImportArrived :one
@@ -2213,24 +2246,55 @@ func (q *Queries) OrgImportConnections(ctx context.Context, orgID uuid.UUID) ([]
 	return items, nil
 }
 
+const setImportOauth = `-- name: SetImportOauth :exec
+SELECT hagane_import_oauth_set($1::uuid, $2::text, $3::timestamptz, $4::text,
+  $5::timestamptz)
+`
+
+type SetImportOauthParams struct {
+	ID     uuid.UUID
+	Sealed *string
+	InUse  time.Time
+	Err    *string
+	Now    time.Time
+}
+
+func (q *Queries) SetImportOauth(ctx context.Context, arg SetImportOauthParams) error {
+	_, err := q.db.Exec(ctx, setImportOauth,
+		arg.ID,
+		arg.Sealed,
+		arg.InUse,
+		arg.Err,
+		arg.Now,
+	)
+	return err
+}
+
 const takeImportApp = `-- name: TakeImportApp :many
-SELECT f.name::text AS name, f.host::text AS host
-FROM hagane_import_app_take($1::uuid, $2::bytea, $3::timestamptz) AS f
+SELECT f.name::text AS name, f.host::text AS host, f.secret::text AS secret
+FROM hagane_import_app_take($1::uuid, $2::bytea, $3::text, $4::timestamptz) AS f
 `
 
 type TakeImportAppParams struct {
 	EnterpriseID uuid.UUID
 	StateHash    []byte
+	Kind         string
 	Now          time.Time
 }
 
 type TakeImportAppRow struct {
-	Name string
-	Host string
+	Name   string
+	Host   string
+	Secret string
 }
 
 func (q *Queries) TakeImportApp(ctx context.Context, arg TakeImportAppParams) ([]TakeImportAppRow, error) {
-	rows, err := q.db.Query(ctx, takeImportApp, arg.EnterpriseID, arg.StateHash, arg.Now)
+	rows, err := q.db.Query(ctx, takeImportApp,
+		arg.EnterpriseID,
+		arg.StateHash,
+		arg.Kind,
+		arg.Now,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2238,7 +2302,7 @@ func (q *Queries) TakeImportApp(ctx context.Context, arg TakeImportAppParams) ([
 	items := []TakeImportAppRow{}
 	for rows.Next() {
 		var i TakeImportAppRow
-		if err := rows.Scan(&i.Name, &i.Host); err != nil {
+		if err := rows.Scan(&i.Name, &i.Host, &i.Secret); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

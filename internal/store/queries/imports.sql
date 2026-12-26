@@ -32,12 +32,19 @@ SELECT hagane_import_connection_checked(sqlc.arg(id)::uuid, sqlc.arg(account)::t
   sqlc.arg(err)::text, sqlc.arg(now)::timestamptz);
 
 -- name: BeginImportApp :exec
-SELECT hagane_import_app_begin(sqlc.arg(enterprise_id)::uuid, sqlc.arg(state_hash)::bytea, sqlc.arg(name)::text, sqlc.arg(host)::text,
-  sqlc.arg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz);
+SELECT hagane_import_app_begin(sqlc.arg(enterprise_id)::uuid, sqlc.arg(state_hash)::bytea, sqlc.arg(kind)::text, sqlc.arg(name)::text,
+  sqlc.arg(host)::text, sqlc.arg(sealed)::text, sqlc.arg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz);
 
 -- name: TakeImportApp :many
-SELECT f.name::text AS name, f.host::text AS host
-FROM hagane_import_app_take(sqlc.arg(enterprise_id)::uuid, sqlc.arg(state_hash)::bytea, sqlc.arg(now)::timestamptz) AS f;
+SELECT f.name::text AS name, f.host::text AS host, f.secret::text AS secret
+FROM hagane_import_app_take(sqlc.arg(enterprise_id)::uuid, sqlc.arg(state_hash)::bytea, sqlc.arg(kind)::text, sqlc.arg(now)::timestamptz) AS f;
+
+-- name: HoldImportOauth :many
+SELECT h.secret::text AS secret, h.in_use_until::timestamptz AS in_use_until FROM hagane_import_oauth_hold(sqlc.arg(id)::uuid) AS h;
+
+-- name: SetImportOauth :exec
+SELECT hagane_import_oauth_set(sqlc.arg(id)::uuid, sqlc.narg(sealed)::text, sqlc.arg(in_use)::timestamptz, sqlc.narg(err)::text,
+  sqlc.arg(now)::timestamptz);
 
 -- name: OrgImportConnections :many
 SELECT c.id::uuid AS id, c.name::text AS name, c.kind::text AS kind, c.host::text AS host, c.account::text AS account,
