@@ -289,8 +289,8 @@ Two parts, each landing on its own. Migrations 00206 and 00207; CH5 takes 00208â
 - **Muting:** `conversation_members.muted`, set by `PUT /conversations/{id}/mute`, stops a conversation's entries and mail, except mentions by name.
 - **Reading is reading.** Moving your read marker past the message that made an entry marks it read, and drops its mail. Marking it read in the inbox doesn't move the marker.
 - **Email:** reasons `direct` and `channel` join the preferences, and `mention` and `direct` are on by default. Mail waits for your quiet period (`chat_user_settings.email_delay`, 2 minutes by default, at most an hour) and is dropped if read meanwhile.
-  - Direct conversations' and private channels' mail is always `link`.
-  - Open channels follow their org's setting, and threads follow their issue's.
+  - Direct conversations' mail is always `link`, since no org owns them.
+  - Channels, open or private, follow their org's setting, and threads follow their issue's.
 - **API and SPA:** `Notification` gains `subject` (`issue` or `conversation`), `conversationId`, `conversationKind`, `conversationName` and `messageId`, and the issue's fields become optional.
   - `GET /conversations/{id}/mentionable` completes `@` in the composer.
   - The inbox lists chat entries, which open the conversation at the message.
@@ -302,12 +302,12 @@ Two parts, each landing on its own. Migrations 00206 and 00207; CH5 takes 00208â
 - **`access` announcements:** being added to an org, a team or a repo, or given an agent's management, makes an entry with reason `access`. These are new subjects, with a column each, written by the functions that grant access.
 - **Actions in place** (accept and decline an invitation, open the review): links and the same audited calls as the API's.
 
-### Decisions to confirm
+### Decided (Dan, 2026-12-26)
 
-1. **`@here` without presence:** it tells the inbox but sends no mail, as the "who's around" version of `@channel`.
-2. **Channel mentions over the limit are refused,** rather than posted without telling anyone.
-3. **Mail for private channels is `link` only,** as for direct conversations and confidential issues.
-4. **Reading in chat marks the inbox entry read.**
+1. **`@here`** tells the inbox but sends no mail. `@channel` also mails, per each person's settings.
+2. **Channel mentions over the limit are refused** with 422 `channel_mention`, rather than posted without telling anyone.
+3. **Private channels' mail follows the org's setting,** as open channels' does. Only direct conversations' mail is always `link`.
+4. **Reading in chat marks the inbox entry read,** and drops its mail.
 
 ## Decided after review (Dan, 2026-12-25)
 
