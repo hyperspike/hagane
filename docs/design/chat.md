@@ -264,6 +264,51 @@ Retention, the expiry worker, legal holds and purges (00186). The export half wa
 - **Expiry and holds:** unlinked ones expire after a day, as comments' do, unless a hold keeps the conversation (CH6's `hagane_chat_conversation_held`) or their uploader. A deleted message unlinks its attachments unless a hold keeps the conversation, as CH6 built.
 - **The SPA:** the composer attaches by a button, pasting or dropping, in threads (to the repo) and in channels and direct conversations (to the conversation).
 
+## CH4 plan (2026-12-26)
+
+Two parts, each landing on its own. Migrations 00206 and 00207; CH5 takes 00208–00209.
+
+### What's there today
+
+- **The inbox** (00103) is one row per person and issue, keyed `(principal_id, issue_id)`. A worker follows the events outbox and calls `hagane_notify`, which works out who is told and checks `hagane_reads_thread` for each person.
+- **Email** (00107) queues a row per notification its reader wants mailed, keyed by issue too, and `hagane_email_take` reads the text only when it may be sent.
+- **Chat writes no events,** so nothing in chat reaches the inbox, and chat has no mentions at all yet.
+
+### Part one (00206): chat in the inbox and email
+
+- **Subjects.** `notifications`, `email_queue` and `email_unsubscribes` gain `conversation_id` beside `issue_id`. Exactly one is set, and each keeps its cascade. The key becomes `(principal_id, subject)`, with `subject` a stored `coalesce(issue_id, conversation_id)`. The API's `id` stays the subject's id, so an issue's entry keeps its id and existing clients still mark it. Later subjects, such as a token decision or an `access` announcement, add a column the same way.
+- **A thread's messages are its issue's.** A message in a thread on an issue or pull request is told on the issue's entry, with part `chat` and the message's id, by the comment rules: mentions, `participating` (who wrote in the thread or commented), `subscribed` and `watching`. Muting the issue mutes its thread.
+- **Channels and direct conversations are their own subjects,** with the reasons:
+  - `mention`: named in a message, if they can read the conversation. Mentioning gives no access, so naming someone outside a private channel tells no one.
+  - `direct`: any message in a direct conversation you're in, from someone you haven't blocked.
+  - `channel`: `@channel` or `@here` in a channel you're in.
+  - Ordinary channel traffic is no entry: it's an unread count in the chat list.
+- **How it gets there.** A trigger on `chat_messages` queues the message id (`chat_notify_queue`) on a post, and on an edit that changes the body. The notifications worker drains it after the outbox, woken by the same `hagane_wake` signal. An edit tells only whom it newly names, from its edit history. Posting stays fast, and a mention of 50 people doesn't hold the writer's transaction.
+- **Channel mentions:** in a channel of more than 50 members only a channel admin may use them, and an agent never may. A message that breaks this is refused, 422 `channel_mention`, so its author knows rather than finding out nobody was told.
+- **Agents' messages:** at most 20 mentions, no team mentions and no channel mentions, as in comments.
+- **Muting:** `conversation_members.muted`, set by `PUT /conversations/{id}/mute`, stops a conversation's entries and mail, except mentions by name.
+- **Reading is reading.** Moving your read marker past the message that made an entry marks it read, and drops its mail. Marking it read in the inbox doesn't move the marker.
+- **Email:** reasons `direct` and `channel` join the preferences, and `mention` and `direct` are on by default. Mail waits for your quiet period (`chat_user_settings.email_delay`, 2 minutes by default, at most an hour) and is dropped if read meanwhile.
+  - Direct conversations' and private channels' mail is always `link`.
+  - Open channels follow their org's setting, and threads follow their issue's.
+- **API and SPA:** `Notification` gains `subject` (`issue` or `conversation`), `conversationId`, `conversationKind`, `conversationName` and `messageId`, and the issue's fields become optional.
+  - `GET /conversations/{id}/mentionable` completes `@` in the composer.
+  - The inbox lists chat entries, which open the conversation at the message.
+
+### Part two (00207): routing, your Hagane conversation, and `access`
+
+- **Routing:** per reason, to the inbox (always), email and chat, in `chat_user_settings.routes`. Email's reasons move into it.
+- **Your Hagane conversation:** a `direct` conversation of kind `hagane`, one per person, at the top of the chat list. Its messages are a view of your inbox entries whose reason you routed to chat, read live, so it keeps nothing and adds nothing to retention or holds. Marking read or done there marks the entry.
+- **`access` announcements:** being added to an org, a team or a repo, or given an agent's management, makes an entry with reason `access`. These are new subjects, with a column each, written by the functions that grant access.
+- **Actions in place** (accept and decline an invitation, open the review): links and the same audited calls as the API's.
+
+### Decisions to confirm
+
+1. **`@here` without presence:** it tells the inbox but sends no mail, as the "who's around" version of `@channel`.
+2. **Channel mentions over the limit are refused,** rather than posted without telling anyone.
+3. **Mail for private channels is `link` only,** as for direct conversations and confidential issues.
+4. **Reading in chat marks the inbox entry read.**
+
 ## Decided after review (Dan, 2026-12-25)
 
 1. **Enterprise owners and direct conversations:** export only, for a legal hold, with a reason, audited. Nobody reads direct conversations in the app who isn't in them.
