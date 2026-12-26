@@ -16,6 +16,10 @@ services:
       - -c
       - archive_timeout=10s
     volumes: ["pg-data:/var/lib/postgresql", "archive:/archive"]
+    # Over TCP: the image's first-start server answers on its socket only,
+    # and is restarted before it serves.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
 
   hagane:
     command:

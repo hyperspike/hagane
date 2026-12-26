@@ -60,7 +60,16 @@ main() {
 	[ "$(dc ps -a seed --format '{{.ExitCode}}')" = 0 ] || fail "the seed failed: $(dc logs seed | tail -20)"
 	until [ "$(status GET /repos/acme/widgets)" = 200 ]; do sleep 2; done
 	say "a base backup, before anything the drill writes"
-	dc exec -T -u postgres postgres pg_basebackup -D /archive/base -X none -c fast
+	# pg_basebackup can't: it sends the files as tar, and pgGraph's names
+	# are too long for tar. So the low-level API, as WAL-G and pgBackRest
+	# use it: start, copy the files, stop, and keep its label.
+	dc exec -T -u postgres postgres sh -c "psql -v ON_ERROR_STOP=1 -tAq <<'SQL'
+SELECT pg_backup_start('drill', true);
+\\! cp -a $PGDATA /archive/base 2>/dev/null; rm -rf /archive/base/pg_wal/* /archive/base/postmaster.pid
+\\o /archive/base/backup_label
+SELECT labelfile FROM pg_backup_stop(true);
+SQL"
+	dc exec -T postgres test -s /archive/base/backup_label -a -f /archive/base/PG_VERSION || fail "no base backup"
 
 	say "1. the first probes"
 	att=$(curl -fsS -X POST -H 'Authorization: Bearer tok-alice' -H 'Content-Type: application/octet-stream' \

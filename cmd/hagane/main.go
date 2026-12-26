@@ -1351,7 +1351,9 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 	if g, ok := git.(*gitdb.Git); ok {
 		prov.SetHistory(g) // commit rules read the repo's history through gitdb's public API
 	}
-	prov.SetLFS(srv)
+	if srv != nil { // nil in restore reconcile, which serves no LFS
+		prov.SetLFS(srv)
+	}
 	// Spans continuing gitdb's traces, and gitdb's calls counted.
 	opts = append(opts, grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.ChainUnaryInterceptor(metrics.UnaryServer), grpc.ChainStreamInterceptor(metrics.StreamServer))
@@ -1366,7 +1368,18 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 		}
 	}()
 	slog.Info("authz provider and policy hook listening", "addr", l, "forge", forge, "policy_hook", hook)
-	return func() { cancel(); gs.GracefulStop() }, nil
+	return func() {
+		cancel()
+		// gitdb's routers keep streams open: wait a little for calls in
+		// flight, then close them.
+		done := make(chan struct{})
+		go func() { gs.GracefulStop(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			gs.Stop()
+		}
+	}, nil
 }
 
 func syncUsers(ctx context.Context) error {

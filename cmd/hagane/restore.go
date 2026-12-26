@@ -171,7 +171,17 @@ func reconcileCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		defer g.Close()
 		o.Git = gitdb.Restore{G: g}
+		// gitdb asks Hagane about every request, and no server runs during
+		// a restore, so reconcile answers it while it works.
+		if l := os.Getenv("HAGANE_AUTHZ_LISTEN"); l != "" {
+			stop, err := serveAuthz(ctx, pool, l, g, nil)
+			if err != nil {
+				return err
+			}
+			defer stop()
+		}
 	}
 	blobs, err := blobstore.FromEnv(ctx)
 	if err != nil {

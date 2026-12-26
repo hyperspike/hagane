@@ -3,6 +3,7 @@ package gitdb
 import (
 	"context"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -84,8 +85,12 @@ func (r Restore) Refs(ctx context.Context, id int64, prefix string) (map[string]
 	refs := map[string]string{}
 	token := ""
 	for {
-		out, err := r.G.c.Ref.ListRefs(ctx, &gitv1.ListRefsRequest{Header: &gitv1.ReadHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}}},
-			Prefixes: []string{prefix}, Page: &gitv1.Page{Size: 1000, Token: token}})
+		var out *gitv1.ListRefsResponse
+		err := whileStarting(ctx, func() (err error) {
+			out, err = r.G.c.Ref.ListRefs(ctx, &gitv1.ListRefsRequest{Header: &gitv1.ReadHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}}},
+				Prefixes: []string{prefix}, Page: &gitv1.Page{Size: 1000, Token: token}})
+			return err
+		})
 		if err != nil {
 			return nil, statusError(err)
 		}
@@ -100,8 +105,11 @@ func (r Restore) Refs(ctx context.Context, id int64, prefix string) (map[string]
 
 // HasCommit implements restore.Gitdb.
 func (r Restore) HasCommit(ctx context.Context, id int64, sha string) (bool, error) {
-	_, err := r.G.c.Commit.GetCommit(ctx, &gitv1.GetCommitRequest{Header: &gitv1.ReadHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}}},
-		Revision: sha})
+	err := whileStarting(ctx, func() error {
+		_, err := r.G.c.Commit.GetCommit(ctx, &gitv1.GetCommitRequest{Header: &gitv1.ReadHeader{Repository: &gitv1.Repository{Repo: &gitv1.Repository_Id{Id: id}}},
+			Revision: sha})
+		return err
+	})
 	switch status.Code(err) {
 	case codes.OK:
 		return true, nil
@@ -127,3 +135,24 @@ func (r Restore) EraseUser(ctx context.Context, id int64) error { return r.G.Era
 func (r Restore) EraseOrg(ctx context.Context, org string) error { return r.G.EraseOrg(ctx, org) }
 
 var _ restore.Gitdb = Restore{}
+
+// startWait is how long whileStarting retries.
+var startWait = 2 * time.Minute
+
+// whileStarting calls f again while gitdb answers Unavailable, for up to
+// startWait: during a restore, gitdb's router reconnects to the authz
+// provider reconcile has just started, and refuses reads until it has.
+func whileStarting(ctx context.Context, f func() error) error {
+	deadline := time.Now().Add(startWait)
+	for wait := 250 * time.Millisecond; ; wait = min(2*wait, 5*time.Second) {
+		err := f()
+		if status.Code(err) != codes.Unavailable || time.Now().Add(wait).After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+	}
+}

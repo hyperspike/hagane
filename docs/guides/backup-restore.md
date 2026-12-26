@@ -7,7 +7,7 @@ Hagane keeps its data in four PostgreSQL databases: its own, the security signal
 **PostgreSQL backups, for each of the four databases.** Hagane doesn't take them; WAL-G (gitdb's choice) or pgBackRest does. For each database's cluster:
 
 - `archive_mode = on`, an `archive_command` that ships WAL to your bucket, and `archive_timeout = 60s`, so a quiet database's WAL still reaches the bucket within a minute;
-- a base backup at least nightly, kept for longer than `HAGANE_BACKUP_WINDOW`;
+- a base backup at least nightly, kept for longer than `HAGANE_BACKUP_WINDOW`. `pg_basebackup` can't take one of the code graph's cluster: it sends files as tar, and pgGraph's file names are longer than tar allows. WAL-G and pgBackRest copy the files themselves (`pg_backup_start`, then `pg_backup_stop`), which works;
 - gitdb's own repo bundles, as gitdb's `docs/ops/backup-restore.md` says.
 
 When Hagane's three databases share one cluster (the default: `hagane_signals` sits beside Hagane's database, and a small install puts the graph's there too), that cluster's one WAL archive covers all three.

@@ -152,6 +152,7 @@ func seeded(t *testing.T) *pgtest.DB {
 // Valkey with it; a dry run changes nothing, and the gate refuses the
 // restored database until reconcile has run.
 func TestSaveTailAndReconcile(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	slot := now.Add(-time.Hour).Truncate(time.Hour)
 	cut := backup.Name(slot)
@@ -383,6 +384,7 @@ func audit(t *testing.T, d *pgtest.DB, at time.Time, event, resource string, org
 // chain verifies through its system.restore record, which takes the seq
 // past the tail and the anchors. Reconcile run again changes nothing more.
 func TestSecurityAfterRestore(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	slot := now.Add(-time.Hour).Truncate(time.Hour)
 	cut := backup.Name(slot)
@@ -534,6 +536,7 @@ func TestSecurityAfterRestore(t *testing.T) {
 // With no tail, the restore goes ahead (as decided): counters jump by the
 // gap, and the restore record says no tail was saved.
 func TestRestoreWithoutTail(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	cut := backup.Name(now.Add(-time.Hour).Truncate(time.Hour))
 	d := seeded(t)
