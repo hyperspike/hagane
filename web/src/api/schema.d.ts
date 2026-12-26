@@ -19577,9 +19577,9 @@ export interface components {
          */
         IdpKind: "oidc" | "entra" | "saml";
         /** @enum {string} */
-        ImportSourceKind: "github" | "gitlab";
+        ImportSourceKind: "github" | "gitlab" | "gitea" | "forgejo";
         /**
-         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
+         * @description app is a GitHub App, which acts as itself with read permissions; token is a person's access token, or on GitLab a group's (its bot's); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). Gitea and Forgejo take a person's token alone, with read:repository, read:issue and read:user. GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.
          * @enum {string}
          */
         ImportAuth: "app" | "token" | "oauth";
@@ -19672,7 +19672,7 @@ export interface components {
         CreateImportConnection: {
             name: string;
             kind?: components["schemas"]["ImportSourceKind"];
-            /** @description An https address; https://github.com by default, or https://gitlab.com for kind gitlab. */
+            /** @description An https address; https://github.com by default, or https://gitlab.com for kind gitlab. Kinds gitea and forgejo have no default. */
             host?: string;
             auth: components["schemas"]["ImportAuth"];
             /**

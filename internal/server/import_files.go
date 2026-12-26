@@ -50,6 +50,16 @@ func (j *importJob) lfsSource(ctx context.Context) (lfsSource, error) {
 				return c.LFSLinks(ctx, p.FullPath, fs)
 			}}, nil
 	}
+	if giteaKind(j.c.Kind) {
+		c, r, err := j.gitea(ctx)
+		if err != nil {
+			return lfsSource{}, err
+		}
+		return lfsSource{forge: c.Forge, get: c.LFSGet,
+			links: func(ctx context.Context, fs []importer.LFSObject) ([]importer.LFSLink, error) {
+				return c.LFSLinks(ctx, r.FullName, fs)
+			}}, nil
+	}
 	c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "metadata": "read"})
 	if err != nil {
 		return lfsSource{}, err

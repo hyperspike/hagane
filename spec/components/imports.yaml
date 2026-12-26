@@ -1,12 +1,12 @@
 ImportSourceKind:
   type: string
-  enum: [github, gitlab]
-  x-enum-varnames: [ImportSourceGithub, ImportSourceGitlab]
+  enum: [github, gitlab, gitea, forgejo]
+  x-enum-varnames: [ImportSourceGithub, ImportSourceGitlab, ImportSourceGitea, ImportSourceForgejo]
 ImportAuth:
   type: string
   enum: [app, token, oauth]
   x-enum-varnames: [ImportAuthApp, ImportAuthToken, ImportAuthOauth]
-  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token, or on GitLab a group''s (its bot''s); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.'
+  description: 'app is a GitHub App, which acts as itself with read permissions; token is a person''s access token, or on GitLab a group''s (its bot''s); oauth is a GitLab OAuth application, acting as whoever authorized it (startGitlabOauth). Gitea and Forgejo take a person''s token alone, with read:repository, read:issue and read:user. GitLab needs read_api and read_repository, and a role of Planner or above for confidential issues and internal notes.'
 ImportConnection:
   type: object
   required: [id, name, kind, host, auth, account, orgs, created_at, checked_at, problem, in_use]
@@ -37,7 +37,7 @@ CreateImportConnection:
   properties:
     name: {type: string, minLength: 1, maxLength: 100}
     kind: {$ref: '../openapi.yaml#/components/schemas/ImportSourceKind'}
-    host: {type: string, maxLength: 300, description: 'An https address; https://github.com by default, or https://gitlab.com for kind gitlab.'}
+    host: {type: string, maxLength: 300, description: 'An https address; https://github.com by default, or https://gitlab.com for kind gitlab. Kinds gitea and forgejo have no default.'}
     auth: {$ref: '../openapi.yaml#/components/schemas/ImportAuth'}
     app_id: {type: integer, format: int64, minimum: 1, description: 'For auth app: an App that exists already.'}
     private_key: {type: string, writeOnly: true, maxLength: 20000, description: 'For auth app: its private key, in PEM form.'}

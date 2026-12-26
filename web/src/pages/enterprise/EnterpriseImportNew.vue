@@ -2,6 +2,7 @@
 // Enterprise settings › Imports › connect a forge. GitHub: register an
 // App there, so that no secret is ever pasted; or connect an App or a token
 // that exists already. GitLab: a group's or a person's access token.
+// Gitea and Forgejo: a person's token, on a server whose address is given.
 import { computed, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -14,7 +15,15 @@ import { failure } from "@/lib/mutate";
 const { slug, can } = useEnterprise();
 const router = useRouter();
 const write = computed(() => can("enterprise.imports.write"));
-const kind = ref<"github" | "gitlab">("github");
+const kind = ref<"github" | "gitlab" | "gitea" | "forgejo">("github");
+const forges = {
+  github: "GitHub",
+  gitlab: "GitLab",
+  gitea: "Gitea",
+  forgejo: "Forgejo",
+};
+// Gitea and Forgejo have no address by default.
+const own = computed(() => kind.value === "gitea" || kind.value === "forgejo");
 const way = ref<"register" | "app" | "token">("register");
 const glWay = ref<"oauth" | "token">("oauth");
 const form = reactive({
@@ -29,13 +38,19 @@ const form = reactive({
 });
 const busy = ref(false);
 const error = ref("");
-const forge = computed(() => (kind.value === "gitlab" ? "GitLab" : "GitHub"));
+const forge = computed(() => forges[kind.value]);
 const host = computed(
   () =>
     form.host.trim() ||
-    (kind.value === "gitlab" ? "https://gitlab.com" : "https://github.com"),
+    (own.value
+      ? ""
+      : kind.value === "gitlab"
+        ? "https://gitlab.com"
+        : "https://github.com"),
 );
-const how = computed(() => (kind.value === "gitlab" ? glWay.value : way.value));
+const how = computed(() =>
+  own.value ? "token" : kind.value === "gitlab" ? glWay.value : way.value,
+);
 // What the OAuth application on GitLab must be given.
 const redirect = computed(
   () =>
@@ -164,6 +179,16 @@ async function readKey(e: Event) {
               ><strong>GitLab</strong>gitlab.com or your own GitLab.</span
             ></label
           >
+          <label class="choice"
+            ><input v-model="kind" type="radio" value="forgejo" />
+            <span
+              ><strong>Forgejo</strong>Codeberg, or your own Forgejo.</span
+            ></label
+          >
+          <label class="choice"
+            ><input v-model="kind" type="radio" value="gitea" />
+            <span><strong>Gitea</strong>Your own Gitea.</span></label
+          >
         </fieldset>
         <fieldset v-if="kind === 'gitlab'" class="plain ways">
           <legend class="sr-only">How to connect</legend>
@@ -216,7 +241,8 @@ async function readKey(e: Event) {
             maxlength="300"
             autocomplete="off"
             spellcheck="false"
-            :placeholder="host"
+            :required="own"
+            :placeholder="host || 'https://git.example.com'"
           />
           <p
             v-if="how === 'register' && !canRegister(host)"
@@ -339,6 +365,11 @@ async function readKey(e: Event) {
             read_repository, and the Planner role or above in each project, so
             that GitLab shows its confidential issues and internal notes. It is
             stored encrypted, and never shown again.
+          </p>
+          <p v-else-if="own" class="help small secondary">
+            A person's access token, made in their settings under Applications,
+            with read access to repository, issue and user. It reads what they
+            can. It is stored encrypted, and never shown again.
           </p>
           <p v-else class="help small secondary">
             Fine-grained, with read access to contents, issues, metadata and

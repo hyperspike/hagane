@@ -228,6 +228,9 @@ func (s *Server) CreateImportConnection(ctx context.Context, req api.CreateImpor
 	if b.Kind == api.ImportSourceGitlab {
 		return s.createGitlabConnection(ctx, eid, b)
 	}
+	if giteaKind(string(b.Kind)) {
+		return s.createGiteaConnection(ctx, eid, b)
+	}
 	host, auth, secret := b.Host, string(b.Auth), b.Token
 	if host == "" {
 		host = githubHost
@@ -360,6 +363,12 @@ func (s *Server) TestImportConnection(ctx context.Context, req api.TestImportCon
 			return nil, apiLater(err)
 		}
 		who, err = tryGitlab(ctx, gc)
+	} else if giteaKind(use[0].Kind) {
+		gc, err := s.openGitea(ctx, conn.Id, use[0].Kind, use[0].Host, use[0].Secret)
+		if err != nil {
+			return nil, err
+		}
+		who, err = tryGitea(ctx, gc)
 	} else {
 		if c, err = s.openSource(ctx, conn.Id, use[0].Host, use[0].Auth, use[0].AppID, use[0].Secret); err != nil {
 			return nil, err
@@ -531,6 +540,9 @@ func (s *Server) ListImportSources(ctx context.Context, req api.ListImportSource
 		if n, err := fmt.Sscanf(v, "%d:%d", &at, &page); err != nil || n != 2 || at < 0 || page < 1 {
 			return nil, invalid("cursor", "not a cursor of this list")
 		}
+	}
+	if giteaKind(use[0].Kind) {
+		return s.giteaSources(ctx, req.ConnectionId, use[0].Kind, use[0].Host, use[0].Secret, string(req.Params.Cursor))
 	}
 	if use[0].Kind == "gitlab" {
 		return s.gitlabSources(ctx, req.ConnectionId, use[0].Host, use[0].Auth, use[0].Secret, string(req.Params.Cursor))

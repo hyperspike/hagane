@@ -18,6 +18,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/importer"
 	"github.com/hyperspike/hagane/internal/importer/github"
+	"github.com/hyperspike/hagane/internal/importer/gitea"
 	"github.com/hyperspike/hagane/internal/importer/gitlab"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store"
@@ -324,6 +325,9 @@ func (j *importJob) plan(ctx context.Context) error {
 	if j.c.Kind == "gitlab" {
 		return j.planGitlab(ctx)
 	}
+	if giteaKind(j.c.Kind) {
+		return j.planGitea(ctx)
+	}
 	c, r, _, err := j.source(ctx, map[string]string{"contents": "read", "issues": "read", "metadata": "read", "pull_requests": "read"})
 	if err != nil {
 		return err
@@ -480,6 +484,9 @@ func (j *importJob) makeRepo(ctx context.Context) error {
 func (j *importJob) fetch(ctx context.Context) error {
 	if j.c.Kind == "gitlab" {
 		return j.fetchGitlab(ctx)
+	}
+	if giteaKind(j.c.Kind) {
+		return j.fetchGitea(ctx)
 	}
 	c, r, tok, err := j.source(ctx, map[string]string{"contents": "read"})
 	if err != nil {
@@ -724,6 +731,11 @@ func (s *Server) checkConnection(ctx context.Context) (bool, error) {
 		var c *gitlab.Client
 		if c, _, err = s.openGitlab(ctx, d.ID, d.Host, d.Auth, d.Secret, 0); err == nil {
 			who, err = tryGitlab(ctx, c)
+		}
+	} else if giteaKind(d.Kind) {
+		var c *gitea.Client
+		if c, err = s.openGitea(ctx, d.ID, d.Kind, d.Host, d.Secret); err == nil {
+			who, err = tryGitea(ctx, c)
 		}
 	} else {
 		var c *github.Client

@@ -340,6 +340,17 @@ func (j *importJob) moveGitlabHeads(ctx context.Context, key RepoKey) error {
 // tryConnection signs in with a new secret for a connection of kind, and
 // says as whom, or why not as a 400.
 func (s *Server) tryConnection(ctx context.Context, kind, host, auth string, appID int64, secret string) (sourceAccount, error) {
+	if giteaKind(kind) {
+		c, err := s.giteaClient(kind, host, secret)
+		if err != nil {
+			return sourceAccount{}, invalid("host", err.Error())
+		}
+		who, err := tryGitea(ctx, c)
+		if err != nil {
+			return who, invalid("token", sourceError(err))
+		}
+		return who, nil
+	}
 	if kind == "gitlab" {
 		c, err := s.gitlabClient(host, secret)
 		if err != nil {

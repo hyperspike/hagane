@@ -49,6 +49,13 @@ func merge(a, b []edit) []edit {
 // here gives another repo's name here, when it comes over too, or "":
 // its issues keep their numbers, so they are named here and not there.
 func Localize(body string, h Host, repo string, here func(string) string) string {
+	return LocalizeAt(body, h.web, repo, here)
+}
+
+// LocalizeAt is Localize for a forge at web that names things as GitHub
+// does: Gitea's and Forgejo's.
+func LocalizeAt(body, web, repo string, here func(string) string) string {
+	h := Host{web: web}
 	body = strings.ReplaceAll(body, "\x00", "")
 	f := refs.MarkdownAll(body, h.web)
 	var rs, ms []edit

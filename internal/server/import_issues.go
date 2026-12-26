@@ -187,6 +187,9 @@ func (j *importJob) issueSource(ctx context.Context) (*issueJob, error) {
 		}
 		return &issueJob{importJob: j, src: g, noIssues: g.noIssues}, nil
 	}
+	if giteaKind(j.c.Kind) {
+		return j.giteaSource(ctx)
+	}
 	c, r, _, err := j.source(ctx, map[string]string{"issues": "read", "metadata": "read", "pull_requests": "read"})
 	if err != nil {
 		return nil, err

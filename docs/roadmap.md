@@ -18,7 +18,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 |---|---|---|---|---|
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
-| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Done (00131, 00194): token connections, plan, fetch with merge request heads, issues, merge requests, internal notes as confidential comments, LFS, and the SPA. Tested only against a fake GitLab. Left: OAuth, epics' numbers |
+| 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Done (00131, 00194): token connections, plan, fetch with merge request heads, issues, merge requests, internal notes as confidential comments, LFS, and the SPA. OAuth applications (00202) and a group's epics in a chosen repo (00203). Tested only against a fake GitLab. Left: epics' comments, `&N` references |
 | 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
@@ -91,7 +91,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | M5: GitLab | M | Done (#2) |
-| M6: Gitea and Forgejo | S | After M5 |
+| M6: Gitea and Forgejo | S | Built (00205): token connections, numbers kept, reviews and threads, timelines, reactions, dependencies, LFS; a fake server only |
 | Bitbucket | M | When a customer asks |
 | Releases and wikis in imports | S each | Later; wikis need the wiki first |
 
@@ -157,6 +157,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | The workflow run page | Tests only; not looked at in a browser |
 | LFS files on Garage, Ceph and the cloud stores, and direct S3 transfers (00127) on AWS | MinIO and a directory only |
 | The GitHub App flow and an import from a real GitHub org | A fake server only |
+| Imports from a real GitLab (token, OAuth, epics), Gitea or Forgejo | Fake servers only |
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
 | Repo templates and language stats against gitdb | The fake gitdb only |
 | Following a job's log while a real runner writes it | A test runner over the API |
