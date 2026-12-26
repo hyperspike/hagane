@@ -31,6 +31,9 @@ TEST_DSN := postgres://postgres:test@127.0.0.1:$(TEST_PG_PORT)/postgres?sslmode=
 # waiting its turn. TEST_LOCK= runs without it.
 TEST_LOCK ?= $(HOME)/.cache/hagane-test.lock
 LOCK := $(if $(shell command -v flock 2>/dev/null),flock,lockf -k)
+# On a Mac, keep it awake while the tests run: asleep, they stop, and the
+# run takes the sleep's length longer (go test's timeout doesn't count it).
+AWAKE := $(if $(shell command -v caffeinate 2>/dev/null),caffeinate -i)
 # Packages built and tested at once, and tests at once in each package.
 TEST_P ?= 4
 TEST_PARALLEL ?= 4
@@ -83,7 +86,7 @@ check-generated: generate ## Fail if generated files differ from what is committ
 test: test-db ## Run the tests (TEST_PKGS, default ./...) on make test-db, one make test on the machine at a time; runners from make runners.
 	$(if $(TEST_LOCK),@mkdir -p $(dir $(TEST_LOCK)))
 	$(if $(TEST_LOCK),@echo "make test: waiting for any other make test on this machine ($(TEST_LOCK))")
-	$(if $(TEST_LOCK),$(LOCK) $(TEST_LOCK)) env HAGANE_TEST_DATABASE_URL='$(TEST_DSN)' HAGANE_TEST_REQUIRE_PG=1 $(RUNNER_ENV) \
+	$(AWAKE) $(if $(TEST_LOCK),$(LOCK) $(TEST_LOCK)) env HAGANE_TEST_DATABASE_URL='$(TEST_DSN)' HAGANE_TEST_REQUIRE_PG=1 $(RUNNER_ENV) \
 		go test $(TEST_FLAGS) $(TEST_ARGS) $(TEST_PKGS)
 
 .PHONY: test-db
