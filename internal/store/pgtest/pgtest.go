@@ -139,6 +139,9 @@ func Start(ctx context.Context) (_ *Server, err error) {
 	if err == nil {
 		err = store.SyncScopes(ctx, tpool, specmeta.Scopes)
 	}
+	if err == nil {
+		err = trackPermInputs(ctx, tpool)
+	}
 	tpool.Close()
 	if err != nil {
 		return nil, err
@@ -231,6 +234,9 @@ type DB struct {
 	Super *pgxpool.Pool
 	// App is a pool as hagane_app, as the server connects.
 	App *pgxpool.Pool
+
+	permMu   sync.Mutex
+	permSeen int64 // pgtest.perm_inputs when the perms checks last ran; -1 never
 }
 
 // NewDB clones the template into a new database, dropped when the test ends.
@@ -241,7 +247,7 @@ func (s *Server) NewDB(t testing.TB) *DB {
 	if _, err := s.admin.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", name, s.template)); err != nil {
 		t.Fatalf("pgtest: create database: %v", err)
 	}
-	db := &DB{Name: name, server: s}
+	db := &DB{Name: name, server: s, permSeen: -1}
 	db.Super = db.pool(t, "")
 	db.App = db.pool(t, "hagane_app")
 	t.Cleanup(func() {
@@ -339,6 +345,104 @@ var projectPermsCheck = strings.NewReplacer("hagane_effective_repos_perms", "hag
 	"hagane_effective_repo_perms", "hagane_effective_project_perms", "repo_id", "project_id", "FROM repos", "FROM projects",
 	"CROSS JOIN repos", "CROSS JOIN projects").Replace(repoPermsCheck)
 
+// CheckPermsSetsIfChanged is CheckRepoPermsSet and CheckProjectPermsSet,
+// unless nothing they read has been written since they last ran on this
+// database: the same inputs give the same answers, so the checks would
+// only repeat themselves. The server's harness calls it after every write;
+// most writes (comments, audit records, runs) touch none of the inputs.
+// The checks as a test ends always run.
+func (db *DB) CheckPermsSetsIfChanged(t testing.TB) {
+	t.Helper()
+	db.permMu.Lock()
+	defer db.permMu.Unlock()
+	n := db.permInputs(t)
+	if n == db.permSeen {
+		return
+	}
+	// A write after the read above moves the counter again, so the next
+	// call checks the state it made.
+	db.permSeen = n
+	db.CheckRepoPermsSet(t)
+	db.CheckProjectPermsSet(t)
+}
+
+func (db *DB) permInputs(t testing.TB) int64 {
+	t.Helper()
+	var n int64
+	if err := db.Super.QueryRow(context.Background(),
+		`SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM pgtest.perm_inputs`).Scan(&n); err != nil {
+		t.Fatalf("pgtest: perms inputs: %v", err)
+	}
+	return n
+}
+
+// permRoots are the functions the perms checks compare. Every table they
+// read, directly, through the functions they call or through a view, gets
+// a trigger that counts writes (trackPermInputs), and so do the tables the
+// checks read themselves.
+var permRoots = []string{"hagane_effective_repo_perms", "hagane_effective_repos_perms",
+	"hagane_effective_project_perms", "hagane_effective_projects_perms"}
+
+var permCheckTables = []string{"credentials", "principals", "repos", "projects", "job_tasks"}
+
+// trackPermInputs counts, in pgtest.perm_inputs, every statement that writes
+// a table the perms checks depend on, in the template and so in every
+// database cloned from it. It lives in a schema of its own, apart from
+// Hagane's. A table found by name in a function's text that the function
+// doesn't really read only costs a check that needn't run.
+func trackPermInputs(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, `
+CREATE SCHEMA pgtest;
+CREATE SEQUENCE pgtest.perm_inputs;
+CREATE FUNCTION pgtest.bump_perm_inputs() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  -- The checks' own passes write in transactions they roll back.
+  IF current_setting('pgtest.checking', true) IS DISTINCT FROM 'on' THEN
+    PERFORM nextval('pgtest.perm_inputs');
+  END IF;
+  RETURN NULL;
+END $$;`); err != nil {
+		return fmt.Errorf("track perms inputs: %w", err)
+	}
+	rows, err := pool.Query(ctx, `
+WITH RECURSIVE fn(oid) AS (
+  SELECT oid FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = ANY($1)
+  UNION
+  SELECT p.oid FROM fn JOIN pg_proc s ON s.oid = fn.oid
+  JOIN pg_proc p ON p.pronamespace = 'public'::regnamespace AND s.prosrc ~ ('\m' || p.proname || '\M')
+),
+src AS (SELECT string_agg(prosrc, ' ') AS s FROM fn JOIN pg_proc USING (oid)),
+named AS (
+  SELECT c.oid FROM pg_class c, src WHERE c.relnamespace = 'public'::regnamespace
+    AND c.relkind IN ('r', 'p', 'v', 'm') AND (src.s ~ ('\m' || c.relname || '\M') OR c.relname = ANY($2))
+),
+rel(oid) AS (
+  SELECT oid FROM named
+  UNION
+  SELECT d.refobjid FROM rel JOIN pg_rewrite w ON w.ev_class = rel.oid
+  JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_class'::regclass
+)
+SELECT DISTINCT c.relname FROM rel JOIN pg_class c ON c.oid = rel.oid
+WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')`, permRoots, permCheckTables)
+	if err != nil {
+		return fmt.Errorf("track perms inputs: %w", err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("track perms inputs: %w", err)
+	}
+	if len(tables) < len(permCheckTables) {
+		return fmt.Errorf("track perms inputs: found only %v", tables)
+	}
+	for _, name := range tables {
+		if _, err := pool.Exec(ctx, "CREATE TRIGGER pgtest_perm_inputs AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON public."+
+			pgx.Identifier{name}.Sanitize()+" FOR EACH STATEMENT EXECUTE FUNCTION pgtest.bump_perm_inputs()"); err != nil {
+			return fmt.Errorf("track perms inputs: %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func (db *DB) checkPermsSet(t testing.TB, kind, check string) {
 	t.Helper()
 	ctx := context.Background()
@@ -350,6 +454,11 @@ func (db *DB) checkPermsSet(t testing.TB, kind, check string) {
 	} {
 		tx, err := db.Super.Begin(ctx)
 		if err != nil {
+			t.Errorf("pgtest: "+kind+" perms check: %v", err)
+			return
+		}
+		if _, err := tx.Exec(ctx, `SET LOCAL pgtest.checking = 'on'`); err != nil {
+			_ = tx.Rollback(ctx)
 			t.Errorf("pgtest: "+kind+" perms check: %v", err)
 			return
 		}

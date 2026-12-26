@@ -12,7 +12,8 @@ and `git add` scoped away from `.claude/` (stage explicit paths).
   - takes a machine-wide lock (`~/.cache/hagane-test.lock`), so only one
     `make test` runs at a time. While it waits it says so; let it wait.
     Concurrent full runs thrash the CPUs and Docker's memory, and each
-    takes longer than waiting its turn would;
+    takes longer than waiting its turn would. A run of a few named tests
+    (`-run`) adds little load: `TEST_LOCK=` runs it without waiting;
   - runs 4 packages at a time and 4 tests at a time in each
     (`TEST_P`, `TEST_PARALLEL`), with `-timeout 40m`;
   - sets `HAGANE_TEST_REQUIRE_PG=1`, so a missing database fails the run

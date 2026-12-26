@@ -43,13 +43,13 @@ func newHarness(t *testing.T) *harness {
 
 // checkPerms checks the set form of the permission function against the
 // per-repo one after every write, so each state a test passes through is
-// a case (pgtest.DB.CheckRepoPermsSet).
+// a case (pgtest.DB.CheckRepoPermsSet), unless the write left everything
+// the check reads as it was (pgtest.DB.CheckPermsSetsIfChanged).
 func checkPerms(t *testing.T, db *pgtest.DB, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			db.CheckRepoPermsSet(t)
-			db.CheckProjectPermsSet(t)
+			db.CheckPermsSetsIfChanged(t)
 		}
 	})
 }

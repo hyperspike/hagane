@@ -81,8 +81,8 @@ check-generated: generate ## Fail if generated files differ from what is committ
 
 .PHONY: test
 test: test-db ## Run the tests (TEST_PKGS, default ./...) on make test-db, one make test on the machine at a time; runners from make runners.
-	@mkdir -p $(dir $(TEST_LOCK))
-	@echo "make test: waiting for any other make test on this machine ($(TEST_LOCK))"
+	$(if $(TEST_LOCK),@mkdir -p $(dir $(TEST_LOCK)))
+	$(if $(TEST_LOCK),@echo "make test: waiting for any other make test on this machine ($(TEST_LOCK))")
 	$(if $(TEST_LOCK),$(LOCK) $(TEST_LOCK)) env HAGANE_TEST_DATABASE_URL='$(TEST_DSN)' HAGANE_TEST_REQUIRE_PG=1 $(RUNNER_ENV) \
 		go test $(TEST_FLAGS) $(TEST_ARGS) $(TEST_PKGS)
 
