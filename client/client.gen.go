@@ -15779,6 +15779,18 @@ type PreconditionFailedResponse = Problem
 // UnauthorizedResponse An error, as RFC 9457 problem details.
 type UnauthorizedResponse = Problem
 
+// CreateConversationAttachmentParams defines parameters for CreateConversationAttachment.
+type CreateConversationAttachmentParams struct {
+	// Name The file's name.
+	Name string `form:"name" json:"name"`
+}
+
+// GetConversationAttachmentParams defines parameters for GetConversationAttachment.
+type GetConversationAttachmentParams struct {
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
 // ListConversationMessagesParams defines parameters for ListConversationMessages.
 type ListConversationMessagesParams struct {
 	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
@@ -19031,6 +19043,26 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
 	UpdateConversation(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateConversationAttachmentWithBody Upload an attachment to a conversation
+	//
+	// Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+	// to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+	// the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+	// full. 503 not_configured without a blob store.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/attachments (the `CreateConversationAttachment` operationId).
+	CreateConversationAttachmentWithBody(ctx context.Context, conversationId ConversationIDParam, params *CreateConversationAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetConversationAttachment Download a conversation's attachment
+	//
+	// Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct
+	// conversation's /attachments/{id} is this. Served as getAttachment serves a repo's.
+	//
+	// Corresponds with GET /conversations/{conversation_id}/attachments/{attachment_id} (the `GetConversationAttachment` operationId).
+	GetConversationAttachment(ctx context.Context, conversationId ConversationIDParam, attachmentId openapi_types.UUID, params *GetConversationAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListConversationInvitations List a private channel's invitations
 	//
@@ -27063,6 +27095,46 @@ func (c *Client) UpdateConversationWithBody(ctx context.Context, conversationId 
 // Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
 func (c *Client) UpdateConversation(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateConversationRequest(c.Server, conversationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateConversationAttachmentWithBody Upload an attachment to a conversation
+//
+// Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+// to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+// the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+// full. 503 not_configured without a blob store.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/attachments (the `CreateConversationAttachment` operationId).
+func (c *Client) CreateConversationAttachmentWithBody(ctx context.Context, conversationId ConversationIDParam, params *CreateConversationAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateConversationAttachmentRequestWithBody(c.Server, conversationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConversationAttachment Download a conversation's attachment
+//
+// Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct
+// conversation's /attachments/{id} is this. Served as getAttachment serves a repo's.
+//
+// Corresponds with GET /conversations/{conversation_id}/attachments/{attachment_id} (the `GetConversationAttachment` operationId).
+func (c *Client) GetConversationAttachment(ctx context.Context, conversationId ConversationIDParam, attachmentId openapi_types.UUID, params *GetConversationAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConversationAttachmentRequest(c.Server, conversationId, attachmentId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -43918,6 +43990,121 @@ func NewUpdateConversationRequestWithBody(server string, conversationId Conversa
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateConversationAttachmentRequestWithBody constructs an http.Request for the CreateConversationAttachment method, with any body, and a specified content type
+func NewCreateConversationAttachmentRequestWithBody(server string, conversationId ConversationIDParam, params *CreateConversationAttachmentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/attachments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetConversationAttachmentRequest constructs an http.Request for the GetConversationAttachment method
+func NewGetConversationAttachmentRequest(server string, conversationId ConversationIDParam, attachmentId openapi_types.UUID, params *GetConversationAttachmentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "attachment_id", attachmentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/attachments/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -82960,6 +83147,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /conversations/{conversation_id} (the `UpdateConversation` operationId).
 	UpdateConversationWithResponse(ctx context.Context, conversationId ConversationIDParam, body UpdateConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateConversationResponse, error)
 
+	// CreateConversationAttachmentWithBodyWithResponse Upload an attachment to a conversation
+	//
+	// Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+	// to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+	// the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+	// full. 503 not_configured without a blob store.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/attachments (the `CreateConversationAttachment` operationId).
+	CreateConversationAttachmentWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, params *CreateConversationAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConversationAttachmentResponse, error)
+
+	// GetConversationAttachmentWithResponse Download a conversation's attachment
+	//
+	// Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct
+	// conversation's /attachments/{id} is this. Served as getAttachment serves a repo's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations/{conversation_id}/attachments/{attachment_id} (the `GetConversationAttachment` operationId).
+	GetConversationAttachmentWithResponse(ctx context.Context, conversationId ConversationIDParam, attachmentId openapi_types.UUID, params *GetConversationAttachmentParams, reqEditors ...RequestEditorFn) (*GetConversationAttachmentResponse, error)
+
 	// ListConversationInvitationsWithResponse List a private channel's invitations
 	//
 	// For its managers who read it: newest first, a declined or expired one
@@ -92044,6 +92253,130 @@ func (r UpdateConversationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateConversationAttachmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Attachment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateConversationAttachmentResponse) GetJSON201() *Attachment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateConversationAttachmentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateConversationAttachmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateConversationAttachmentResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateConversationAttachmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateConversationAttachmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateConversationAttachmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateConversationAttachmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateConversationAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetConversationAttachmentResponse304Headers the declared response headers of an HTTP 304 response for GetConversationAttachment
+type GetConversationAttachmentResponse304Headers struct {
+	ETag *string
+}
+
+type GetConversationAttachmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetConversationAttachmentResponse304Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetConversationAttachmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetConversationAttachmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConversationAttachmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConversationAttachmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConversationAttachmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConversationAttachmentResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -132441,6 +132774,40 @@ func (c *ClientWithResponses) UpdateConversationWithResponse(ctx context.Context
 	return ParseUpdateConversationResponse(rsp)
 }
 
+// CreateConversationAttachmentWithBodyWithResponse Upload an attachment to a conversation
+//
+// Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+// to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+// the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+// full. 503 not_configured without a blob store.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/attachments (the `CreateConversationAttachment` operationId).
+func (c *ClientWithResponses) CreateConversationAttachmentWithBodyWithResponse(ctx context.Context, conversationId ConversationIDParam, params *CreateConversationAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateConversationAttachmentResponse, error) {
+	rsp, err := c.CreateConversationAttachmentWithBody(ctx, conversationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateConversationAttachmentResponse(rsp)
+}
+
+// GetConversationAttachmentWithResponse Download a conversation's attachment
+//
+// Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct
+// conversation's /attachments/{id} is this. Served as getAttachment serves a repo's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations/{conversation_id}/attachments/{attachment_id} (the `GetConversationAttachment` operationId).
+func (c *ClientWithResponses) GetConversationAttachmentWithResponse(ctx context.Context, conversationId ConversationIDParam, attachmentId openapi_types.UUID, params *GetConversationAttachmentParams, reqEditors ...RequestEditorFn) (*GetConversationAttachmentResponse, error) {
+	rsp, err := c.GetConversationAttachment(ctx, conversationId, attachmentId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConversationAttachmentResponse(rsp)
+}
+
 // ListConversationInvitationsWithResponse List a private channel's invitations
 //
 // For its managers who read it: newest first, a declined or expired one
@@ -146682,6 +147049,109 @@ func ParseUpdateConversationResponse(rsp *http.Response) (*UpdateConversationRes
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseCreateConversationAttachmentResponse parses an HTTP response from a CreateConversationAttachmentWithResponse call
+func ParseCreateConversationAttachmentResponse(rsp *http.Response) (*CreateConversationAttachmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateConversationAttachmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Attachment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConversationAttachmentResponse parses an HTTP response from a GetConversationAttachmentWithResponse call
+func ParseGetConversationAttachmentResponse(rsp *http.Response) (*GetConversationAttachmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConversationAttachmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		var headers GetConversationAttachmentResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

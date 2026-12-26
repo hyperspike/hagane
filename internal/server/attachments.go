@@ -78,18 +78,9 @@ func (s *Server) CreateAttachment(ctx context.Context, req api.CreateAttachmentR
 	if s.blobs == nil {
 		return nil, noAttachments()
 	}
-	name := fileName(req.Params.Name)
-	if name == "" {
-		return nil, problem(http.StatusBadRequest, "invalid_request", "The file has no name.")
-	}
-	b, err := io.ReadAll(io.LimitReader(req.Body, maxAttachment+1))
-	switch {
-	case err != nil:
-		return nil, problem(http.StatusBadRequest, "invalid_request", "The file didn't arrive whole.")
-	case len(b) == 0:
-		return nil, problem(http.StatusBadRequest, "empty_file", "The file is empty.")
-	case len(b) > maxAttachment:
-		return nil, problem(http.StatusBadRequest, "file_too_large", "The file is over "+strconv.Itoa(maxAttachment>>20)+" MiB.")
+	name, b, err := readUpload(req.Params.Name, req.Body)
+	if err != nil {
+		return nil, err
 	}
 	used, err := q(ctx).AttachmentBytes(ctx, sc.rid)
 	if err != nil {
@@ -102,24 +93,75 @@ func (s *Server) CreateAttachment(ctx context.Context, req api.CreateAttachmentR
 	}
 	id := uuid.New()
 	key := "attachments/" + sc.rid.String() + "/" + id.String()
-	out := api.Attachment{Id: id, Name: name, Size: int64(len(b)), ContentType: inlineType(b),
-		Markdown: "[" + markdownEscaper.Replace(name) + "](/attachments/" + id.String() + ")"}
-	if out.ContentType != "application/octet-stream" {
-		out.Markdown = "!" + out.Markdown
-	}
+	out := attachmentOut(id, name, b)
 	actor, _ := sc.actor()
 	if err := q(ctx).CreateAttachment(ctx, db.CreateAttachmentParams{ID: id, RepoID: sc.rid, UploaderID: *actor, Name: name,
 		ContentType: out.ContentType, Size: out.Size, BlobKey: key, At: s.now()}); err != nil {
 		return nil, internalError(err)
 	}
-	if err := s.blobs.Put(ctx, key, strings.NewReader(string(b)), out.Size); err != nil {
-		if derr := s.blobs.Delete(context.WithoutCancel(ctx), key); derr != nil {
-			slog.WarnContext(ctx, "server: a failed attachment's blob", "key", key, "err", derr)
-		}
-		return nil, internalError(err)
+	if err := s.putAttachment(ctx, key, b); err != nil {
+		return nil, err
 	}
 	stateFrom(ctx).detail = map[string]any{"attachment": id, "name": name, "size": out.Size}
 	return api.CreateAttachment201JSONResponse(out), nil
+}
+
+// readUpload is an upload's cleaned name and bytes, or why it is refused.
+func readUpload(name string, body io.Reader) (string, []byte, error) {
+	name = fileName(name)
+	if name == "" {
+		return "", nil, problem(http.StatusBadRequest, "invalid_request", "The file has no name.")
+	}
+	b, err := io.ReadAll(io.LimitReader(body, maxAttachment+1))
+	switch {
+	case err != nil:
+		return "", nil, problem(http.StatusBadRequest, "invalid_request", "The file didn't arrive whole.")
+	case len(b) == 0:
+		return "", nil, problem(http.StatusBadRequest, "empty_file", "The file is empty.")
+	case len(b) > maxAttachment:
+		return "", nil, problem(http.StatusBadRequest, "file_too_large", "The file is over "+strconv.Itoa(maxAttachment>>20)+" MiB.")
+	}
+	return name, b, nil
+}
+
+// attachmentOut is a new attachment as the API shows it, with the
+// Markdown that links to it.
+func attachmentOut(id uuid.UUID, name string, b []byte) api.Attachment {
+	out := api.Attachment{Id: id, Name: name, Size: int64(len(b)), ContentType: inlineType(b),
+		Markdown: "[" + markdownEscaper.Replace(name) + "](/attachments/" + id.String() + ")"}
+	if out.ContentType != "application/octet-stream" {
+		out.Markdown = "!" + out.Markdown
+	}
+	return out
+}
+
+// putAttachment stores an attachment's bytes; the row is in the request's
+// transaction, which a failure rolls back.
+func (s *Server) putAttachment(ctx context.Context, key string, b []byte) error {
+	if err := s.blobs.Put(ctx, key, strings.NewReader(string(b)), int64(len(b))); err != nil {
+		if derr := s.blobs.Delete(context.WithoutCancel(ctx), key); derr != nil {
+			slog.WarnContext(ctx, "server: a failed attachment's blob", "key", key, "err", derr)
+		}
+		return internalError(err)
+	}
+	return nil
+}
+
+// serveAttachment answers a download of a, as getAttachment does.
+func (s *Server) serveAttachment(ctx context.Context, a db.Attachment, ifNoneMatch api.IfNoneMatchParam) (attachmentBody, bool, error) {
+	etag := `"` + a.ID.String() + `"` // its bytes never change
+	if etagMatches(ifNoneMatch, etag) {
+		return attachmentBody{etag: etag}, false, nil
+	}
+	body, err := s.blobs.Get(context.WithoutCancel(ctx), a.BlobKey)
+	if errors.Is(err, blobstore.ErrNotFound) {
+		slog.ErrorContext(ctx, "server: an attachment's blob is gone", "key", a.BlobKey)
+		return attachmentBody{}, false, notFound()
+	}
+	if err != nil {
+		return attachmentBody{}, false, internalError(err)
+	}
+	return attachmentBody{api.GetAttachment200ApplicationoctetStreamResponse{Body: body, ContentLength: a.Size}, a.ContentType, a.Name, etag}, true, nil
 }
 
 func (s *Server) GetAttachment(ctx context.Context, req api.GetAttachmentRequestObject) (api.GetAttachmentResponseObject, error) {
@@ -133,19 +175,14 @@ func (s *Server) GetAttachment(ctx context.Context, req api.GetAttachmentRequest
 	if err != nil {
 		return nil, internalError(err)
 	}
-	etag := `"` + a.ID.String() + `"` // its bytes never change
-	if etagMatches(req.Params.IfNoneMatch, etag) {
-		return api.GetAttachment304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, nil
-	}
-	body, err := s.blobs.Get(context.WithoutCancel(ctx), a.BlobKey)
-	if errors.Is(err, blobstore.ErrNotFound) {
-		slog.ErrorContext(ctx, "server: an attachment's blob is gone", "key", a.BlobKey)
-		return nil, notFound()
-	}
+	out, ok, err := s.serveAttachment(ctx, a, req.Params.IfNoneMatch)
 	if err != nil {
-		return nil, internalError(err)
+		return nil, err
 	}
-	return attachmentBody{api.GetAttachment200ApplicationoctetStreamResponse{Body: body, ContentLength: a.Size}, a.ContentType, a.Name, etag}, nil
+	if !ok {
+		return api.GetAttachment304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: out.etag}}, nil
+	}
+	return out, nil
 }
 
 // attachmentBody serves an attachment, inert on the forge's own origin.

@@ -205,6 +205,8 @@
 //	                             it isn't Hagane's own; for Git LFS
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
+//	HAGANE_CHAT_ATTACHMENT_QUOTA an org's channels' attachment bytes
+//	                             (default 10 GiB)
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
 //	HAGANE_LFS_QUOTA             bytes of Git LFS files uploaded to a repo (default 50 GiB)
 //	HAGANE_LFS_MAX_OBJECT        a Git LFS file's bytes (default 10 GiB)
@@ -945,6 +947,12 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_ATTACHMENT_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	var chatAttachmentQuota int64
+	if v := os.Getenv("HAGANE_CHAT_ATTACHMENT_QUOTA"); v != "" {
+		if chatAttachmentQuota, err = strconv.ParseInt(v, 10, 64); err != nil || chatAttachmentQuota <= 0 {
+			return fmt.Errorf("HAGANE_CHAT_ATTACHMENT_QUOTA %q isn't a number of bytes", v)
+		}
+	}
 	var releaseQuota int64
 	if v := os.Getenv("HAGANE_RELEASE_QUOTA"); v != "" {
 		if releaseQuota, err = strconv.ParseInt(v, 10, 64); err != nil || releaseQuota <= 0 {
@@ -1003,7 +1011,7 @@ func serve(ctx context.Context, args []string) error {
 	// One listener wakes this process's pollers (NOTIFY hagane_wake).
 	wakes := wake.New()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)

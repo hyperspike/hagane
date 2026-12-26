@@ -1994,6 +1994,53 @@
     }
   },
   {
+    "name": "create_conversation_attachment",
+    "title": "Upload an attachment to a conversation",
+    "description": "Upload an attachment to a conversation. Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links\nto it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in\nthe conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is\nfull. 503 not_configured without a blob store.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "description": "The file's name.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "name": {
+          "in": "query",
+          "name": "name"
+        }
+      },
+      "id": "createConversationAttachment",
+      "method": "POST",
+      "path": "/conversations/{conversation_id}/attachments"
+    }
+  },
+  {
     "name": "create_conversation_message",
     "title": "Write in a conversation",
     "description": "Write in a conversation. In a thread, commenting's permission, as createIssueChatMessage; in a\nchannel, its readers'. 409 archived in an archived channel or a thread\non an archived repo, locked in a locked issue's thread unless you can\ntriage. Closing keywords in chat close nothing: chat is not the record.",
@@ -7225,6 +7272,59 @@
       "id": "getConversation",
       "method": "GET",
       "path": "/conversations/{conversation_id}"
+    }
+  },
+  {
+    "name": "get_conversation_attachment",
+    "title": "Download a conversation's attachment",
+    "description": "Download a conversation's attachment. Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct\nconversation's /attachments/{id} is this. Served as getAttachment serves a repo's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "conversation_id": {
+          "description": "A conversation's id; a thread's is its issue's.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "attachment_id": {
+          "in": "path",
+          "name": "attachment_id"
+        },
+        "conversation_id": {
+          "in": "path",
+          "name": "conversation_id"
+        },
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        }
+      },
+      "id": "getConversationAttachment",
+      "method": "GET",
+      "path": "/conversations/{conversation_id}/attachments/{attachment_id}"
     }
   },
   {

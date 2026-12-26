@@ -67,19 +67,20 @@ type Server struct {
 	planWake     chan struct{}
 	planningFrom func(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error)
 	// baseURL is Hagane's own URL, to know references written as one.
-	baseURL         string
-	blobs           blobstore.Store
-	attachmentQuota int64
-	releaseQuota    int64
-	lfsQuota        int64
-	lfsMaxObject    int64
-	lfsDirect       bool        // clients may reach the blob store
-	lfsUploads      atomic.Bool // and it checks what they send
-	mail            mail.Sender
-	spiffe          *spiffe.Verifier
-	wag             *wag.Verifier
-	seal            secrets.Sealer
-	graph           Graph
+	baseURL             string
+	blobs               blobstore.Store
+	attachmentQuota     int64
+	chatAttachmentQuota int64
+	releaseQuota        int64
+	lfsQuota            int64
+	lfsMaxObject        int64
+	lfsDirect           bool        // clients may reach the blob store
+	lfsUploads          atomic.Bool // and it checks what they send
+	mail                mail.Sender
+	spiffe              *spiffe.Verifier
+	wag                 *wag.Verifier
+	seal                secrets.Sealer
+	graph               Graph
 	// policies caches policy files read, by policy repo and commit, in
 	// this process: a parsed ruleset isn't stored elsewhere.
 	policies *lru.Cache[string, policyState]
@@ -149,6 +150,9 @@ type Options struct {
 	// AttachmentQuota is the bytes a repo's attachments may take;
 	// DefaultAttachmentQuota by default.
 	AttachmentQuota int64
+	// ChatAttachmentQuota is the bytes an org's channels' attachments may
+	// take; DefaultChatAttachmentQuota by default.
+	ChatAttachmentQuota int64
 	// ReleaseQuota is the bytes a repo's release files may take;
 	// DefaultReleaseQuota by default.
 	ReleaseQuota int64
@@ -196,6 +200,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		planWake: make(chan struct{}, graphPlanningWorkers)}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota
+	}
+	if s.chatAttachmentQuota = opts.ChatAttachmentQuota; s.chatAttachmentQuota <= 0 {
+		s.chatAttachmentQuota = DefaultChatAttachmentQuota
 	}
 	if s.releaseQuota = opts.ReleaseQuota; s.releaseQuota <= 0 {
 		s.releaseQuota = DefaultReleaseQuota

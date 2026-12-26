@@ -819,6 +819,10 @@ paths:
     $ref: paths/user-block.yaml
   /conversations/{conversation_id}:
     $ref: paths/conversation.yaml
+  /conversations/{conversation_id}/attachments:
+    $ref: paths/conversation-attachments.yaml
+  /conversations/{conversation_id}/attachments/{attachment_id}:
+    $ref: paths/conversation-attachment.yaml
   /conversations/{conversation_id}/messages:
     $ref: paths/conversation-messages.yaml
   /conversations/{conversation_id}/messages/{message_id}:

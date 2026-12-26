@@ -1,0 +1,37 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/ConversationIDParam'}
+post:
+  operationId: createConversationAttachment
+  summary: Upload an attachment to a conversation
+  description: |
+    Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+    to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+    the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+    full. 503 not_configured without a blob store.
+  tags: [chat]
+  x-permission: chat.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: attachment.created}
+  parameters:
+    - name: name
+      in: query
+      required: true
+      description: The file's name.
+      schema: {type: string, minLength: 1, maxLength: 255}
+  requestBody:
+    required: true
+    description: The file's bytes, at most 25 MiB.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary}
+  responses:
+    '201':
+      description: Kept.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Attachment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

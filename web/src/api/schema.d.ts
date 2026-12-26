@@ -8761,6 +8761,57 @@ export interface paths {
         patch: operations["updateConversation"];
         trace?: never;
     };
+    "/conversations/{conversation_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an attachment to a conversation
+         * @description Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+         *     to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+         *     the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+         *     full. 503 not_configured without a blob store.
+         */
+        post: operations["createConversationAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a conversation's attachment
+         * @description Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct
+         *     conversation's /attachments/{id} is this. Served as getAttachment serves a repo's.
+         */
+        get: operations["getConversationAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{conversation_id}/messages": {
         parameters: {
             query?: never;
@@ -35103,6 +35154,75 @@ export interface operations {
             403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createConversationAttachment: {
+        parameters: {
+            query: {
+                /** @description The file's name. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+            };
+            cookie?: never;
+        };
+        /** @description The file's bytes, at most 25 MiB. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Kept. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getConversationAttachment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description A conversation's id; a thread's is its issue's. */
+                conversation_id: components["parameters"]["ConversationIDParam"];
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

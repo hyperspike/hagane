@@ -27,6 +27,50 @@ const editing = ref<{ id: string; body: string }>();
 const error = ref("");
 const busy = ref(false);
 const list = ref<HTMLElement>();
+const uploading = ref("");
+const picker = ref<HTMLInputElement>();
+const composer = ref<HTMLTextAreaElement>();
+
+// Files are attached by the button, pasted or dropped, where the
+// conversation keeps them (ops.upload): each puts its link in the draft.
+async function attach(files: File[]) {
+  const up = props.ops.upload;
+  if (!up || !files.length || uploading.value) return;
+  error.value = "";
+  try {
+    for (const f of files) {
+      uploading.value = f.name;
+      const md = await up(f);
+      const at = composer.value?.selectionStart ?? draft.value.length;
+      const head = draft.value.slice(0, at);
+      const now = `${head}${head && !/\s$/.test(head) ? " " : ""}${md}\n`;
+      draft.value = now + draft.value.slice(at);
+      await nextTick();
+      composer.value?.setSelectionRange(now.length, now.length);
+    }
+  } catch (e) {
+    error.value = failure(e);
+  } finally {
+    uploading.value = "";
+  }
+}
+const takes = (d: DataTransfer | null) => !!props.ops.upload && !!d?.types.includes("Files");
+function onPaste(e: ClipboardEvent) {
+  // A spreadsheet's cells come as text and a picture of them: keep the text.
+  if (!takes(e.clipboardData) || e.clipboardData!.types.includes("text/plain")) return;
+  e.preventDefault();
+  void attach([...e.clipboardData!.files]);
+}
+function onDrop(e: DragEvent) {
+  if (!takes(e.dataTransfer)) return;
+  e.preventDefault();
+  void attach([...e.dataTransfer!.files]);
+}
+function onPick(e: Event) {
+  const el = e.target as HTMLInputElement;
+  void attach([...(el.files ?? [])]);
+  el.value = "";
+}
 const last = ref(0);
 const read = ref(0);
 let feed: Follow | undefined;
@@ -215,9 +259,27 @@ watch(() => props.conversationId, load, { immediate: true });
         <button type="button" class="link-button" aria-label="Stop replying" @click="replyTo = undefined"><Icon name="x" /></button>
       </p>
       <label :for="`chat-draft-${conversationId}`" class="sr-only">Message</label>
-      <textarea :id="`chat-draft-${conversationId}`" v-model="draft" class="input" rows="2" maxlength="16384" placeholder="Message" :disabled="busy" @keydown="keydown" />
+      <textarea
+        :id="`chat-draft-${conversationId}`"
+        ref="composer"
+        v-model="draft"
+        class="input"
+        rows="2"
+        maxlength="16384"
+        placeholder="Message"
+        :disabled="busy"
+        @keydown="keydown"
+        @paste="onPaste"
+        @dragover="(e) => takes(e.dataTransfer) && e.preventDefault()"
+        @drop="onDrop"
+      />
       <div class="row-actions">
-        <button type="submit" class="btn btn-small btn-primary" :disabled="busy || !draft.trim()">Send</button>
+        <button type="submit" class="btn btn-small btn-primary" :disabled="busy || !!uploading || !draft.trim()">Send</button>
+        <template v-if="ops.upload">
+          <input ref="picker" type="file" multiple hidden @change="onPick" />
+          <button type="button" class="btn btn-small" :disabled="busy || !!uploading" @click="picker?.click()"><Icon name="paperclip" />Attach files</button>
+          <span role="status" class="small secondary">{{ uploading ? `Uploading ${uploading}…` : "" }}</span>
+        </template>
         <span class="small secondary">{{ chatSettings?.enter_sends === false ? "Ctrl+Enter sends" : "Enter sends, Shift+Enter for a new line" }}</span>
       </div>
     </form>

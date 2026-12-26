@@ -15387,6 +15387,109 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+    post:
+      operationId: createConversationAttachment
+      summary: Upload an attachment to a conversation
+      description: |
+        Keeps a file for a channel's or direct conversation's messages; a thread's are its repo's (createAttachment). Until a message links
+        to it only you can read it, and it is deleted after 24 hours. Then whoever can read that message can. Needs the right to write in
+        the conversation. A channel's attachments count toward its org's quota, a direct conversation's toward yours: 409 quota when it is
+        full. 503 not_configured without a blob store.
+      tags:
+        - chat
+      x-permission: chat.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: attachment.created
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: The file's name.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        description: The file's bytes, at most 25 MiB.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Kept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attachment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /conversations/{conversation_id}/attachments/{attachment_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationIDParam'
+      - name: attachment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getConversationAttachment
+      summary: Download a conversation's attachment
+      description: |
+        Its bytes, to whoever can read a message of the conversation that links to it, checked each time: a channel's or direct
+        conversation's /attachments/{id} is this. Served as getAttachment serves a repo's.
+      tags:
+        - chat
+      x-permission: chat.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatchParam'
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '304':
+          $ref: '#/components/responses/NotModifiedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /conversations/{conversation_id}/messages:
     parameters:
       - $ref: '#/components/parameters/ConversationIDParam'

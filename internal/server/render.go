@@ -152,7 +152,8 @@ func (s *Server) renderConversation(ctx context.Context, resp any) (any, error) 
 	}
 	xs := make([]markupSource, len(ms))
 	for i, m := range ms {
-		xs[i] = markupSource{m.Body, markup.Base{}}
+		// Links to /attachments/{id} are the conversation's (00201).
+		xs[i] = markupSource{m.Body, markup.Base{Attachments: conversationAttachments(ctx, m.ConversationId)}}
 	}
 	html, err := s.renderAll(ctx, xs)
 	if err != nil {

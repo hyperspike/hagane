@@ -31,7 +31,7 @@ const conv = useLoad(
   () => `${id.value}#${round.value}`,
   () => call(api.GET("/conversations/{conversation_id}", { params: { path: { conversation_id: id.value } } })),
 );
-const ops = computed(() => conversationOps(id.value));
+const ops = computed(() => conversationOps(id.value, conv.data?.kind));
 const path = () => ({ conversation_id: id.value });
 const c = computed(() => conv.data);
 const isAdmin = computed(() => c.value?.role === "admin");

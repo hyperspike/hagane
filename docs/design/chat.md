@@ -1,6 +1,6 @@
 # Chat: threads on work, channels, direct messages and agents (design, 2026-12-25)
 
-*Proposed by Dan, 2026-12-25. Decided: the first version has all four kinds of conversation, it is built after [agent tasks](agent-tasks.md) T3–T5, and messages are kept as comments are, with retention an org can set. No questions open. CH1 and CH2 built.*
+*Proposed by Dan, 2026-12-25. Decided: the first version has all four kinds of conversation, it is built after [agent tasks](agent-tasks.md) T3–T5, and messages are kept as comments are, with retention an org can set. No questions open. CH1, CH2, CH3, CH6 and attachments outside threads built.*
 
 No other forge has chat. GitHub has Discussions, which are asynchronous, and GitLab no longer bundles Mattermost. What Hagane can do that a chat product can't is hold the conversation where the work is, under the same permissions, and let people talk to the agents doing the work.
 
@@ -253,6 +253,16 @@ Retention, the expiry worker, legal holds and purges (00186). The export half wa
 - **A user's purge** (00024's `hagane_purge_principal`, replaced) deletes their messages and reactions, except in conversations a hold keeps, and their read markers and chat settings. The purge's audit record counts the messages deleted and those kept.
 - **Followers aren't told** of expired messages: they are older than the retention, and a reload no longer shows them.
 - **Still to do:** the enterprise's export of direct conversations for a legal hold, with a reason and audited, and chat in the org export (#12).
+
+## Attachments outside threads as built (00201)
+
+- **Two owners:** an attachment is a repo's, as before (an issue's texts and a thread's messages), or a channel's or direct conversation's (`attachments.conversation_id`). Exactly one of the two is set.
+- **Uploading:** `POST /conversations/{conversation_id}/attachments?name=…`, for those who may write there now (`chat.write`). A thread refuses it with 409 `thread`: its attachments are uploaded to the repo, as before. The size, the ten-to-a-message limit and image sniffing are comments'.
+- **Reading:** `GET /conversations/{conversation_id}/attachments/{attachment_id}` (`chat.read`, tainting an agent's run as untrusted), with comments' headers. Until a message links to one, only its uploader reads it, and only while they read the conversation. Then whoever reads a message that links to it. A message's `/attachments/{id}` renders as this path.
+- **Links are the conversation's own:** a message names only its conversation's attachments. Naming another conversation's, or a repo's, links nothing, so its readers don't gain it.
+- **Quotas:** an org's channels together, `HAGANE_CHAT_ATTACHMENT_QUOTA` (10 GiB by default); each person's uploads to direct conversations, 1 GiB. Over either is 409 `quota`.
+- **Expiry and holds:** unlinked ones expire after a day, as comments' do, unless a hold keeps the conversation (CH6's `hagane_chat_conversation_held`) or their uploader. A deleted message unlinks its attachments unless a hold keeps the conversation, as CH6 built.
+- **The SPA:** the composer attaches by a button, pasting or dropping, in threads (to the repo) and in channels and direct conversations (to the conversation).
 
 ## Decided after review (Dan, 2026-12-25)
 

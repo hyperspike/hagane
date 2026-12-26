@@ -341,16 +341,21 @@ func (s *Server) CreateConversationMessage(ctx context.Context, req api.CreateCo
 }
 
 // setConversationAttachments links a message's attachments: a thread's
-// are its repo's; other kinds own none yet.
+// are its repo's, a channel's or direct conversation's its own (00201).
 func (s *Server) setConversationAttachments(ctx context.Context, c conv, message uuid.UUID, body string) error {
 	named := attachmentsNamed(body)
 	if len(named) > maxAttachmentsPerPost {
 		return problem(http.StatusBadRequest, "too_many_attachments", "A text links to at most "+strconv.Itoa(maxAttachmentsPerPost)+" attachments.")
 	}
 	seen := []uuid.UUID{}
-	if len(named) > 0 && c.thread() {
+	if len(named) > 0 {
 		var err error
-		if seen, err = q(ctx).SeenAttachments(ctx, db.SeenAttachmentsParams{RepoID: c.row.RepoID, Ids: named}); err != nil {
+		if c.thread() {
+			seen, err = q(ctx).SeenAttachments(ctx, db.SeenAttachmentsParams{RepoID: c.row.RepoID, Ids: named})
+		} else {
+			seen, err = q(ctx).SeenChatAttachments(ctx, db.SeenChatAttachmentsParams{ConversationID: c.row.ID, Ids: named})
+		}
+		if err != nil {
 			return internalError(err)
 		}
 	}

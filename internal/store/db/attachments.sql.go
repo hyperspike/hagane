@@ -23,9 +23,27 @@ func (q *Queries) AttachmentBytes(ctx context.Context, repoID uuid.UUID) (int64,
 	return bytes, err
 }
 
+const chatAttachmentBytes = `-- name: ChatAttachmentBytes :one
+SELECT used::bigint AS used, quota::text AS quota FROM hagane_chat_attachment_bytes($1::uuid)
+`
+
+type ChatAttachmentBytesRow struct {
+	Used  int64
+	Quota string
+}
+
+// What conversation c's attachments count toward (quota: org or
+// uploader), for one who may write there.
+func (q *Queries) ChatAttachmentBytes(ctx context.Context, conversationID uuid.UUID) (ChatAttachmentBytesRow, error) {
+	row := q.db.QueryRow(ctx, chatAttachmentBytes, conversationID)
+	var i ChatAttachmentBytesRow
+	err := row.Scan(&i.Used, &i.Quota)
+	return i, err
+}
+
 const createAttachment = `-- name: CreateAttachment :exec
 INSERT INTO attachments (id, repo_id, uploader_id, name, content_type, size, blob_key, created_at, unlinked_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
+VALUES ($1, $2::uuid, $3, $4, $5, $6, $7,
   $8::timestamptz, $8::timestamptz)
 `
 
@@ -54,6 +72,37 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 	return err
 }
 
+const createChatAttachment = `-- name: CreateChatAttachment :exec
+INSERT INTO attachments (id, conversation_id, uploader_id, name, content_type, size, blob_key, created_at, unlinked_at)
+VALUES ($1, $2::uuid, $3, $4, $5, $6,
+  $7, $8::timestamptz, $8::timestamptz)
+`
+
+type CreateChatAttachmentParams struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	UploaderID     uuid.UUID
+	Name           string
+	ContentType    string
+	Size           int64
+	BlobKey        string
+	At             time.Time
+}
+
+func (q *Queries) CreateChatAttachment(ctx context.Context, arg CreateChatAttachmentParams) error {
+	_, err := q.db.Exec(ctx, createChatAttachment,
+		arg.ID,
+		arg.ConversationID,
+		arg.UploaderID,
+		arg.Name,
+		arg.ContentType,
+		arg.Size,
+		arg.BlobKey,
+		arg.At,
+	)
+	return err
+}
+
 const expireAttachments = `-- name: ExpireAttachments :one
 SELECT hagane_expire_attachments($1::timestamptz, $2::int)::bigint AS n
 `
@@ -71,7 +120,7 @@ func (q *Queries) ExpireAttachments(ctx context.Context, arg ExpireAttachmentsPa
 }
 
 const getAttachment = `-- name: GetAttachment :one
-SELECT id, repo_id, uploader_id, name, content_type, size, blob_key, created_at, unlinked_at FROM attachments WHERE repo_id = $1 AND id = $2
+SELECT id, repo_id, uploader_id, name, content_type, size, blob_key, created_at, unlinked_at, conversation_id FROM attachments WHERE repo_id = $1::uuid AND id = $2
 `
 
 type GetAttachmentParams struct {
@@ -92,12 +141,40 @@ func (q *Queries) GetAttachment(ctx context.Context, arg GetAttachmentParams) (A
 		&i.BlobKey,
 		&i.CreatedAt,
 		&i.UnlinkedAt,
+		&i.ConversationID,
+	)
+	return i, err
+}
+
+const getChatAttachment = `-- name: GetChatAttachment :one
+SELECT id, repo_id, uploader_id, name, content_type, size, blob_key, created_at, unlinked_at, conversation_id FROM attachments WHERE conversation_id = $1::uuid AND id = $2
+`
+
+type GetChatAttachmentParams struct {
+	ConversationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) GetChatAttachment(ctx context.Context, arg GetChatAttachmentParams) (Attachment, error) {
+	row := q.db.QueryRow(ctx, getChatAttachment, arg.ConversationID, arg.ID)
+	var i Attachment
+	err := row.Scan(
+		&i.ID,
+		&i.RepoID,
+		&i.UploaderID,
+		&i.Name,
+		&i.ContentType,
+		&i.Size,
+		&i.BlobKey,
+		&i.CreatedAt,
+		&i.UnlinkedAt,
+		&i.ConversationID,
 	)
 	return i, err
 }
 
 const seenAttachments = `-- name: SeenAttachments :many
-SELECT id FROM attachments WHERE repo_id = $1 AND id = ANY($2::uuid[])
+SELECT id FROM attachments WHERE repo_id = $1::uuid AND id = ANY($2::uuid[])
 `
 
 type SeenAttachmentsParams struct {
@@ -108,6 +185,36 @@ type SeenAttachmentsParams struct {
 // Those of ids the caller can read.
 func (q *Queries) SeenAttachments(ctx context.Context, arg SeenAttachmentsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, seenAttachments, arg.RepoID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seenChatAttachments = `-- name: SeenChatAttachments :many
+SELECT id FROM attachments WHERE conversation_id = $1::uuid AND id = ANY($2::uuid[])
+`
+
+type SeenChatAttachmentsParams struct {
+	ConversationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+// Those of ids, conversation c's, the caller can read.
+func (q *Queries) SeenChatAttachments(ctx context.Context, arg SeenChatAttachmentsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, seenChatAttachments, arg.ConversationID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}

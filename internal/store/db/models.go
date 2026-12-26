@@ -240,20 +240,21 @@ type ArtifactBlock struct {
 }
 
 type Attachment struct {
-	ID          uuid.UUID
-	RepoID      uuid.UUID
-	UploaderID  uuid.UUID
-	Name        string
-	ContentType string
-	Size        int64
-	BlobKey     string
-	CreatedAt   time.Time
-	UnlinkedAt  *time.Time
+	ID             uuid.UUID
+	RepoID         *uuid.UUID
+	UploaderID     uuid.UUID
+	Name           string
+	ContentType    string
+	Size           int64
+	BlobKey        string
+	CreatedAt      time.Time
+	UnlinkedAt     *time.Time
+	ConversationID *uuid.UUID
 }
 
 type AttachmentLink struct {
 	AttachmentID  uuid.UUID
-	IssueID       uuid.UUID
+	IssueID       *uuid.UUID
 	CommentID     *uuid.UUID
 	ReviewID      *uuid.UUID
 	LineID        *uuid.UUID
