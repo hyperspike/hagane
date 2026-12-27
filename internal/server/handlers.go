@@ -306,7 +306,10 @@ func (s *Server) createRepo(ctx context.Context, op, key string, b api.CreateRep
 	}
 	created.GitdbID = gid
 	if tmpl != nil && len(tmpl.changes) > 0 {
-		if _, err := s.git.CommitFiles(ctx, created.key(), Commit{Branch: created.DefaultBranch, Author: authorOf(p, s.now()),
+		// As the service account too: gitdb asks Hagane about the caller,
+		// and this transaction's repo isn't there for anyone else to see
+		// until it commits, so as the caller it's refused as not found.
+		if _, err := s.git.CommitFiles(AsService(ctx), created.key(), Commit{Branch: created.DefaultBranch, Author: authorOf(p, s.now()),
 			Message: "Initial commit\n\nFrom the template " + tmpl.name + " at " + tmpl.commit + ".", Changes: tmpl.changes}); err != nil {
 			return nil, gitError(err)
 		}
