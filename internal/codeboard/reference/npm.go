@@ -92,7 +92,11 @@ func (f *NPMFetcher) Fetch(ctx context.Context, name, version string) (*GoModule
 	if err != nil {
 		return nil, fmt.Errorf("reference: %s@%s: %w", name, version, err)
 	}
-	return extractNPM(ctx, name, version, "sha512-"+want, files)
+	m, err := extractNPM(ctx, name, version, "sha512-"+want, files)
+	if err == nil {
+		m.Licence = npmLicence(files["package.json"])
+	}
+	return m, err
 }
 
 // sha512Integrity is the base64 SHA-512 of a Subresource Integrity value.

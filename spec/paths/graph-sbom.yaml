@@ -14,8 +14,15 @@ get:
     direct dependencies, and dependencies on what their lockfiles say
     they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
 
-    Licences aren't known yet (`NOASSERTION`), and it lists no
-    vulnerabilities: `getGraphVEX` and `listGraphAdvisories` have those. The same graph gives
+    A version's licence is the SPDX expression it declares (CycloneDX
+    `licenses` with `acknowledgement: declared`, SPDX `licenseDeclared`),
+    as Hagane read it from the archive it fetched for the dependency
+    graphs: Cargo.toml, package.json, a wheel's metadata, a nuspec, a POM,
+    or for Go the module's licence file. A version Hagane hasn't fetched
+    (the repo doesn't fetch dependencies, or its code doesn't use it), or
+    whose licence isn't plain SPDX, is `NOASSERTION`. None is concluded. It
+    lists no vulnerabilities: `getGraphVEX` and `listGraphAdvisories` have
+    those. The same graph gives
     the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
     `.spdx.json`.
   tags: [graph]

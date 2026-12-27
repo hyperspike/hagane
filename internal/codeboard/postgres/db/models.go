@@ -467,6 +467,7 @@ type ReferenceFetch struct {
 	LastError     *string
 	NextAttemptAt *time.Time
 	UpdatedAt     time.Time
+	Licence       *string
 }
 
 type ReferenceMavenBom struct {

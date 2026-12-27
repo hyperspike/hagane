@@ -121,6 +121,9 @@ func (f *MavenFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 	}
 	m := &GoModule{Path: name, Version: version, Hash: algo + ":" + sum, Verified: VerifiedChecksum, CheckedBy: algo,
 		Files: res.Files, Warnings: res.Warnings, Source: map[string][]byte{}}
+	if pom != nil {
+		m.Licence = pomLicence(pom)
+	}
 	// Packages are the Java packages the artifact declares: its package
 	// index (docs/decisions/package-manifests.md, "Code to dependency").
 	pkgs := map[string]bool{}

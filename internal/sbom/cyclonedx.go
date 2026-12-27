@@ -36,6 +36,7 @@ func cycloneDX(d Doc, format string, vulns *[]cdxVuln) ([]byte, error) {
 		Scope      string `json:"scope,omitempty"`
 		PURL       string `json:"purl,omitempty"`
 		Hashes     []hash `json:"hashes,omitempty"`
+		Licenses   []any  `json:"licenses,omitempty"`
 		Properties []prop `json:"properties,omitempty"`
 	}
 	type dep struct {
@@ -73,6 +74,14 @@ func cycloneDX(d Doc, format string, vulns *[]cdxVuln) ([]byte, error) {
 		}
 		for _, h := range c.hashes {
 			x.Hashes = append(x.Hashes, hash{h.Alg, h.Hex})
+		}
+		if c.licence != "" {
+			// An id alone is a license; anything else an expression.
+			if strings.ContainsAny(c.licence, " ()") {
+				x.Licenses = []any{map[string]string{"expression": c.licence, "acknowledgement": "declared"}}
+			} else {
+				x.Licenses = []any{map[string]any{"license": map[string]string{"id": c.licence, "acknowledgement": "declared"}}}
+			}
 		}
 		x.Properties = append(x.Properties, prop{"hagane:ecosystem", c.dep.Ecosystem})
 		if c.dep.Direct {

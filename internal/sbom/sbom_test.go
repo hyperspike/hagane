@@ -156,3 +156,25 @@ func TestSPDX(t *testing.T) {
 		}
 	}
 }
+
+func TestLicences(t *testing.T) {
+	d := doc()
+	d.Deps[0].Licences = map[string]string{d.Deps[0].Versions[0]: "MIT"}
+	d.Deps[1].Licences = map[string]string{d.Deps[1].Versions[0]: "(Apache-2.0 OR MIT)"}
+	b, err := CycloneDX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"id": "MIT"`) || !strings.Contains(string(b), `"expression": "(Apache-2.0 OR MIT)"`) ||
+		strings.Count(string(b), `"acknowledgement": "declared"`) != 2 {
+		t.Fatalf("cyclonedx: %s", b)
+	}
+	s, err := SPDX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(s), `"licenseDeclared": "MIT"`) || !strings.Contains(string(s), `"licenseDeclared": "(Apache-2.0 OR MIT)"`) ||
+		!strings.Contains(string(s), `"licenseConcluded": "NOASSERTION"`) {
+		t.Fatalf("spdx: %s", s)
+	}
+}

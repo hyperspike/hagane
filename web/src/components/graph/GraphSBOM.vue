@@ -26,7 +26,7 @@ const links = computed(() => ({
     <div class="pad row">
       <p class="small grow">
         The dependencies this branch's manifests and lockfiles declare (Go, Cargo, npm, PyPI, Maven and NuGet), with package URLs and checksums.
-        Licences aren't included yet.
+        Licences are those the versions declare, where Hagane has fetched them for the dependency graphs.
       </p>
       <a :href="links.cyclonedx" class="btn btn-small" download><Icon name="download" />CycloneDX</a>
       <a :href="links.spdx" class="btn btn-small" download><Icon name="download" />SPDX</a>

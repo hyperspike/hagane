@@ -236,7 +236,7 @@ tool, migration 00043.
 - **Portal:** the Advisories page (`web-ui.md`, "Graph outputs"), over
   `GET /graph/advisories`.
 - **Through other dependencies:** see the next section.
-- **Not built:** advisories on `graph_node` of a dependency node, signals for new matches, licences, and private advisory feeds.
+- **Not built:** advisories on `graph_node` of a dependency node, signals for new matches, licence policy, and private advisory feeds. Licences themselves are read and stored (Hagane's docs/design/sbom.md, decision 7).
   Rust symbols match qualified names only, not the re-exported paths
   RustSec often gives.
 

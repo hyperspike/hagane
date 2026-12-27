@@ -30,10 +30,10 @@ UPDATE reference_sumdb_state SET value = @new, updated_at = now() WHERE name = @
 SELECT * FROM reference_fetches WHERE ecosystem = @ecosystem AND package = @package AND version = @version;
 
 -- name: RecordReferenceFetchOK :exec
-INSERT INTO reference_fetches (ecosystem, package, version, status, hash, verified, missing, attempts)
-VALUES (@ecosystem, @package, @version, 'ok', @hash, @verified, @missing::text[], 1)
+INSERT INTO reference_fetches (ecosystem, package, version, status, hash, verified, missing, attempts, licence)
+VALUES (@ecosystem, @package, @version, 'ok', @hash, @verified, @missing::text[], 1, sqlc.narg(licence))
 ON CONFLICT (ecosystem, package, version) DO UPDATE
-SET status = 'ok', hash = EXCLUDED.hash, verified = EXCLUDED.verified, missing = EXCLUDED.missing,
+SET status = 'ok', hash = EXCLUDED.hash, verified = EXCLUDED.verified, missing = EXCLUDED.missing, licence = EXCLUDED.licence,
     attempts = reference_fetches.attempts + 1, last_error = NULL, next_attempt_at = NULL, updated_at = now();
 
 -- Backs off exponentially from an hour to a week.
@@ -98,3 +98,7 @@ SELECT cb_reference_resolve_map(@graph_id, @ecosystem, @package, @version, @targ
 SELECT id, key, kind, coalesce(qualified_name, '')::text AS qualified_name, coalesce(attrs->'reexports', 'null'::jsonb) AS reexports,
        coalesce(attrs->>'path', '')::text AS path
 FROM code_nodes WHERE graph_id = @graph_id;
+
+-- name: DependencyLicences :many
+SELECT ecosystem::text AS ecosystem, package::text AS package, version::text AS version, licence::text AS licence
+FROM cb_dependency_licences(@ecosystems::text[], @packages::text[], @versions::text[]);

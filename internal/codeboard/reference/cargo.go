@@ -112,6 +112,7 @@ func (f *CargoFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 	}
 	m.Packages = []string{name}
 	m.Files, m.Warnings = res.Files, res.Warnings
+	m.Licence = cargoLicence(files["Cargo.toml"])
 	m.Source = map[string][]byte{}
 	for _, file := range m.Files {
 		if b, err := fs.ReadFile(src, file.Path); err == nil {

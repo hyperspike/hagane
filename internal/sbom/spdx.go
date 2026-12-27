@@ -11,7 +11,8 @@ import (
 // SPDX is the doc as an SPDX 2.3 JSON document: a package for the repo,
 // which the document describes, one per dependency version, and
 // DEPENDS_ON relationships (DEV_DEPENDENCY_OF for those only for
-// development or the build). Licences aren't known: NOASSERTION.
+// development or the build). A version's declared licence is
+// licenseDeclared, NOASSERTION when it isn't known; none is concluded.
 func SPDX(d Doc) ([]byte, error) {
 	comps, byKey := d.components()
 	type checksum struct {
@@ -64,7 +65,11 @@ func SPDX(d Doc) ([]byte, error) {
 	ids := make([]string, len(comps))
 	for i, c := range comps {
 		ids[i] = fmt.Sprintf("SPDXRef-Package-%d", i+1)
-		p := pkg{ID: ids[i], Name: c.name, Version: c.version, Download: none, LicenseConcluded: none, LicenseDeclared: none,
+		declared := none
+		if c.licence != "" {
+			declared = c.licence
+		}
+		p := pkg{ID: ids[i], Name: c.name, Version: c.version, Download: none, LicenseConcluded: none, LicenseDeclared: declared,
 			Copyright: none, Purpose: "LIBRARY", ExternalRefs: []extRef{{"PACKAGE-MANAGER", "purl", c.purl}}}
 		for _, h := range c.hashes {
 			p.Checksums = append(p.Checksums, checksum{strings.ReplaceAll(h.Alg, "-", ""), h.Hex})

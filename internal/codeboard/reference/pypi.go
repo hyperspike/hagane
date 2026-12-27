@@ -155,7 +155,8 @@ func (f *PyPIFetcher) Fetch(ctx context.Context, name, version string) (*GoModul
 		return nil, err
 	}
 	m := &GoModule{Path: name, Version: version, Hash: "sha256:" + hex.EncodeToString(sum[:]), Verified: VerifiedDigest,
-		CheckedBy: file.Filename, Packages: []string{name}, Files: res.Files, Warnings: res.Warnings, Source: map[string][]byte{}}
+		CheckedBy: file.Filename, Packages: []string{name}, Files: res.Files, Warnings: res.Warnings, Source: map[string][]byte{},
+		Licence: pypiLicence(files)}
 	for _, file := range m.Files {
 		if b, err := fs.ReadFile(src, file.Path); err == nil {
 			m.Source[file.Path] = b

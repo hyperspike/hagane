@@ -48,6 +48,10 @@ type Dep struct {
 	VersionFrom          string
 	Checksums            map[string]string
 	Registry             string
+	// Licences are SPDX expressions by version: what the version
+	// declares, as the reference worker read it. One not there isn't
+	// known.
+	Licences map[string]string
 }
 
 // Edge says From depends on To, by Dep.Key.
@@ -57,7 +61,9 @@ type Edge struct{ From, To string }
 // version known.
 type component struct {
 	ref, name, version, purl string
-	dep                      *Dep
+	// licence is the version's declared SPDX expression, or "".
+	licence string
+	dep     *Dep
 	hashes                   []Hash
 }
 
@@ -76,7 +82,7 @@ func (d *Doc) components() ([]component, map[string][]int) {
 		}
 		for _, v := range versions {
 			p := PURL(dep.Ecosystem, dep.Name, v)
-			c := component{ref: p, name: dep.Name, version: v, purl: p, dep: dep}
+			c := component{ref: p, name: dep.Name, version: v, purl: p, dep: dep, licence: dep.Licences[v]}
 			if h, ok := ParseChecksum(dep.Ecosystem, dep.Checksums[v]); ok && v != "" {
 				c.hashes = []Hash{h}
 			}

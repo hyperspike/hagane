@@ -17,8 +17,16 @@ A buyer asks for an SBOM of what they build, and the CRA will ask for one of wha
    - **Why not an option on the SBOM read.** It needs `repo.findings.read`, as the advisories do. Only an operation of its own carries that permission in its metadata, so agents' trust boundary treats it as a secret read, as it does findings. The SBOM read stays anyone-who-reads-the-code's and unaudited. VEX is audited as the advisories are, `graph.dependency.requested`, when a match asks for dependency code Hagane lacks.
    - **Only reachable is exploitable.** A `reachable` match is `exploitable` (OpenVEX `affected`, with the upgrade as its action). Every other match is `in_triage` (`under_investigation`), never `not_affected`. Reachability reads only the dependency code Hagane has fetched, so "nothing reaches it" can be a gap in what it read. Scanners that read a VEX hide what it says is not affected. The analysis's detail says the level and why the match went no further, for a person to decide.
    - Ratings are OSV's severity word plus each CVSS vector. References are the aliases (CVE to NVD, GHSA to GitHub). The recommendation is the first fixed version. The serial differs from the plain SBOM's, and the output is as deterministic as the SBOM's.
-7. **Not yet.**
-   - **Licences:** the graph doesn't store them yet, so both formats say `NOASSERTION`. The advisories decision describes how to add them.
+7. **Licences are what versions declare** (codeboard 00072). The reference worker reads them from the archive it fetches anyway for the dependency graphs, so knowing them sends nothing more to a registry. That is the same opt-in (`fetch_dependencies`) and the same private-module rules. Each archive gives its own:
+   - Cargo.toml's `license` (`MIT/Apache-2.0` read as `OR`);
+   - package.json's `license`, or the old `{"type"}` and `licenses` list;
+   - a wheel's or sdist's `License-Expression`, else its OSI classifiers, else a `License` field that is SPDX itself;
+   - a nuspec's `<license type="expression">`;
+   - a POM's `<licenses>` by name (a licence only a parent POM states isn't known);
+   - for Go, which declares none, the licence files at the module's root, classified by phrases of their text. A file of more than one licence, or a licence with terms added, is not recognised, rather than mistaken for the plain one. Two files are `AND`.
+
+   Each is checked as an SPDX expression of ids known here, with deprecated ids (`GPL-2.0+`) mapped to current ones. Anything else, a name like `BSD` or `SEE LICENSE IN`, is not known. It is stored on `reference_fetches.licence` and read by `cb_dependency_licences`. CycloneDX gives it as `licenses` with `acknowledgement: declared`, and SPDX as `licenseDeclared`. Both say `NOASSERTION` for a version not known, including every version Hagane hasn't fetched: a repo that doesn't fetch dependencies, or a locked dependency its code doesn't use. None is ever concluded. Policy over licences ("no GPL in production dependencies") would be a query over these with the dependency nodes' `direct` and `scope`, and isn't built.
+8. **Not yet.**
    - **An org's SBOMs in one go** belongs to the org export (#12).
    - **Container images:** the registry already stores SBOMs pushed as referrers. Generating them from images is the job of the build tool that made the image.
 

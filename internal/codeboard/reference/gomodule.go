@@ -74,6 +74,9 @@ type GoModule struct {
 	Warnings []string         `json:"warnings,omitempty"`
 	// Source holds each extracted file's content by path, for storing.
 	Source map[string][]byte `json:"-"`
+	// Licence is the SPDX expression the version declares, or its
+	// licence file's, as licence.go reads it; "" when not known.
+	Licence string `json:"licence,omitempty"`
 }
 
 // Fetch downloads path@version, verifies it, and extracts the packages
@@ -131,6 +134,7 @@ func (f *GoFetcher) Fetch(ctx context.Context, modPath, version string, packages
 // module's uses of other modules are external references, at the versions
 // it requires, as a tenant's are.
 func ExtractModule(ctx context.Context, fsys fs.FS, m *GoModule, packages []string) error {
+	m.Licence = goLicence(fsys)
 	dirs, err := packageDirs(fsys, m.Path, packages)
 	if err != nil {
 		return err

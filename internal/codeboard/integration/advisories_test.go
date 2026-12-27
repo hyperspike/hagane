@@ -58,6 +58,7 @@ func TestAdvisories(t *testing.T) {
 	}
 
 	lib := writeModule(t, map[string]string{
+		"LICENSE":        "Copyright 2026 Example\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n",
 		"go.mod":         "module example.com/lib\n\ngo 1.21\n",
 		"lib.go":         "package lib\n\nimport \"example.com/lib/parse\"\n\n// Run parses.\nfunc Run(s string) { parse.Parse(s) }\n\n// Safe does not.\nfunc Safe() {}\n",
 		"parse/parse.go": "package parse\n\n// Parse parses.\nfunc Parse(s string) {}\n",
@@ -79,6 +80,10 @@ func TestAdvisories(t *testing.T) {
 	}
 
 	sel := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
+	// The fetched version's licence file says its licence, for the SBOM.
+	if _, deps, _, err := f.graphs.Dependencies(ctx, f.writer, sel); err != nil || len(deps) != 1 || deps[0].Licences["v1.4.1"] != "ISC" {
+		t.Fatalf("licences: %+v %v", deps, err)
+	}
 	// The tier holds the package the uses name and the module's packages
 	// it imports (parse), so GO-2026-0001 is reachable at once; unused is
 	// in neither, so GO-2026-0003's package is asked for, and the next pass

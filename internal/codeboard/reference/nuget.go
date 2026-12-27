@@ -209,7 +209,8 @@ func (f *NuGetFetcher) Fetch(ctx context.Context, name, version string) (*GoModu
 	}
 	sum := sha512.Sum512(pkg)
 	m := &GoModule{Path: name, Version: version, Hash: "sha512:" + hex.EncodeToString(sum[:]), Verified: VerifiedSourceLink,
-		CheckedBy: "github.com/" + owner + "/" + repo + "@" + commit, Files: res.Files, Warnings: res.Warnings, Source: map[string][]byte{}}
+		CheckedBy: "github.com/" + owner + "/" + repo + "@" + commit, Files: res.Files, Warnings: res.Warnings, Source: map[string][]byte{},
+		Licence: nuspecLicence(files)}
 	nss := map[string]bool{}
 	for _, file := range m.Files {
 		for _, n := range file.Nodes {

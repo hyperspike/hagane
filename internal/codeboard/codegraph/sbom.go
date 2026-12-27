@@ -33,6 +33,10 @@ type SBOMDependency struct {
 	// them; Registry is public or private when a lockfile says.
 	Checksums map[string]string
 	Registry  string
+	// Licences are the SPDX expressions versions declare, by version, as
+	// the reference worker read them from what it fetched; a version it
+	// hasn't fetched has none.
+	Licences map[string]string
 }
 
 // SBOMEdge says dependency From depends on To, by key.
@@ -80,6 +84,29 @@ func (s *Service) Dependencies(ctx context.Context, p access.Caller, ref GraphRe
 				}
 			}
 			deps = append(deps, d)
+		}
+		var ecos, names, vers []string
+		for _, d := range deps {
+			for _, v := range d.Versions {
+				ecos, names, vers = append(ecos, d.Ecosystem), append(names, d.Name), append(vers, v)
+			}
+		}
+		if len(vers) > 0 {
+			lic, err := q.DependencyLicences(ctx, db.DependencyLicencesParams{Ecosystems: ecos, Packages: names, Versions: vers})
+			if err != nil {
+				return err
+			}
+			by := map[string]map[string]string{}
+			for _, l := range lic {
+				k := l.Ecosystem + "\x00" + l.Package
+				if by[k] == nil {
+					by[k] = map[string]string{}
+				}
+				by[k][l.Version] = l.Licence
+			}
+			for i := range deps {
+				deps[i].Licences = by[deps[i].Ecosystem+"\x00"+deps[i].Name]
+			}
 		}
 		rows, err := q.GraphDependencyEdges(ctx, g.ID)
 		if err != nil {

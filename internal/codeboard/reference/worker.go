@@ -497,9 +497,13 @@ func (w *Worker) fetchAndIngest(ctx context.Context, graphs *codegraph.Service, 
 		missing = []string{}
 	}
 	verified := m.Verified
+	var licence *string
+	if m.Licence != "" {
+		licence = &m.Licence
+	}
 	err = postgres.WithTx(ctx, w.Pool, tier.PrincipalID, func(tx postgres.Tx) error {
 		return tx.Q.RecordReferenceFetchOK(ctx, db.RecordReferenceFetchOKParams{Ecosystem: eco, Package: v.Package,
-			Version: v.Version, Hash: &m.Hash, Verified: &verified, Missing: missing})
+			Version: v.Version, Hash: &m.Hash, Verified: &verified, Missing: missing, Licence: licence})
 	})
 	w.logger().Info("reference graph ingested", "module", v.Package, "version", v.Version, "packages", len(m.Packages),
 		"missing", len(m.Missing), "nodes", res.NodesWritten, "callback_summaries", summaries, "verified", m.Verified)

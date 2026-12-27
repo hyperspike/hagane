@@ -79,6 +79,49 @@ func (q *Queries) DeleteReferenceRequest(ctx context.Context, arg DeleteReferenc
 	return err
 }
 
+const dependencyLicences = `-- name: DependencyLicences :many
+SELECT ecosystem::text AS ecosystem, package::text AS package, version::text AS version, licence::text AS licence
+FROM cb_dependency_licences($1::text[], $2::text[], $3::text[])
+`
+
+type DependencyLicencesParams struct {
+	Ecosystems []string
+	Packages   []string
+	Versions   []string
+}
+
+type DependencyLicencesRow struct {
+	Ecosystem string
+	Package   string
+	Version   string
+	Licence   string
+}
+
+func (q *Queries) DependencyLicences(ctx context.Context, arg DependencyLicencesParams) ([]DependencyLicencesRow, error) {
+	rows, err := q.db.Query(ctx, dependencyLicences, arg.Ecosystems, arg.Packages, arg.Versions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DependencyLicencesRow
+	for rows.Next() {
+		var i DependencyLicencesRow
+		if err := rows.Scan(
+			&i.Ecosystem,
+			&i.Package,
+			&i.Version,
+			&i.Licence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPrivateModules = `-- name: GetPrivateModules :one
 SELECT patterns FROM org_private_modules WHERE org_id = $1
 `
@@ -91,7 +134,7 @@ func (q *Queries) GetPrivateModules(ctx context.Context, orgID uuid.UUID) (strin
 }
 
 const getReferenceFetch = `-- name: GetReferenceFetch :one
-SELECT ecosystem, package, version, status, hash, verified, missing, attempts, last_error, next_attempt_at, updated_at FROM reference_fetches WHERE ecosystem = $1 AND package = $2 AND version = $3
+SELECT ecosystem, package, version, status, hash, verified, missing, attempts, last_error, next_attempt_at, updated_at, licence FROM reference_fetches WHERE ecosystem = $1 AND package = $2 AND version = $3
 `
 
 type GetReferenceFetchParams struct {
@@ -115,6 +158,7 @@ func (q *Queries) GetReferenceFetch(ctx context.Context, arg GetReferenceFetchPa
 		&i.LastError,
 		&i.NextAttemptAt,
 		&i.UpdatedAt,
+		&i.Licence,
 	)
 	return i, err
 }
@@ -247,10 +291,10 @@ func (q *Queries) RecordReferenceFetchFailed(ctx context.Context, arg RecordRefe
 }
 
 const recordReferenceFetchOK = `-- name: RecordReferenceFetchOK :exec
-INSERT INTO reference_fetches (ecosystem, package, version, status, hash, verified, missing, attempts)
-VALUES ($1, $2, $3, 'ok', $4, $5, $6::text[], 1)
+INSERT INTO reference_fetches (ecosystem, package, version, status, hash, verified, missing, attempts, licence)
+VALUES ($1, $2, $3, 'ok', $4, $5, $6::text[], 1, $7)
 ON CONFLICT (ecosystem, package, version) DO UPDATE
-SET status = 'ok', hash = EXCLUDED.hash, verified = EXCLUDED.verified, missing = EXCLUDED.missing,
+SET status = 'ok', hash = EXCLUDED.hash, verified = EXCLUDED.verified, missing = EXCLUDED.missing, licence = EXCLUDED.licence,
     attempts = reference_fetches.attempts + 1, last_error = NULL, next_attempt_at = NULL, updated_at = now()
 `
 
@@ -261,6 +305,7 @@ type RecordReferenceFetchOKParams struct {
 	Hash      *string
 	Verified  *string
 	Missing   []string
+	Licence   *string
 }
 
 func (q *Queries) RecordReferenceFetchOK(ctx context.Context, arg RecordReferenceFetchOKParams) error {
@@ -271,6 +316,7 @@ func (q *Queries) RecordReferenceFetchOK(ctx context.Context, arg RecordReferenc
 		arg.Hash,
 		arg.Verified,
 		arg.Missing,
+		arg.Licence,
 	)
 	return err
 }
