@@ -11,6 +11,8 @@ import SafeHtml from "@/components/SafeHtml.vue";
 import { nameOf } from "@/lib/byline";
 import Reactions from "./Reactions.vue";
 import ConfidentialTag from "./ConfidentialTag.vue";
+import EditHistory from "./EditHistory.vue";
+import type { components } from "@/api/schema";
 
 const props = defineProps<{
   id: string;
@@ -27,7 +29,10 @@ const props = defineProps<{
   busy?: boolean;
   /** A confidential comment: marked so that nobody quotes it in public. */
   confidential?: boolean;
+  /** Its earlier versions, shown from "edited"; remove deletes one's text. */
+  history?: { load: () => Promise<components["schemas"]["IssueEdit"][]>; remove?: ((id: string) => Promise<void>) | undefined } | undefined;
 }>();
+const showHistory = ref(false);
 const emit = defineEmits<{ save: [body: string]; remove: []; react: [content: ReactionContent, on: boolean] }>();
 const editing = ref(false);
 const draft = ref("");
@@ -49,7 +54,7 @@ function save() {
       <Byline :who="author" />
       <span v-if="author.kind !== 'user'" class="tag tag-outline">{{ author.kind }}</span>
       <span v-if="author.on_behalf_of" class="muted small">for {{ author.on_behalf_of }}</span>
-      <span class="muted small"><RelTime :at="at" /><template v-if="edited"> · edited</template></span>
+      <span class="muted small"><RelTime :at="at" /><template v-if="edited"> · <button v-if="history" type="button" class="link-button" :aria-expanded="showHistory" @click="showHistory = !showHistory">edited</button><template v-else>edited</template></template></span>
       <span v-if="badge" class="tag tag-outline">{{ badge }}</span>
       <ConfidentialTag v-if="confidential" comment />
       <span class="spacer" />
@@ -64,6 +69,7 @@ function save() {
         </template>
       </template>
     </header>
+    <EditHistory v-if="showHistory && history" :load="history.load" :remove="history.remove" />
     <div class="body">
       <form v-if="editing" class="edit" @submit.prevent="save">
         <label :for="`${id}-edit`" class="sr-only">Edit the text</label>
@@ -92,6 +98,16 @@ function save() {
 
 .spacer {
   flex: 1;
+}
+
+.link-button {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 
 .body {

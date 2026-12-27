@@ -13,6 +13,7 @@ import LabelChip from "@/components/LabelChip.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
+import BulkBar from "@/components/issues/BulkBar.vue";
 import ConfidentialTag from "@/components/issues/ConfidentialTag.vue";
 import { foreign, from, nameOf } from "@/lib/byline";
 import { issueLink, issuesLink, labelsLink, milestonesLink, newIssueLink } from "@/lib/links";
@@ -40,8 +41,9 @@ const filters = computed(() => ({
   sort: (["updated", "comments", "field"].includes(q("sort")) && (q("sort") !== "field" || q("sort_field")) ? q("sort") : "created") as Sort,
   sortField: q("sort_field"),
 }));
+const bump = ref(0); // a bulk change reloads the list
 const issues = usePaged(
-  () => JSON.stringify([repoRef.value, filters.value]),
+  () => JSON.stringify([repoRef.value, filters.value, bump.value]),
   (cursor) => {
     const f = filters.value;
     const query = {
@@ -101,6 +103,32 @@ watch(() => filters.value.q, (v) => (search.value = v));
 const filtered = computed(() => ["q", "labels", "milestone", "author", "assignee", "confidential", "type", "field"].some((k) => q(k)));
 const canCreate = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.issues.create"));
 const labelLink = (name: string) => issuesLink(repoRef.value, withFilters({ labels: name }));
+// Pinned issues (D4), above an unfiltered list of open ones.
+const pinned = ref<Issue[]>([]);
+async function loadPins() {
+  try {
+    pinned.value = (await call(api.GET("/repos/{owner}/{repo}/issues/pinned", { params: { path: repoRef.value } }))).items;
+  } catch {
+    pinned.value = [];
+  }
+}
+watch(repoRef, loadPins, { immediate: true });
+const showPins = computed(() => pinned.value.length > 0 && filters.value.state === "open" && !filtered.value);
+
+// Ticking issues to change them together, for triagers.
+const canTriage = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.issues.triage"));
+const picked = ref<number[]>([]);
+watch(() => JSON.stringify([repoRef.value, filters.value]), () => (picked.value = []));
+function tick(n: number, on: boolean) {
+  picked.value = on ? [...picked.value, n] : picked.value.filter((x) => x !== n);
+}
+const allPicked = computed(() => issues.items.length > 0 && issues.items.every((i) => picked.value.includes(i.number)));
+const tickAll = (on: boolean) => (picked.value = on ? issues.items.map((i) => i.number) : []);
+function bulkDone() {
+  picked.value = [];
+  bump.value++;
+  void loadPins();
+}
 const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "" : "s"}`;
 </script>
 
@@ -118,8 +146,20 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
     <p v-if="filtered" class="small">
       <RouterLink :to="issuesLink(repoRef, filters.state === 'closed' ? { state: 'closed' } : {})" class="clear"><Icon name="x" />Clear filters</RouterLink>
     </p>
+    <section v-if="showPins" class="pins" aria-label="Pinned issues">
+      <RouterLink v-for="i in pinned" :key="i.id" :to="issueLink(repoRef, i.number)" class="pin box">
+        <span class="muted small"><Icon name="pin" :size="12" />Pinned · #{{ i.number }}</span>
+        <strong class="title">{{ i.title }}</strong>
+        <span class="muted small"><Icon name="comment" :size="12" />{{ i.comments }}</span>
+      </RouterLink>
+    </section>
     <section class="box" aria-label="Issues">
-      <header class="box-header">
+      <header v-if="picked.length" class="box-header">
+        <input type="checkbox" :checked="allPicked" aria-label="Select every issue shown" @change="tickAll(($event.target as HTMLInputElement).checked)" />
+        <BulkBar :numbers="picked" @done="bulkDone" @clear="picked = []" />
+      </header>
+      <header v-else class="box-header">
+        <input v-if="canTriage && issues.items.length" type="checkbox" :checked="false" aria-label="Select every issue shown" @change="tickAll(($event.target as HTMLInputElement).checked)" />
         <nav class="states" aria-label="State">
           <RouterLink :to="issuesLink(repoRef, withFilters({ state: 'open' }))" :class="{ on: filters.state === 'open' }" :aria-current="filters.state === 'open' ? 'page' : undefined">
             <Icon name="issue-opened" />Open
@@ -162,6 +202,7 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
       </p>
       <ul v-else class="list">
         <li v-for="i in issues.items" :key="i.id" class="box-row issue">
+          <input v-if="canTriage" type="checkbox" class="tick" :checked="picked.includes(i.number)" :aria-label="`Select #${i.number}`" @change="tick(i.number, ($event.target as HTMLInputElement).checked)" />
           <Icon v-if="i.state === 'open'" name="issue-opened" class="text-success" label="Open" />
           <Icon v-else-if="i.state_reason === 'not_planned' || i.state_reason === 'duplicate'" name="skip" class="muted" label="Closed as not planned" />
           <Icon v-else name="issue-closed" class="done" label="Closed" />
@@ -262,8 +303,27 @@ const commentsLabel = (i: Issue) => `${i.comments} comment${i.comments === 1 ? "
   align-items: flex-start;
 }
 
-.issue > :first-child {
+.issue > :first-child,
+.issue > .tick + * {
   margin-top: 3px;
+}
+
+.pins {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.pin {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.pin:hover .title {
+  color: var(--color-text-link);
 }
 
 .main {

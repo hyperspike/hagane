@@ -487,6 +487,22 @@ paths:
     $ref: paths/repo-ruleset.yaml
   /repos/{owner}/{repo}/issues:
     $ref: paths/repo-issues.yaml
+  /repos/{owner}/{repo}/issues/pinned:
+    $ref: paths/repo-issues-pinned.yaml
+  /repos/{owner}/{repo}/issues/bulk:
+    $ref: paths/repo-issues-bulk.yaml
+  /repos/{owner}/{repo}/issues/{number}/pin:
+    $ref: paths/repo-issue-pin.yaml
+  /repos/{owner}/{repo}/issues/{number}/edits:
+    $ref: paths/repo-issue-edits.yaml
+  /repos/{owner}/{repo}/issues/{number}/edits/{edit_id}:
+    $ref: paths/repo-issue-edit.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits:
+    $ref: paths/repo-issue-comment-edits.yaml
+  /user/saved-replies:
+    $ref: paths/user-saved-replies.yaml
+  /user/saved-replies/{reply_id}:
+    $ref: paths/user-saved-reply.yaml
   /repos/{owner}/{repo}/issues/{number}:
     $ref: paths/repo-issue.yaml
   /repos/{owner}/{repo}/issues/{number}/lock:
@@ -2214,6 +2230,24 @@ components:
       $ref: components/code.yaml#/Language
     RepoStar:
       $ref: components/repos.yaml#/RepoStar
+    PinnedIssueList:
+      $ref: components/everyday.yaml#/PinnedIssueList
+    PinIssue:
+      $ref: components/everyday.yaml#/PinIssue
+    SavedReply:
+      $ref: components/everyday.yaml#/SavedReply
+    SavedReplyList:
+      $ref: components/everyday.yaml#/SavedReplyList
+    SavedReplyBody:
+      $ref: components/everyday.yaml#/SavedReplyBody
+    IssueEdit:
+      $ref: components/everyday.yaml#/IssueEdit
+    IssueEditList:
+      $ref: components/everyday.yaml#/IssueEditList
+    BulkUpdateIssues:
+      $ref: components/everyday.yaml#/BulkUpdateIssues
+    BulkUpdateIssuesResult:
+      $ref: components/everyday.yaml#/BulkUpdateIssuesResult
     StargazerPage:
       $ref: components/repos.yaml#/StargazerPage
     PrincipalRef:

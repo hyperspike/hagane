@@ -1,0 +1,21 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - name: edit_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+delete:
+  operationId: deleteIssueEdit
+  summary: Delete an earlier version's text
+  description: For a secret or something else that must not stay readable. That there was a version, and who replaced it, is kept.
+  tags: [issues]
+  x-permission: repo.issues.delete
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.edit.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

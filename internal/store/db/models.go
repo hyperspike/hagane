@@ -1116,6 +1116,18 @@ type IssueComment struct {
 	Confidential   bool
 }
 
+type IssueEdit struct {
+	ID        uuid.UUID
+	RepoID    uuid.UUID
+	IssueID   uuid.UUID
+	CommentID *uuid.UUID
+	Body      *string
+	EditedBy  *uuid.UUID
+	At        time.Time
+	DeletedAt *time.Time
+	DeletedBy *uuid.UUID
+}
+
 type IssueEvent struct {
 	ID            uuid.UUID
 	IssueID       uuid.UUID
@@ -1171,6 +1183,14 @@ type IssueLink struct {
 type IssueNumber struct {
 	RepoID uuid.UUID
 	Last   int64
+}
+
+type IssuePin struct {
+	IssueID  uuid.UUID
+	RepoID   uuid.UUID
+	Position int16
+	PinnedBy *uuid.UUID
+	At       time.Time
 }
 
 type IssueRef struct {
@@ -2145,6 +2165,15 @@ type SamlSpKey struct {
 	Certificate []byte
 	CreatedAt   time.Time
 	RetiredAt   *time.Time
+}
+
+type SavedReply struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	Title       string
+	Body        string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type SchemaCompat struct {

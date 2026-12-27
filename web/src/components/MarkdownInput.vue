@@ -7,6 +7,7 @@ import { nextTick, onBeforeUnmount, ref, useId } from "vue";
 import { api } from "@/api/client";
 import { attachmentLimits, upload, type Limits } from "@/lib/attachments";
 import Icon from "./Icon.vue";
+import SavedReplyPicker from "./SavedReplyPicker.vue";
 import { complete, trigger, type Trigger } from "@/lib/complete";
 import { bytes } from "@/lib/format";
 import { call } from "@/lib/load";
@@ -189,9 +190,12 @@ function onPick(e: Event) {
       </li>
     </ul>
   </div>
-  <div v-if="limits?.enabled" class="files">
+  <div v-if="session.user" class="files">
+    <SavedReplyPicker v-if="session.user.kind === 'user'" @pick="insert" />
+    <template v-if="limits?.enabled">
     <input ref="picker" type="file" multiple hidden @change="onPick" />
     <button type="button" class="btn btn-small" :disabled="!!uploading" @click="picker?.click()"><Icon name="paperclip" />Attach files</button>
+    </template>
     <span role="status" class="note small">{{ uploading ? `Uploading ${uploading}…` : "" }}</span>
     <span v-if="error" role="alert" class="text-danger small">{{ error }}</span>
   </div>

@@ -1,0 +1,39 @@
+parameters:
+  - name: reply_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+patch:
+  operationId: updateSavedReply
+  summary: Change a saved reply
+  tags: [users]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.saved.reply.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SavedReplyBody'}
+  responses:
+    '200':
+      description: Changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SavedReply'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteSavedReply
+  summary: Delete a saved reply
+  tags: [users]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.saved.reply.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

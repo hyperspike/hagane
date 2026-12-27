@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listPinnedIssues
+  summary: List a repository's pinned issues
+  description: Up to three, in order; only those you can see.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The pinned issues.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PinnedIssueList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

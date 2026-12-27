@@ -16,10 +16,10 @@ Dan, 2026-12-27:
 
 Chosen here, open to change:
 
-5. **Pinned issues**: up to 3 per repo, as on GitHub. Issues only, not pull requests.
-6. **Edit history** covers an issue's or pull request's body and every comment. A version is kept on each edit. Writers see every version; others see a body's versions only if the issue is visible to them, and a deleted comment's versions are hidden but kept. Deleting a version (to remove a leaked secret) needs repo admin and is audited.
+5. **Pinned issues**: up to 3 per repo, as on GitHub. Issues only, not pull requests, and not confidential ones, since everyone who reads the repo's issues sees the pins. An issue made confidential or deleted is unpinned.
+6. **Edit history** covers an issue's or pull request's body and every comment. A version is kept on each edit. Writers see every version; others see a body's versions only if the issue is visible to them, and a deleted comment's versions are hidden but kept. Deleting a version's text (to remove a leaked secret) needs repo.issues.delete and is audited.
 7. **Saved replies** are yours, at most 100, used in any composer. Org-wide saved replies come later.
-8. **Bulk edit** is one request over up to 100 issues of one repo: state, labels, assignees, milestone, issue type, project. Each issue gets its own timeline events and webhook, as if edited by hand, and one audit entry covers the batch.
+8. **Bulk edit** is one request over up to 100 issues of one repo: state, labels, assignees, milestone and issue type. Each issue gets its own timeline events and webhook, as if edited by hand, and one audit entry covers the batch. All change or none do.
 9. **Issue transfer** moves an issue to another repo in the same enterprise, if you can write to both. GitHub's rules apply:
    - not from a private repo to a public one;
    - not a pull request;
@@ -59,3 +59,14 @@ Chosen here, open to change:
 | D14 | Translations' plumbing | 00262 if emails need it |
 
 Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
+
+## As built (D4, 00247)
+
+- Pinned issues, saved replies, edit history and bulk edit are built: 11 operations, 686 in all.
+- Edit history is kept by triggers on `issues.body` and `issue_comments.body`, so every path that edits a body keeps a version, imports' syncs included. A version's author is the one who replaced the version before it.
+- Pull request review comments keep no history yet.
+- The SPA has:
+  - pinned cards above the open issues, and Pin or Unpin in an issue's sidebar;
+  - check boxes and a bar for bulk edits;
+  - "edited" on a description or comment, which opens its versions;
+  - a Saved replies menu in every composer, and Your settings › Saved replies.

@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: bulkUpdateIssues
+  summary: Change up to 100 issues at once
+  description: |
+    State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.bulk.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/BulkUpdateIssues'}
+  responses:
+    '200':
+      description: The issues, changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/BulkUpdateIssuesResult'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

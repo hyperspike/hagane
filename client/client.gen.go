@@ -390,6 +390,27 @@ func (e BlobViewMode) Valid() bool {
 	}
 }
 
+// Defines values for BulkUpdateIssuesStateReason.
+const (
+	BulkUpdateIssuesStateReasonCompleted  BulkUpdateIssuesStateReason = "completed"
+	BulkUpdateIssuesStateReasonDuplicate  BulkUpdateIssuesStateReason = "duplicate"
+	BulkUpdateIssuesStateReasonNotPlanned BulkUpdateIssuesStateReason = "not_planned"
+)
+
+// Valid indicates whether the value is a known member of the BulkUpdateIssuesStateReason enum.
+func (e BulkUpdateIssuesStateReason) Valid() bool {
+	switch e {
+	case BulkUpdateIssuesStateReasonCompleted:
+		return true
+	case BulkUpdateIssuesStateReasonDuplicate:
+		return true
+	case BulkUpdateIssuesStateReasonNotPlanned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BypassActorKind.
 const (
 	BypassActorKindRole BypassActorKind = "role"
@@ -6990,6 +7011,30 @@ type BranchPage struct {
 	NextCursor *string  `json:"next_cursor"`
 }
 
+// BulkUpdateIssues Each issue changes as if edited by hand, with its own timeline entries, webhooks and audit; if one fails, none changes.
+type BulkUpdateIssues struct {
+	AddAssignees    *[]string                    `json:"add_assignees,omitempty"`
+	AddLabels       *[]string                    `json:"add_labels,omitempty"`
+	ClearMilestone  *bool                        `json:"clear_milestone,omitempty"`
+	ClearType       *bool                        `json:"clear_type,omitempty"`
+	Milestone       *openapi_types.UUID          `json:"milestone,omitempty"`
+	Numbers         []int64                      `json:"numbers"`
+	RemoveAssignees *[]string                    `json:"remove_assignees,omitempty"`
+	RemoveLabels    *[]string                    `json:"remove_labels,omitempty"`
+	State           *IssueState                  `json:"state,omitempty"`
+	StateReason     *BulkUpdateIssuesStateReason `json:"state_reason,omitempty"`
+	Type            *string                      `json:"type,omitempty"`
+}
+
+// BulkUpdateIssuesStateReason defines model for BulkUpdateIssues.StateReason.
+type BulkUpdateIssuesStateReason string
+
+// BulkUpdateIssuesResult defines model for BulkUpdateIssuesResult.
+type BulkUpdateIssuesResult struct {
+	// Items In the order of numbers.
+	Items []Issue `json:"items"`
+}
+
 // BypassActor Exempt from this ruleset. Agents never are.
 type BypassActor struct {
 	// Kind user: a user or bot, by login. team: a team of the repo's org, by slug. role: a repo role; who holds all its permissions on the repo.
@@ -11176,6 +11221,29 @@ type IssueDependenciesSummary struct {
 	TotalBlocking  int `json:"total_blocking"`
 }
 
+// IssueEdit defines model for IssueEdit.
+type IssueEdit struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author PrincipalRef `json:"author"`
+
+	// Body What it said until replaced_at; absent once deleted.
+	Body *string `json:"body,omitempty"`
+
+	// Deleted Its text was deleted, by someone with repo.issues.delete.
+	Deleted    bool               `json:"deleted"`
+	Id         openapi_types.UUID `json:"id"`
+	ReplacedAt time.Time          `json:"replaced_at"`
+
+	// ReplacedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	ReplacedBy PrincipalRef `json:"replaced_by"`
+}
+
+// IssueEditList defines model for IssueEditList.
+type IssueEditList struct {
+	// Items Newest first: each body as it was before an edit.
+	Items []IssueEdit `json:"items"`
+}
+
 // IssueField A value an issue of the owner's repos may have, wherever it is shown. An owner has at most 25.
 type IssueField struct {
 	CreatedAt   time.Time          `json:"created_at"`
@@ -12410,6 +12478,18 @@ type PackageVersionPage struct {
 type PatternCondition struct {
 	Exclude *[]string `json:"exclude,omitempty"`
 	Include []string  `json:"include"`
+}
+
+// PinIssue defines model for PinIssue.
+type PinIssue struct {
+	// Position Where among the pinned issues, from 0; default last. The others move to make room.
+	Position *int `json:"position,omitempty"`
+}
+
+// PinnedIssueList defines model for PinnedIssueList.
+type PinnedIssueList struct {
+	// Items In their order on the list.
+	Items []Issue `json:"items"`
 }
 
 // PrincipalRef Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -14094,6 +14174,27 @@ type SSHKey struct {
 // SSHKeyList defines model for SSHKeyList.
 type SSHKeyList struct {
 	Items []SSHKey `json:"items"`
+}
+
+// SavedReply defines model for SavedReply.
+type SavedReply struct {
+	Body      string             `json:"body"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Title     string             `json:"title"`
+	UpdatedAt time.Time          `json:"updated_at"`
+}
+
+// SavedReplyBody defines model for SavedReplyBody.
+type SavedReplyBody struct {
+	Body  string `json:"body"`
+	Title string `json:"title"`
+}
+
+// SavedReplyList defines model for SavedReplyList.
+type SavedReplyList struct {
+	// Items By title.
+	Items []SavedReply `json:"items"`
 }
 
 // SecretFinding defines model for SecretFinding.
@@ -19472,6 +19573,9 @@ type UpdateRepoWebhookJSONRequestBody = UpdateWebhook
 // CreateIssueJSONRequestBody defines body for CreateIssue for application/json ContentType.
 type CreateIssueJSONRequestBody = CreateIssue
 
+// BulkUpdateIssuesJSONRequestBody defines body for BulkUpdateIssues for application/json ContentType.
+type BulkUpdateIssuesJSONRequestBody = BulkUpdateIssues
+
 // UpdateIssueJSONRequestBody defines body for UpdateIssue for application/json ContentType.
 type UpdateIssueJSONRequestBody = UpdateIssue
 
@@ -19513,6 +19617,9 @@ type SetIssueLabelsJSONRequestBody = IssueLabelNames
 
 // LockIssueJSONRequestBody defines body for LockIssue for application/json ContentType.
 type LockIssueJSONRequestBody = LockIssue
+
+// PinIssueJSONRequestBody defines body for PinIssue for application/json ContentType.
+type PinIssueJSONRequestBody = PinIssue
 
 // AddIssueReactionJSONRequestBody defines body for AddIssueReaction for application/json ContentType.
 type AddIssueReactionJSONRequestBody = CreateReaction
@@ -19669,6 +19776,12 @@ type CreateUserProjectJSONRequestBody = CreateProject
 
 // CreateUserRepositoryJSONRequestBody defines body for CreateUserRepository for application/json ContentType.
 type CreateUserRepositoryJSONRequestBody = CreateRepository
+
+// CreateSavedReplyJSONRequestBody defines body for CreateSavedReply for application/json ContentType.
+type CreateSavedReplyJSONRequestBody = SavedReplyBody
+
+// UpdateSavedReplyJSONRequestBody defines body for UpdateSavedReply for application/json ContentType.
+type UpdateSavedReplyJSONRequestBody = SavedReplyBody
 
 // CreateSecurityAppealJSONRequestBody defines body for CreateSecurityAppeal for application/json ContentType.
 type CreateSecurityAppealJSONRequestBody = SecurityAppeal
@@ -25610,6 +25723,31 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/issues (the `CreateIssue` operationId).
 	CreateIssue(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// BulkUpdateIssuesWithBody Change up to 100 issues at once
+	//
+	// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+	BulkUpdateIssuesWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BulkUpdateIssues Change up to 100 issues at once
+	//
+	// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+	BulkUpdateIssues(ctx context.Context, owner OwnerParam, repo RepoParam, body BulkUpdateIssuesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPinnedIssues List a repository's pinned issues
+	//
+	// Up to three, in order; only those you can see.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/pinned (the `ListPinnedIssues` operationId).
+	ListPinnedIssues(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteIssue Delete an issue
 	//
 	// Soft: the issue is gone from reads, its number is never reused, and the audit log keeps the record.
@@ -25847,6 +25985,13 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/comments/{comment_id} (the `UpdateIssueComment` operationId).
 	UpdateIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body UpdateIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListIssueCommentEdits See what a comment said before its edits
+	//
+	// A deleted comment's versions are shown only to triagers.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
+	ListIssueCommentEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueCommentReactionWithBody React to a comment
 	//
 	// Takes any type of body and a specified content type.
@@ -25906,6 +26051,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
 	ListIssueBlocking(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListIssueEdits See what an issue's or pull request's description said before its edits
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/edits (the `ListIssueEdits` operationId).
+	ListIssueEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteIssueEdit Delete an earlier version's text
+	//
+	// For a secret or something else that must not stay readable. That there was a version, and who replaced it, is kept.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/edits/{edit_id} (the `DeleteIssueEdit` operationId).
+	DeleteIssueEdit(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, editId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddIssueLabelsWithBody Add labels to an issue
 	//
@@ -25977,6 +26134,29 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
 	GetIssueParent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnpinIssue Unpin an issue
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/pin (the `UnpinIssue` operationId).
+	UnpinIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PinIssueWithBody Pin an issue, or move it among the pinned
+	//
+	// Not a pull request. At most three are pinned; pinning a fourth is 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+	PinIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PinIssue Pin an issue, or move it among the pinned
+	//
+	// Not a pull request. At most three are pinned; pinning a fourth is 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+	PinIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body PinIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListIssueProjects List the projects an issue is in
 	//
@@ -27906,6 +28086,48 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSavedReplies List your saved replies
+	//
+	// Corresponds with GET /user/saved-replies (the `ListSavedReplies` operationId).
+	ListSavedReplies(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSavedReplyWithBody Save a reply
+	//
+	// At most 100.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+	CreateSavedReplyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSavedReply Save a reply
+	//
+	// At most 100.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+	CreateSavedReply(ctx context.Context, body CreateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSavedReply Delete a saved reply
+	//
+	// Corresponds with DELETE /user/saved-replies/{reply_id} (the `DeleteSavedReply` operationId).
+	DeleteSavedReply(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSavedReplyWithBody Change a saved reply
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+	UpdateSavedReplyWithBody(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSavedReply Change a saved reply
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+	UpdateSavedReply(ctx context.Context, replyId openapi_types.UUID, body UpdateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMySecurity Get your security state
 	//
@@ -40186,6 +40408,61 @@ func (c *Client) CreateIssue(ctx context.Context, owner OwnerParam, repo RepoPar
 	return c.Client.Do(req)
 }
 
+// BulkUpdateIssuesWithBody Change up to 100 issues at once
+//
+// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+func (c *Client) BulkUpdateIssuesWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBulkUpdateIssuesRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BulkUpdateIssues Change up to 100 issues at once
+//
+// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+func (c *Client) BulkUpdateIssues(ctx context.Context, owner OwnerParam, repo RepoParam, body BulkUpdateIssuesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBulkUpdateIssuesRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPinnedIssues List a repository's pinned issues
+//
+// Up to three, in order; only those you can see.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/pinned (the `ListPinnedIssues` operationId).
+func (c *Client) ListPinnedIssues(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPinnedIssuesRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteIssue Delete an issue
 //
 // Soft: the issue is gone from reads, its number is never reused, and the audit log keeps the record.
@@ -40703,6 +40980,23 @@ func (c *Client) UpdateIssueComment(ctx context.Context, owner OwnerParam, repo 
 	return c.Client.Do(req)
 }
 
+// ListIssueCommentEdits See what a comment said before its edits
+//
+// A deleted comment's versions are shown only to triagers.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
+func (c *Client) ListIssueCommentEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueCommentEditsRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueCommentReactionWithBody React to a comment
 //
 // Takes any type of body and a specified content type.
@@ -40833,6 +41127,38 @@ func (c *Client) RemoveIssueBlockedBy(ctx context.Context, owner OwnerParam, rep
 // Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
 func (c *Client) ListIssueBlocking(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListIssueBlockingRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListIssueEdits See what an issue's or pull request's description said before its edits
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/edits (the `ListIssueEdits` operationId).
+func (c *Client) ListIssueEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueEditsRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteIssueEdit Delete an earlier version's text
+//
+// For a secret or something else that must not stay readable. That there was a version, and who replaced it, is kept.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/edits/{edit_id} (the `DeleteIssueEdit` operationId).
+func (c *Client) DeleteIssueEdit(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, editId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteIssueEditRequest(c.Server, owner, repo, number, editId)
 	if err != nil {
 		return nil, err
 	}
@@ -40994,6 +41320,59 @@ func (c *Client) LockIssue(ctx context.Context, owner OwnerParam, repo RepoParam
 // Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
 func (c *Client) GetIssueParent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetIssueParentRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnpinIssue Unpin an issue
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/pin (the `UnpinIssue` operationId).
+func (c *Client) UnpinIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnpinIssueRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PinIssueWithBody Pin an issue, or move it among the pinned
+//
+// Not a pull request. At most three are pinned; pinning a fourth is 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+func (c *Client) PinIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPinIssueRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PinIssue Pin an issue, or move it among the pinned
+//
+// Not a pull request. At most three are pinned; pinning a fourth is 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+func (c *Client) PinIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body PinIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPinIssueRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -45033,6 +45412,108 @@ func (c *Client) CreateUserRepositoryWithBody(ctx context.Context, params *Creat
 // Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 func (c *Client) CreateUserRepository(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateUserRepositoryRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSavedReplies List your saved replies
+//
+// Corresponds with GET /user/saved-replies (the `ListSavedReplies` operationId).
+func (c *Client) ListSavedReplies(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSavedRepliesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSavedReplyWithBody Save a reply
+//
+// At most 100.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+func (c *Client) CreateSavedReplyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSavedReplyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSavedReply Save a reply
+//
+// At most 100.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+func (c *Client) CreateSavedReply(ctx context.Context, body CreateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSavedReplyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSavedReply Delete a saved reply
+//
+// Corresponds with DELETE /user/saved-replies/{reply_id} (the `DeleteSavedReply` operationId).
+func (c *Client) DeleteSavedReply(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSavedReplyRequest(c.Server, replyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSavedReplyWithBody Change a saved reply
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+func (c *Client) UpdateSavedReplyWithBody(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSavedReplyRequestWithBody(c.Server, replyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSavedReply Change a saved reply
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+func (c *Client) UpdateSavedReply(ctx context.Context, replyId openapi_types.UUID, body UpdateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSavedReplyRequest(c.Server, replyId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -73481,6 +73962,101 @@ func NewCreateIssueRequestWithBody(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewBulkUpdateIssuesRequest calls the generic BulkUpdateIssues builder with application/json body
+func NewBulkUpdateIssuesRequest(server string, owner OwnerParam, repo RepoParam, body BulkUpdateIssuesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBulkUpdateIssuesRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewBulkUpdateIssuesRequestWithBody constructs an http.Request for the BulkUpdateIssues method, with any body, and a specified content type
+func NewBulkUpdateIssuesRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/bulk"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListPinnedIssuesRequest constructs an http.Request for the ListPinnedIssues method
+func NewListPinnedIssuesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/pinned"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteIssueRequest constructs an http.Request for the DeleteIssue method
 func NewDeleteIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
 	var err error
@@ -74768,6 +75344,61 @@ func NewUpdateIssueCommentRequestWithBody(server string, owner OwnerParam, repo 
 	return req, nil
 }
 
+// NewListIssueCommentEditsRequest constructs an http.Request for the ListIssueCommentEdits method
+func NewListIssueCommentEditsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/comments/" + pathParam3 + "/edits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddIssueCommentReactionRequest calls the generic AddIssueCommentReaction builder with application/json body
 func NewAddIssueCommentReactionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body AddIssueCommentReactionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -75110,6 +75741,109 @@ func NewListIssueBlockingRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewListIssueEditsRequest constructs an http.Request for the ListIssueEdits method
+func NewListIssueEditsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/edits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteIssueEditRequest constructs an http.Request for the DeleteIssueEdit method
+func NewDeleteIssueEditRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, editId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "edit_id", editId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/edits/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddIssueLabelsRequest calls the generic AddIssueLabels builder with application/json body
 func NewAddIssueLabelsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueLabelsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -75440,6 +76174,115 @@ func NewGetIssueParentRequest(server string, owner OwnerParam, repo RepoParam, n
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUnpinIssueRequest constructs an http.Request for the UnpinIssue method
+func NewUnpinIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/pin"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPinIssueRequest calls the generic PinIssue builder with application/json body
+func NewPinIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body PinIssueJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPinIssueRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewPinIssueRequestWithBody constructs an http.Request for the PinIssue method, with any body, and a specified content type
+func NewPinIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/pin"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -84882,6 +85725,154 @@ func NewCreateUserRepositoryRequestWithBody(server string, params *CreateUserRep
 	return req, nil
 }
 
+// NewListSavedRepliesRequest constructs an http.Request for the ListSavedReplies method
+func NewListSavedRepliesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/saved-replies"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSavedReplyRequest calls the generic CreateSavedReply builder with application/json body
+func NewCreateSavedReplyRequest(server string, body CreateSavedReplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSavedReplyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateSavedReplyRequestWithBody constructs an http.Request for the CreateSavedReply method, with any body, and a specified content type
+func NewCreateSavedReplyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/saved-replies"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteSavedReplyRequest constructs an http.Request for the DeleteSavedReply method
+func NewDeleteSavedReplyRequest(server string, replyId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "reply_id", replyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/saved-replies/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSavedReplyRequest calls the generic UpdateSavedReply builder with application/json body
+func NewUpdateSavedReplyRequest(server string, replyId openapi_types.UUID, body UpdateSavedReplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSavedReplyRequestWithBody(server, replyId, "application/json", bodyReader)
+}
+
+// NewUpdateSavedReplyRequestWithBody constructs an http.Request for the UpdateSavedReply method, with any body, and a specified content type
+func NewUpdateSavedReplyRequestWithBody(server string, replyId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "reply_id", replyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/saved-replies/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetMySecurityRequest constructs an http.Request for the GetMySecurity method
 func NewGetMySecurityRequest(server string) (*http.Request, error) {
 	var err error
@@ -92467,6 +93458,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/issues (the `CreateIssue` operationId).
 	CreateIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIssueResponse, error)
 
+	// BulkUpdateIssuesWithBodyWithResponse Change up to 100 issues at once
+	//
+	// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+	BulkUpdateIssuesWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BulkUpdateIssuesResponse, error)
+
+	// BulkUpdateIssuesWithResponse Change up to 100 issues at once
+	//
+	// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+	BulkUpdateIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body BulkUpdateIssuesJSONRequestBody, reqEditors ...RequestEditorFn) (*BulkUpdateIssuesResponse, error)
+
+	// ListPinnedIssuesWithResponse List a repository's pinned issues
+	//
+	// Up to three, in order; only those you can see.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/pinned (the `ListPinnedIssues` operationId).
+	ListPinnedIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListPinnedIssuesResponse, error)
+
 	// DeleteIssueWithResponse Delete an issue
 	//
 	// Soft: the issue is gone from reads, its number is never reused, and the audit log keeps the record.
@@ -92724,6 +93742,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/comments/{comment_id} (the `UpdateIssueComment` operationId).
 	UpdateIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body UpdateIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIssueCommentResponse, error)
 
+	// ListIssueCommentEditsWithResponse See what a comment said before its edits
+	//
+	// A deleted comment's versions are shown only to triagers.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
+	ListIssueCommentEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*ListIssueCommentEditsResponse, error)
+
 	// AddIssueCommentReactionWithBodyWithResponse React to a comment
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -92791,6 +93818,22 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/dependencies/blocking (the `ListIssueBlocking` operationId).
 	ListIssueBlockingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueBlockingResponse, error)
+
+	// ListIssueEditsWithResponse See what an issue's or pull request's description said before its edits
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/edits (the `ListIssueEdits` operationId).
+	ListIssueEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueEditsResponse, error)
+
+	// DeleteIssueEditWithResponse Delete an earlier version's text
+	//
+	// For a secret or something else that must not stay readable. That there was a version, and who replaced it, is kept.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/edits/{edit_id} (the `DeleteIssueEdit` operationId).
+	DeleteIssueEditWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, editId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIssueEditResponse, error)
 
 	// AddIssueLabelsWithBodyWithResponse Add labels to an issue
 	//
@@ -92868,6 +93911,31 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/parent (the `GetIssueParent` operationId).
 	GetIssueParentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueParentResponse, error)
+
+	// UnpinIssueWithResponse Unpin an issue
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/pin (the `UnpinIssue` operationId).
+	UnpinIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*UnpinIssueResponse, error)
+
+	// PinIssueWithBodyWithResponse Pin an issue, or move it among the pinned
+	//
+	// Not a pull request. At most three are pinned; pinning a fourth is 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+	PinIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PinIssueResponse, error)
+
+	// PinIssueWithResponse Pin an issue, or move it among the pinned
+	//
+	// Not a pull request. At most three are pinned; pinning a fourth is 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+	PinIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body PinIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*PinIssueResponse, error)
 
 	// ListIssueProjectsWithResponse List the projects an issue is in
 	//
@@ -95007,6 +96075,52 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/repos (the `CreateUserRepository` operationId).
 	CreateUserRepositoryWithResponse(ctx context.Context, params *CreateUserRepositoryParams, body CreateUserRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserRepositoryResponse, error)
+
+	// ListSavedRepliesWithResponse List your saved replies
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/saved-replies (the `ListSavedReplies` operationId).
+	ListSavedRepliesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSavedRepliesResponse, error)
+
+	// CreateSavedReplyWithBodyWithResponse Save a reply
+	//
+	// At most 100.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+	CreateSavedReplyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSavedReplyResponse, error)
+
+	// CreateSavedReplyWithResponse Save a reply
+	//
+	// At most 100.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+	CreateSavedReplyWithResponse(ctx context.Context, body CreateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSavedReplyResponse, error)
+
+	// DeleteSavedReplyWithResponse Delete a saved reply
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/saved-replies/{reply_id} (the `DeleteSavedReply` operationId).
+	DeleteSavedReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSavedReplyResponse, error)
+
+	// UpdateSavedReplyWithBodyWithResponse Change a saved reply
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+	UpdateSavedReplyWithBodyWithResponse(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSavedReplyResponse, error)
+
+	// UpdateSavedReplyWithResponse Change a saved reply
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+	UpdateSavedReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, body UpdateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSavedReplyResponse, error)
 
 	// GetMySecurityWithResponse Get your security state
 	//
@@ -124183,6 +125297,123 @@ func (r CreateIssueResponse) ContentType() string {
 	return ""
 }
 
+type BulkUpdateIssuesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BulkUpdateIssuesResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BulkUpdateIssuesResponse) GetJSON200() *BulkUpdateIssuesResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r BulkUpdateIssuesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r BulkUpdateIssuesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BulkUpdateIssuesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BulkUpdateIssuesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BulkUpdateIssuesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BulkUpdateIssuesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BulkUpdateIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPinnedIssuesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PinnedIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPinnedIssuesResponse) GetJSON200() *PinnedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPinnedIssuesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPinnedIssuesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPinnedIssuesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPinnedIssuesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPinnedIssuesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPinnedIssuesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteIssueResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -125382,6 +126613,61 @@ func (r UpdateIssueCommentResponse) ContentType() string {
 	return ""
 }
 
+type ListIssueCommentEditsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueEditList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueCommentEditsResponse) GetJSON200() *IssueEditList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueCommentEditsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueCommentEditsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueCommentEditsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueCommentEditsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueCommentEditsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueCommentEditsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueCommentReactionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -125741,6 +127027,109 @@ func (r ListIssueBlockingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListIssueBlockingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListIssueEditsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueEditList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueEditsResponse) GetJSON200() *IssueEditList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueEditsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueEditsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueEditsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueEditsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueEditsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueEditsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteIssueEditResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteIssueEditResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteIssueEditResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteIssueEditResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteIssueEditResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteIssueEditResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteIssueEditResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -126127,6 +127516,130 @@ func (r GetIssueParentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetIssueParentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnpinIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PinnedIssueList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnpinIssueResponse) GetJSON200() *PinnedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnpinIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnpinIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnpinIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnpinIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnpinIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnpinIssueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PinIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PinnedIssueList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PinIssueResponse) GetJSON200() *PinnedIssueList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PinIssueResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PinIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PinIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PinIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PinIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PinIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PinIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PinIssueResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -136025,6 +137538,240 @@ func (r CreateUserRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateUserRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSavedRepliesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SavedReplyList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSavedRepliesResponse) GetJSON200() *SavedReplyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListSavedRepliesResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSavedRepliesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSavedRepliesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSavedRepliesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSavedRepliesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSavedRepliesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSavedReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SavedReply
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSavedReplyResponse) GetJSON201() *SavedReply {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSavedReplyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateSavedReplyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSavedReplyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSavedReplyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSavedReplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSavedReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSavedReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSavedReplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteSavedReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSavedReplyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteSavedReplyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSavedReplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSavedReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSavedReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSavedReplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSavedReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SavedReply
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSavedReplyResponse) GetJSON200() *SavedReply {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateSavedReplyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateSavedReplyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateSavedReplyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSavedReplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSavedReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSavedReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSavedReplyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -147654,6 +149401,51 @@ func (c *ClientWithResponses) CreateIssueWithResponse(ctx context.Context, owner
 	return ParseCreateIssueResponse(rsp)
 }
 
+// BulkUpdateIssuesWithBodyWithResponse Change up to 100 issues at once
+//
+// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+func (c *ClientWithResponses) BulkUpdateIssuesWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BulkUpdateIssuesResponse, error) {
+	rsp, err := c.BulkUpdateIssuesWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBulkUpdateIssuesResponse(rsp)
+}
+
+// BulkUpdateIssuesWithResponse Change up to 100 issues at once
+//
+// State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/bulk (the `BulkUpdateIssues` operationId).
+func (c *ClientWithResponses) BulkUpdateIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body BulkUpdateIssuesJSONRequestBody, reqEditors ...RequestEditorFn) (*BulkUpdateIssuesResponse, error) {
+	rsp, err := c.BulkUpdateIssues(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBulkUpdateIssuesResponse(rsp)
+}
+
+// ListPinnedIssuesWithResponse List a repository's pinned issues
+//
+// Up to three, in order; only those you can see.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/pinned (the `ListPinnedIssues` operationId).
+func (c *ClientWithResponses) ListPinnedIssuesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListPinnedIssuesResponse, error) {
+	rsp, err := c.ListPinnedIssues(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPinnedIssuesResponse(rsp)
+}
+
 // DeleteIssueWithResponse Delete an issue
 //
 // Soft: the issue is gone from reads, its number is never reused, and the audit log keeps the record.
@@ -148079,6 +149871,21 @@ func (c *ClientWithResponses) UpdateIssueCommentWithResponse(ctx context.Context
 	return ParseUpdateIssueCommentResponse(rsp)
 }
 
+// ListIssueCommentEditsWithResponse See what a comment said before its edits
+//
+// A deleted comment's versions are shown only to triagers.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
+func (c *ClientWithResponses) ListIssueCommentEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*ListIssueCommentEditsResponse, error) {
+	rsp, err := c.ListIssueCommentEdits(ctx, owner, repo, number, commentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueCommentEditsResponse(rsp)
+}
+
 // AddIssueCommentReactionWithBodyWithResponse React to a comment
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -148193,6 +150000,34 @@ func (c *ClientWithResponses) ListIssueBlockingWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseListIssueBlockingResponse(rsp)
+}
+
+// ListIssueEditsWithResponse See what an issue's or pull request's description said before its edits
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/edits (the `ListIssueEdits` operationId).
+func (c *ClientWithResponses) ListIssueEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*ListIssueEditsResponse, error) {
+	rsp, err := c.ListIssueEdits(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueEditsResponse(rsp)
+}
+
+// DeleteIssueEditWithResponse Delete an earlier version's text
+//
+// For a secret or something else that must not stay readable. That there was a version, and who replaced it, is kept.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/edits/{edit_id} (the `DeleteIssueEdit` operationId).
+func (c *ClientWithResponses) DeleteIssueEditWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, editId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIssueEditResponse, error) {
+	rsp, err := c.DeleteIssueEdit(ctx, owner, repo, number, editId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteIssueEditResponse(rsp)
 }
 
 // AddIssueLabelsWithBodyWithResponse Add labels to an issue
@@ -148324,6 +150159,49 @@ func (c *ClientWithResponses) GetIssueParentWithResponse(ctx context.Context, ow
 		return nil, err
 	}
 	return ParseGetIssueParentResponse(rsp)
+}
+
+// UnpinIssueWithResponse Unpin an issue
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/pin (the `UnpinIssue` operationId).
+func (c *ClientWithResponses) UnpinIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*UnpinIssueResponse, error) {
+	rsp, err := c.UnpinIssue(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnpinIssueResponse(rsp)
+}
+
+// PinIssueWithBodyWithResponse Pin an issue, or move it among the pinned
+//
+// Not a pull request. At most three are pinned; pinning a fourth is 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+func (c *ClientWithResponses) PinIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PinIssueResponse, error) {
+	rsp, err := c.PinIssueWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePinIssueResponse(rsp)
+}
+
+// PinIssueWithResponse Pin an issue, or move it among the pinned
+//
+// Not a pull request. At most three are pinned; pinning a fourth is 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/pin (the `PinIssue` operationId).
+func (c *ClientWithResponses) PinIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body PinIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*PinIssueResponse, error) {
+	rsp, err := c.PinIssue(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePinIssueResponse(rsp)
 }
 
 // ListIssueProjectsWithResponse List the projects an issue is in
@@ -151729,6 +153607,88 @@ func (c *ClientWithResponses) CreateUserRepositoryWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseCreateUserRepositoryResponse(rsp)
+}
+
+// ListSavedRepliesWithResponse List your saved replies
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/saved-replies (the `ListSavedReplies` operationId).
+func (c *ClientWithResponses) ListSavedRepliesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSavedRepliesResponse, error) {
+	rsp, err := c.ListSavedReplies(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSavedRepliesResponse(rsp)
+}
+
+// CreateSavedReplyWithBodyWithResponse Save a reply
+//
+// At most 100.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+func (c *ClientWithResponses) CreateSavedReplyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSavedReplyResponse, error) {
+	rsp, err := c.CreateSavedReplyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSavedReplyResponse(rsp)
+}
+
+// CreateSavedReplyWithResponse Save a reply
+//
+// At most 100.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/saved-replies (the `CreateSavedReply` operationId).
+func (c *ClientWithResponses) CreateSavedReplyWithResponse(ctx context.Context, body CreateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSavedReplyResponse, error) {
+	rsp, err := c.CreateSavedReply(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSavedReplyResponse(rsp)
+}
+
+// DeleteSavedReplyWithResponse Delete a saved reply
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/saved-replies/{reply_id} (the `DeleteSavedReply` operationId).
+func (c *ClientWithResponses) DeleteSavedReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteSavedReplyResponse, error) {
+	rsp, err := c.DeleteSavedReply(ctx, replyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSavedReplyResponse(rsp)
+}
+
+// UpdateSavedReplyWithBodyWithResponse Change a saved reply
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+func (c *ClientWithResponses) UpdateSavedReplyWithBodyWithResponse(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSavedReplyResponse, error) {
+	rsp, err := c.UpdateSavedReplyWithBody(ctx, replyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSavedReplyResponse(rsp)
+}
+
+// UpdateSavedReplyWithResponse Change a saved reply
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/saved-replies/{reply_id} (the `UpdateSavedReply` operationId).
+func (c *ClientWithResponses) UpdateSavedReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, body UpdateSavedReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSavedReplyResponse, error) {
+	rsp, err := c.UpdateSavedReply(ctx, replyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSavedReplyResponse(rsp)
 }
 
 // GetMySecurityWithResponse Get your security state
@@ -175136,6 +177096,93 @@ func ParseCreateIssueResponse(rsp *http.Response) (*CreateIssueResponse, error) 
 	return response, nil
 }
 
+// ParseBulkUpdateIssuesResponse parses an HTTP response from a BulkUpdateIssuesWithResponse call
+func ParseBulkUpdateIssuesResponse(rsp *http.Response) (*BulkUpdateIssuesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BulkUpdateIssuesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BulkUpdateIssuesResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPinnedIssuesResponse parses an HTTP response from a ListPinnedIssuesWithResponse call
+func ParseListPinnedIssuesResponse(rsp *http.Response) (*ListPinnedIssuesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPinnedIssuesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PinnedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteIssueResponse parses an HTTP response from a DeleteIssueWithResponse call
 func ParseDeleteIssueResponse(rsp *http.Response) (*DeleteIssueResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -176059,6 +178106,46 @@ func ParseUpdateIssueCommentResponse(rsp *http.Response) (*UpdateIssueCommentRes
 	return response, nil
 }
 
+// ParseListIssueCommentEditsResponse parses an HTTP response from a ListIssueCommentEditsWithResponse call
+func ParseListIssueCommentEditsResponse(rsp *http.Response) (*ListIssueCommentEditsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueCommentEditsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueEditList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueCommentReactionResponse parses an HTTP response from a AddIssueCommentReactionWithResponse call
 func ParseAddIssueCommentReactionResponse(rsp *http.Response) (*AddIssueCommentReactionResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -176314,6 +178401,82 @@ func ParseListIssueBlockingResponse(rsp *http.Response) (*ListIssueBlockingRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListIssueEditsResponse parses an HTTP response from a ListIssueEditsWithResponse call
+func ParseListIssueEditsResponse(rsp *http.Response) (*ListIssueEditsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueEditsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueEditList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteIssueEditResponse parses an HTTP response from a DeleteIssueEditWithResponse call
+func ParseDeleteIssueEditResponse(rsp *http.Response) (*DeleteIssueEditResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteIssueEditResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -176617,6 +178780,100 @@ func ParseGetIssueParentResponse(rsp *http.Response) (*GetIssueParentResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnpinIssueResponse parses an HTTP response from a UnpinIssueWithResponse call
+func ParseUnpinIssueResponse(rsp *http.Response) (*UnpinIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnpinIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PinnedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePinIssueResponse parses an HTTP response from a PinIssueWithResponse call
+func ParsePinIssueResponse(rsp *http.Response) (*PinIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PinIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PinnedIssueList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -184384,6 +186641,183 @@ func ParseCreateUserRepositoryResponse(rsp *http.Response) (*CreateUserRepositor
 			headers.ETag = &value
 		}
 		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListSavedRepliesResponse parses an HTTP response from a ListSavedRepliesWithResponse call
+func ParseListSavedRepliesResponse(rsp *http.Response) (*ListSavedRepliesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSavedRepliesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SavedReplyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSavedReplyResponse parses an HTTP response from a CreateSavedReplyWithResponse call
+func ParseCreateSavedReplyResponse(rsp *http.Response) (*CreateSavedReplyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSavedReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SavedReply
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSavedReplyResponse parses an HTTP response from a DeleteSavedReplyWithResponse call
+func ParseDeleteSavedReplyResponse(rsp *http.Response) (*DeleteSavedReplyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSavedReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSavedReplyResponse parses an HTTP response from a UpdateSavedReplyWithResponse call
+func ParseUpdateSavedReplyResponse(rsp *http.Response) (*UpdateSavedReplyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSavedReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SavedReply
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

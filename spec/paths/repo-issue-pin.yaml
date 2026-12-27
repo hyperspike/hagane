@@ -1,0 +1,43 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: pinIssue
+  summary: Pin an issue, or move it among the pinned
+  description: Not a pull request. At most three are pinned; pinning a fourth is 409.
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.pinned}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PinIssue'}
+  responses:
+    '200':
+      description: The pinned issues, in order.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PinnedIssueList'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unpinIssue
+  summary: Unpin an issue
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.unpinned}
+  responses:
+    '200':
+      description: The pinned issues left, in order.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PinnedIssueList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

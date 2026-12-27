@@ -5,7 +5,11 @@
 // #before-composer for the merge box, #sidebar-top for reviewers. An issue
 // adds #after-body for its sub-issues and #sidebar-bottom, for issues like
 // it.
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
+import { api } from "@/api/client";
+import { call } from "@/lib/load";
+import { useRepo } from "@/lib/repo";
+import { failure } from "@/lib/mutate";
 import type { IssueComment, TimelineItem } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import ChatPanel from "./ChatPanel.vue";
@@ -41,6 +45,62 @@ defineSlots<{
 }>();
 
 const i = computed(() => props.t.issue.data!);
+
+// Edit history (D4): a body's earlier versions, and a comment's.
+const { repo: repoData } = useRepo();
+const canDropEdits = computed(() => !!repoData.data?.viewer_permissions?.includes("repo.issues.delete"));
+const path = computed(() => ({ ...props.repo, number: i.value.number }));
+const loadBodyEdits = async () => (await call(api.GET("/repos/{owner}/{repo}/issues/{number}/edits", { params: { path: path.value } }))).items;
+const removeEdit = async (id: string) => {
+  await call(api.DELETE("/repos/{owner}/{repo}/issues/{number}/edits/{edit_id}", { params: { path: { ...path.value, edit_id: id } } }));
+};
+const bodyEdited = ref<string>();
+watch(
+  () => [i.value.number, i.value.updated_at],
+  async () => {
+    try {
+      bodyEdited.value = (await loadBodyEdits())[0]?.replaced_at;
+    } catch {
+      bodyEdited.value = undefined;
+    }
+  },
+  { immediate: true },
+);
+// Pinning (D4): triagers pin up to three open, non-confidential issues.
+const pinnedHere = ref(false);
+const pinError = ref("");
+const pinnable = computed(() => !i.value.pull_request && !i.value.confidential && can.value.triage);
+watch(
+  () => [props.repo.owner, props.repo.repo, i.value.number, pinnable.value],
+  async () => {
+    if (!pinnable.value) return void (pinnedHere.value = false);
+    try {
+      const l = await call(api.GET("/repos/{owner}/{repo}/issues/pinned", { params: { path: props.repo } }));
+      pinnedHere.value = l.items.some((x) => x.number === i.value.number);
+    } catch {
+      pinnedHere.value = false;
+    }
+  },
+  { immediate: true },
+);
+async function togglePin() {
+  pinError.value = "";
+  try {
+    const p = { params: { path: path.value } };
+    const l = pinnedHere.value
+      ? await call(api.DELETE("/repos/{owner}/{repo}/issues/{number}/pin", p))
+      : await call(api.PUT("/repos/{owner}/{repo}/issues/{number}/pin", { ...p, body: {} }));
+    pinnedHere.value = l.items.some((x) => x.number === i.value.number);
+  } catch (e) {
+    pinError.value = failure(e);
+  }
+}
+const bodyHistory = computed(() => ({ load: loadBodyEdits, remove: canDropEdits.value ? removeEdit : undefined }));
+const commentHistory = (id: string) => ({
+  load: async () =>
+    (await call(api.GET("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits", { params: { path: { ...path.value, comment_id: id } } }))).items,
+  remove: canDropEdits.value ? removeEdit : undefined,
+});
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
 // An agent task about this issue (00161): asked (or held), its pull request, and its end.
@@ -150,6 +210,8 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
         id="issue-body"
         :author="i.author"
         :at="i.created_at"
+        :edited="bodyEdited"
+        :history="bodyHistory"
         :body="i.body"
         :html="i.body_html"
         :reactions="i.reactions"
@@ -171,6 +233,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           :author="c(item).author"
           :at="c(item).created_at"
           :edited="c(item).edited_at"
+          :history="commentHistory(c(item).id)"
           :body="c(item).body"
           :html="c(item).body_html"
           :reactions="c(item).reactions"
@@ -376,6 +439,10 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
       <slot name="sidebar-bottom" />
       <FollowThread v-if="session.user?.kind === 'user'" :id="i.id" :repo="repo" :number="i.number" />
       <section v-if="can.triage || can.delete" class="side-section" aria-label="Actions">
+        <template v-if="pinnable">
+          <button type="button" class="link-button" @click="togglePin"><Icon name="pin" />{{ pinnedHere ? "Unpin issue" : "Pin issue" }}</button>
+          <p v-if="pinError" role="alert" class="text-danger small">{{ pinError }}</p>
+        </template>
         <template v-if="can.triage">
           <button v-if="i.locked" type="button" class="link-button" :disabled="t.busy" @click="t.unlock()"><Icon name="unlock" />Unlock conversation</button>
           <div v-else class="field-row">

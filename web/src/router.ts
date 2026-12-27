@@ -33,6 +33,7 @@ export const router = createRouter({
         { path: "git", name: "user-git", component: () => import("@/pages/GitTokenPage.vue") },
         { path: "deleted-repositories", name: "user-deleted", component: () => import("@/pages/DeletedReposPage.vue") },
         { path: "issue-types", name: "user-issue-types", component: () => import("@/pages/user/UserIssueTypes.vue") },
+        { path: "replies", name: "user-saved-replies", component: () => import("@/pages/user/UserSavedReplies.vue") },
       ],
     },
     { path: "/organizations/new", name: "new-org", component: () => import("@/pages/NewOrgPage.vue") },

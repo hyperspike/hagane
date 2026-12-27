@@ -1,0 +1,39 @@
+get:
+  operationId: listSavedReplies
+  summary: List your saved replies
+  tags: [users]
+  x-permission: user.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your saved replies.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SavedReplyList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createSavedReply
+  summary: Save a reply
+  description: At most 100.
+  tags: [users]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.saved.reply.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SavedReplyBody'}
+  responses:
+    '201':
+      description: Saved.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SavedReply'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

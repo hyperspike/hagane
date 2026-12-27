@@ -869,6 +869,130 @@
     }
   },
   {
+    "name": "bulk_update_issues",
+    "title": "Change up to 100 issues at once",
+    "description": "Change up to 100 issues at once. State, labels, assignees, milestone and type, each as updateIssue and the label and assignee operations would change them, with the same permissions. All or none: the first failure is the answer, naming the issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Each issue changes as if edited by hand, with its own timeline entries, webhooks and audit; if one fails, none changes.",
+          "properties": {
+            "add_assignees": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "add_labels": {
+              "items": {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "clear_milestone": {
+              "type": "boolean"
+            },
+            "clear_type": {
+              "type": "boolean"
+            },
+            "milestone": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "numbers": {
+              "items": {
+                "format": "int64",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "remove_assignees": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "remove_labels": {
+              "items": {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "state": {},
+            "state_reason": {
+              "enum": [
+                "completed",
+                "not_planned",
+                "duplicate"
+              ],
+              "type": "string"
+            },
+            "type": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "numbers"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "bulkUpdateIssues",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/bulk"
+    }
+  },
+  {
     "name": "cancel_workflow_run",
     "title": "Cancel a workflow run",
     "description": "Cancel a workflow run. Its jobs not yet finished are cancelled; a runner running one stops at its next update. 409 when the run has finished.",
@@ -13964,6 +14088,70 @@
     }
   },
   {
+    "name": "list_issue_comment_edits",
+    "title": "See what a comment said before its edits",
+    "description": "See what a comment said before its edits. A deleted comment's versions are shown only to triagers.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comment_id",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "comment_id": {
+          "in": "path",
+          "name": "comment_id"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueCommentEdits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits"
+    }
+  },
+  {
     "name": "list_issue_comments",
     "title": "List an issue's comments",
     "description": "List an issue's comments. Oldest first.",
@@ -14046,6 +14234,61 @@
       "id": "listIssueComments",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/issues/{number}/comments"
+    }
+  },
+  {
+    "name": "list_issue_edits",
+    "title": "See what an issue's or pull request's description said before its edits",
+    "description": "See what an issue's or pull request's description said before its edits.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listIssueEdits",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/edits"
     }
   },
   {
@@ -15805,6 +16048,51 @@
       "id": "listPackages",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/packages"
+    }
+  },
+  {
+    "name": "list_pinned_issues",
+    "title": "List a repository's pinned issues",
+    "description": "List a repository's pinned issues. Up to three, in order; only those you can see.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listPinnedIssues",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/pinned"
     }
   },
   {
@@ -19157,6 +19445,72 @@
     }
   },
   {
+    "name": "pin_issue",
+    "title": "Pin an issue, or move it among the pinned",
+    "description": "Pin an issue, or move it among the pinned. Not a pull request. At most three are pinned; pinning a fourth is 409.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "position": {
+              "description": "Where among the pinned issues, from 0; default last. The others move to make room.",
+              "maximum": 2,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "pinIssue",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/issues/{number}/pin"
+    }
+  },
+  {
     "name": "query_graph",
     "title": "Ask a code graph a question",
     "description": "Ask a code graph a question. Answer a question with the part of a branch's code graph that's\nrelevant to it, sized to a token budget: the nodes whose names match the\nquestion's words are expanded along their edges, best first, and returned\nas compact text with the edges among them. Use it first for how and where\nquestions, then getGraphNode or getGraphSource for details.",
@@ -22236,6 +22590,61 @@
       "id": "unlockIssue",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/issues/{number}/lock"
+    }
+  },
+  {
+    "name": "unpin_issue",
+    "title": "Unpin an issue",
+    "description": "Unpin an issue.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "unpinIssue",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/pin"
     }
   },
   {
