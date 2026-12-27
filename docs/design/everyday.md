@@ -52,7 +52,7 @@ Chosen here, open to change:
 | D7 | Notebooks, contributor and commit graphs | 00252 |
 | D8 | Wiki | 00253 |
 | D9 | Pull and push mirrors | 00255 |
-| D10 | Iterations, time tracking | 00257–00258 (built) |
+| D10 | Iterations, time tracking | 00257–00258 |
 | D11 | Autolinks, Slack incoming webhooks | 00259 |
 | D12 | Slack app, Jira development panel | 00260–00261 |
 | D13 | `hags` and `hagsd` | – |
