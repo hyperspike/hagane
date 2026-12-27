@@ -174,3 +174,23 @@ Clone auditing keeps writing while its database can (question 5 as proposed).
 ## Built
 
 **U1** (00243): `internal/version`, set by `-ldflags -X` (the Dockerfile's `HAGANE_RELEASE` and `HAGANE_UPGRADES_FROM`), with the commit from the build's VCS stamp. Migrations' `-- hagane:contract`, `offline` and `rewrites <table>` lines are read by `store.Migrations`, and an unknown one fails the tests. `hagane migrate` takes goose's session lock (waiting up to 10 minutes), then raises `schema_compat.min_binary` to the newest contract migration applied. `serve` and `hagane registry` check the schema at startup (`hagane_schema()`, which hagane_app may call). They refuse one that is behind the binary or that has a contract migration past it, then upsert their `processes` row every 30 seconds and remove it as they stop.
+
+**M1** (00244), with draining. `internal/maintenance` keeps each process's mode: the row, `HAGANE_READ_ONLY`, and the database (in recovery, or for 30 seconds after an unexpected 25006). It follows the row by `NOTIFY hagane_maintenance` and a 5-second poll, and works out for itself when a drain has ended. `store.OpenGated` sets each pooled connection's `default_transaction_read_only` as it's taken, when the mode has changed. The refusals:
+- the API in `txMiddleware`, 503 `maintenance` with `Retry-After`;
+- authz's `Check` for every op but READ, with gitdb told to ask again on each change;
+- git pushes over HTTP in the proxy, before the pack is sent;
+- LFS uploads, verifies and locks;
+- the registry's writes, in serve and in `hagane registry`;
+- SCIM's writes;
+- the runner protocol: no task while draining, Unavailable while read-only; artifacts and the cache while read-only;
+- sign-in, SAML single logout and `POST /oauth/token`.
+
+Workers pause in `metrics.Run` (`maintenance.WorkerMay`), counted as `paused`. `GET /meta` (getMeta, the 670th operation) says the version and the mode. `Hagane-Maintenance` is on every response, and `/readyz?write=1` is there for load balancers. There are two metrics and the `HaganeMaintenanceOverrun` alert, and `HaganeWorkerStalled` is quiet in maintenance. `hagane maintenance on|off|status`, with `--wait`, ends a drain early once no Actions job runs ([guide](../guides/maintenance.md)).
+
+Where M1 differs from the decisions above:
+- **Backup cuts pause while read-only.** Decision 6 kept them. They need writes, and a window with no writes loses nothing to the next cut.
+- **Search nodes' heartbeats fail while read-only,** so after their TTL, searches are answered by Postgres.
+- **The process heartbeat is the one write a read-only process makes** (a `READ WRITE` transaction), so the pre-flight check sees the fleet during a window.
+- **Sign-in is refused until M2,** and signing out clears only the browser's cookie, saying so. M2 brings both through Valkey (decision 11).
+- **Sessions' idle clocks aren't moved while read-only,** so a long window can end idle sessions sooner.
+- **A JWT-SVID not seen before can't be registered while read-only;** it gets the 503.

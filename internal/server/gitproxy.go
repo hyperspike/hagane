@@ -94,6 +94,13 @@ func (s *Server) GitProxy(target *url.URL) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		// In maintenance a push is refused here, with the reason, before
+		// its pack is sent (authz refuses it too, for SSH and for gitdb's
+		// own tokens).
+		if service == "git-receive-pack" && !s.acceptingWrites() {
+			s.writeMaintenance(w, false)
+			return
+		}
 		secret := basicSecret(r)
 		if strings.HasPrefix(secret, actions.JobTokenPrefix) {
 			tok, code := s.exchangeJobToken(r.Context(), secret, owner+"/"+repo, service == "git-receive-pack")

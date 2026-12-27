@@ -396,6 +396,11 @@ func (s *Server) OAuthToken() http.Handler {
 			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "Hagane doesn't accept workload authorization grants here.")
 			return
 		}
+		if st := s.maintenanceState(); !st.Writable() { // a token is a write
+			w.Header().Set("Retry-After", retryAfterSeconds(st, s.now()))
+			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", st.Message())
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		if ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(ct) != "application/x-www-form-urlencoded" {
 			oauthError(w, http.StatusBadRequest, "invalid_request", "The request must be a form (application/x-www-form-urlencoded).")

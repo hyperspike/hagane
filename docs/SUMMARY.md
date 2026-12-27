@@ -6,6 +6,7 @@
 # Guides
 
 - [Actions: OIDC federation](guides/actions-oidc.md)
+- [Maintenance mode](guides/maintenance.md)
 - [Actions: artifacts](guides/actions-artifacts.md)
 - [Actions: the cache](guides/actions-cache.md)
 - [Git LFS storage](guides/lfs.md)

@@ -332,6 +332,11 @@ func (s *Server) serveRegistry(w http.ResponseWriter, r *http.Request) error {
 	}
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
 	if kind != "" && (!read || kind == "uploads") {
+		if !s.acceptingWrites() {
+			st := s.maintenanceState()
+			w.Header().Set("Retry-After", retryAfterSeconds(st, s.now()))
+			return &registryError{status: http.StatusServiceUnavailable, code: "DENIED", msg: st.Message()}
+		}
 		if err := s.refuseWhileCollecting(w, r); err != nil {
 			return err
 		}

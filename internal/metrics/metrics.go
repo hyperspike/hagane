@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -148,10 +149,21 @@ func codeClass(c int) string {
 	return strconv.Itoa(c/100) + "xx"
 }
 
+// workerGate, when set, says whether worker name may run a pass now.
+var workerGate atomic.Pointer[func(name string) bool]
+
+// SetWorkerGate makes Run skip, and count as paused, each pass gate
+// refuses: the maintenance mode pauses workers so (maintenance.WorkerMay).
+func SetWorkerGate(gate func(name string) bool) { workerGate.Store(&gate) }
+
 // Run runs one pass of the background worker name: timed, counted by
 // outcome, and traced when workers are (tracing.Worker). It returns f's
 // error. A pass cut short by ctx ending counts for nothing.
 func Run(ctx context.Context, name string, f func(context.Context) error) error {
+	if g := workerGate.Load(); g != nil && !(*g)(name) {
+		workerRuns.WithLabelValues(name, "paused").Inc()
+		return nil
+	}
 	ctx, span := tracing.Worker(ctx, name)
 	defer span.End()
 	start := time.Now()

@@ -176,11 +176,23 @@ func registryCmd(ctx context.Context) error {
 		defer cancel()
 		_ = stopTracing(sctx)
 	}()
-	pool, err := openStore(ctx)
+	dsn, err := env("HAGANE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	maint, err := maintenanceWatcher()
+	if err != nil {
+		return err
+	}
+	pool, err := store.OpenGated(ctx, dsn, maint)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		return err
+	}
+	startMaintenance(ctx, maint, pool)
 	stopProcess, err := startProcess(ctx, pool, "registry")
 	if err != nil {
 		return err
@@ -223,7 +235,7 @@ func registryCmd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Limiter: limiter, Results: results})
+	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Limiter: limiter, Results: results, Maintenance: maint})
 	mux := http.NewServeMux()
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -235,7 +247,7 @@ func registryCmd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return listen(ctx, addr, metrics.HTTP(proxies.Middleware(srv.RateLimit(withRegistry(srv, mux)))))
+	return listen(ctx, addr, metrics.HTTP(proxies.Middleware(srv.MaintenanceHeader(srv.RateLimit(withRegistry(srv, mux))))))
 }
 
 // listen serves h on addr until ctx ends, and then lets requests finish.

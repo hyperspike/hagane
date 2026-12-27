@@ -443,6 +443,9 @@ permissions:
   ratelimit.read:
     resource: anyone
     description: See your own rate limit.
+  meta.read:
+    resource: anyone
+    description: See the server's version and maintenance mode.
   auth.providers.list:
     resource: anyone
     description: See the sign-in providers.

@@ -31,12 +31,24 @@ groups:
       # (purge, audit anchors, pruning) are left to HaganeWorkerFailing.
       - alert: HaganeWorkerStalled
         expr: |
-          time() - hagane_worker_last_success_timestamp_seconds{worker!~"purge|audit_anchor|audit_prune|webhooks_prune|attachments|package_garbage|actions_housekeeping"} > 900
+          (time() - hagane_worker_last_success_timestamp_seconds{worker!~"purge|audit_anchor|audit_prune|webhooks_prune|attachments|package_garbage|actions_housekeeping"} > 900)
+            unless on(instance) hagane_maintenance_mode > 0
         for: 5m
         labels: {severity: critical}
         annotations:
           summary: "Hagane's {{ $labels.worker }} worker on {{ $labels.instance }} hasn't finished a run for 15 minutes"
           description: "A run may be stuck (a lock, gitdb, the database). Restarting the process starts the worker again."
+      # The operator said when writes would be back (hagane maintenance
+      # on --until), and that time has passed.
+      - alert: HaganeMaintenanceOverrun
+        expr: |
+          hagane_maintenance_mode > 0 and on(instance) hagane_maintenance_until_timestamp_seconds > 0
+            and on(instance) time() > hagane_maintenance_until_timestamp_seconds
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Hagane on {{ $labels.instance }} is still in maintenance past the time it gave"
+          description: "Writes were to be back by now. `hagane maintenance status` says why it's on; `hagane maintenance off` ends it."
 
   - name: hagane.queues
     rules:

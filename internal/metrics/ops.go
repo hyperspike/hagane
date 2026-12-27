@@ -11,7 +11,9 @@ import (
 
 // Ops is the operations listener's handler: /metrics, /healthz (the
 // process is up) and /readyz (ready checks what serving needs, such as the
-// database).
+// database). /readyz?write=1 is also not ready while the process can't
+// write (maintenance mode), for a load balancer that sends writes
+// elsewhere; plain /readyz stays ready, as reads are served.
 func Ops(ready func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", Handler())
@@ -22,6 +24,10 @@ func Ops(ready func(context.Context) error) http.Handler {
 		if err := ready(ctx); err != nil {
 			slog.Warn("not ready", "err", err)
 			http.Error(w, "not ready\n", http.StatusServiceUnavailable)
+			return
+		}
+		if r.URL.Query().Get("write") == "1" && modeNow.Load() > 0 {
+			http.Error(w, "not writable: in maintenance\n", http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = w.Write([]byte("ok\n"))

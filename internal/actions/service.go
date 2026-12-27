@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/hyperspike/hagane/internal/maintenance"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -64,6 +65,8 @@ type Service struct {
 	// are masked of before they're stored (the runner masks them first).
 	mu    sync.Mutex
 	masks map[int64][]string
+
+	maint *maintenance.Watcher
 }
 
 // Options configure a Service.
@@ -93,6 +96,10 @@ type Options struct {
 	// (docs/design/backup-restore.md §4). Zero deletes at once; the
 	// Actions cache's are always deleted at once.
 	BlobWindow time.Duration
+	// Maintenance is the cell's maintenance mode; nil is always off. While
+	// draining, runners get no new task and running ones report; while
+	// read-only, every call is Unavailable, which runners retry.
+	Maintenance *maintenance.Watcher
 }
 
 // NewService serves the runner protocol on st (as hagane_app, with no
@@ -114,21 +121,76 @@ func NewService(st *store.Store, o Options) *Service {
 		o.DefaultActionsURL = "https://github.com"
 	}
 	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), actionsURL: strings.TrimSuffix(o.DefaultActionsURL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
-		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, blobWindow: o.BlobWindow, masks: map[int64][]string{}}
+		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, blobWindow: o.BlobWindow, masks: map[int64][]string{},
+		maint: o.Maintenance}
 }
 
 // Handler serves the runner and ping services under Prefix.
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	limit := connect.WithReadMaxBytes(maxRequest)
-	mux.Handle(runnerv1connect.NewRunnerServiceHandler(s, limit))
+	mux.Handle(runnerv1connect.NewRunnerServiceHandler(s, limit, connect.WithInterceptors(maintenanceInterceptor{s})))
 	mux.Handle(pingv1connect.NewPingServiceHandler(ping{}, limit))
 	mux.HandleFunc("GET /_apis/pipelines/workflows/{run}/idtoken", s.idToken)
 	s.cacheRoutes(mux) // ACTIONS_CACHE_URL is CacheURL
 	if s.oidc != nil {
 		s.oidc.Register(mux) // its discovery and JWKS, under Prefix
 	}
-	return http.StripPrefix(Prefix, mux)
+	return s.refuseReadOnly(http.StripPrefix(Prefix, mux))
+}
+
+// refuseReadOnly answers every request but a GET with 503 while the cell is
+// read-only: the cache's and artifacts' uploads, and the runner calls
+// (which the interceptor answers first, in the protocol's terms).
+func (s *Service) refuseReadOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if st := s.maint.State(); st.Mode == maintenance.ReadOnly && r.Method != http.MethodGet && r.Method != http.MethodHead &&
+			!strings.HasPrefix(r.URL.Path, Prefix+"/runner.v1.") {
+			w.Header().Set("Retry-After", strconv.Itoa(int(st.RetryAfter(s.now()).Seconds())))
+			http.Error(w, st.Message(), http.StatusServiceUnavailable)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// maintenanceInterceptor applies the maintenance mode to the runner
+// protocol: draining hands out no new task (the runner asks again, and
+// finishes what it runs); read-only refuses every call as Unavailable.
+type maintenanceInterceptor struct{ s *Service }
+
+func (m maintenanceInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		st := m.s.maint.State()
+		switch {
+		case st.Mode == maintenance.ReadOnly:
+			return nil, connect.NewError(connect.CodeUnavailable, errors.New(st.Message()))
+		case st.Mode == maintenance.Draining:
+			switch req.Spec().Procedure {
+			case runnerv1connect.RunnerServiceFetchTaskProcedure:
+				v := req.Any().(*runnerv1.FetchTaskRequest).GetTasksVersion()
+				return connect.NewResponse(&runnerv1.FetchTaskResponse{TasksVersion: v}), nil
+			case runnerv1connect.RunnerServiceFetchSingleTaskProcedure:
+				return connect.NewResponse(&runnerv1.FetchSingleTaskResponse{}), nil
+			case runnerv1connect.RunnerServiceRegisterProcedure:
+				return nil, connect.NewError(connect.CodeUnavailable, errors.New(st.Message()))
+			}
+		}
+		return next(ctx, req)
+	}
+}
+
+func (maintenanceInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
+}
+
+func (m maintenanceInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
+		if st := m.s.maint.State(); st.Mode == maintenance.ReadOnly {
+			return connect.NewError(connect.CodeUnavailable, errors.New(st.Message()))
+		}
+		return next(ctx, conn)
+	}
 }
 
 type ping struct{}

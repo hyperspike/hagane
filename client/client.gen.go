@@ -1878,6 +1878,48 @@ func (e LockReason) Valid() bool {
 	}
 }
 
+// Defines values for MaintenanceMode.
+const (
+	MaintenanceModeDraining MaintenanceMode = "draining"
+	MaintenanceModeOff      MaintenanceMode = "off"
+	MaintenanceModeReadOnly MaintenanceMode = "read-only"
+)
+
+// Valid indicates whether the value is a known member of the MaintenanceMode enum.
+func (e MaintenanceMode) Valid() bool {
+	switch e {
+	case MaintenanceModeDraining:
+		return true
+	case MaintenanceModeOff:
+		return true
+	case MaintenanceModeReadOnly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MaintenanceSource.
+const (
+	Database       MaintenanceSource = "database"
+	HAGANEREADONLY MaintenanceSource = "HAGANE_READ_ONLY"
+	Operator       MaintenanceSource = "operator"
+)
+
+// Valid indicates whether the value is a known member of the MaintenanceSource enum.
+func (e MaintenanceSource) Valid() bool {
+	switch e {
+	case Database:
+		return true
+	case HAGANEREADONLY:
+		return true
+	case Operator:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MarkNotificationState.
 const (
 	MarkDone MarkNotificationState = "done"
@@ -11489,6 +11531,35 @@ type LockIssue struct {
 // LockReason defines model for LockReason.
 type LockReason string
 
+// Maintenance defines model for Maintenance.
+type Maintenance struct {
+	// DrainUntil When draining becomes read-only.
+	DrainUntil *time.Time `json:"drain_until,omitempty"`
+
+	// Mode `off`: as usual. `draining`: writes are refused and nothing new
+	// starts, while what already started finishes. `read-only`: nothing
+	// is written.
+	Mode MaintenanceMode `json:"mode"`
+
+	// Reason Why, as the operator said.
+	Reason *string `json:"reason,omitempty"`
+
+	// Source What put the server in this mode; absent when off.
+	Source    *MaintenanceSource `json:"source,omitempty"`
+	StartedAt *time.Time         `json:"started_at,omitempty"`
+
+	// Until When the operator said writes would be back. It ends nothing by itself.
+	Until *time.Time `json:"until,omitempty"`
+}
+
+// MaintenanceMode `off`: as usual. `draining`: writes are refused and nothing new
+// starts, while what already started finishes. `read-only`: nothing
+// is written.
+type MaintenanceMode string
+
+// MaintenanceSource What put the server in this mode; absent when off.
+type MaintenanceSource string
+
 // MapImportIdentities defines model for MapImportIdentities.
 type MapImportIdentities struct {
 	Changes []ImportIdentityChange `json:"changes"`
@@ -11656,6 +11727,14 @@ type MergeQueueEntryState string
 type MergeStatus struct {
 	ConflictedPaths int  `json:"conflicted_paths"`
 	Mergeable       bool `json:"mergeable"`
+}
+
+// Meta defines model for Meta.
+type Meta struct {
+	Maintenance Maintenance `json:"maintenance"`
+
+	// Version The release and the commit it was built from, such as `0.42.0 (1a2b3c4d5e6f)`; `dev` for a development build.
+	Version string `json:"version"`
 }
 
 // Milestone defines model for Milestone.
@@ -21581,6 +21660,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
 	ListIdentityProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMeta Get the server's state
+	//
+	// What anyone may know of this Hagane: its version, and its maintenance
+	// mode (docs/design/maintenance-and-upgrades.md). While the mode isn't
+	// `off`, writes are refused with 503 `maintenance` and `Retry-After`,
+	// and every response carries `Hagane-Maintenance: draining` or
+	// `read-only`; reading, cloning and pulling go on. The SPA reads this
+	// when that header appears or changes, and shows the banner.
+	//
+	// Corresponds with GET /meta (the `GetMeta` operationId).
+	GetMeta(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOrganization Delete an org
 	//
@@ -31860,6 +31951,28 @@ func (c *Client) UpdateTrustDomain(ctx context.Context, enterprise EnterprisePar
 // Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
 func (c *Client) ListIdentityProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListIdentityProvidersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMeta Get the server's state
+//
+// What anyone may know of this Hagane: its version, and its maintenance
+// mode (docs/design/maintenance-and-upgrades.md). While the mode isn't
+// `off`, writes are refused with 503 `maintenance` and `Retry-After`,
+// and every response carries `Hagane-Maintenance: draining` or
+// `read-only`; reading, cloning and pulling go on. The SPA reads this
+// when that header appears or changes, and shows the banner.
+//
+// Corresponds with GET /meta (the `GetMeta` operationId).
+func (c *Client) GetMeta(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMetaRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -52708,6 +52821,33 @@ func NewListIdentityProvidersRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/identity-providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetMetaRequest constructs an http.Request for the GetMeta method
+func NewGetMetaRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/meta"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -87920,6 +88060,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
 	ListIdentityProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIdentityProvidersResponse, error)
 
+	// GetMetaWithResponse Get the server's state
+	//
+	// What anyone may know of this Hagane: its version, and its maintenance
+	// mode (docs/design/maintenance-and-upgrades.md). While the mode isn't
+	// `off`, writes are refused with 503 `maintenance` and `Retry-After`,
+	// and every response carries `Hagane-Maintenance: draining` or
+	// `read-only`; reading, cloning and pulling go on. The SPA reads this
+	// when that header appears or changes, and shows the banner.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /meta (the `GetMeta` operationId).
+	GetMetaWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMetaResponse, error)
+
 	// DeleteOrganizationWithResponse Delete an org
 	//
 	// Soft-deletes the org with its repos, bots and agents, and revokes the
@@ -103853,6 +104007,61 @@ func (r ListIdentityProvidersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListIdentityProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMetaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Meta
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMetaResponse) GetJSON200() *Meta {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetMetaResponse) GetApplicationproblemJSON429() *ErrorResponse {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMetaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMetaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMetaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMetaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMetaResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -140456,6 +140665,26 @@ func (c *ClientWithResponses) ListIdentityProvidersWithResponse(ctx context.Cont
 	return ParseListIdentityProvidersResponse(rsp)
 }
 
+// GetMetaWithResponse Get the server's state
+//
+// What anyone may know of this Hagane: its version, and its maintenance
+// mode (docs/design/maintenance-and-upgrades.md). While the mode isn't
+// `off`, writes are refused with 503 `maintenance` and `Retry-After`,
+// and every response carries `Hagane-Maintenance: draining` or
+// `read-only`; reading, cloning and pulling go on. The SPA reads this
+// when that header appears or changes, and shows the banner.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /meta (the `GetMeta` operationId).
+func (c *ClientWithResponses) GetMetaWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMetaResponse, error) {
+	rsp, err := c.GetMeta(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMetaResponse(rsp)
+}
+
 // DeleteOrganizationWithResponse Delete an org
 //
 // Soft-deletes the org with its repos, bots and agents, and revokes the
@@ -158637,6 +158866,46 @@ func ParseListIdentityProvidersResponse(rsp *http.Response) (*ListIdentityProvid
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMetaResponse parses an HTTP response from a GetMetaWithResponse call
+func ParseGetMetaResponse(rsp *http.Response) (*GetMetaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMetaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Meta
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -1333,6 +1333,17 @@ type LoginState struct {
 	ExpiresAt  time.Time
 }
 
+type Maintenance struct {
+	Singleton  bool
+	Mode       string
+	Reason     string
+	StartedBy  string
+	StartedAt  *time.Time
+	DrainUntil *time.Time
+	Until      *time.Time
+	UpdatedAt  time.Time
+}
+
 type MergeQueueBatch struct {
 	ID        uuid.UUID
 	RepoID    uuid.UUID
@@ -1662,6 +1673,17 @@ type Principal struct {
 	FrozenBy       *uuid.UUID
 	FrozenFinding  *uuid.UUID
 	FrozenReason   string
+}
+
+type Process struct {
+	ID        uuid.UUID
+	Kind      string
+	Host      string
+	Release   string
+	Revision  string
+	Schema    int64
+	StartedAt time.Time
+	SeenAt    time.Time
 }
 
 type Project struct {
@@ -2108,6 +2130,12 @@ type SamlSpKey struct {
 	Certificate []byte
 	CreatedAt   time.Time
 	RetiredAt   *time.Time
+}
+
+type SchemaCompat struct {
+	Singleton bool
+	MinBinary int64
+	UpdatedAt time.Time
 }
 
 type ScimToken struct {

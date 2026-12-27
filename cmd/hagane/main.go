@@ -128,9 +128,16 @@
 //	                             default, shared in Valkey or, without it, per
 //	                             process (internal/ratelimit)
 //	HAGANE_METRICS_LISTEN        the operations listener, such as :9090:
-//	                             Prometheus /metrics, /healthz and /readyz,
-//	                             never behind the ingress; unset, none
-//	                             (internal/metrics)
+//	                             Prometheus /metrics, /healthz and /readyz
+//	                             (and /readyz?write=1, not ready in
+//	                             maintenance), never behind the ingress;
+//	                             unset, none (internal/metrics)
+//	HAGANE_READ_ONLY             on to serve read-only whatever the
+//	                             maintenance row says, as against a standby or
+//	                             a database being upgraded
+//	                             (docs/guides/maintenance.md)
+//	HAGANE_OPERATOR              who `hagane maintenance` records as having
+//	                             run it; the OS user by default
 //	HAGANE_ONNX_MODEL_DIR        instead of Ollama, embed in process with the
 //	                             ONNX model there (model.onnx, vocab.txt), in
 //	                             a binary built with make build-onnx; see
@@ -295,6 +302,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	authzv1 "github.com/hyperspike/gitdb/api/gen/gitdb/authz/v1"
 	"log/slog"
 	"maps"
 	"net"
@@ -348,6 +356,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mail"
+	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/mcpgw"
 	"github.com/hyperspike/hagane/internal/purge"
 	"github.com/hyperspike/hagane/internal/scim"
@@ -368,7 +377,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | maintenance on|off|status | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -412,6 +421,8 @@ func main() {
 		err = graphCmd(ctx, os.Args[2:])
 	case "backup":
 		err = backupCmd(ctx, os.Args[2:])
+	case "maintenance":
+		err = maintenanceCmd(ctx, os.Args[2:])
 	case "restore":
 		err = restoreCmd(ctx, os.Args[2:])
 	case "audit":
@@ -884,7 +895,13 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	pool, err := store.Open(ctx, dsn)
+	// The maintenance mode: every connection is read-only while it is
+	// (docs/design/maintenance-and-upgrades.md, part 1).
+	maint, err := maintenanceWatcher()
+	if err != nil {
+		return err
+	}
+	pool, err := store.OpenGated(ctx, dsn, maint)
 	if err != nil {
 		return err
 	}
@@ -892,6 +909,7 @@ func serve(ctx context.Context, args []string) error {
 	if err := pool.Ping(ctx); err != nil {
 		return err
 	}
+	startMaintenance(ctx, maint, pool)
 	stopProcess, err := startProcess(ctx, pool, "serve")
 	if err != nil {
 		return err
@@ -1087,7 +1105,7 @@ func serve(ctx context.Context, args []string) error {
 	wakes := wake.New()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1105,11 +1123,14 @@ func serve(ctx context.Context, args []string) error {
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
 	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, DefaultActionsURL: defaultActionsURL(base), Secrets: seal, OIDC: oidc, Blobs: blobs,
-		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow})
+		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow, Maintenance: maint})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
-	login.New(pool, login.Options{BaseURL: base, Secrets: seal}).Register(mux)
-	so := scim.Options{BaseURL: base, Issuer: base}
+	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: refusing(maint)}).Register(mux)
+	so := scim.Options{BaseURL: base, Issuer: base, Refusing: func() (string, time.Duration, bool) {
+		st := maint.State()
+		return st.Message(), st.RetryAfter(time.Now()), !st.Writable()
+	}}
 	if g, ok := git.(*gitdb.Git); ok {
 		so.Gitdb = g
 	}
@@ -1259,7 +1280,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	root := giteacompat.OnHost(os.Getenv("HAGANE_GITEA_HOST"), func(r *http.Request) bool { return server.IsGitPath(r) || server.IsLFSPath(r) }, mux)
-	hs := &http.Server{Addr: addr, Handler: metrics.HTTP(proxies.Middleware(srv.RateLimit(withRegistry(srv, root)))), ReadHeaderTimeout: 5 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: metrics.HTTP(proxies.Middleware(srv.MaintenanceHeader(srv.RateLimit(withRegistry(srv, root))))), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1415,7 +1436,11 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 		return nil, err
 	}
 	hook := os.Getenv("HAGANE_GITDB_POLICY_HOOK") == "1"
-	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook})
+	maint := srv.Maintenance()
+	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook, Refusing: refusing(maint)})
+	// A change of mode the database didn't announce (HAGANE_READ_ONLY,
+	// Postgres read-only) still makes gitdb ask again.
+	maint.OnChange(func(maintenance.State) { prov.Invalidate(&authzv1.Invalidation{All: true}) })
 	if g, ok := git.(*gitdb.Git); ok {
 		prov.SetHistory(g) // commit rules read the repo's history through gitdb's public API
 	}

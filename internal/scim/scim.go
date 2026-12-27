@@ -72,6 +72,10 @@ type Options struct {
 	Issuer string
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Refusing, when set, says whether writes are refused just now
+	// (maintenance mode), why, and when to retry: then every request but
+	// a read is 503 with Retry-After, which IdPs retry.
+	Refusing func() (why string, retry time.Duration, refused bool)
 }
 
 // Handler serves /scim/v2.
@@ -95,7 +99,19 @@ const prefix = "/scim/v2"
 func (h *Handler) Register(mux *http.ServeMux) {
 	route := func(pattern string, f func(http.ResponseWriter, *http.Request, idp)) {
 		method, path, _ := strings.Cut(pattern, " ")
-		mux.Handle(method+" "+prefix+path, h.auth(f))
+		next := h.auth(f)
+		if method != http.MethodGet && h.opt.Refusing != nil {
+			inner := next
+			next = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if why, retry, refused := h.opt.Refusing(); refused {
+					w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())))
+					writeError(w, http.StatusServiceUnavailable, "", why)
+					return
+				}
+				inner.ServeHTTP(w, r)
+			})
+		}
+		mux.Handle(method+" "+prefix+path, next)
 	}
 	route("GET /ServiceProviderConfig", h.serviceProviderConfig)
 	route("GET /ResourceTypes", h.resourceTypes)

@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -188,6 +189,22 @@ func SetEnterpriseOwner(ctx context.Context, pool *pgxpool.Pool, enterprise, log
 // Open opens a pool that scans timestamptz as UTC (pgx's default is the
 // process's local zone, which would leak into API responses).
 func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	return OpenGated(ctx, dsn, nil)
+}
+
+// ReadOnlyGate says whether the database should be written at all, and a
+// generation that changes when the answer may have (maintenance.Watcher).
+type ReadOnlyGate interface {
+	ReadOnly() (bool, uint64)
+}
+
+// OpenGated is Open, with every connection's transactions read-only by
+// default while gate says so (docs/design/maintenance-and-upgrades.md,
+// part 1): a write that every other check missed fails with 25006 rather
+// than writing during maintenance. A transaction begun READ WRITE still
+// may: only the process's heartbeat does. A connection is brought up to
+// date as it's taken from the pool, and only when the answer changed.
+func OpenGated(ctx context.Context, dsn string, gate ReadOnlyGate) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
@@ -197,6 +214,25 @@ func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		c.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID,
 			Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC}})
 		return nil
+	}
+	if gate != nil {
+		var applied sync.Map // *pgx.Conn → the generation it was set for
+		cfg.PrepareConn = func(ctx context.Context, c *pgx.Conn) (bool, error) {
+			ro, gen := gate.ReadOnly()
+			if g, ok := applied.Load(c); ok && g.(uint64) == gen {
+				return true, nil
+			}
+			v := "off"
+			if ro {
+				v = "on"
+			}
+			if _, err := c.Exec(ctx, `SELECT set_config('default_transaction_read_only', $1, false)`, v); err != nil {
+				return false, err // the pool drops it and dials another
+			}
+			applied.Store(c, gen)
+			return true, nil
+		}
+		cfg.BeforeClose = func(c *pgx.Conn) { applied.Delete(c) }
 	}
 	return pgxpool.NewWithConfig(ctx, cfg)
 }

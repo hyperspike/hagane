@@ -285,6 +285,12 @@ func (s *Server) serveLFS(w http.ResponseWriter, r *http.Request) error {
 		return lfsFail(http.StatusNotFound, "Not found.")
 	}
 	owner, repo, rest := m[1], m[2], strings.Split(m[3], "/")
+	// In maintenance, files are downloaded and locks listed and verified,
+	// but nothing is uploaded, verified as uploaded, locked or unlocked.
+	if !s.acceptingWrites() && (r.Method == http.MethodPut || m[3] == "objects/verify" ||
+		(r.Method == http.MethodPost && rest[0] == "locks" && (len(rest) != 2 || rest[1] != "verify"))) {
+		return s.lfsMaintenance(w)
+	}
 	if r.Method == http.MethodPost && m[3] == "objects/verify" {
 		return s.lfsVerify(w, r, owner, repo) // it has a credential of its own
 	}
@@ -373,6 +379,9 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 	switch in.Operation {
 	case "download":
 	case "upload":
+		if !s.acceptingWrites() {
+			return s.lfsMaintenance(w)
+		}
 		perm = lfsWrite
 	default:
 		return lfsFail(http.StatusUnprocessableEntity, "The operation is upload or download.")
@@ -1002,4 +1011,12 @@ type lfsBody struct {
 
 func (b lfsBody) VisitDownloadLfsObjectResponse(w http.ResponseWriter) error {
 	return sendLFS(w, b.body, b.o, b.name)
+}
+
+// lfsMaintenance refuses an LFS write in maintenance: 503, which git-lfs
+// retries after Retry-After, with the reason, which it shows.
+func (s *Server) lfsMaintenance(w http.ResponseWriter) error {
+	st := s.maintenanceState()
+	w.Header().Set("Retry-After", retryAfterSeconds(st, s.now()))
+	return lfsFail(http.StatusServiceUnavailable, st.Message())
 }

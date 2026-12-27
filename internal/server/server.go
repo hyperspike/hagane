@@ -34,6 +34,7 @@ import (
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/mail"
+	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
@@ -55,6 +56,8 @@ type (
 // Server holds the store and gitdb.
 type Server struct {
 	store *store.Store
+	// maint is the maintenance mode (maintenance.go); nil is always off.
+	maint *maintenance.Watcher
 	// logs wakes the streams following job logs (streamJobLogs).
 	logs   feed[int64]
 	chat   feed[uuid.UUID] // NOTIFY hagane_chat's followers
@@ -196,6 +199,8 @@ type Options struct {
 	Geo *geoip.Resolver
 	// Licence is how the cell's licence is checked (docs/design/shipping.md, §3).
 	Licence LicenceOptions
+	// Maintenance is the cell's maintenance mode; nil is always off.
+	Maintenance *maintenance.Watcher
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -232,6 +237,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if s.lic.opt.Keys == nil {
 		s.lic.opt.Keys = licence.Keys
 	}
+	s.maint = opts.Maintenance
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {
 		s.sigStore, s.signals = opts.Signals, signals.NewWriter(opts.Signals, 10000)
@@ -364,6 +370,11 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 			slog.Debug("spiffe: refused an SVID", "err", verr)
 			return nil, nil, nil
 		}
+		// Registering one writes: during read-only, an SVID not yet seen
+		// waits until the cell writes again.
+		if !s.writable() {
+			return nil, nil, s.refuseInMaintenance()
+		}
 		if _, err := s.store.Queries().RegisterSVID(ctx, db.RegisterSVIDParams{SpiffeID: id.ID, TrustDomain: id.TrustDomain,
 			SecretHash: hashSecret(secret), ExpiresAt: id.Expires, At: s.now()}); err != nil {
 			return nil, nil, err
@@ -384,7 +395,9 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions}
 	// Use keeps a session from going idle and tells admins a token is
 	// live; the function writes at most once a minute.
-	if now := s.now(); now.Sub(row.LastUsedAt) > time.Minute {
+	// Not while read-only: a session may then go idle sooner by as long
+	// as the window lasts.
+	if now := s.now(); now.Sub(row.LastUsedAt) > time.Minute && s.writable() {
 		if !row.LastUsedAt.Equal(time.Unix(0, 0)) && now.Sub(row.LastUsedAt) >= dormantAfter {
 			c.DormantDays = int(now.Sub(row.LastUsedAt) / (24 * time.Hour))
 		}
@@ -410,7 +423,7 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 				p, c, err = s.lookup(r.Context(), tok)
 			}
 			if err != nil {
-				writeProblem(w, r, internalError(err))
+				writeProblem(w, r, lookupProblem(err))
 				return
 			}
 			// A session cookie's secret is not a bearer token.
@@ -433,7 +446,7 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 		if ck, err := r.Cookie("__Host-session"); err == nil {
 			p, c, err := s.lookup(r.Context(), ck.Value)
 			if err != nil {
-				writeProblem(w, r, internalError(err))
+				writeProblem(w, r, lookupProblem(err))
 				return
 			}
 			// Sessions are for humans: an agent credential is never a session,
@@ -446,6 +459,16 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// lookupProblem is how a failed lookup answers: its own problem (503 in
+// maintenance), or a 500.
+func lookupProblem(err error) *Problem {
+	var p *Problem
+	if errors.As(err, &p) {
+		return p
+	}
+	return internalError(err)
 }
 
 // reqTx is the request's transaction.
@@ -520,6 +543,13 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		}
 		c.ClientIP = clientIP(r)
 		readOnly := (r.Method == http.MethodGet || r.Method == http.MethodHead) && !audited
+		// Every write is audited (specgen sees to it), so in maintenance
+		// none starts.
+		if !readOnly {
+			if p := s.refuseInMaintenance(); p != nil {
+				return nil, p
+			}
+		}
 		tx, qs, err := s.store.Tx(ctx, c, readOnly)
 		if err != nil {
 			return nil, internalError(err)
@@ -531,6 +561,9 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		var pending *approvalPending
 		if err == nil || errors.As(err, &pending) {
 			if cerr := tx.Commit(ctx); cerr != nil {
+				if p := s.dbRefused(cerr); p != nil {
+					return nil, p
+				}
 				return nil, internalError(cerr)
 			}
 			// What the write changed may be kept here (a revoked token, a

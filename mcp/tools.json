@@ -8981,6 +8981,28 @@
     }
   },
   {
+    "name": "get_meta",
+    "title": "Get the server's state",
+    "description": "Get the server's state. What anyone may know of this Hagane: its version, and its maintenance\nmode (docs/design/maintenance-and-upgrades.md). While the mode isn't\n`off`, writes are refused with 503 `maintenance` and `Retry-After`,\nand every response carries `Hagane-Maintenance: draining` or\n`read-only`; reading, cloning and pulling go on. The SPA reads this\nwhen that header appears or changes, and shows the banner.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "getMeta",
+      "method": "GET",
+      "path": "/meta"
+    }
+  },
+  {
     "name": "get_org_actions_policy",
     "title": "Get the org's Actions policy repo",
     "description": "Get the org's Actions policy repo. Which repo it is, and whether its policy file counts (and why not).",

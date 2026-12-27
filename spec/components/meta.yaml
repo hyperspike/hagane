@@ -1,0 +1,37 @@
+Meta:
+  type: object
+  required: [version, maintenance]
+  properties:
+    version:
+      type: string
+      description: The release and the commit it was built from, such as `0.42.0 (1a2b3c4d5e6f)`; `dev` for a development build.
+    maintenance: {$ref: '#/Maintenance'}
+Maintenance:
+  type: object
+  required: [mode]
+  properties:
+    mode:
+      type: string
+      enum: [off, draining, read-only]
+      description: |
+        `off`: as usual. `draining`: writes are refused and nothing new
+        starts, while what already started finishes. `read-only`: nothing
+        is written.
+    source:
+      type: string
+      enum: [operator, HAGANE_READ_ONLY, database]
+      description: What put the server in this mode; absent when off.
+    reason:
+      type: string
+      description: Why, as the operator said.
+    started_at:
+      type: string
+      format: date-time
+    drain_until:
+      type: string
+      format: date-time
+      description: When draining becomes read-only.
+    until:
+      type: string
+      format: date-time
+      description: When the operator said writes would be back. It ends nothing by itself.

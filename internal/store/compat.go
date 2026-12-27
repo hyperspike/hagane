@@ -199,15 +199,21 @@ const HeartbeatEvery = 30 * time.Second
 
 // Heartbeat records p as alive, as hagane_app outside any request.
 func Heartbeat(ctx context.Context, pool *pgxpool.Pool, p Process) error {
-	_, err := pool.Exec(ctx, `SELECT hagane_process_seen($1, $2, $3, $4, $5, $6, $7)`,
-		p.ID, p.Kind, p.Host, p.Release, p.Revision, p.Schema, p.StartedAt)
-	return err
+	// READ WRITE: the one write a process makes during maintenance, so the
+	// pre-flight check still sees the fleet (OpenGated).
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT hagane_process_seen($1, $2, $3, $4, $5, $6, $7)`,
+			p.ID, p.Kind, p.Host, p.Release, p.Revision, p.Schema, p.StartedAt)
+		return err
+	})
 }
 
 // Gone removes p, as it stops.
 func Gone(ctx context.Context, pool *pgxpool.Pool, id string) error {
-	_, err := pool.Exec(ctx, `SELECT hagane_process_gone($1)`, id)
-	return err
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT hagane_process_gone($1)`, id)
+		return err
+	})
 }
 
 // Processes lists the processes seen in the last 5 minutes, as the migrator

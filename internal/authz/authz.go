@@ -53,6 +53,11 @@ type Options struct {
 	// rules to the hook, which can tell the two apart. Set it only when
 	// that is so, or those rules go unenforced over git.
 	PolicyHook bool
+	// Refusing, when set, says whether writes over git are refused just
+	// now, and why (maintenance mode): then every operation but a read is,
+	// Hagane's own included. On each change of answer the caller sends
+	// NOTIFY hagane_authz {"all":true}, so gitdb asks again.
+	Refusing func() (string, bool)
 }
 
 // Provider implements authzv1.AuthzProviderServiceServer.
@@ -122,6 +127,11 @@ const heads = "refs/heads/"
 
 // Check decides one operation.
 func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
+	if p.opt.Refusing != nil && req.GetOp() != authzv1.Op_OP_READ {
+		if why, refused := p.opt.Refusing(); refused {
+			return p.deny(why), nil
+		}
+	}
 	who := req.GetPrincipalId()
 	if req.GetAuthMethod() == sshKey {
 		k, err := p.sshKeyOf(ctx, req.GetCredentialId(), who, req.GetRepositoryId())

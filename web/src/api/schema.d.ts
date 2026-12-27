@@ -9892,6 +9892,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the server's state
+         * @description What anyone may know of this Hagane: its version, and its maintenance
+         *     mode (docs/design/maintenance-and-upgrades.md). While the mode isn't
+         *     `off`, writes are refused with 503 `maintenance` and `Retry-After`,
+         *     and every response carries `Hagane-Maintenance: draining` or
+         *     `read-only`; reading, cloning and pulling go on. The SPA reads this
+         *     when that header appears or changes, and shows the banner.
+         */
+        get: operations["getMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rate_limit": {
         parameters: {
             query?: never;
@@ -16864,6 +16889,11 @@ export interface components {
              */
             enterprise_permissions: string[];
         };
+        Meta: {
+            /** @description The release and the commit it was built from, such as `0.42.0 (1a2b3c4d5e6f)`; `dev` for a development build. */
+            version: string;
+            maintenance: components["schemas"]["Maintenance"];
+        };
         /** @description A caller's budget of requests. */
         RateLimit: {
             /** @description False when this Hagane limits no one; the figures are then 0. */
@@ -21175,6 +21205,34 @@ export interface components {
             user: components["schemas"]["PrincipalRef"];
             /** Format: date-time */
             starred_at: string;
+        };
+        Maintenance: {
+            /**
+             * @description `off`: as usual. `draining`: writes are refused and nothing new
+             *     starts, while what already started finishes. `read-only`: nothing
+             *     is written.
+             * @enum {string}
+             */
+            mode: "off" | "draining" | "read-only";
+            /**
+             * @description What put the server in this mode; absent when off.
+             * @enum {string}
+             */
+            source?: "operator" | "HAGANE_READ_ONLY" | "database";
+            /** @description Why, as the operator said. */
+            reason?: string;
+            /** Format: date-time */
+            started_at?: string;
+            /**
+             * Format: date-time
+             * @description When draining becomes read-only.
+             */
+            drain_until?: string;
+            /**
+             * Format: date-time
+             * @description When the operator said writes would be back. It ends nothing by itself.
+             */
+            until?: string;
         };
     };
     responses: {
@@ -37703,6 +37761,28 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meta"];
+                };
+            };
+            429: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

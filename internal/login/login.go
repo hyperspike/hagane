@@ -57,6 +57,10 @@ type Options struct {
 	// Secrets opens the providers' sealed client secrets; secrets.None
 	// (legacy plaintext only) if nil.
 	Secrets secrets.Sealer
+	// Refusing, when set, says whether sign-in is refused just now
+	// (maintenance mode), and why: a session is a write. Signing out then
+	// clears the browser's cookie only, and says so.
+	Refusing func() (string, bool)
 }
 
 // Handler serves the sign-in routes.
@@ -91,20 +95,34 @@ const (
 
 // Register adds the routes to mux.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /login/{idp}", h.begin)
-	mux.HandleFunc("GET /login/{idp}/callback", h.callback)
+	mux.HandleFunc("GET /login/{idp}", h.refusing(h.begin))
+	mux.HandleFunc("GET /login/{idp}/callback", h.refusing(h.callback))
 	// SAML's answer is a cross-site form post by design: no
 	// cross-origin protection here; the state cookie and the signed,
 	// once-only assertion are what make it safe.
-	mux.HandleFunc("POST /login/{idp}/saml/acs", h.samlACS)
+	mux.HandleFunc("POST /login/{idp}/saml/acs", h.refusing(h.samlACS))
 	mux.HandleFunc("GET /login/{idp}/saml/metadata", h.samlMetadata)
 	// Single logout is cross-site too, a redirect or a form post: the IdP's
 	// requests are signed and once-only, and its answers must answer this
 	// browser's request.
-	mux.HandleFunc("GET /login/{idp}/saml/slo", h.samlSLO)
-	mux.HandleFunc("POST /login/{idp}/saml/slo", h.samlSLO)
+	mux.HandleFunc("GET /login/{idp}/saml/slo", h.refusing(h.samlSLO))
+	mux.HandleFunc("POST /login/{idp}/saml/slo", h.refusing(h.samlSLO))
 	cop := http.NewCrossOriginProtection()
 	mux.Handle("POST /logout", cop.Handler(http.HandlerFunc(h.logout)))
+}
+
+// refusing answers 503 with the reason while sign-in is refused.
+func (h *Handler) refusing(f http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.opt.Refusing != nil {
+			if why, refused := h.opt.Refusing(); refused {
+				w.Header().Set("Retry-After", "60")
+				http.Error(w, why+" Signing in waits until then.", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		f(w, r)
+	}
 }
 
 func (h *Handler) now() time.Time { return h.opt.Now().UTC().Truncate(time.Microsecond) }
@@ -379,6 +397,14 @@ func subjectOf(idt *oidc.IDToken, all map[string]any, claim string) (string, boo
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	if h.opt.Refusing != nil {
+		if why, refused := h.opt.Refusing(); refused {
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, why+" This browser no longer has the session, but the session stays valid until it's ended: "+
+				"end it under Settings › Sessions once Hagane writes again.", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	ck, err := r.Cookie(sessionCookie)
 	if err != nil {
 		w.WriteHeader(http.StatusNoContent)

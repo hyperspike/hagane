@@ -115,7 +115,7 @@ func (s *Service) ArtifactHandler() http.Handler {
 	}
 	mux.HandleFunc("PUT "+ArtifactPath+"UploadArtifact", s.uploadArtifact)
 	mux.HandleFunc("GET "+ArtifactPath+"DownloadArtifact", s.downloadArtifact)
-	return mux
+	return s.refuseReadOnly(mux)
 }
 
 // twirp serves method m: a protojson request, with the runtime token.
