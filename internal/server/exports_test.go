@@ -1188,13 +1188,30 @@ func normal(t *testing.T, p string, b []byte, org string) string {
 	s := strings.ReplaceAll(string(b), `"`+org+`/`, `"ORG/`)
 	s = strings.ReplaceAll(s, `/`+org+`/`, `/ORG/`)
 	seen := map[string]string{}
-	return uuidRE.ReplaceAllStringFunc(s, func(id string) string {
+	s = uuidRE.ReplaceAllStringFunc(s, func(id string) string {
 		if n, ok := seen[id]; ok {
 			return n
 		}
 		seen[id] = fmt.Sprintf("ID%d", len(seen)+1)
 		return seen[id]
 	})
+	if !strings.HasSuffix(p, "/items.jsonl") {
+		return s
+	}
+	// An item's values are keyed by their fields' ids, which Postgres
+	// orders as it orders the ids: by the ids numbered, they're alike.
+	var out strings.Builder
+	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
+		var v any
+		d := json.NewDecoder(strings.NewReader(l))
+		d.UseNumber()
+		if err := d.Decode(&v); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		j, _ := json.Marshal(v)
+		out.Write(append(j, '\n'))
+	}
+	return out.String()
 }
 
 func lineDiff(a, b string) string {
