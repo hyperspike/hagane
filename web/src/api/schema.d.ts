@@ -15970,16 +15970,16 @@ export interface components {
             /** @enum {string} */
             subject: "issue" | "conversation" | "access";
             /**
-             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for.
+             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
              * @enum {string}
              */
-            access_kind?: "org" | "team" | "repo" | "agent";
-            /** @description An access entry's: the org's login, org/team, owner/repo, or org/agent. */
+            access_kind?: "org" | "team" | "repo" | "agent" | "token";
+            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name. */
             access_name?: string;
             reason: components["schemas"]["NotificationReason"];
             state: components["schemas"]["NotificationState"];
             /**
-             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo or access.agent.
+             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
              * @example issue_comment.created
              */
             event: string;

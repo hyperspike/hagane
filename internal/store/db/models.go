@@ -1392,21 +1392,22 @@ type Namespace struct {
 }
 
 type Notification struct {
-	PrincipalID    uuid.UUID
-	IssueID        *uuid.UUID
-	Reason         string
-	State          string
-	Event          string
-	ActorID        *uuid.UUID
-	Part           string
-	PartID         *uuid.UUID
-	UpdatedAt      time.Time
-	ConversationID *uuid.UUID
-	Subject        *uuid.UUID
-	AccessOrgID    *uuid.UUID
-	AccessTeamID   *uuid.UUID
-	AccessRepoID   *uuid.UUID
-	AccessAgentID  *uuid.UUID
+	PrincipalID           uuid.UUID
+	IssueID               *uuid.UUID
+	Reason                string
+	State                 string
+	Event                 string
+	ActorID               *uuid.UUID
+	Part                  string
+	PartID                *uuid.UUID
+	UpdatedAt             time.Time
+	ConversationID        *uuid.UUID
+	Subject               *uuid.UUID
+	AccessOrgID           *uuid.UUID
+	AccessTeamID          *uuid.UUID
+	AccessRepoID          *uuid.UUID
+	AccessAgentID         *uuid.UUID
+	AccessTokenApprovalID *uuid.UUID
 }
 
 type NotificationCursor struct {

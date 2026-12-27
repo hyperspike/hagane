@@ -251,3 +251,72 @@ func TestTokenApprovals(t *testing.T) {
 		t.Error("the approval isn't audited")
 	}
 }
+
+// TestTokenDecisionNotices (00246): an org owner's decision on a token's
+// approval tells the token's owner in their inbox; asking makes nothing.
+func TestTokenDecisionNotices(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := context.Background()
+	aliceUI, bobUI := h.ui(fixture.SessionAlice), h.ui(fixture.SessionBob)
+	yes := true
+	p := policy(0, nil, false)
+	p.RequireApproval = &yes
+	if r, err := aliceUI.SetOrgTokenPolicyWithResponse(ctx, "acme", p); err != nil || r.StatusCode() != 200 {
+		t.Fatalf("set: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	tokens := func() []client.Notification {
+		t.Helper()
+		r, err := bobUI.ListNotificationsWithResponse(ctx, &client.ListNotificationsParams{})
+		if err != nil || r.StatusCode() != 200 {
+			t.Fatalf("bob's inbox: %v %d %s", err, r.StatusCode(), r.Body)
+		}
+		var out []client.Notification
+		for _, n := range r.JSON200.Items {
+			if n.AccessKind != nil && *n.AccessKind == client.AccessToken {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+
+	tr, err := bobUI.CreateUserTokenWithResponse(ctx, client.CreateUserToken{Name: "ci", Orgs: &[]string{"acme"}})
+	if err != nil || tr.StatusCode() != 201 {
+		t.Fatalf("token: %v %d %s", err, tr.StatusCode(), tr.Body)
+	}
+	if got := tokens(); len(got) != 0 {
+		t.Fatalf("a request alone: %+v", got)
+	}
+	l, err := aliceUI.ListOrgTokenApprovalsWithResponse(ctx, "acme", &client.ListOrgTokenApprovalsParams{})
+	if err != nil || l.StatusCode() != 200 {
+		t.Fatalf("requests: %v %d", err, l.StatusCode())
+	}
+	var id = l.JSON200.Items[0].Id
+	for _, it := range l.JSON200.Items {
+		if it.Owner == "bob" && it.State == "pending" {
+			id = it.Id
+		}
+	}
+	why := "too broad"
+	if r, _ := aliceUI.DenyOrgTokenApprovalWithResponse(ctx, "acme", id, client.ApprovalDecision{Reason: &why}); r.StatusCode() != 200 {
+		t.Fatalf("deny: %d %s", r.StatusCode(), r.Body)
+	}
+	got := tokens()
+	if len(got) != 1 || got[0].Event != "access.token.denied" || deref(got[0].AccessName) != "acme/ci" || got[0].Actor.Login != "alice" ||
+		got[0].Reason != client.ReasonAccess || got[0].State != client.NotificationUnread {
+		t.Fatalf("after a denial: %+v", got)
+	}
+	if r, _ := aliceUI.ApproveOrgTokenApprovalWithResponse(ctx, "acme", id, client.ApprovalDecision{}); r.StatusCode() != 200 {
+		t.Fatalf("approve: %d %s", r.StatusCode(), r.Body)
+	}
+	if got := tokens(); len(got) != 1 || got[0].Event != "access.token.approved" {
+		t.Fatalf("after approving, still one entry: %+v", got)
+	}
+	// Alice's decisions don't reach her own inbox.
+	ar, _ := aliceUI.ListNotificationsWithResponse(ctx, &client.ListNotificationsParams{})
+	for _, n := range ar.JSON200.Items {
+		if n.AccessKind != nil && *n.AccessKind == client.AccessToken {
+			t.Fatalf("alice told of her own decision: %+v", n)
+		}
+	}
+}

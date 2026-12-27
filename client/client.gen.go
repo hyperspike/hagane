@@ -2067,6 +2067,7 @@ const (
 	AccessOrg   NotificationAccessKind = "org"
 	AccessRepo  NotificationAccessKind = "repo"
 	AccessTeam  NotificationAccessKind = "team"
+	AccessToken NotificationAccessKind = "token"
 )
 
 // Valid indicates whether the value is a known member of the NotificationAccessKind enum.
@@ -2079,6 +2080,8 @@ func (e NotificationAccessKind) Valid() bool {
 	case AccessRepo:
 		return true
 	case AccessTeam:
+		return true
+	case AccessToken:
 		return true
 	default:
 		return false
@@ -11836,10 +11839,10 @@ type NewWorkloadToken struct {
 // the rest, and repository to draft empty. A message in an issue's chat
 // is the issue's, with message_id.
 type Notification struct {
-	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for.
+	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
 	AccessKind *NotificationAccessKind `json:"access_kind,omitempty"`
 
-	// AccessName An access entry's: the org's login, org/team, owner/repo, or org/agent.
+	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name.
 	AccessName *string `json:"access_name,omitempty"`
 
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -11853,7 +11856,7 @@ type Notification struct {
 	ConversationName *string `json:"conversation_name,omitempty"`
 	Draft            bool    `json:"draft"`
 
-	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo or access.agent.
+	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
 	//
 	// Example: issue_comment.created
 	Event string `json:"event"`
@@ -11901,7 +11904,7 @@ type Notification struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for.
+// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
 type NotificationAccessKind string
 
 // NotificationConversationKind defines model for Notification.ConversationKind.

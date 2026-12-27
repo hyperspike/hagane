@@ -69,7 +69,7 @@ As built:
 - A token refused for want of one asks for it there and then: the request is written apart from the refused request's transaction, and the 403 `token_policy` names it and says whether it's waiting, denied or revoked. A token can also name orgs at creation (`orgs`), which asks them at once.
 - A person sees their tokens' requests, and how each stands, in their token list (`approvals`).
 - Approving works from pending, denied or revoked; denying only from pending; revoking only from approved (409 otherwise). Revoking ends the token's access here without revoking the token, and a member leaving the org revokes their approvals there.
-- **Not built: notifying the token's owner when an owner decides.** Hagane's inbox and mail hold only issues and pull requests, so a decision shows in the person's token list and the next 403 instead, as deployment approvals do. A notification needs the inbox to carry other things first.
+- **Notifying the token's owner (00246, 2026-12-27).** An owner's decision (approved, denied or revoked, including the revocation when someone leaves the org) puts an access entry of kind `token` in the token's owner's inbox, named org/the token's name and linked to their tokens, where the reason shows. One entry per approval, unread again at each decision; a decision on your own token says nothing. Like the other access entries, it isn't mailed.
 
 ## 2. Rate limits
 
@@ -126,7 +126,7 @@ Every API response carries GitHub's headers, which Renovate, Terraform providers
 1. `internal/cache` (Valkey: standalone, cluster, TLS), then the limiter on it, its headers, the metrics and `GET /rate_limit`, with defaults and no settings (no migration). Built.
 2. Enterprise budgets and exemptions, and the `rate_limit.exceeded` audit record (00137). Built.
 3. Token policy: lifetime and scopes, enforced at use and at creation (00145). Built.
-4. Approvals (00146). Built, without the notification to the token's owner (see above).
+4. Approvals (00146). Built; the notification to the token's owner came later (00246).
 
 Each lands on its own; 1 is useful alone.
 

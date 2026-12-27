@@ -62,6 +62,9 @@ const EVENTS: Record<string, string> = {
   "access.team": "added you to the team",
   "access.repo": "gave you a role on the repository",
   "access.agent": "made you the agent's manager",
+  "access.token.approved": "approved your token",
+  "access.token.denied": "denied your token",
+  "access.token.revoked": "revoked your token's approval",
 };
 export const what = (n: Notification) => EVENTS[n.event] ?? "edited it";
 
@@ -70,11 +73,15 @@ export const isConversation = (n: Notification) => n.subject === "conversation";
 /** Access you were given (CH4 part two): to an org, a team, a repo or an agent. */
 export const isAccess = (n: Notification) => n.subject === "access";
 
-const ACCESS: Record<string, string> = { org: "Organization", team: "Team", repo: "Repository", agent: "Agent" };
+const ACCESS: Record<string, string> = { org: "Organization", team: "Team", repo: "Repository", agent: "Agent", token: "Token" };
 
 /** What it is about: the channel or conversation, or the issue's title. */
 export function subjectTitle(n: Notification) {
-  if (isAccess(n)) return n.access_name ?? "";
+  if (isAccess(n)) {
+    // A token's: org/its name, which may hold a slash.
+    if (n.access_kind === "token") return (n.access_name ?? "").replace("/", ": ");
+    return n.access_name ?? "";
+  }
   if (!isConversation(n)) return n.title;
   if (n.conversation_kind === "task") return `An agent task's thread`;
   return n.conversation_kind === "channel" ? `#${n.conversation_name}` : `Direct message from ${n.actor.login}`;
@@ -82,7 +89,7 @@ export function subjectTitle(n: Notification) {
 
 /** Where it is: the channel's org, or the issue's repo and number. */
 export function where(n: Notification) {
-  if (isAccess(n)) return `${ACCESS[n.access_kind ?? ""] ?? "Access"} access`;
+  if (isAccess(n)) return n.access_kind === "token" ? "Token approval" : `${ACCESS[n.access_kind ?? ""] ?? "Access"} access`;
   if (!isConversation(n)) return `${n.repository}#${n.number}`;
   return n.conversation_kind === "channel" ? (n.org ?? "") : "Direct";
 }
@@ -93,6 +100,8 @@ export function link(n: Notification): RouteLocationRaw {
     if (n.access_kind === "team") return orgTeamLink(a, b);
     if (n.access_kind === "repo") return repoLink({ owner: a, repo: b });
     if (n.access_kind === "agent") return b ? orgAgentLink(a, b) : ownerLink(a);
+    // Your tokens, where the decision and its reason show.
+    if (n.access_kind === "token") return { name: "user-tokens" };
     return ownerLink(a);
   }
   if (isConversation(n)) return { name: "chat-conversation", params: { id: n.id } };
@@ -104,6 +113,7 @@ export function link(n: Notification): RouteLocationRaw {
 export function icon(n: Notification): { name: IconName; cls: string; label: string } {
   if (isAccess(n)) {
     if (n.access_kind === "agent") return { name: "hubot", cls: "muted", label: "Agent access" };
+    if (n.access_kind === "token") return { name: "key", cls: n.event === "access.token.approved" ? "text-success" : "text-danger", label: "Token approval" };
     return { name: n.access_kind === "repo" ? "repo" : n.access_kind === "team" ? "people" : "organization", cls: "muted", label: where(n) };
   }
   if (isConversation(n)) {
