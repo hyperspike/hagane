@@ -1795,6 +1795,31 @@ func (q *Queries) ProjectsByID(ctx context.Context, ids []uuid.UUID) ([]Projects
 	return items, nil
 }
 
+const projectsReadable = `-- name: ProjectsReadable :many
+SELECT x::uuid AS id FROM unnest($1::uuid[]) AS x WHERE 'project.read' = ANY(hagane_request_project_perms(x))
+`
+
+// Of ids, the projects the caller reads: the sync hub's follows (LD1).
+func (q *Queries) ProjectsReadable(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, projectsReadable, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeProjectCollaborator = `-- name: RemoveProjectCollaborator :execrows
 DELETE FROM project_collaborators WHERE project_id = $1 AND principal_id = $2
 `

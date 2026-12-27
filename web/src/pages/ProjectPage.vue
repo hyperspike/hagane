@@ -4,7 +4,7 @@
 // counts only those: two people can see the same board with different
 // cards. A view's slice narrows it to one value of a field, kept in the
 // URL. An item's details open beside the layout.
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { ProjectField, ProjectItem, ProjectView } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
@@ -15,6 +15,7 @@ import ProjectBoard from "@/components/projects/ProjectBoard.vue";
 import ProjectRoadmap from "@/components/projects/ProjectRoadmap.vue";
 import ProjectTable from "@/components/projects/ProjectTable.vue";
 import ViewBar from "@/components/projects/ViewBar.vue";
+import { followProjects, type Follow } from "@/lib/chat";
 import { param, projectLink, projectSettingsLink, projectsLink, repoLink } from "@/lib/links";
 import { useLoad } from "@/lib/load";
 import { getProject, listFields, listItems, listViews, may, ownerIssueFields, projectRepos, type ProjectAt } from "@/lib/projectCalls";
@@ -165,6 +166,47 @@ watch(open, (it) => {
   for (const x of layout.value?.items() ?? []) if (x.content) seen.add(`${x.content.repository.owner}/${x.content.repository.name}`);
   repos.value = [...seen].sort();
 });
+// Live (LD1): when someone else changes the project, or an issue on it,
+// the view, its fields and its views are read again. Not while you're
+// typing in the page: once you leave the field.
+let live: Follow | undefined;
+const pending = ref(false);
+watch(
+  () => page.data?.project.id,
+  (id) => {
+    live?.close();
+    live = id ? followProjects([id], () => void refreshLive()) : undefined;
+  },
+  { immediate: true },
+);
+function typing() {
+  const a = document.activeElement as HTMLElement | null;
+  return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable);
+}
+async function refreshLive() {
+  if (typing()) {
+    pending.value = true;
+    return;
+  }
+  pending.value = false;
+  const [fields, views] = await Promise.all([listFields(at.value), listViews(at.value)]).catch(() => [undefined, undefined]);
+  if (page.data && fields && views) {
+    page.data.fields = fields;
+    page.data.views = views;
+  }
+  await layout.value?.reload();
+  const shown = open.value && layout.value?.items().find((x) => x.id === open.value?.id);
+  if (shown) open.value = shown;
+}
+const resume = () => {
+  if (pending.value) setTimeout(() => void refreshLive(), 0);
+};
+onMounted(() => document.addEventListener("focusout", resume));
+onBeforeUnmount(() => {
+  live?.close();
+  document.removeEventListener("focusout", resume);
+});
+
 const sliceLink = (key: string) => ({ query: { ...route.query, slice: key === route.query.slice ? undefined : key } });
 const archivedLink = computed(() => ({ query: { ...route.query, archived: archived.value ? undefined : "1" } }));
 </script>

@@ -42,7 +42,19 @@ type syncIn struct {
 	Type          string      `json:"type"`
 	Conversations []uuid.UUID `json:"conversations"`
 	Cursor        string      `json:"cursor"`
+	// Projects to hear of (LD1): any change to them sends a project message.
+	Projects []uuid.UUID `json:"projects"`
 }
+
+// syncProject tells the tab the projects it follows changed: it reads the
+// one it shows again. It says nothing of what changed.
+type syncProject struct {
+	Type     string      `json:"type"` // project
+	Projects []uuid.UUID `json:"projects"`
+}
+
+// syncMaxProjects is the most projects a socket follows at once.
+const syncMaxProjects = 10
 
 // syncProblem tells the tab a follow was refused.
 type syncProblem struct {
@@ -129,6 +141,8 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 	}()
 	stop := context.CancelFunc(func() {})
 	defer func() { stop() }()
+	stopProjects := context.CancelFunc(func() {})
+	defer func() { stopProjects() }()
 	var sent []time.Time
 	for {
 		_, b, err := conn.Read(ctx)
@@ -147,6 +161,22 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		stop()
+		stopProjects()
+		if len(in.Projects) > 0 {
+			projects := slices.Compact(slices.SortedFunc(slices.Values(in.Projects), compareUUID))
+			if len(projects) > syncMaxProjects {
+				_ = send(syncProblem{Type: "error", Code: "invalid_request", Detail: "Follow at most 10 projects."})
+				continue
+			}
+			readable, err := s.syncProjects(ctx, caller, projects)
+			if err != nil || len(readable) != len(projects) {
+				_ = send(syncProblem{Type: "error", Code: "not_found", Detail: "A project followed can't be read."})
+				continue
+			}
+			pctx, cancelProjects := context.WithCancel(ctx)
+			stopProjects = cancelProjects
+			go s.followProjects(pctx, caller, projects, send)
+		}
 		convs := slices.Compact(slices.SortedFunc(slices.Values(in.Conversations), compareUUID))
 		if len(convs) == 0 {
 			continue
@@ -193,4 +223,50 @@ func (s *Server) syncStart(ctx context.Context, caller store.Caller, convs []uui
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	return s.startChatFollow(context.WithValue(ctx, txKey, &reqTx{tx: tx, q: qs, caller: caller}), convs, cursor)
+}
+
+// syncProjects is which of projects the caller reads, in a short
+// transaction of its own.
+func (s *Server) syncProjects(ctx context.Context, caller store.Caller, projects []uuid.UUID) ([]uuid.UUID, error) {
+	tx, qs, err := s.store.Tx(ctx, caller, true)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	return qs.ProjectsReadable(ctx, projects)
+}
+
+// followProjects sends a project message when any of projects changes, at
+// most one a second, until ctx ends. Each wake is checked against what the
+// caller still reads: a project they lose stops being followed, and the tab
+// is told it can't be read.
+func (s *Server) followProjects(ctx context.Context, caller store.Caller, projects []uuid.UUID, send func(any) error) {
+	woken, done := s.chat.subscribe(projects...)
+	defer done()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-woken:
+		}
+		readable, err := s.syncProjects(ctx, caller, projects)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Warn("sync: projects", "err", err)
+			}
+			return
+		}
+		if len(readable) < len(projects) {
+			_ = send(syncProblem{Type: "error", Code: "not_found", Detail: "A project followed can't be read any more."})
+			return
+		}
+		if err := send(syncProject{Type: "project", Projects: readable}); err != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
 }

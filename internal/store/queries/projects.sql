@@ -345,3 +345,7 @@ UPDATE project_views SET fields = array_remove(fields, sqlc.arg(key)::text),
   hidden_columns = ARRAY(SELECT h FROM unnest(hidden_columns) h WHERE h <> ALL(sqlc.arg(gone)::text[])
     AND NOT (h = 'none' AND column_field IS NOT DISTINCT FROM sqlc.arg(key)::text))
 WHERE project_id = sqlc.arg(project_id);
+
+-- name: ProjectsReadable :many
+-- Of ids, the projects the caller reads: the sync hub's follows (LD1).
+SELECT x::uuid AS id FROM unnest(sqlc.arg(ids)::uuid[]) AS x WHERE 'project.read' = ANY(hagane_request_project_perms(x));

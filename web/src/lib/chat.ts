@@ -23,6 +23,15 @@ export async function loadChatSettings(): Promise<ChatSettings> {
   return chatSettings.value;
 }
 
+/** What else a socket hears: your inbox, and projects (LD1). */
+export interface FollowMore {
+  onInbox?: () => void;
+  projects?: string[];
+  onProject?: () => void;
+  /** Each time the socket opens, the first time included. */
+  onOpen?: () => void;
+}
+
 /** Following conversations over the socket. */
 export interface Follow {
   close: () => void;
@@ -37,7 +46,7 @@ type Listener = (e: ChatEvent) => void;
  * Every socket also hears when your inbox changes (onInbox): it carries no
  * cursor, so it never moves the conversations' place.
  */
-export function follow(convs: string[], on: Listener, onError?: (code: string) => void, onInbox?: () => void): Follow {
+export function follow(convs: string[], on: Listener, onError?: (code: string) => void, more: FollowMore = {}): Follow {
   let ws: WebSocket | undefined;
   let cursor = "";
   let closed = false;
@@ -49,12 +58,17 @@ export function follow(convs: string[], on: Listener, onError?: (code: string) =
     ws = new WebSocket(url);
     ws.onopen = () => {
       wait = 1000;
-      ws?.send(JSON.stringify({ type: "follow", conversations: convs, cursor }));
+      more.onOpen?.();
+      ws?.send(JSON.stringify({ type: "follow", conversations: convs, cursor, projects: more.projects ?? [] }));
     };
     ws.onmessage = (m) => {
-      const e = JSON.parse(String(m.data)) as ChatEvent | { type: "error"; code: string } | { type: "inbox" };
+      const e = JSON.parse(String(m.data)) as ChatEvent | { type: "error"; code: string } | { type: "inbox" } | { type: "project" };
       if (e.type === "inbox") {
-        onInbox?.();
+        more.onInbox?.();
+        return;
+      }
+      if (e.type === "project") {
+        more.onProject?.();
         return;
       }
       if (e.type === "error") {
@@ -83,5 +97,22 @@ export function follow(convs: string[], on: Listener, onError?: (code: string) =
 
 /** followInbox calls on whenever your inbox changes, until closed. */
 export function followInbox(on: () => void): Follow {
-  return follow([], () => {}, undefined, on);
+  return follow([], () => {}, undefined, { onInbox: on });
+}
+
+/**
+ * followProjects calls on whenever one of projects, or an issue on one,
+ * changes (LD1), until closed. It says nothing of what changed: read it
+ * again. A reconnect calls on too, since changes meanwhile weren't heard.
+ */
+export function followProjects(projects: string[], on: () => void, onError?: (code: string) => void): Follow {
+  let first = true;
+  return follow([], () => {}, onError, {
+    projects,
+    onProject: on,
+    onOpen: () => {
+      if (!first) on();
+      first = false;
+    },
+  });
 }

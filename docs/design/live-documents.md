@@ -88,6 +88,14 @@ Alternatives looked at:
 
 **Retention and legal hold** follow the backing object. Under a hold, the update log is kept, so every keystroke's author can be shown; otherwise it is compacted once saved.
 
+## LD1 as built (2026-12-27)
+
+- **Wakes.** Triggers on a project's tables (the project, its fields, items, item values, views and view ranks) and on the issues on it (the issue, its labels, assignees, fields and pull request) send `NOTIFY hagane_chat` with the project's id, the chat feed's channel. Postgres sends one per project and transaction.
+- **Following.** A tab's `follow` message to the sync hub takes `projects` (at most 10) beside `conversations`. Each must be one the session reads, and is checked again at every wake: one it can no longer read ends the follow with `not_found`.
+- **What the tab hears** is `{"type":"project","projects":[...]}`, at most once a second, and nothing of what changed. The page reads its view, fields and views again under the reader's own permissions, so a card they can't see stays unseen. The wake itself does tell a reader that something changed on a project they read, which the timing of their own reads would show anyway.
+- **Not while you type.** A change that arrives while a field of the page has the focus waits until it loses it, so an edit in progress isn't overwritten. A reconnect reads the page again, since changes meanwhile weren't heard.
+- **Echoes.** Your own changes wake you too; the page then reads what it already shows.
+
 ## Risks
 
 - **Yrs and the Yjs in the SPA must stay in step.** Their versions are pinned together, and a test round-trips documents between them on every upgrade.
@@ -99,7 +107,7 @@ Alternatives looked at:
 | Slice | What |
 |---|---|
 | **LD0** | On hold. Spike: the server's half of Yjs in Go, beside Yrs in wazero; replayed Yjs sessions must give identical documents; memory and time per update and per open document |
-| **LD1** | **Next after chat.** Live planning: boards, tables and roadmaps update as others change them, over the sync hub, with no CRDT |
+| **LD1** | **Done (00238).** Live planning: boards, tables and roadmaps update as others change them, over the sync hub, with no CRDT ([as built](#ld1-as-built)) |
 | **LD2** | On hold. Documents: `doc_updates`, snapshots, the binary channel, issue and pull request descriptions, and CodeMirror in the SPA |
 | **LD3** | On hold. Repo files: live web editing with save points as commits |
 | **LD4** | On hold. Wiki pages, once there is a wiki; project draft items and readmes |
