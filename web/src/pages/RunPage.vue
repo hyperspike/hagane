@@ -133,13 +133,15 @@ async function review(j: WorkflowJob, state: "approved" | "rejected") {
   }
 }
 const deploymentWords: Record<string, string> = {
-  waiting: "waiting for review",
+  waiting: "waiting for its protection rules",
   approved: "approved",
   rejected: "rejected",
   running: "deploying",
   success: "deployed",
   failure: "failed",
   cancelled: "cancelled",
+  error: "errored",
+  inactive: "replaced by a later deployment",
 };
 
 // A fork pull request's run from someone not trusted here waits for a writer.
@@ -228,7 +230,8 @@ async function decide(what: "approve" | "always" | "deny") {
         <h3 id="rv-h" class="box-header hh"><Icon name="shield-lock" /> Waiting for review</h3>
         <div class="pad stack-sm">
           <p class="small secondary">
-            These jobs deploy to protected environments, and run once one of each environment's reviewers approves. Until then they get none of its secrets.
+            These jobs deploy to protected environments, and run once each environment's protection passes: one of its reviewers approves, its wait timer runs out,
+            and its protection rules approve. Until then they get none of its secrets.
           </p>
           <ul class="called">
             <li v-for="j in waiting" :key="j.id" class="waitrow">

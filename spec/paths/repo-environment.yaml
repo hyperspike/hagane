@@ -23,8 +23,9 @@ put:
   summary: Make or change an environment
   description: >-
     Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever
-    started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any).
-    Reviewers must be able to read the repo; teams are the repo's org's.
+    started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait
+    timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the
+    repo; teams are the repo's org's, bots the org's or the enterprise's.
   tags: [actions]
   x-permission: repo.environments.write
   x-surface: both

@@ -18031,6 +18031,80 @@
     }
   },
   {
+    "name": "list_repo_deployment_statuses",
+    "title": "List a deployment's statuses",
+    "description": "List a deployment's statuses. Newest first. A job's are written as it moves; an outside deployment's are its tool's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "deployment_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "deployment_id": {
+          "in": "path",
+          "name": "deployment_id"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoDeploymentStatuses",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses"
+    }
+  },
+  {
     "name": "list_repo_deployments",
     "title": "List the repo's deployments",
     "description": "List the repo's deployments. Newest first; each is a job's attempt to deploy to an environment, with its reviews.",

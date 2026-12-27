@@ -7439,7 +7439,7 @@ export interface paths {
         get: operations["getRepoEnvironment"];
         /**
          * Make or change an environment
-         * @description Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+         * @description Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
          */
         put: operations["putRepoEnvironment"];
         post?: never;
@@ -7758,7 +7758,11 @@ export interface paths {
          */
         get: operations["listRepoDeployments"];
         put?: never;
-        post?: never;
+        /**
+         * Make a deployment, for an outside tool
+         * @description GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+         */
+        post: operations["createRepoDeployment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7806,6 +7810,60 @@ export interface paths {
          * @description For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
          */
         post: operations["reviewRepoDeployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a deployment's statuses
+         * @description Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+         */
+        get: operations["listRepoDeploymentStatuses"];
+        put?: never;
+        /**
+         * Report on an outside deployment
+         * @description GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+         */
+        post: operations["createRepoDeploymentStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer for a protection rule
+         * @description For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+         */
+        post: operations["answerDeploymentProtectionRule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15244,8 +15302,12 @@ export interface components {
         };
         Environment: {
             name: string;
-            /** @description Whether a deployment to it waits for a review: it has reviewers. */
+            /** @description Whether a deployment to it waits: it has reviewers, a wait timer or protection rules. */
             protected: boolean;
+            /** @description Minutes a deployment waits from when it's made before it may go ahead; 0, none. */
+            wait_timer: number;
+            /** @description Bots, each asked to approve or reject every deployment by its timeout; one that rejects or doesn't answer rejects the deployment. */
+            protection_rules: components["schemas"]["EnvironmentProtectionRule"][];
             /** @description People and teams, one of whom approves each deployment; none, and deployments go ahead. */
             reviewers: components["schemas"]["EnvironmentReviewer"][];
             /** @description Whoever started a run (or the person an agent's run acts for) can't approve its deployments. */
@@ -15268,6 +15330,9 @@ export interface components {
         };
         PutEnvironment: {
             reviewers?: components["schemas"]["EnvironmentReviewer"][];
+            /** @description Minutes; 0 or none, no timer. */
+            wait_timer?: number;
+            protection_rules?: components["schemas"]["EnvironmentProtectionRule"][];
             prevent_self_review?: boolean;
             ref_patterns?: string[];
         };
@@ -15946,23 +16011,43 @@ export interface components {
             /** Format: int64 */
             id: number;
             environment: string;
+            /**
+             * Format: int64
+             * @description A job's deployment's run; none for an outside tool's.
+             */
+            run_number?: number;
             /** Format: int64 */
-            run_number: number;
-            /** Format: int64 */
-            job_id: number;
-            job_name: string;
+            job_id?: number;
+            job_name?: string;
+            /** @description What it does: deploy, unless its tool said otherwise. */
+            task: string;
+            description: string;
+            /** @description Its tool's own, kept as given. */
+            payload: {
+                [key: string]: unknown;
+            };
+            transient_environment: boolean;
+            production_environment: boolean;
+            /** @description A full ref, or a commit id an outside tool deployed. */
             ref: string;
             sha: string;
-            /** @description The job's environment url:, as its workflow gives it. */
+            /** @description Where it is: the job's environment url:, or its latest status's environment_url. */
             url?: string;
-            /** @description Who started the run; "" when no one did, or they're gone. */
+            /** @description Who started the run, or made it through the API; "" when no one did, or they're gone. */
             creator: string;
+            /**
+             * Format: date-time
+             * @description Its environment's wait timer: it waits until then.
+             */
+            wait_until?: string;
+            /** @description Its environment's protection rules' answers. */
+            checks: components["schemas"]["DeploymentCheck"][];
             state: components["schemas"]["DeploymentState"];
             /**
-             * @description Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
+             * @description Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).
              * @enum {string}
              */
-            reason?: "reviewer" | "ref" | "timeout";
+            reason?: "reviewer" | "ref" | "timeout" | "rule";
             reviews: components["schemas"]["DeploymentReview"][];
             /** Format: date-time */
             created_at: string;
@@ -15970,10 +16055,10 @@ export interface components {
             updated_at: string;
         };
         /**
-         * @description waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+         * @description waiting for its environment's protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job's), error (an outside tool's); inactive once a later one succeeded.
          * @enum {string}
          */
-        DeploymentState: "waiting" | "approved" | "rejected" | "running" | "success" | "failure" | "cancelled";
+        DeploymentState: "waiting" | "approved" | "rejected" | "running" | "success" | "failure" | "cancelled" | "error" | "inactive";
         DeploymentReview: {
             reviewer: string;
             /** @enum {string} */
@@ -15990,6 +16075,82 @@ export interface components {
             /** @enum {string} */
             state: "approved" | "rejected";
             comment?: string;
+        };
+        CreateDeployment: {
+            /** @description A branch or tag, by name or in full, or a commit id. */
+            ref: string;
+            /** @default production */
+            environment: string;
+            /** @default deploy */
+            task: string;
+            description?: string;
+            /** @description Anything its tool wants kept: an object, or a string holding one in JSON (GitHub takes either). At most 64 KiB. */
+            payload?: unknown;
+            /** @default false */
+            transient_environment: boolean;
+            /** @description By default, whether the environment is called production. */
+            production_environment?: boolean;
+            /** @description GitHub's; ignored: Hagane never merges into the ref. */
+            auto_merge?: boolean;
+            /** @description GitHub's; ignored: required checks are rulesets'. */
+            required_contexts?: string[];
+        };
+        DeploymentStatus: {
+            /** Format: int64 */
+            id: number;
+            state: components["schemas"]["DeploymentStatusState"];
+            description: string;
+            log_url: string;
+            environment_url: string;
+            /** @description Who posted it; "" for Hagane's own, as a job moves. */
+            creator: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        DeploymentStatusState: "waiting" | "queued" | "pending" | "in_progress" | "success" | "failure" | "error" | "inactive";
+        DeploymentStatusPage: {
+            items: components["schemas"]["DeploymentStatus"][];
+            next_cursor?: string;
+        };
+        CreateDeploymentStatus: {
+            /** @enum {string} */
+            state: "queued" | "pending" | "in_progress" | "success" | "failure" | "error" | "inactive";
+            description?: string;
+            log_url?: string;
+            /** @description GitHub's old name for log_url. */
+            target_url?: string;
+            environment_url?: string;
+            /** @description GitHub's; accepted, and must be the deployment's if given. */
+            environment?: string;
+            /** @default true */
+            auto_inactive: boolean;
+        };
+        DeploymentCheck: {
+            bot: string;
+            /** @enum {string} */
+            state: "pending" | "approved" | "rejected" | "timed_out";
+            comment: string;
+            /** Format: date-time */
+            deadline: string;
+            /** Format: date-time */
+            answered_at?: string;
+        };
+        AnswerProtectionRule: {
+            /** @enum {string} */
+            state: "approved" | "rejected";
+            comment?: string;
+            /** @description GitHub's; accepted, and must be the deployment's if given. */
+            environment_name?: string;
+        };
+        EnvironmentProtectionRule: {
+            /** @description A bot of the repo's org (or its enterprise's) that can read the repo. */
+            bot: string;
+            /**
+             * @description How long it has to answer.
+             * @default 30
+             */
+            timeout_minutes: number;
         };
         PutActionsSecret: {
             /** @description Sealed by the server; nothing shows it again. */
@@ -35902,6 +36063,39 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    createRepoDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeployment"];
+            };
+        };
+        responses: {
+            /** @description Made; waiting or approved. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getRepoDeployment: {
         parameters: {
             query?: never;
@@ -35948,6 +36142,105 @@ export interface operations {
         };
         responses: {
             /** @description Reviewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoDeploymentStatuses: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statuses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentStatusPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoDeploymentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeploymentStatus"];
+            };
+        };
+        responses: {
+            /** @description Posted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentStatus"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    answerDeploymentProtectionRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerProtectionRule"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
             200: {
                 headers: {
                     [name: string]: unknown;

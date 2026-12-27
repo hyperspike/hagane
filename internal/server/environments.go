@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,9 +30,11 @@ func (s *Server) repoUUID(ctx context.Context) uuid.UUID { return uuid.MustParse
 
 func environmentAPI(r db.EnvironmentsRow) api.Environment {
 	out := api.Environment{Name: r.Name, PreventSelfReview: r.PreventSelfReview, RefPatterns: orEmpty(r.RefPatterns),
-		Reviewers: []api.EnvironmentReviewer{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		Reviewers: []api.EnvironmentReviewer{}, WaitTimer: int(r.WaitTimer), ProtectionRules: []api.EnvironmentProtectionRule{},
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	_ = json.Unmarshal(r.Reviewers, &out.Reviewers)
-	out.Protected = len(out.Reviewers) > 0
+	_ = json.Unmarshal(r.ProtectionRules, &out.ProtectionRules)
+	out.Protected = len(out.Reviewers) > 0 || out.WaitTimer > 0 || len(out.ProtectionRules) > 0
 	return out
 }
 
@@ -94,6 +97,17 @@ func (s *Server) PutRepoEnvironment(ctx context.Context, req api.PutRepoEnvironm
 			return nil, invalid("reviewers", "a reviewer is a user or a team")
 		}
 	}
+	bots, timeouts := []string{}, []int32{}
+	for _, r := range b.ProtectionRules {
+		if slices.ContainsFunc(bots, func(b string) bool { return strings.EqualFold(b, r.Bot) }) {
+			return nil, invalid("protection_rules", "a bot is one rule: "+r.Bot+" is twice")
+		}
+		t := r.TimeoutMinutes
+		if t == 0 {
+			t = 30
+		}
+		bots, timeouts = append(bots, r.Bot), append(timeouts, int32(t))
+	}
 	for _, p := range b.RefPatterns {
 		if !rules.ValidPattern(p) || p == "~ALL" {
 			return nil, invalid("ref_patterns", fmt.Sprintf("%q isn't a pattern: a glob, or ~DEFAULT_BRANCH", p))
@@ -104,7 +118,8 @@ func (s *Server) PutRepoEnvironment(ctx context.Context, req api.PutRepoEnvironm
 		was = &e
 	}
 	res, err := q(ctx).PutEnvironment(ctx, db.PutEnvironmentParams{Repo: s.repoUUID(ctx), Environment: name,
-		PreventSelfReview: b.PreventSelfReview, RefPatterns: orEmpty(b.RefPatterns), Users: users, Teams: teams, Now: s.now()})
+		PreventSelfReview: b.PreventSelfReview, RefPatterns: orEmpty(b.RefPatterns), Users: users, Teams: teams,
+		WaitTimer: int32(b.WaitTimer), Bots: bots, Timeouts: timeouts, Now: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -115,6 +130,9 @@ func (s *Server) PutRepoEnvironment(ctx context.Context, req api.PutRepoEnvironm
 		return nil, invalid("reviewers", "a reviewer must be a person who can read the repo: "+strings.TrimPrefix(p, "user:")+" isn't")
 	case strings.HasPrefix(p, "team:"):
 		return nil, invalid("reviewers", "the repo's org has no team "+strings.TrimPrefix(p, "team:"))
+	case strings.HasPrefix(p, "bot:"):
+		return nil, invalid("protection_rules", "a protection rule is a bot of the repo's org or enterprise who can read the repo: "+
+			strings.TrimPrefix(p, "bot:")+" isn't")
 	case p != "":
 		return nil, internalError(errors.New("put environment: " + p))
 	}
@@ -286,7 +304,14 @@ func (s *Server) DeleteRepoEnvironmentVariable(ctx context.Context, req api.Dele
 func deploymentAPI(r db.DeploymentsRow) api.Deployment {
 	out := api.Deployment{Id: r.ID, Environment: r.Environment, RunNumber: r.RunNumber, JobId: r.JobID, JobName: r.JobName,
 		Ref: r.Ref, Sha: r.Sha, Url: r.Url, Creator: r.Creator, State: api.DeploymentState(r.State),
-		Reason: api.DeploymentReason(r.Reason), Reviews: []api.DeploymentReview{}, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		Reason: api.DeploymentReason(r.Reason), Reviews: []api.DeploymentReview{}, Checks: []api.DeploymentCheck{},
+		Task: r.Task, Description: r.Description, Payload: map[string]any{}, TransientEnvironment: r.Transient,
+		ProductionEnvironment: r.Production, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	if r.WaitUntil.After(time.Unix(0, 0)) {
+		out.WaitUntil = r.WaitUntil
+	}
+	_ = json.Unmarshal(r.Payload, &out.Payload)
+	_ = json.Unmarshal(r.Checks, &out.Checks)
 	var reviews []struct {
 		Reviewer  string    `json:"reviewer"`
 		State     string    `json:"state"`
@@ -365,6 +390,8 @@ func (s *Server) ReviewRepoDeployment(ctx context.Context, req api.ReviewRepoDep
 		return nil, problem(http.StatusForbidden, "not_a_reviewer", "You aren't one of the environment's reviewers.")
 	case p == "self_review":
 		return nil, problem(http.StatusForbidden, "self_review", "The environment doesn't let whoever started a run approve its deployments.")
+	case p == "approved":
+		return nil, problem(http.StatusConflict, "approved", "The deployment is approved already, and waits for its environment's timer or protection rules.")
 	case p != "":
 		return nil, internalError(errors.New("review deployment: " + p))
 	}

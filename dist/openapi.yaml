@@ -13011,7 +13011,7 @@ paths:
     put:
       operationId: putRepoEnvironment
       summary: Make or change an environment
-      description: 'Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent''s run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo''s org''s.'
+      description: 'Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent''s run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo''s org''s, bots the org''s or the enterprise''s.'
       tags:
         - actions
       x-permission: repo.environments.write
@@ -13564,6 +13564,40 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoDeployment
+      summary: Make a deployment, for an outside tool
+      description: 'GitHub''s shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment''s protection as a job''s does: refused (422) from a ref the environment doesn''t take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it''s approved. auto_merge and required_contexts are accepted and ignored.'
+      tags:
+        - actions
+      x-permission: repo.deployments.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeployment'
+      responses:
+        '201':
+          description: Made; waiting or approved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/deployments/{deployment_id}:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -13614,6 +13648,108 @@ paths:
       responses:
         '200':
           description: Reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments/{deployment_id}/statuses:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/DeploymentIDParam'
+    get:
+      operationId: listRepoDeploymentStatuses
+      summary: List a deployment's statuses
+      description: Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The statuses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentStatusPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoDeploymentStatus
+      summary: Report on an outside deployment
+      description: 'GitHub''s shape. The deployment takes the status''s state (queued and pending: approved; in_progress: running). A success makes the environment''s earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job''s deployment, whose statuses are the job''s.'
+      tags:
+        - actions
+      x-permission: repo.deployments.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.status.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentStatus'
+      responses:
+        '201':
+          description: Posted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/DeploymentIDParam'
+    post:
+      operationId: answerDeploymentProtectionRule
+      summary: Answer for a protection rule
+      description: 'For the bot a protection rule of the deployment''s environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event''s callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn''t ask; 409 when it, or the rule''s check, no longer waits.'
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.rule.answered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerProtectionRule'
+      responses:
+        '200':
+          description: Answered.
           content:
             application/json:
               schema:
@@ -24672,6 +24808,7 @@ components:
             projects:admin: Also change projects' settings, workflows and roles, and delete them.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
+            repo:deployments: Make deployments and post their statuses, as an outside deploy tool.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
@@ -28703,6 +28840,8 @@ components:
         - prevent_self_review
         - ref_patterns
         - reviewers
+        - wait_timer
+        - protection_rules
         - protected
         - created_at
         - updated_at
@@ -28711,7 +28850,15 @@ components:
           type: string
         protected:
           type: boolean
-          description: 'Whether a deployment to it waits for a review: it has reviewers.'
+          description: 'Whether a deployment to it waits: it has reviewers, a wait timer or protection rules.'
+        wait_timer:
+          type: integer
+          description: Minutes a deployment waits from when it's made before it may go ahead; 0, none.
+        protection_rules:
+          type: array
+          description: Bots, each asked to approve or reject every deployment by its timeout; one that rejects or doesn't answer rejects the deployment.
+          items:
+            $ref: '#/components/schemas/EnvironmentProtectionRule'
         reviewers:
           type: array
           description: People and teams, one of whom approves each deployment; none, and deployments go ahead.
@@ -28765,6 +28912,16 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/EnvironmentReviewer'
+        wait_timer:
+          type: integer
+          minimum: 0
+          maximum: 43200
+          description: Minutes; 0 or none, no timer.
+        protection_rules:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/EnvironmentProtectionRule'
         prevent_self_review:
           type: boolean
         ref_patterns:
@@ -30012,14 +30169,17 @@ components:
       required:
         - id
         - environment
-        - run_number
-        - job_id
-        - job_name
+        - task
+        - description
+        - payload
+        - transient_environment
+        - production_environment
         - ref
         - sha
         - creator
         - state
         - reviews
+        - checks
         - created_at
         - updated_at
       properties:
@@ -30031,21 +30191,45 @@ components:
         run_number:
           type: integer
           format: int64
+          description: A job's deployment's run; none for an outside tool's.
         job_id:
           type: integer
           format: int64
         job_name:
           type: string
+        task:
+          type: string
+          description: 'What it does: deploy, unless its tool said otherwise.'
+        description:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+          description: Its tool's own, kept as given.
+        transient_environment:
+          type: boolean
+        production_environment:
+          type: boolean
         ref:
           type: string
+          description: A full ref, or a commit id an outside tool deployed.
         sha:
           type: string
         url:
           type: string
-          description: The job's environment url:, as its workflow gives it.
+          description: 'Where it is: the job''s environment url:, or its latest status''s environment_url.'
         creator:
           type: string
-          description: Who started the run; "" when no one did, or they're gone.
+          description: Who started the run, or made it through the API; "" when no one did, or they're gone.
+        wait_until:
+          type: string
+          format: date-time
+          description: 'Its environment''s wait timer: it waits until then.'
+        checks:
+          type: array
+          description: Its environment's protection rules' answers.
+          items:
+            $ref: '#/components/schemas/DeploymentCheck'
         state:
           $ref: '#/components/schemas/DeploymentState'
         reason:
@@ -30054,11 +30238,13 @@ components:
             - reviewer
             - ref
             - timeout
+            - rule
           x-enum-varnames:
             - DeploymentRejectedByReviewer
             - DeploymentRejectedForRef
             - DeploymentRejectedForTimeout
-          description: 'Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.'
+            - DeploymentRejectedByRule
+          description: 'Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).'
         reviews:
           type: array
           items:
@@ -30079,6 +30265,8 @@ components:
         - success
         - failure
         - cancelled
+        - error
+        - inactive
       x-enum-varnames:
         - DeploymentWaiting
         - DeploymentApproved
@@ -30087,7 +30275,9 @@ components:
         - DeploymentSuccess
         - DeploymentFailure
         - DeploymentCancelled
-      description: waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+        - DeploymentError
+        - DeploymentInactive
+      description: 'waiting for its environment''s protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job''s), error (an outside tool''s); inactive once a later one succeeded.'
     DeploymentReview:
       type: object
       required:
@@ -30138,6 +30328,219 @@ components:
         comment:
           type: string
           maxLength: 2000
+    CreateDeployment:
+      type: object
+      required:
+        - ref
+      properties:
+        ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A branch or tag, by name or in full, or a commit id.
+        environment:
+          type: string
+          minLength: 1
+          maxLength: 255
+          default: production
+        task:
+          type: string
+          minLength: 1
+          maxLength: 255
+          default: deploy
+        description:
+          type: string
+          maxLength: 2000
+        payload:
+          description: 'Anything its tool wants kept: an object, or a string holding one in JSON (GitHub takes either). At most 64 KiB.'
+        transient_environment:
+          type: boolean
+          default: false
+        production_environment:
+          type: boolean
+          description: By default, whether the environment is called production.
+          x-go-type-skip-optional-pointer: false
+        auto_merge:
+          type: boolean
+          description: 'GitHub''s; ignored: Hagane never merges into the ref.'
+        required_contexts:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+          description: 'GitHub''s; ignored: required checks are rulesets''.'
+    DeploymentStatus:
+      type: object
+      required:
+        - id
+        - state
+        - description
+        - log_url
+        - environment_url
+        - creator
+        - created_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        state:
+          $ref: '#/components/schemas/DeploymentStatusState'
+        description:
+          type: string
+        log_url:
+          type: string
+        environment_url:
+          type: string
+        creator:
+          type: string
+          description: Who posted it; "" for Hagane's own, as a job moves.
+        created_at:
+          type: string
+          format: date-time
+    DeploymentStatusState:
+      type: string
+      enum:
+        - waiting
+        - queued
+        - pending
+        - in_progress
+        - success
+        - failure
+        - error
+        - inactive
+      x-enum-varnames:
+        - DeploymentStatusWaiting
+        - DeploymentStatusQueued
+        - DeploymentStatusPending
+        - DeploymentStatusInProgress
+        - DeploymentStatusSuccess
+        - DeploymentStatusFailure
+        - DeploymentStatusError
+        - DeploymentStatusInactive
+    DeploymentStatusPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeploymentStatus'
+        next_cursor:
+          type: string
+    CreateDeploymentStatus:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - queued
+            - pending
+            - in_progress
+            - success
+            - failure
+            - error
+            - inactive
+          x-enum-varnames:
+            - PostDeploymentQueued
+            - PostDeploymentPending
+            - PostDeploymentInProgress
+            - PostDeploymentSuccess
+            - PostDeploymentFailure
+            - PostDeploymentError
+            - PostDeploymentInactive
+        description:
+          type: string
+          maxLength: 2000
+        log_url:
+          type: string
+          maxLength: 2000
+          pattern: ^(https?://.*)?$
+        target_url:
+          type: string
+          maxLength: 2000
+          pattern: ^(https?://.*)?$
+          description: GitHub's old name for log_url.
+        environment_url:
+          type: string
+          maxLength: 2000
+          pattern: ^(https?://.*)?$
+        environment:
+          type: string
+          maxLength: 255
+          description: GitHub's; accepted, and must be the deployment's if given.
+        auto_inactive:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+    DeploymentCheck:
+      type: object
+      required:
+        - bot
+        - state
+        - comment
+        - deadline
+      properties:
+        bot:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+            - timed_out
+          x-enum-varnames:
+            - DeploymentCheckPending
+            - DeploymentCheckApproved
+            - DeploymentCheckRejected
+            - DeploymentCheckTimedOut
+        comment:
+          type: string
+        deadline:
+          type: string
+          format: date-time
+        answered_at:
+          type: string
+          format: date-time
+    AnswerProtectionRule:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - approved
+            - rejected
+          x-enum-varnames:
+            - ProtectionRuleApprove
+            - ProtectionRuleReject
+        comment:
+          type: string
+          maxLength: 2000
+        environment_name:
+          type: string
+          maxLength: 255
+          description: GitHub's; accepted, and must be the deployment's if given.
+    EnvironmentProtectionRule:
+      type: object
+      required:
+        - bot
+      properties:
+        bot:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: A bot of the repo's org (or its enterprise's) that can read the repo.
+        timeout_minutes:
+          type: integer
+          minimum: 1
+          maximum: 43200
+          default: 30
+          description: How long it has to answer.
     PutActionsSecret:
       type: object
       required:

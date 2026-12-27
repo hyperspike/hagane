@@ -291,6 +291,8 @@ These are new operations in the spec, each with `x-permission` and `x-audit` as 
 - **Events and webhooks:** `workflow_run` and `workflow_job` events in the outbox, with Gitea- and GitHub-shaped webhook payloads (a hook's `format`, 00098).
   - *As built (A8, 00065):* triggers on the runs' and jobs' status write the events, so every path that changes one is covered. The types are GitHub's actions (`workflow_run.requested`, `workflow_job.in_progress` and so on) and the payloads use GitHub's fields, status and conclusion, but they arrive in Hagane's own envelope (`api.Event`), as every event does. A GitHub- or Gitea-shaped envelope, with `X-GitHub-Event` and the like, would be a per-hook format option for all events, not these alone; it isn't built.
 
+- **Environments and deployments** (00125, 00284): protected environments with reviewers, refs, wait timers and protection rules, and deployments from outside tools beside the jobs'. See [deployments](deployments.md).
+
 ## 10. forge-operator
 
 - **Runners stay the operator's.** It deploys gitea-runner with the Kubernetes backend and Cilium FQDN egress, unchanged.

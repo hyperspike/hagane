@@ -36,6 +36,114 @@ func (q *Queries) ActionsJobEnvironment(ctx context.Context, arg ActionsJobEnvir
 	return err
 }
 
+const answerDeploymentRule = `-- name: AnswerDeploymentRule :one
+SELECT hagane_answer_deployment_rule($1::uuid, $2::bigint, $3::boolean,
+  $4::text, $5::timestamptz)::text AS problem
+`
+
+type AnswerDeploymentRuleParams struct {
+	Repo       uuid.UUID
+	Deployment int64
+	Approve    bool
+	Comment    string
+	Now        time.Time
+}
+
+func (q *Queries) AnswerDeploymentRule(ctx context.Context, arg AnswerDeploymentRuleParams) (string, error) {
+	row := q.db.QueryRow(ctx, answerDeploymentRule,
+		arg.Repo,
+		arg.Deployment,
+		arg.Approve,
+		arg.Comment,
+		arg.Now,
+	)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
+}
+
+const createDeployment = `-- name: CreateDeployment :one
+SELECT coalesce(id, 0)::bigint AS id, problem::text AS problem
+FROM hagane_create_deployment($1::uuid, $2::text, $3::text, $4::text,
+  $5::text, $6::text, $7::jsonb, $8::boolean,
+  $9::boolean, $10::timestamptz)
+`
+
+type CreateDeploymentParams struct {
+	Repo        uuid.UUID
+	Environment string
+	Ref         string
+	Sha         string
+	Task        string
+	Description string
+	Payload     []byte
+	Transient   bool
+	Production  bool
+	Now         time.Time
+}
+
+type CreateDeploymentRow struct {
+	ID      int64
+	Problem string
+}
+
+func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentParams) (CreateDeploymentRow, error) {
+	row := q.db.QueryRow(ctx, createDeployment,
+		arg.Repo,
+		arg.Environment,
+		arg.Ref,
+		arg.Sha,
+		arg.Task,
+		arg.Description,
+		arg.Payload,
+		arg.Transient,
+		arg.Production,
+		arg.Now,
+	)
+	var i CreateDeploymentRow
+	err := row.Scan(&i.ID, &i.Problem)
+	return i, err
+}
+
+const createDeploymentStatus = `-- name: CreateDeploymentStatus :one
+SELECT coalesce(id, 0)::bigint AS id, problem::text AS problem
+FROM hagane_create_deployment_status($1::uuid, $2::bigint, $3::text,
+  $4::text, $5::text, $6::text, $7::boolean,
+  $8::timestamptz)
+`
+
+type CreateDeploymentStatusParams struct {
+	Repo           uuid.UUID
+	Deployment     int64
+	State          string
+	Description    string
+	LogUrl         string
+	EnvironmentUrl string
+	AutoInactive   bool
+	Now            time.Time
+}
+
+type CreateDeploymentStatusRow struct {
+	ID      int64
+	Problem string
+}
+
+func (q *Queries) CreateDeploymentStatus(ctx context.Context, arg CreateDeploymentStatusParams) (CreateDeploymentStatusRow, error) {
+	row := q.db.QueryRow(ctx, createDeploymentStatus,
+		arg.Repo,
+		arg.Deployment,
+		arg.State,
+		arg.Description,
+		arg.LogUrl,
+		arg.EnvironmentUrl,
+		arg.AutoInactive,
+		arg.Now,
+	)
+	var i CreateDeploymentStatusRow
+	err := row.Scan(&i.ID, &i.Problem)
+	return i, err
+}
+
 const deleteEnvironment = `-- name: DeleteEnvironment :one
 SELECT hagane_delete_environment($1::uuid, $2::text, $3::timestamptz)::text AS problem
 `
@@ -53,11 +161,81 @@ func (q *Queries) DeleteEnvironment(ctx context.Context, arg DeleteEnvironmentPa
 	return problem, err
 }
 
+const deploymentRulesExpire = `-- name: DeploymentRulesExpire :one
+
+SELECT hagane_deployment_rules_expire($1::timestamptz)::integer AS expired
+`
+
+// Outside tools' deployments and statuses, protection rules (00284).
+func (q *Queries) DeploymentRulesExpire(ctx context.Context, now time.Time) (int32, error) {
+	row := q.db.QueryRow(ctx, deploymentRulesExpire, now)
+	var expired int32
+	err := row.Scan(&expired)
+	return expired, err
+}
+
+const deploymentStatuses = `-- name: DeploymentStatuses :many
+SELECT id::bigint AS id, state::text AS state, description::text AS description, log_url::text AS log_url,
+  environment_url::text AS environment_url, creator::text AS creator, created_at::timestamptz AS created_at
+FROM hagane_deployment_statuses($1::uuid, $2::bigint, $3::bigint, $4::integer)
+`
+
+type DeploymentStatusesParams struct {
+	Repo       uuid.UUID
+	Deployment int64
+	Before     int64
+	Lim        int32
+}
+
+type DeploymentStatusesRow struct {
+	ID             int64
+	State          string
+	Description    string
+	LogUrl         string
+	EnvironmentUrl string
+	Creator        string
+	CreatedAt      time.Time
+}
+
+func (q *Queries) DeploymentStatuses(ctx context.Context, arg DeploymentStatusesParams) ([]DeploymentStatusesRow, error) {
+	rows, err := q.db.Query(ctx, deploymentStatuses,
+		arg.Repo,
+		arg.Deployment,
+		arg.Before,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeploymentStatusesRow{}
+	for rows.Next() {
+		var i DeploymentStatusesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Description,
+			&i.LogUrl,
+			&i.EnvironmentUrl,
+			&i.Creator,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deployments = `-- name: Deployments :many
-SELECT id::bigint AS id, environment::text AS environment, run_number::bigint AS run_number, job_id::bigint AS job_id,
-  job_name::text AS job_name, ref::text AS ref, sha::text AS sha, url::text AS url, creator::text AS creator,
-  state::text AS state, reason::text AS reason, reviews::jsonb AS reviews, created_at::timestamptz AS created_at,
-  updated_at::timestamptz AS updated_at
+SELECT id::bigint AS id, environment::text AS environment, coalesce(run_number, 0)::bigint AS run_number,
+  coalesce(job_id, 0)::bigint AS job_id, coalesce(job_name, '')::text AS job_name, ref::text AS ref, sha::text AS sha, url::text AS url, creator::text AS creator,
+  state::text AS state, reason::text AS reason, reviews::jsonb AS reviews, checks::jsonb AS checks, task::text AS task,
+  description::text AS description, payload::jsonb AS payload, transient::boolean AS transient, production::boolean AS production,
+  coalesce(wait_until, 'epoch')::timestamptz AS wait_until, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at
 FROM hagane_deployments($1::uuid, $2::text, $3::bigint,
   $4::bigint, $5::integer)
 `
@@ -83,6 +261,13 @@ type DeploymentsRow struct {
 	State       string
 	Reason      string
 	Reviews     []byte
+	Checks      []byte
+	Task        string
+	Description string
+	Payload     []byte
+	Transient   bool
+	Production  bool
+	WaitUntil   time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -115,6 +300,13 @@ func (q *Queries) Deployments(ctx context.Context, arg DeploymentsParams) ([]Dep
 			&i.State,
 			&i.Reason,
 			&i.Reviews,
+			&i.Checks,
+			&i.Task,
+			&i.Description,
+			&i.Payload,
+			&i.Transient,
+			&i.Production,
+			&i.WaitUntil,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -206,8 +398,8 @@ func (q *Queries) EnvironmentInputs(ctx context.Context, arg EnvironmentInputsPa
 
 const environments = `-- name: Environments :many
 SELECT id::uuid AS id, name::text AS name, prevent_self_review::boolean AS prevent_self_review,
-  ref_patterns::text[] AS ref_patterns, reviewers::jsonb AS reviewers, created_at::timestamptz AS created_at,
-  updated_at::timestamptz AS updated_at
+  ref_patterns::text[] AS ref_patterns, reviewers::jsonb AS reviewers, wait_timer::integer AS wait_timer,
+  protection_rules::jsonb AS protection_rules, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at
 FROM hagane_environments($1::uuid, $2::text)
 `
 
@@ -222,6 +414,8 @@ type EnvironmentsRow struct {
 	PreventSelfReview bool
 	RefPatterns       []string
 	Reviewers         []byte
+	WaitTimer         int32
+	ProtectionRules   []byte
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -241,6 +435,8 @@ func (q *Queries) Environments(ctx context.Context, arg EnvironmentsParams) ([]E
 			&i.PreventSelfReview,
 			&i.RefPatterns,
 			&i.Reviewers,
+			&i.WaitTimer,
+			&i.ProtectionRules,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -257,7 +453,8 @@ func (q *Queries) Environments(ctx context.Context, arg EnvironmentsParams) ([]E
 const putEnvironment = `-- name: PutEnvironment :one
 SELECT problem::text AS problem, made::boolean AS made
 FROM hagane_put_environment($1::uuid, $2::text, $3::boolean,
-  $4::text[], $5::text[], $6::text[], $7::timestamptz)
+  $4::text[], $5::text[], $6::text[], $7::integer,
+  $8::text[], $9::integer[], $10::timestamptz)
 `
 
 type PutEnvironmentParams struct {
@@ -267,6 +464,9 @@ type PutEnvironmentParams struct {
 	RefPatterns       []string
 	Users             []string
 	Teams             []string
+	WaitTimer         int32
+	Bots              []string
+	Timeouts          []int32
 	Now               time.Time
 }
 
@@ -283,6 +483,9 @@ func (q *Queries) PutEnvironment(ctx context.Context, arg PutEnvironmentParams) 
 		arg.RefPatterns,
 		arg.Users,
 		arg.Teams,
+		arg.WaitTimer,
+		arg.Bots,
+		arg.Timeouts,
 		arg.Now,
 	)
 	var i PutEnvironmentRow

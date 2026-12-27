@@ -1,0 +1,31 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/DeploymentIDParam'}
+post:
+  operationId: answerDeploymentProtectionRule
+  summary: Answer for a protection rule
+  description: >-
+    For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting
+    deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails
+    its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: deployment.rule.answered}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AnswerProtectionRule'}
+  responses:
+    '200':
+      description: Answered.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Deployment'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

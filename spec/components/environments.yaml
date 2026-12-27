@@ -1,9 +1,14 @@
 Environment:
   type: object
-  required: [name, prevent_self_review, ref_patterns, reviewers, protected, created_at, updated_at]
+  required: [name, prevent_self_review, ref_patterns, reviewers, wait_timer, protection_rules, protected, created_at, updated_at]
   properties:
     name: {type: string}
-    protected: {type: boolean, description: 'Whether a deployment to it waits for a review: it has reviewers.'}
+    protected: {type: boolean, description: 'Whether a deployment to it waits: it has reviewers, a wait timer or protection rules.'}
+    wait_timer: {type: integer, description: 'Minutes a deployment waits from when it''s made before it may go ahead; 0, none.'}
+    protection_rules:
+      type: array
+      description: 'Bots, each asked to approve or reject every deployment by its timeout; one that rejects or doesn''t answer rejects the deployment.'
+      items: {$ref: '../openapi.yaml#/components/schemas/EnvironmentProtectionRule'}
     reviewers:
       type: array
       description: 'People and teams, one of whom approves each deployment; none, and deployments go ahead.'
@@ -33,6 +38,12 @@ EnvironmentPage:
     items:
       type: array
       items: {$ref: '../openapi.yaml#/components/schemas/Environment'}
+EnvironmentProtectionRule:
+  type: object
+  required: [bot]
+  properties:
+    bot: {type: string, minLength: 1, maxLength: 64, description: 'A bot of the repo''s org (or its enterprise''s) that can read the repo.'}
+    timeout_minutes: {type: integer, minimum: 1, maximum: 43200, default: 30, description: 'How long it has to answer.'}
 PutEnvironment:
   type: object
   properties:
@@ -40,6 +51,11 @@ PutEnvironment:
       type: array
       maxItems: 20
       items: {$ref: '../openapi.yaml#/components/schemas/EnvironmentReviewer'}
+    wait_timer: {type: integer, minimum: 0, maximum: 43200, description: 'Minutes; 0 or none, no timer.'}
+    protection_rules:
+      type: array
+      maxItems: 6
+      items: {$ref: '../openapi.yaml#/components/schemas/EnvironmentProtectionRule'}
     prevent_self_review: {type: boolean}
     ref_patterns:
       type: array
@@ -47,23 +63,34 @@ PutEnvironment:
       items: {type: string, minLength: 1, maxLength: 255}
 Deployment:
   type: object
-  required: [id, environment, run_number, job_id, job_name, ref, sha, creator, state, reviews, created_at, updated_at]
+  required: [id, environment, task, description, payload, transient_environment, production_environment, ref, sha, creator, state,
+             reviews, checks, created_at, updated_at]
   properties:
     id: {type: integer, format: int64}
     environment: {type: string}
-    run_number: {type: integer, format: int64}
+    run_number: {type: integer, format: int64, description: 'A job''s deployment''s run; none for an outside tool''s.'}
     job_id: {type: integer, format: int64}
     job_name: {type: string}
-    ref: {type: string}
+    task: {type: string, description: 'What it does: deploy, unless its tool said otherwise.'}
+    description: {type: string}
+    payload: {type: object, additionalProperties: true, description: 'Its tool''s own, kept as given.'}
+    transient_environment: {type: boolean}
+    production_environment: {type: boolean}
+    ref: {type: string, description: 'A full ref, or a commit id an outside tool deployed.'}
     sha: {type: string}
-    url: {type: string, description: 'The job''s environment url:, as its workflow gives it.'}
-    creator: {type: string, description: 'Who started the run; "" when no one did, or they''re gone.'}
+    url: {type: string, description: 'Where it is: the job''s environment url:, or its latest status''s environment_url.'}
+    creator: {type: string, description: 'Who started the run, or made it through the API; "" when no one did, or they''re gone.'}
+    wait_until: {type: string, format: date-time, description: 'Its environment''s wait timer: it waits until then.'}
+    checks:
+      type: array
+      description: 'Its environment''s protection rules'' answers.'
+      items: {$ref: '../openapi.yaml#/components/schemas/DeploymentCheck'}
     state: {$ref: '../openapi.yaml#/components/schemas/DeploymentState'}
     reason:
       type: string
-      enum: [reviewer, ref, timeout]
-      x-enum-varnames: [DeploymentRejectedByReviewer, DeploymentRejectedForRef, DeploymentRejectedForTimeout]
-      description: 'Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.'
+      enum: [reviewer, ref, timeout, rule]
+      x-enum-varnames: [DeploymentRejectedByReviewer, DeploymentRejectedForRef, DeploymentRejectedForTimeout, DeploymentRejectedByRule]
+      description: 'Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).'
     reviews:
       type: array
       items: {$ref: '../openapi.yaml#/components/schemas/DeploymentReview'}
@@ -71,9 +98,11 @@ Deployment:
     updated_at: {type: string, format: date-time}
 DeploymentState:
   type: string
-  enum: [waiting, approved, rejected, running, success, failure, cancelled]
-  x-enum-varnames: [DeploymentWaiting, DeploymentApproved, DeploymentRejected, DeploymentRunning, DeploymentSuccess, DeploymentFailure, DeploymentCancelled]
-  description: 'waiting for a review; approved (its job may run); rejected; then its job''s running and outcome.'
+  enum: [waiting, approved, rejected, running, success, failure, cancelled, error, inactive]
+  x-enum-varnames: [DeploymentWaiting, DeploymentApproved, DeploymentRejected, DeploymentRunning, DeploymentSuccess, DeploymentFailure, DeploymentCancelled, DeploymentError, DeploymentInactive]
+  description: >-
+    waiting for its environment's protection; approved (its job may run, its tool may go ahead); rejected; then running and its
+    outcome: success, failure, cancelled (a job's), error (an outside tool's); inactive once a later one succeeded.
 DeploymentReview:
   type: object
   required: [reviewer, state, comment, created_at]
@@ -102,3 +131,80 @@ ReviewDeployment:
       enum: [approved, rejected]
       x-enum-varnames: [ReviewApprove, ReviewReject]
     comment: {type: string, maxLength: 2000}
+DeploymentCheck:
+  type: object
+  required: [bot, state, comment, deadline]
+  properties:
+    bot: {type: string}
+    state:
+      type: string
+      enum: [pending, approved, rejected, timed_out]
+      x-enum-varnames: [DeploymentCheckPending, DeploymentCheckApproved, DeploymentCheckRejected, DeploymentCheckTimedOut]
+    comment: {type: string}
+    deadline: {type: string, format: date-time}
+    answered_at: {type: string, format: date-time}
+AnswerProtectionRule:
+  type: object
+  required: [state]
+  properties:
+    state:
+      type: string
+      enum: [approved, rejected]
+      x-enum-varnames: [ProtectionRuleApprove, ProtectionRuleReject]
+    comment: {type: string, maxLength: 2000}
+    environment_name: {type: string, maxLength: 255, description: 'GitHub''s; accepted, and must be the deployment''s if given.'}
+CreateDeployment:
+  type: object
+  required: [ref]
+  properties:
+    ref: {type: string, minLength: 1, maxLength: 255, description: 'A branch or tag, by name or in full, or a commit id.'}
+    environment: {type: string, minLength: 1, maxLength: 255, default: production}
+    task: {type: string, minLength: 1, maxLength: 255, default: deploy}
+    description: {type: string, maxLength: 2000}
+    payload:
+      description: 'Anything its tool wants kept: an object, or a string holding one in JSON (GitHub takes either). At most 64 KiB.'
+    transient_environment: {type: boolean, default: false}
+    production_environment: {type: boolean, description: 'By default, whether the environment is called production.', x-go-type-skip-optional-pointer: false}
+    auto_merge: {type: boolean, description: 'GitHub''s; ignored: Hagane never merges into the ref.'}
+    required_contexts:
+      type: array
+      maxItems: 100
+      items: {type: string}
+      description: 'GitHub''s; ignored: required checks are rulesets''.'
+DeploymentStatusState:
+  type: string
+  enum: [waiting, queued, pending, in_progress, success, failure, error, inactive]
+  x-enum-varnames: [DeploymentStatusWaiting, DeploymentStatusQueued, DeploymentStatusPending, DeploymentStatusInProgress, DeploymentStatusSuccess, DeploymentStatusFailure, DeploymentStatusError, DeploymentStatusInactive]
+DeploymentStatus:
+  type: object
+  required: [id, state, description, log_url, environment_url, creator, created_at]
+  properties:
+    id: {type: integer, format: int64}
+    state: {$ref: '../openapi.yaml#/components/schemas/DeploymentStatusState'}
+    description: {type: string}
+    log_url: {type: string}
+    environment_url: {type: string}
+    creator: {type: string, description: 'Who posted it; "" for Hagane''s own, as a job moves.'}
+    created_at: {type: string, format: date-time}
+DeploymentStatusPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/DeploymentStatus'}
+    next_cursor: {type: string}
+CreateDeploymentStatus:
+  type: object
+  required: [state]
+  properties:
+    state:
+      type: string
+      enum: [queued, pending, in_progress, success, failure, error, inactive]
+      x-enum-varnames: [PostDeploymentQueued, PostDeploymentPending, PostDeploymentInProgress, PostDeploymentSuccess, PostDeploymentFailure, PostDeploymentError, PostDeploymentInactive]
+    description: {type: string, maxLength: 2000}
+    log_url: {type: string, maxLength: 2000, pattern: '^(https?://.*)?$'}
+    target_url: {type: string, maxLength: 2000, pattern: '^(https?://.*)?$', description: 'GitHub''s old name for log_url.'}
+    environment_url: {type: string, maxLength: 2000, pattern: '^(https?://.*)?$'}
+    environment: {type: string, maxLength: 255, description: 'GitHub''s; accepted, and must be the deployment''s if given.'}
+    auto_inactive: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}

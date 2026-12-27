@@ -58,6 +58,11 @@ func TestState(t *testing.T) {
 		{"backup", maintenance.State{Mode: maintenance.ReadOnly}, false},
 		{"backup", licence, true},
 		{"auto_merge", licence, false},
+		// Housekeeping drains, but its protection rules' timeouts wait:
+		// the rules can't answer meanwhile.
+		{"actions_housekeeping", maintenance.State{Mode: maintenance.Draining}, true},
+		{"deployment_rule_timeouts", maintenance.State{Mode: maintenance.Draining}, false},
+		{"deployment_rule_timeouts", maintenance.State{}, true},
 	} {
 		if got := maintenance.WorkerMay(tc.name, tc.st); got != tc.may {
 			t.Errorf("%s in %+v: %v, want %v", tc.name, tc.st, got, tc.may)

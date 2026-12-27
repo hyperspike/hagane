@@ -656,8 +656,8 @@ type Deployment struct {
 	RepoID        uuid.UUID
 	EnvironmentID *uuid.UUID
 	Environment   string
-	RunID         int64
-	JobID         int64
+	RunID         *int64
+	JobID         *int64
 	Ref           string
 	Sha           string
 	Url           string
@@ -666,6 +666,24 @@ type Deployment struct {
 	Reason        string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	DeployTask    string
+	Description   string
+	Payload       []byte
+	Transient     bool
+	Production    bool
+	WaitUntil     *time.Time
+}
+
+type DeploymentCheck struct {
+	ID           int64
+	DeploymentID int64
+	BotID        *uuid.UUID
+	BotLogin     string
+	State        string
+	Comment      string
+	Deadline     time.Time
+	CreatedAt    time.Time
+	AnsweredAt   *time.Time
 }
 
 type DeploymentReview struct {
@@ -674,6 +692,19 @@ type DeploymentReview struct {
 	State        string
 	Comment      string
 	CreatedAt    time.Time
+}
+
+type DeploymentStatus struct {
+	ID             int64
+	EnterpriseID   uuid.UUID
+	RepoID         uuid.UUID
+	DeploymentID   int64
+	State          string
+	Description    string
+	LogUrl         string
+	EnvironmentUrl string
+	CreatorID      *uuid.UUID
+	CreatedAt      time.Time
 }
 
 type EmailPreference struct {
@@ -755,6 +786,7 @@ type Environment struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	UpdatedBy         *uuid.UUID
+	WaitTimer         int32
 }
 
 type EnvironmentInput struct {
@@ -765,6 +797,13 @@ type EnvironmentInput struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	UpdatedBy     *uuid.UUID
+}
+
+type EnvironmentProtectionRule struct {
+	EnvironmentID  uuid.UUID
+	BotID          uuid.UUID
+	TimeoutMinutes int32
+	CreatedAt      time.Time
 }
 
 type EnvironmentReviewer struct {

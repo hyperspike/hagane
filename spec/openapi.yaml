@@ -755,6 +755,10 @@ paths:
     $ref: paths/repo-deployment.yaml
   /repos/{owner}/{repo}/deployments/{deployment_id}/review:
     $ref: paths/repo-deployment-review.yaml
+  /repos/{owner}/{repo}/deployments/{deployment_id}/statuses:
+    $ref: paths/repo-deployment-statuses.yaml
+  /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule:
+    $ref: paths/repo-deployment-protection-rule.yaml
   /orgs/{org}/actions/secrets:
     $ref: paths/org-secrets.yaml
   /orgs/{org}/actions/secrets/{name}:
@@ -1278,6 +1282,7 @@ components:
             projects:admin: Also change projects' settings, workflows and roles, and delete them.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
+            repo:deployments: Make deployments and post their statuses, as an outside deploy tool.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
@@ -2284,6 +2289,22 @@ components:
       $ref: components/environments.yaml#/DeploymentPage
     ReviewDeployment:
       $ref: components/environments.yaml#/ReviewDeployment
+    CreateDeployment:
+      $ref: components/environments.yaml#/CreateDeployment
+    DeploymentStatus:
+      $ref: components/environments.yaml#/DeploymentStatus
+    DeploymentStatusState:
+      $ref: components/environments.yaml#/DeploymentStatusState
+    DeploymentStatusPage:
+      $ref: components/environments.yaml#/DeploymentStatusPage
+    CreateDeploymentStatus:
+      $ref: components/environments.yaml#/CreateDeploymentStatus
+    DeploymentCheck:
+      $ref: components/environments.yaml#/DeploymentCheck
+    AnswerProtectionRule:
+      $ref: components/environments.yaml#/AnswerProtectionRule
+    EnvironmentProtectionRule:
+      $ref: components/environments.yaml#/EnvironmentProtectionRule
     PutActionsSecret:
       $ref: components/actions.yaml#/PutActionsSecret
     ActionsVariable:

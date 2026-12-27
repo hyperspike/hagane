@@ -14,7 +14,7 @@ import (
 
 // scopes maps each GitHub permission key Hagane grants anything for to
 // what read and write give. Keys GitHub has and Hagane doesn't serve
-// (pages, deployments, ...) are accepted and grant nothing; any other key
+// (pages, discussions, ...) are accepted and grant nothing; any other key
 // is a mistake, which fails the run.
 var scopes = map[string][2][]string{
 	"contents":      {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write", "repo.releases.write"}},
@@ -25,13 +25,15 @@ var scopes = map[string][2][]string{
 	"actions":       {{"repo.actions.read"}, {"repo.actions.read", "repo.actions.write"}},
 	// The repo's own registry.
 	"packages": {{"repo.packages.read"}, {"repo.packages.read", "repo.packages.write"}},
+	// Deployments for outside systems, recorded from a job (00284).
+	"deployments": {{"repo.actions.read"}, {"repo.actions.read", "repo.deployments.write"}},
 	// Code scanning's key: the code graph's findings (SARIF uploads).
 	"security-events": {{"repo.findings.read"}, {"repo.findings.read", "repo.findings.write"}},
 }
 
 // id-token is JobIDToken's.
 var grantsNothing = map[string]bool{
-	"attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
+	"attestations": true, "discussions": true, "id-token": true, "models": true,
 	"pages": true, "repository-projects": true,
 }
 
