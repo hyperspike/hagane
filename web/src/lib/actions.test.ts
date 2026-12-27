@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jobTree, workflowFile } from "./actions.ts";
+import { jobTree, lockfileError, workflowFile } from "./actions.ts";
 
 test("workflowFile", () => {
   assert.equal(workflowFile(".github/workflows/ci.yml"), "ci.yml");
@@ -21,4 +21,11 @@ test("jobTree puts called jobs under their caller, by their own names", () => {
     jobTree(jobs).map((x) => `${x.depth} ${x.label}`),
     ["0 build", "0 deploy", "1 push", "2 x", "0 after", "0 lost"],
   );
+});
+
+test("lockfile errors", () => {
+  assert.ok(lockfileError("job build, step 2: lockfile missing pin for actions/setup-node@v6: .github/workflows/actions.lock doesn't pin it"));
+  assert.ok(lockfileError("ruleset locked requires .github/workflows/ci.yml to be in the workflow lockfile, .gitea/workflows/actions.lock, and it isn't"));
+  assert.ok(!lockfileError("job build: needs b, which isn't a job"));
+  assert.ok(!lockfileError(undefined));
 });

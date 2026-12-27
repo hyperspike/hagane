@@ -82,3 +82,11 @@ export function jobTree<J extends { id: number; name: string; parent_id?: number
   add(undefined, 0);
   return out;
 }
+
+/** Whether a run's or job's error is the workflow lockfile's (internal/actions/lockfile.go words them). */
+export const lockfileError = (e: string | undefined) => !!e && /\bactions\.lock\b|\blockfile missing pin\b|\bworkflow lockfile\b/.test(e);
+
+/** What to do about one. */
+export const LOCKFILE_HINT =
+  "The workflow lockfile pins each action a workflow uses to a commit. gh actions-lock, the GitHub CLI extension, writes it: run it in a checkout, " +
+  "review the diff, and commit the lockfile with the workflows. Don't edit it by hand.";

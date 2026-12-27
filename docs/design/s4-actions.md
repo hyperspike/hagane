@@ -135,6 +135,7 @@ Notes:
   - **`repository_dispatch`** comes from `dispatchRepository` (`POST /repos/{owner}/{repo}/dispatches`, `repo.actions.write`), whose `client_payload` is up to 32 KiB of JSON. GitHub's is a little under 64 KiB.
   - `github.event` is cut to fit a run (64 KiB): an edit's `changes` are dropped first, then the texts of the issue and comment are shortened.
   - These runs post no commit status: they aren't checks of the commit the default branch happens to be at. A workflow that doesn't parse makes no failed run for them; the push that broke it did.
+- *As built (workflow lockfiles, 00330, [workflow-lockfiles.md](workflow-lockfiles.md)):* the workflow directory's `actions.lock` (GitHub's format) is read at the same commit as the workflows, so this table decides whose lockfile a run gets, too. A workflow it has runs its steps' actions at the locked commits. One it hasn't runs as written, unless a `workflow_lockfile` rule requires it.
 
 - *As built (more triggers, 00288, `actions_more.go`):* `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with GitHub's payloads as far as Hagane has the fields.
   - **`create`** comes with the push of a new branch or tag, over git or through the API and SPA, and runs at it, as that push does (the same trust; a bot's or agent's reads the default branch's workflows). Its runs post commit statuses, like the push's. GitHub makes no `create` when more than three tags are pushed at once; Hagane makes one for each.

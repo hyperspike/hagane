@@ -76,6 +76,9 @@ type Job struct {
 	Environment, EnvironmentURL string
 	// Uses is the workflow a call calls (calls.go); no runner runs it.
 	Uses string
+	// StepNames are its steps' names for the run page when Payload's
+	// wouldn't do: a locked job's, whose uses: are commits.
+	StepNames []string
 }
 
 // MaxTimeout is the most minutes a job runs (and its default), as on
@@ -156,7 +159,11 @@ func addJob(ctx context.Context, q *db.Queries, run int64, j Job, c called, now 
 		return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
 	}
 	// Its steps' names, for the run page: the runner reports none.
-	if names := StepNames(j.Payload); len(names) > 0 {
+	names := j.StepNames
+	if names == nil {
+		names = StepNames(j.Payload)
+	}
+	if len(names) > 0 {
 		if err := q.ActionsJobStepNames(ctx, db.ActionsJobStepNamesParams{Job: jid, Names: names}); err != nil {
 			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
 		}

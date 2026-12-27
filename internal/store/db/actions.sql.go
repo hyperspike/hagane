@@ -1060,6 +1060,30 @@ func (q *Queries) ActionsJobToken(ctx context.Context, arg ActionsJobTokenParams
 	return id, err
 }
 
+const actionsLockfileEvaluated = `-- name: ActionsLockfileEvaluated :exec
+SELECT hagane_actions_lockfile_evaluated($1::bigint, $2::uuid, $3::text, $4::text,
+  $5::timestamptz)
+`
+
+type ActionsLockfileEvaluatedParams struct {
+	Run      int64
+	Ruleset  uuid.UUID
+	Workflow string
+	Why      string
+	Now      time.Time
+}
+
+func (q *Queries) ActionsLockfileEvaluated(ctx context.Context, arg ActionsLockfileEvaluatedParams) error {
+	_, err := q.db.Exec(ctx, actionsLockfileEvaluated,
+		arg.Run,
+		arg.Ruleset,
+		arg.Workflow,
+		arg.Why,
+		arg.Now,
+	)
+	return err
+}
+
 const actionsMergeGroup = `-- name: ActionsMergeGroup :many
 SELECT number::bigint AS number, sha::text AS sha, ref::text AS ref, actor_id::uuid AS actor_id, actor_kind::text AS actor_kind
 FROM hagane_actions_merge_group($1::uuid, $2::text, $3::text[])

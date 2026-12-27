@@ -111,3 +111,12 @@ test("push rules: round trip, each with its own parameters", () => {
   } as Ruleset;
   assert.deepEqual(fromForm(toForm(p), true).rules, p.rules);
 });
+
+test("workflow lockfile: round trip; no workflows is every workflow", () => {
+  const p = { ...rs, rules: [{ type: "workflow_lockfile", parameters: { lockfile_workflows: [".github/workflows/release.yml", "deploy/**"] } }] } as unknown as Ruleset;
+  const f = toForm(p);
+  assert.equal(f.lockfileWorkflows, ".github/workflows/release.yml\ndeploy/**");
+  assert.deepEqual(fromForm(f, true).rules, [{ type: "workflow_lockfile", parameters: { lockfile_workflows: [".github/workflows/release.yml", "deploy/**"] } }]);
+  assert.deepEqual(fromForm({ ...f, lockfileWorkflows: " \n" }, true).rules, [{ type: "workflow_lockfile" }]);
+  assert.equal(summary({ ...p, conditions: { ref_name: { include: ["~ALL"] } } } as Ruleset), "Require workflow lockfile · every branch");
+});

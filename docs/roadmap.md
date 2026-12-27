@@ -82,7 +82,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Pipeline graph; linting a workflow before the push | S each | Done: the run page draws jobs by `needs`; `lintWorkflow`, the web editor and `hags workflow lint` check a workflow with the runs' own parser; no warning on `git push` itself ([daily use §5](design/daily-use.md), [guide](guides/actions-lint.md)) |
 | A deployments API for outside tools | S | Built (DP1, 00284): GitHub's deployments and statuses, protected as jobs' are; deleting one, and `/compat/github`, aren't ([deployments](design/deployments.md), [guide](guides/deployments.md)) |
 | More triggers: create, delete, label, fork, checks | S | Done (00288): `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with rerequesting a check run |
-| Workflow lockfiles | M | To decide; GitHub made them GA on 2026-10-28 |
+| Workflow lockfiles | M | Built (00330): GitHub's `actions.lock`, read with GitHub's parser; onboarded workflows run their actions at the locked commits; `workflow_lockfile` is Require lockfile, as a ruleset rule ([design](design/workflow-lockfiles.md)). Left: composite actions' own actions, run-time reachability and id checks, whether Renovate updates the file |
 | Environments: wait timers, custom protection rules | S | Built (DP1, 00284): timers up to 30 days; rules are the org's bots, asked by webhook, with timeouts; admins can't bypass them yet ([deployments](design/deployments.md)) |
 | Runner autoscaling | M | Built (00292, [design](design/runner-autoscaling.md), [guide](guides/runner-autoscaling.md)): demand by label set (API and metrics), just-in-time one-job runners, removal only if idle; forge-operator's scale set is on its branch (#3). Tried only with both stock runners in tests, not on a cluster |
 | Review apps, feature flags | M | When a customer asks |
@@ -224,7 +224,8 @@ Earlier closures are in the git history of this file.
 ## To decide
 
 1. **The first customer:** a prospect who needs a registry or a particular import source changes this order.
-2. **Workflow lockfiles:** GitHub's format, or pinning through the trusted-workflow policy?
+
+Decided 2026-12-27: workflow lockfiles are GitHub's format (`.github/workflows/actions.lock`, as `gh actions-lock` writes it), not pinning through the trusted-workflow policy, so repos from GitHub and the tools that write GitHub's lockfiles work here too.
 
 Decided 2026-12-24: planning comes before agent tasks; the API stays REST and MCP, with no GraphQL; dependency updates are Renovate's job, through `/compat/gitea`.
 

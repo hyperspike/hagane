@@ -482,3 +482,7 @@ SELECT id::bigint AS id, uuid::uuid AS uuid FROM hagane_create_jit_runner(sqlc.n
 -- name: DeleteIdleRunner :one
 SELECT hagane_delete_idle_runner(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(runner)::bigint,
   sqlc.arg(now)::timestamptz)::text AS result;
+
+-- name: ActionsLockfileEvaluated :exec
+SELECT hagane_actions_lockfile_evaluated(sqlc.arg(run)::bigint, sqlc.arg(ruleset)::uuid, sqlc.arg(workflow)::text, sqlc.arg(why)::text,
+  sqlc.arg(now)::timestamptz);

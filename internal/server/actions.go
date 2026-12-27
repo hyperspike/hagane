@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -381,7 +382,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		}
 		for _, rw := range required {
 			if rw.err == nil {
-				wfs = append(wfs, actions.Workflow{Path: rw.key, Content: rw.content, Required: true})
+				wfs = append(wfs, actions.Workflow{Path: rw.key, Content: rw.content, Required: true, Lock: rw.lock, LockKey: rw.path})
 			}
 		}
 	}
@@ -440,8 +441,12 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	if t.filterRef != "" {
 		filterRef = t.filterRef
 	}
+	locks, err := s.lockRules(ctx, ev.RepoID, ev.DefaultBranch, matchRef)
+	if err != nil {
+		return err
+	}
 	planned, err := actions.PlanGranted(wfs, actions.Event{Name: t.event, Action: t.action, Types: t.types, Workflows: t.names, Ref: filterRef, Git: gh,
-		Changed: changed, Agent: t.agent}, d.Class, d.Trust, grants)
+		Changed: changed, Agent: t.agent, LockRules: locks}, d.Class, d.Trust, grants)
 	if err != nil {
 		return err
 	}
@@ -475,6 +480,18 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		if id != 0 {
 			slog.InfoContext(ctx, "actions: run", "repo", ev.RepoID, "run", n, "workflow", p.Workflow, "event", t.event,
 				"trust", d.Trust, "jobs", len(p.Jobs))
+			// What an evaluate-mode workflow_lockfile rule would have
+			// stopped, recorded as other rules' would-be refusals are.
+			for _, lp := range p.LockEvaluated {
+				rid, err := uuid.Parse(lp.RulesetID)
+				if err != nil {
+					continue
+				}
+				if err := s.store.Queries().ActionsLockfileEvaluated(ctx, db.ActionsLockfileEvaluatedParams{Run: id, Ruleset: rid,
+					Workflow: p.Workflow, Why: lp.Error(), Now: s.now()}); err != nil {
+					return err
+				}
+			}
 		}
 		if t.started != nil {
 			*t.started = id
@@ -484,9 +501,23 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	return nil
 }
 
+// lockRules are the workflow_lockfile rules for repo's runs on ref.
+func (s *Server) lockRules(ctx context.Context, repo uuid.UUID, defaultBranch, ref string) ([]actions.LockRule, error) {
+	qs := s.store.Queries()
+	name, err := qs.ActionsRepoName(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := qs.RepoRulesets(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	return actions.LockRulesOf(rules.Lockfiles(repoRulesets(rows), rules.Repo{Name: name, DefaultBranch: defaultBranch}, ref)), nil
+}
+
 // workflowsKind is the workflow files at a commit. Each caller gets its
 // own copy, since some add to it.
-var workflowsKind = cache.JSON[[]actions.Workflow]("workflows", 1, 24*time.Hour)
+var workflowsKind = cache.JSON[[]actions.Workflow]("workflows", 2, 24*time.Hour)
 
 // readWorkflows reads the workflows at commit, from the first workflow
 // directory there is: cached when commit is a commit id.
@@ -510,6 +541,14 @@ func (s *Server) loadWorkflows(ctx context.Context, key RepoKey, commit string) 
 			return nil, err
 		}
 		var out []actions.Workflow
+		var lock *actions.Lockfile
+		for _, e := range tv.Entries {
+			if e.Mode != api.TreeEntryModeN040000 && e.Name == actions.LockfileName {
+				if lock, err = s.readLockfile(ctx, key, commit, e.Path); err != nil {
+					return nil, err
+				}
+			}
+		}
 		for _, e := range tv.Entries {
 			if e.Mode == api.TreeEntryModeN040000 || !actions.IsWorkflowFile(e.Name) {
 				continue
@@ -526,11 +565,29 @@ func (s *Server) loadWorkflows(ctx context.Context, key RepoKey, commit string) 
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, actions.Workflow{Path: e.Path, Content: b})
+			out = append(out, actions.Workflow{Path: e.Path, Content: b, Lock: lock})
 		}
 		return out, nil
 	}
 	return nil, nil
+}
+
+// readLockfile reads the workflow lockfile at path (actions.LockfileName in
+// a workflow directory) at commit: nil when there's none. One over the
+// parser's limit is read to just past it, so the run says it's too large.
+func (s *Server) readLockfile(ctx context.Context, key RepoKey, commit, path string) (*actions.Lockfile, error) {
+	r, _, _, err := s.git.RawBlob(ctx, key, commit, path)
+	if isNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(r, actions.MaxLockfileSize+1))
+	if err != nil {
+		return nil, err
+	}
+	return &actions.Lockfile{Path: path, Content: b}, nil
 }
 
 // changedPaths are what a push or pull request changes, when known: not
@@ -775,9 +832,10 @@ const maxPolicies = 256
 // requiredWorkflow is a required workflow as read for a run: its content
 // at its pinned ref, and that ref's commit; or why it couldn't be read.
 type requiredWorkflow struct {
-	key, sha string
-	content  []byte
-	err      error
+	key, sha, path string
+	content        []byte
+	lock           *actions.Lockfile
+	err            error
 }
 
 // requiredWorkflows are the required workflows of ev's repo's rulesets for
@@ -800,8 +858,8 @@ func (s *Server) requiredWorkflows(ctx context.Context, ev db.ActionsEventsRow, 
 			continue
 		}
 		seen[k] = true
-		rw := requiredWorkflow{key: k}
-		rw.content, rw.sha, rw.err = s.readRequired(ctx, ev.RepoID, r.RequiredWorkflow)
+		rw := requiredWorkflow{key: k, path: r.Path}
+		rw.content, rw.sha, rw.lock, rw.err = s.readRequired(ctx, ev.RepoID, r.RequiredWorkflow)
 		if rw.err != nil && !errors.Is(rw.err, errRequired) {
 			return nil, rw.err
 		}
@@ -813,42 +871,47 @@ func (s *Server) requiredWorkflows(ctx context.Context, ev db.ActionsEventsRow, 
 var errRequired = errors.New("required workflow")
 
 // readRequired reads w from its repo, which must be in repo's enterprise:
-// its content and its ref's commit. A missing repo, ref or file is an
+// its content, its ref's commit, and its workflow directory's lockfile there. A missing repo, ref or file is an
 // errRequired, which fails the run.
-func (s *Server) readRequired(ctx context.Context, repo uuid.UUID, w rules.RequiredWorkflow) ([]byte, string, error) {
+func (s *Server) readRequired(ctx context.Context, repo uuid.UUID, w rules.RequiredWorkflow) ([]byte, string, *actions.Lockfile, error) {
 	owner, name, _ := strings.Cut(w.Repository, "/")
 	src, err := s.store.Queries().ActionsRequiredSource(ctx, db.ActionsRequiredSourceParams{Repo: repo, Owner: owner, Name: name})
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	if len(src) == 0 {
-		return nil, "", fmt.Errorf("%w %s: no repository %s here", errRequired, w.Key(), w.Repository)
+		return nil, "", nil, fmt.Errorf("%w %s: no repository %s here", errRequired, w.Key(), w.Repository)
 	}
 	key := RepoKey{ID: src[0].ID.String(), GitdbID: src[0].GitdbID}
 	sha := w.Ref
 	if tag, ok := strings.CutPrefix(w.Ref, "refs/tags/"); ok {
 		c, found, err := s.git.Ref(ctx, key, "refs/tags/"+tag)
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		if !found {
-			return nil, "", fmt.Errorf("%w %s: no tag %s", errRequired, w.Key(), tag)
+			return nil, "", nil, fmt.Errorf("%w %s: no tag %s", errRequired, w.Key(), tag)
 		}
 		sha = c
 	}
 	body, _, _, err := s.git.RawBlob(ctx, key, sha, w.Path)
 	if isNotFound(err) {
-		return nil, "", fmt.Errorf("%w %s: no %s at %s", errRequired, w.Key(), w.Path, w.Ref)
+		return nil, "", nil, fmt.Errorf("%w %s: no %s at %s", errRequired, w.Key(), w.Path, w.Ref)
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	b, err := io.ReadAll(io.LimitReader(body, actions.MaxWorkflowSize+1))
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	if len(b) > actions.MaxWorkflowSize {
-		return nil, "", fmt.Errorf("%w %s: over 256 KiB", errRequired, w.Key())
+		return nil, "", nil, fmt.Errorf("%w %s: over 256 KiB", errRequired, w.Key())
 	}
-	return b, sha, nil
+	// Its own repo's lockfile covers it, as a called workflow's does.
+	lock, err := s.readLockfile(ctx, key, sha, path.Join(path.Dir(w.Path), actions.LockfileName))
+	if err != nil {
+		return nil, "", nil, err
+	}
+	return b, sha, lock, nil
 }

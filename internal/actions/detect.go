@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -34,7 +35,13 @@ type Workflow struct {
 	// Required is a ruleset's required workflow (Path is its key): it
 	// runs for every push and pull request it's required for, whatever its
 	// on: says.
-	Required bool
+	Required bool `json:",omitempty"`
+	// Lock is the workflow directory's lockfile at the commit, when it
+	// has one (lockfile.go).
+	Lock *Lockfile `json:",omitempty"`
+	// LockKey is the workflow's path in Lock's repo, when that isn't
+	// Path: a required workflow's.
+	LockKey string `json:",omitempty"`
 }
 
 // Event is what happened, for matching workflows' on: against.
@@ -65,6 +72,8 @@ type Event struct {
 	Git *model.GithubContext
 	// Agent is an agent_task's agent, by login, for agents: filters.
 	Agent string
+	// LockRules are the workflow_lockfile rules for its runs.
+	LockRules []LockRule
 }
 
 // Planned is a workflow that matched an event: its jobs, or why it can't
@@ -76,6 +85,9 @@ type Planned struct {
 	Concurrency Concurrency
 	Jobs        []Job
 	Err         error
+	// LockEvaluated are what evaluate-mode workflow_lockfile rules would
+	// have stopped it for.
+	LockEvaluated []LockProblem
 }
 
 // Plan matches each workflow against ev, and splits each that matches into
@@ -131,6 +143,15 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 		}
 		if p.Concurrency, p.Err = concurrencyOf(w.RawConcurrency, "", nil, git); p.Err == nil {
 			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust, g, nil)
+		}
+		if p.Err == nil {
+			var lp *lockPlan
+			if lp, p.LockEvaluated, p.Err = openLock(wf.Lock, cmp.Or(wf.LockKey, wf.Path), ev.LockRules); lp != nil {
+				p.Err = lp.pinJobs(p.Jobs)
+			}
+			if p.Err != nil {
+				p.Jobs = nil
+			}
 		}
 		out = append(out, p)
 	}

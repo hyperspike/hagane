@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path"
 	"strings"
 
 	"github.com/google/uuid"
@@ -83,6 +84,15 @@ func (s *Server) startCall(ctx context.Context, svc *actions.Service, c *actions
 	if err != nil {
 		return false, err
 	}
+	// The rules for the run's ref, as its trigger matched them: a pull
+	// request's base.
+	ref := c.Ref
+	if base := c.BaseRef(); base != "" {
+		ref = "refs/heads/" + base
+	}
+	if c.LockRules, err = s.lockRules(ctx, c.RepoID, c.DefaultBranch, ref); err != nil {
+		return false, err
+	}
 	p, err := actions.PlanCall(c, w)
 	if err != nil {
 		return false, err
@@ -154,6 +164,10 @@ func (s *Server) readCalled(ctx context.Context, repo uuid.UUID, visibility stri
 	}
 	if len(w.Body) > actions.MaxWorkflowSize {
 		return actions.Called{}, actions.CallErrorf("uses: %s is over 256 KiB", uses)
+	}
+	w.Path = u.Path
+	if w.Lock, err = s.readLockfile(ctx, key, w.Sha, path.Join(path.Dir(u.Path), actions.LockfileName)); err != nil {
+		return actions.Called{}, err
 	}
 	return w, nil
 }

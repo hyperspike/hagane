@@ -14173,6 +14173,8 @@ export interface components {
             tier_approvals?: components["schemas"]["TierApprovals"];
             /** @description review_tier's: the code graph's figures at which a pull request is at least medium or high. What's unset is the default's: medium at 1 dependent, 1 dependent file or 2 communities; high at 25 dependents, 10 dependent files or 4 communities. When several rules apply, the lowest of each wins, a rule's unset ones counting as the default's. */
             tier_thresholds?: components["schemas"]["TierThresholds"];
+            /** @description workflow_lockfile's: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow. */
+            lockfile_workflows?: string[];
             /** @description max_file_size's: the largest file a commit may add or change, in MiB. */
             max_file_size?: number;
             /** @description file_path_restriction's: globs (* within a segment, ** across) of paths no commit may change. */
@@ -21140,6 +21142,17 @@ export interface components {
              *     (getPullReviewTier), whose floor its tier_paths set and which the
              *     code graph raises at its tier_thresholds, and needs
              *     tier_approvals' approvals at that tier to merge; it refuses no push.
+             *     workflow_lockfile: GitHub's Require lockfile policy. A run on a
+             *     matching ref of a workflow it targets (lockfile_workflows; every
+             *     workflow when it names none) fails, with no jobs, unless the
+             *     workflow lockfile in the workflow's directory
+             *     (.github/workflows/actions.lock, which gh actions-lock writes) has
+             *     the workflow, as one with no uses: needs too; so does a call of a
+             *     reusable workflow whose own repo's lockfile hasn't it. In evaluate
+             *     mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+             *     actors don't exempt runs, and it refuses no push. A workflow the
+             *     lockfile has runs each action at the commit the lockfile records,
+             *     whether or not a rule applies.
              *
              *     The push rules read every commit that reaches a matching ref, as
              *     required_signatures does: pushed, already in the repo, or written by
@@ -21159,8 +21172,8 @@ export interface components {
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "workflow_lockfile" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */

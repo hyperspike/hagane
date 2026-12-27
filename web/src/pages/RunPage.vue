@@ -16,7 +16,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
-import { duration, eventWords, finished, jobTree, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
+import { LOCKFILE_HINT, duration, eventWords, finished, jobTree, lockfileError, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
 import { actionsLink, commitLink, param, pullLink, runLink, treeLink } from "@/lib/links";
 import { ApiError, call } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -228,7 +228,10 @@ async function decide(what: "approve" | "always" | "deny") {
         ><template v-if="run.approval_at">{{ " " }}<RelTime :at="run.approval_at" /></template>.
       </p>
       <p v-if="actError" class="text-danger" role="alert">{{ actError }}</p>
-      <p v-if="run.error" class="box flash text-danger" role="alert"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
+      <div v-if="run.error" class="box flash text-danger" role="alert">
+        <p class="errtext"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
+        <p v-if="lockfileError(run.error)" class="small secondary lockhint">{{ LOCKFILE_HINT }}</p>
+      </div>
       <section v-if="waiting.length" class="box review" aria-labelledby="rv-h">
         <h3 id="rv-h" class="box-header hh"><Icon name="shield-lock" /> Waiting for review</h3>
         <div class="pad stack-sm">
@@ -288,7 +291,8 @@ async function decide(what: "approve" | "always" | "deny") {
             </template>
           </div>
           <div v-if="job.uses" class="callpad">
-            <p v-if="job.error" class="text-danger" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <p v-if="job.error" class="text-danger errtext" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <p v-if="job.error && lockfileError(job.error)" class="small secondary lockhint">{{ LOCKFILE_HINT }}</p>
             <template v-if="called.length">
               <p class="small secondary">Its jobs are the called workflow's:</p>
               <ul class="called">
@@ -303,7 +307,7 @@ async function decide(what: "approve" | "always" | "deny") {
             </p>
           </div>
           <template v-else>
-            <p v-if="job.error" class="callpad text-danger" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <p v-if="job.error" class="callpad text-danger errtext" role="alert"><Icon name="alert" /> {{ job.error }}</p>
             <JobLog :repo="repoRef" :job="job" :attempt="attempt" />
           </template>
         </div>
@@ -315,6 +319,12 @@ async function decide(what: "approve" | "always" | "deny") {
 </template>
 
 <style scoped>
+.errtext {
+  white-space: pre-line;
+}
+.lockhint {
+  margin-top: var(--space-2);
+}
 .review .pad {
   padding: var(--space-3) var(--space-4);
 }

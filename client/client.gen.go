@@ -3305,6 +3305,7 @@ const (
 	RuleMergeQueue               RulesetRuleType = "merge_queue"
 	RuleRequiredWorkflows        RulesetRuleType = "required_workflows"
 	RuleReviewTier               RulesetRuleType = "review_tier"
+	RuleWorkflowLockfile         RulesetRuleType = "workflow_lockfile"
 	RuleWorkflowPolicy           RulesetRuleType = "workflow_policy"
 	Update                       RulesetRuleType = "update"
 )
@@ -3347,6 +3348,8 @@ func (e RulesetRuleType) Valid() bool {
 	case RuleRequiredWorkflows:
 		return true
 	case RuleReviewTier:
+		return true
+	case RuleWorkflowLockfile:
 		return true
 	case RuleWorkflowPolicy:
 		return true
@@ -13864,6 +13867,9 @@ type PullRequestRuleParameters struct {
 	// DismissStaleReviewsOnPush Count only approvals of the head as it is now.
 	DismissStaleReviewsOnPush *bool `json:"dismiss_stale_reviews_on_push,omitempty"`
 
+	// LockfileWorkflows workflow_lockfile's: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow.
+	LockfileWorkflows *[]string `json:"lockfile_workflows,omitempty"`
+
 	// MaxEntriesToBuild merge_queue's: how many entries a batch builds and tests at once; default 5.
 	MaxEntriesToBuild *int `json:"max_entries_to_build,omitempty"`
 
@@ -14768,7 +14774,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -14798,6 +14804,17 @@ type RulesetRule struct {
 	// (getPullReviewTier), whose floor its tier_paths set and which the
 	// code graph raises at its tier_thresholds, and needs
 	// tier_approvals' approvals at that tier to merge; it refuses no push.
+	// workflow_lockfile: GitHub's Require lockfile policy. A run on a
+	// matching ref of a workflow it targets (lockfile_workflows; every
+	// workflow when it names none) fails, with no jobs, unless the
+	// workflow lockfile in the workflow's directory
+	// (.github/workflows/actions.lock, which gh actions-lock writes) has
+	// the workflow, as one with no uses: needs too; so does a call of a
+	// reusable workflow whose own repo's lockfile hasn't it. In evaluate
+	// mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+	// actors don't exempt runs, and it refuses no push. A workflow the
+	// lockfile has runs each action at the commit the lockfile records,
+	// whether or not a rule applies.
 	//
 	// The push rules read every commit that reaches a matching ref, as
 	// required_signatures does: pushed, already in the repo, or written by
@@ -14845,6 +14862,17 @@ type RulesetRule struct {
 // (getPullReviewTier), whose floor its tier_paths set and which the
 // code graph raises at its tier_thresholds, and needs
 // tier_approvals' approvals at that tier to merge; it refuses no push.
+// workflow_lockfile: GitHub's Require lockfile policy. A run on a
+// matching ref of a workflow it targets (lockfile_workflows; every
+// workflow when it names none) fails, with no jobs, unless the
+// workflow lockfile in the workflow's directory
+// (.github/workflows/actions.lock, which gh actions-lock writes) has
+// the workflow, as one with no uses: needs too; so does a call of a
+// reusable workflow whose own repo's lockfile hasn't it. In evaluate
+// mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+// actors don't exempt runs, and it refuses no push. A workflow the
+// lockfile has runs each action at the commit the lockfile records,
+// whether or not a rule applies.
 //
 // The push rules read every commit that reaches a matching ref, as
 // required_signatures does: pushed, already in the repo, or written by

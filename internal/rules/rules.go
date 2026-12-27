@@ -92,11 +92,16 @@ const (
 	// tier (S5, G6): its paths set a floor, the code graph can raise it,
 	// and merging needs the tier's approvals. It refuses no write.
 	ReviewTier = "review_tier"
+	// WorkflowLockfile is GitHub's Require lockfile policy, for runs on a
+	// matching ref: a workflow it targets runs only if the workflow
+	// lockfile (.github/workflows/actions.lock) has it. It refuses no
+	// write.
+	WorkflowLockfile = "workflow_lockfile"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier,
+	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier, WorkflowLockfile,
 	MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength,
 	CommitMessagePattern, CommitAuthorEmailPattern, CommitterEmailPattern}
 
@@ -114,6 +119,7 @@ type Ruleset struct {
 	Policy                   *PolicyParams
 	Workflows                *WorkflowParams
 	Tiers                    *TierParams
+	Lockfile                 *LockfileParams
 	Files                    *FileParams              // the file rules'
 	Patterns                 map[string]PatternParams // the pattern rules', by type
 	Bypassed                 bool                     // the caller is one of its bypass actors
@@ -122,7 +128,7 @@ type Ruleset struct {
 // SetParams sets the parameters of its rules that have them.
 func (rs *Ruleset) SetParams(ps Params) {
 	rs.PullRequest, rs.StatusChecks, rs.MergeQueue, rs.Policy = ps.PullRequest, ps.StatusChecks, ps.MergeQueue, ps.Policy
-	rs.Workflows, rs.Tiers = ps.Workflows, ps.Tiers
+	rs.Workflows, rs.Tiers, rs.Lockfile = ps.Workflows, ps.Tiers, ps.Lockfile
 	rs.Files, rs.Patterns = ps.Files, ps.Patterns
 }
 
@@ -401,6 +407,56 @@ func RequiredFor(sets []Ruleset, repo Repo, ref string) []Required {
 	return out
 }
 
+// LockfileParams are the workflow_lockfile rule's.
+type LockfileParams struct {
+	// Workflows are globs of the workflow paths it requires the lockfile
+	// for, such as .github/workflows/release.yml; none is every workflow.
+	Workflows []string `json:"lockfile_workflows,omitempty"`
+}
+
+// Merge combines params: every glob, and every workflow when either has
+// none.
+func (p LockfileParams) Merge(o LockfileParams) LockfileParams {
+	if len(p.Workflows) == 0 || len(o.Workflows) == 0 {
+		return LockfileParams{}
+	}
+	for _, g := range o.Workflows {
+		if !slices.Contains(p.Workflows, g) {
+			p.Workflows = append(p.Workflows, g)
+		}
+	}
+	return p
+}
+
+// Targets says the rule requires the lockfile for the workflow at path.
+func (p LockfileParams) Targets(path string) bool {
+	if len(p.Workflows) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(p.Workflows, func(g string) bool { return Match(g, path) })
+}
+
+// LockfileRule is a workflow_lockfile rule that applies to a run.
+type LockfileRule struct {
+	Hit
+	Params LockfileParams
+}
+
+// Lockfiles are the workflow_lockfile rules for runs on ref, evaluate-mode
+// ones too (they only report). Bypass actors don't exempt a run from one,
+// as with workflow_policy: a run isn't its actor's write.
+func Lockfiles(sets []Ruleset, repo Repo, ref string) []LockfileRule {
+	var out []LockfileRule
+	for _, rs := range sets {
+		if rs.Lockfile == nil || !Applies(rs, repo, ref) {
+			continue
+		}
+		out = append(out, LockfileRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: WorkflowLockfile,
+			Evaluate: rs.Enforcement == "evaluate"}, Params: *rs.Lockfile})
+	}
+	return out
+}
+
 // PolicyParams are the workflow_policy rule's.
 type PolicyParams struct {
 	// AgentApproval is which agent runs wait for approval: never (the
@@ -595,6 +651,7 @@ type Params struct {
 	Policy       *PolicyParams
 	Workflows    *WorkflowParams
 	Tiers        *TierParams
+	Lockfile     *LockfileParams
 	Files        *FileParams
 	Patterns     map[string]PatternParams
 }
@@ -640,6 +697,10 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := TierParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.Tiers = &p
+		case WorkflowLockfile:
+			p := LockfileParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.Lockfile = &p
 		case MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength:
 			p := FileParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
@@ -699,6 +760,12 @@ func EncodeRules(types []string, ps Params) []byte {
 			p := TierParams{Paths: []TierPaths{}}
 			if ps.Tiers != nil {
 				p = *ps.Tiers
+			}
+			params = p
+		case WorkflowLockfile:
+			p := LockfileParams{}
+			if ps.Lockfile != nil {
+				p = *ps.Lockfile
 			}
 			params = p
 		case MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength:
