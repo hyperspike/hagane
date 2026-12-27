@@ -104,7 +104,8 @@ func (s *Server) CreateGitToken(ctx context.Context, req api.CreateGitTokenReque
 		ttl = time.Duration(body.TtlSeconds) * time.Second
 	}
 	login := strings.ToLower(p.Login)
-	claims := map[string]any{"preferred_username": login}
+	// hagane_kind: the budget its git requests spend (RateLimit).
+	claims := map[string]any{"preferred_username": login, "hagane_kind": p.Kind}
 	if len(scope) > 0 {
 		claims["gitdb_scope"] = scope
 	}

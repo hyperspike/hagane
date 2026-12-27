@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/server/servertest"
@@ -266,5 +267,41 @@ func TestEnterpriseRateLimits(t *testing.T) {
 	}
 	if !updated {
 		t.Error("the change isn't audited")
+	}
+}
+
+// A git token Hagane signed spends its person's budget, not its sender's
+// address's: everyone's git over HTTPS comes through Hagane's own proxy,
+// and a NAT puts many people behind one address.
+func TestRateLimitsGitTokens(t *testing.T) {
+	t.Parallel()
+	ts, f := limitedFixture(t, 40)
+	is := issuer.New(f.DB.App, issuer.Options{URL: "https://hagane.test"})
+	if err := is.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.Server.SetIssuer(is)
+	if _, err := f.DB.Super.Exec(t.Context(), `UPDATE principals SET gitdb_id = 41 WHERE id = $1`, fixture.Alice); err != nil {
+		t.Fatal(err)
+	}
+	r, body := call{"POST", "/api/v1/user/git-tokens", fixture.TokenAlice, ""}.do(t, ts)
+	if r.StatusCode != http.StatusCreated {
+		t.Fatalf("a git token: %d %s", r.StatusCode, body)
+	}
+	var tok struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(body, &tok); err != nil {
+		t.Fatal(err)
+	}
+	before := remaining(t, r)
+	r, _ = call{"GET", "/api/v1/user", tok.Token, ""}.do(t, ts)
+	if got := remaining(t, r); got != before-1 {
+		t.Fatalf("a git token's request left %d of alice's budget, want %d (her %d less one)", got, before-1, before)
+	}
+	// The address's budget is untouched.
+	_, body = call{"GET", "/api/v1/rate_limit", "", ""}.do(t, ts)
+	if !strings.Contains(string(body), `"remaining":40`) {
+		t.Fatalf("the address spent: %s", body)
 	}
 }

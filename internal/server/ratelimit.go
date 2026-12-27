@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -348,6 +349,22 @@ func (s *Server) rateCaller(r *http.Request) (ratelimit.Class, string, *authResu
 	}
 	if strings.HasPrefix(secret, gitdbToken) {
 		return "none", "", nil // gitdb's own, checked there
+	}
+	// A git token Hagane signed (createGitToken) spends its person's
+	// budget, not its sender's address's: gitdb checks the rest.
+	if s.issuer != nil && spiffe.LooksLikeJWT(secret) {
+		var extra struct {
+			Kind string `json:"hagane_kind"`
+		}
+		if c, err := s.issuer.Verify(r.Context(), secret, GitdbAudience, &extra); err == nil && c.Subject != "" {
+			switch extra.Kind {
+			case "agent":
+				return ratelimit.Agent, c.Subject, nil
+			case "bot":
+				return ratelimit.Bot, c.Subject, nil
+			}
+			return ratelimit.User, c.Subject, nil
+		}
 	}
 	// The lookup bearerAuth reuses: a frozen caller's too, which spends its
 	// own budget on being refused.
