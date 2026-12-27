@@ -522,3 +522,50 @@ func TestAttestationRetry(t *testing.T) {
 		t.Error("the retry isn't audited")
 	}
 }
+
+// TestAttestationFileKey: HAGANE_ATTEST_KEY's key signs, and is
+// published beside the database's, which stays published.
+func TestAttestationFileKey(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	db0 := attestKeys(t, h, secrets.RandomKey())
+	dbID := db0.SigningID(ctx)
+	file, err := attest.GenerateFile(filepath.Join(t.TempDir(), "key.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := attest.NewKeyring(db.New(h.srv.DB.App), secrets.None{}, file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	fileID, _ := attest.KeyID(&file.PublicKey)
+	if k.SigningID(ctx) != fileID || dbID == "" || dbID == fileID {
+		t.Fatalf("signing %s, file %s, database %s", k.SigningID(ctx), fileID, dbID)
+	}
+	if _, err := k.Rotate(ctx); err == nil {
+		t.Error("rotated a file's key")
+	}
+	keys, err := attest.Published(ctx, db.New(h.srv.DB.App))
+	if err != nil || len(keys) != 2 || keys[0].ID != fileID || keys[0].Source != "file" || keys[1].ID != dbID {
+		t.Fatalf("published %v %v", keys, err)
+	}
+	if n := countRows(t, h, `SELECT count(*) FROM attestation_keys WHERE source = 'file' AND private_key IS NULL`); n != 1 {
+		t.Error("the file's private key is in the database")
+	}
+	// Without a file or a secret store, there's no key, and no error.
+	none, _ := attest.NewKeyring(db.New(h.srv.DB.App), secrets.None{}, nil, nil)
+	if err := none.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func countRows(t *testing.T, h *harness, query string) (n int) {
+	t.Helper()
+	if err := h.srv.DB.Super.QueryRow(ctx, query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
