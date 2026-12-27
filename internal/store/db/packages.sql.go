@@ -28,6 +28,17 @@ func (q *Queries) HasPackage(ctx context.Context, arg HasPackageParams) (bool, e
 	return column_1, err
 }
 
+const orgPackageSettings = `-- name: OrgPackageSettings :one
+SELECT hagane_org_package_settings($1::uuid)::jsonb AS retention
+`
+
+func (q *Queries) OrgPackageSettings(ctx context.Context, org uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, orgPackageSettings, org)
+	var retention []byte
+	err := row.Scan(&retention)
+	return retention, err
+}
+
 const packageAddBlob = `-- name: PackageAddBlob :one
 SELECT hagane_package_add_blob($1::uuid, $2::text, $3::bigint, $4::bigint,
   $5::timestamptz)::boolean
@@ -440,33 +451,59 @@ func (q *Queries) PackageReferrers(ctx context.Context, arg PackageReferrersPara
 	return items, nil
 }
 
+const packageRetain = `-- name: PackageRetain :one
+SELECT hagane_package_retain($1::timestamptz, $2::timestamptz, $3::int)::bigint AS n
+`
+
+type PackageRetainParams struct {
+	Now   time.Time
+	Round time.Time
+	Lim   int32
+}
+
+func (q *Queries) PackageRetain(ctx context.Context, arg PackageRetainParams) (int64, error) {
+	row := q.db.QueryRow(ctx, packageRetain, arg.Now, arg.Round, arg.Lim)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const packageSetSettings = `-- name: PackageSetSettings :exec
-SELECT hagane_package_set_settings($1::uuid, $2::text[])
+SELECT hagane_package_set_settings($1::uuid, $2::text[], $3::jsonb)
 `
 
 type PackageSetSettingsParams struct {
 	Repo          uuid.UUID
 	ImmutableTags []string
+	Retention     []byte
 }
 
 func (q *Queries) PackageSetSettings(ctx context.Context, arg PackageSetSettingsParams) error {
-	_, err := q.db.Exec(ctx, packageSetSettings, arg.Repo, arg.ImmutableTags)
+	_, err := q.db.Exec(ctx, packageSetSettings, arg.Repo, arg.ImmutableTags, arg.Retention)
 	return err
 }
 
 const packageSettings = `-- name: PackageSettings :one
-SELECT immutable_tags::text[] AS immutable_tags, used::bigint AS used FROM hagane_package_settings($1::uuid)
+SELECT immutable_tags::text[] AS immutable_tags, used::bigint AS used, retention::jsonb AS retention, org_retention::jsonb AS org_retention
+FROM hagane_package_settings($1::uuid)
 `
 
 type PackageSettingsRow struct {
 	ImmutableTags []string
 	Used          int64
+	Retention     []byte
+	OrgRetention  []byte
 }
 
 func (q *Queries) PackageSettings(ctx context.Context, repo uuid.UUID) (PackageSettingsRow, error) {
 	row := q.db.QueryRow(ctx, packageSettings, repo)
 	var i PackageSettingsRow
-	err := row.Scan(&i.ImmutableTags, &i.Used)
+	err := row.Scan(
+		&i.ImmutableTags,
+		&i.Used,
+		&i.Retention,
+		&i.OrgRetention,
+	)
 	return i, err
 }
 
@@ -697,4 +734,48 @@ func (q *Queries) RegistryCredential(ctx context.Context, arg RegistryCredential
 		&i.OnBehalfLogin,
 	)
 	return i, err
+}
+
+const registryWindow = `-- name: RegistryWindow :one
+SELECT coalesce(hagane_registry_window($1::timestamptz), 'epoch')::timestamptz AS open_until
+`
+
+func (q *Queries) RegistryWindow(ctx context.Context, now time.Time) (time.Time, error) {
+	row := q.db.QueryRow(ctx, registryWindow, now)
+	var open_until time.Time
+	err := row.Scan(&open_until)
+	return open_until, err
+}
+
+const registryWindowSet = `-- name: RegistryWindowSet :one
+SELECT coalesce(hagane_registry_window_set($1::timestamptz, $2::text, $3::timestamptz), 'epoch')::timestamptz AS was
+`
+
+type RegistryWindowSetParams struct {
+	Until *time.Time
+	By    string
+	Now   time.Time
+}
+
+func (q *Queries) RegistryWindowSet(ctx context.Context, arg RegistryWindowSetParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, registryWindowSet, arg.Until, arg.By, arg.Now)
+	var was time.Time
+	err := row.Scan(&was)
+	return was, err
+}
+
+const setOrgPackageSettings = `-- name: SetOrgPackageSettings :one
+SELECT hagane_set_org_package_settings($1::uuid, $2::jsonb)::jsonb AS was
+`
+
+type SetOrgPackageSettingsParams struct {
+	Org       uuid.UUID
+	Retention []byte
+}
+
+func (q *Queries) SetOrgPackageSettings(ctx context.Context, arg SetOrgPackageSettingsParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, setOrgPackageSettings, arg.Org, arg.Retention)
+	var was []byte
+	err := row.Scan(&was)
+	return was, err
 }

@@ -631,6 +631,62 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/package-settings:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgPackageSettings
+      summary: Get an org's package settings
+      description: The default retention rules of the org's repos that have none of their own. For the org's owners.
+      tags:
+        - packages
+      x-permission: org.packages.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPackageSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgPackageSettings
+      summary: Set an org's package settings
+      description: |
+        Sets the default retention rules (`PackageRetention`) of the org's repos
+        that have none of their own; `{}` removes them. They apply to what's
+        there already, at the worker's next round.
+      tags:
+        - packages
+      x-permission: org.packages.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.package.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgPackageSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgPackageSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/packages:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -22263,6 +22319,7 @@ components:
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
+            org:packages: See and set orgs' package settings, such as their repos' default retention rules.
             org:issues: Define orgs' issue types and issue fields.
             projects:read: See the projects you can read, and the items in them whose issues you can read.
             projects:write: Also make projects, and change the items, fields and views of those you can write to.
@@ -33072,6 +33129,8 @@ components:
         - immutable_tags
         - used
         - quota
+        - retention
+        - retention_from
       properties:
         immutable_tags:
           type: array
@@ -33086,6 +33145,15 @@ components:
           type: integer
           format: int64
           description: The bytes they may take; 0 without a registry.
+        retention:
+          $ref: '#/components/schemas/PackageRetention'
+        retention_from:
+          type: string
+          enum:
+            - repo
+            - org
+            - none
+          description: 'Whose rules `retention` is: the repo''s own, its org''s default (when it has none of its own), or none, when nothing is deleted by itself.'
     SetPackageSettings:
       type: object
       required:
@@ -33097,6 +33165,60 @@ components:
           items:
             type: string
             pattern: ^[A-Za-z0-9._*?-]{1,128}$
+        retention:
+          $ref: '#/components/schemas/PackageRetention'
+        retention_from:
+          type: string
+          enum:
+            - repo
+            - org
+          default: org
+          description: '`repo`: the repo follows `retention`, its own (`{}` deletes nothing, whatever the org says). `org`: it follows its org''s default, and `retention` is ignored.'
+    PackageRetention:
+      type: object
+      description: |
+        What goes by itself. A worker applies the rules hourly; a legal hold,
+        or an archived repo, keeps everything. Each image's deletions are one
+        audit record, `package.expired`, by Hagane. Their bytes are freed as a
+        deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+      properties:
+        untagged_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          description: Versions without a tag that were pushed this many days ago or more are deleted, with their platforms and what refers to them unless those have tags of their own. A platform of an index, and what refers to another version, go only with it.
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/PackageTagRule'
+    PackageTagRule:
+      type: object
+      required:
+        - pattern
+        - older_than_days
+      description: Deletes an image's tags matching `pattern` that were set `older_than_days` ago or more, but its `keep` newest matching ones. An immutable tag never goes. The version it named is then untagged, and goes by `untagged_days` if set.
+      properties:
+        pattern:
+          type: string
+          pattern: ^[A-Za-z0-9._*?-]{1,128}$
+          description: 'A tag pattern: * is any characters, ? is one.'
+        older_than_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+        keep:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          default: 0
+    OrgPackageSettings:
+      type: object
+      required:
+        - retention
+      properties:
+        retention:
+          $ref: '#/components/schemas/PackageRetention'
     Release:
       type: object
       required:

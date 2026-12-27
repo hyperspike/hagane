@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // The repo's packages (getPackageSettings, setPackageSettings): how much
-// they take, and which of their tags can't be moved. For its admins.
+// they take, which of their tags can't be moved, and what goes by itself
+// (its own retention rules, or its org's default). For its admins.
 import { ref, watch } from "vue";
 import { api } from "@/api/client";
 import { bytes } from "@/lib/format";
 import { call, useLoad } from "@/lib/load";
 import { callSettled, failure } from "@/lib/mutate";
-import { patternsIn } from "@/lib/packages";
+import RetentionFields from "@/components/settings/RetentionFields.vue";
+import { patternsIn, type TagRule } from "@/lib/packages";
 import { useRepo } from "@/lib/repo";
 
 const { ref: repoRef } = useRepo();
@@ -14,12 +16,25 @@ const settings = useLoad(
   () => [repoRef.value],
   () => call(api.GET("/repos/{owner}/{repo}/packages/settings", { params: { path: repoRef.value } })),
 );
+type Retention = { untagged_days?: number; tags?: TagRule[] };
 const text = ref("");
+const own = ref(false);
+const rules = ref<Retention>({});
+const rulesError = ref("");
 watch(
   () => settings.data,
-  (s) => s && (text.value = s.immutable_tags.join("\n")),
+  (s) => {
+    if (!s) return;
+    text.value = s.immutable_tags.join("\n");
+    own.value = s.retention_from === "repo";
+    rules.value = own.value ? s.retention : {};
+  },
   { immediate: true },
 );
+function changed(v: Retention, err: string) {
+  rules.value = v;
+  rulesError.value = err;
+}
 const busy = ref(false);
 const status = ref("");
 const error = ref("");
@@ -27,7 +42,10 @@ async function save() {
   busy.value = true;
   status.value = error.value = "";
   try {
-    settings.data = await callSettled(api.PUT("/repos/{owner}/{repo}/packages/settings", { params: { path: repoRef.value }, body: { immutable_tags: patternsIn(text.value) } }));
+    const body = own.value
+      ? { immutable_tags: patternsIn(text.value), retention_from: "repo" as const, retention: rules.value }
+      : { immutable_tags: patternsIn(text.value), retention_from: "org" as const };
+    settings.data = await callSettled(api.PUT("/repos/{owner}/{repo}/packages/settings", { params: { path: repoRef.value }, body }));
     status.value = "Saved.";
   } catch (e) {
     error.value = failure(e);
@@ -52,8 +70,22 @@ async function save() {
           version, by anyone. Those who may delete packages can delete it.
         </span>
       </div>
+      <fieldset class="field">
+        <legend class="strong">Retention</legend>
+        <label class="check"><input v-model="own" type="radio" name="retention" :value="false" /> Follow the organization's default</label>
+        <p v-if="!own" class="help">
+          <template v-if="settings.data.retention_from === 'org'">
+            Untagged versions go after {{ settings.data.retention.untagged_days ? `${settings.data.retention.untagged_days} days` : "never" }};
+            {{ settings.data.retention.tags?.length ? `${settings.data.retention.tags.length} tag rule(s)` : "no tag rules" }}.
+          </template>
+          <template v-else>The organization has none, so nothing is deleted by itself.</template>
+        </p>
+        <label class="check"><input v-model="own" type="radio" name="retention" :value="true" /> Rules of its own</label>
+        <RetentionFields v-if="own" id="repo-retention" :value="settings.data.retention_from === 'repo' ? settings.data.retention : {}" @change="changed" />
+        <span class="help">Applied hourly to what's there already. A legal hold keeps everything; each deletion is in the audit log.</span>
+      </fieldset>
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary" :disabled="busy">{{ busy ? "Saving…" : "Save" }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy || (own && !!rulesError)">{{ busy ? "Saving…" : "Save" }}</button>
         <span v-if="status" class="text-success" role="status">{{ status }}</span>
         <span v-if="error" class="text-danger" role="alert">{{ error }}</span>
       </div>

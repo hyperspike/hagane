@@ -75,16 +75,35 @@ images at once), so that a push of the same image meanwhile finds it whole.
 The bytes stay, as do those of an upload that never became an image, until
 distribution's collector runs, which it may only while nothing is uploading:
 
-1. Stop pushes: restart distribution with `maintenance: {readonly: {enabled:
-   true}}` under `storage`. Pulls go on.
+1. Stop pushes: `hagane registry-window open 3h`. Within five seconds every
+   replica's door answers pushes with 503 and a `Retry-After`, which Docker,
+   BuildKit and ORAS retry; pulls go on. The window closes by itself when
+   its time is up, 24 hours at most, so a forgotten one doesn't stop CI for
+   good. (Restarting distribution with `maintenance: {readonly: {enabled:
+   true}}` under `storage` does the same, if you'd rather.)
 2. `hagane registry-forget`, so that layers no image has, a day old or more,
    stop counting towards quotas.
 3. `registry garbage-collect /etc/distribution/config.yml`. `-m` is safe
    here: Hagane tags each manifest privately.
-4. Restart distribution without the read-only setting.
+4. `hagane registry-window close`. `hagane registry-window status` says
+   whether it's open.
 
 Uploads under way don't count towards the quota until they finish, though
 none may pass it alone. distribution drops those abandoned for a week.
+
+### Retention
+
+Nothing is deleted by itself until someone sets rules. A repo's admins set
+its rules under Settings › Packages; an org's owners set a default for the
+repos that have none of their own under the org's Settings › Packages
+(`org.packages.write`). A rule can delete untagged versions some days after
+they were pushed, and tags matching a pattern some days after they were set,
+but an image's newest few: `agent-* 7 3` keeps agents' tags a week, and the
+newest three whatever their age. Immutable tags never go. A worker in each
+`hagane serve` applies the rules hourly, skips repos a legal hold covers,
+archived ones and imports, and records each image's deletions in the audit
+log as `package.expired` by Hagane. What it deletes is freed as any
+deletion is, at the next collection.
 
 ## Using it
 

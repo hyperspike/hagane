@@ -11,6 +11,10 @@
 //	hagane registry-forget
 //	                 forget the layers no image has, as the schema owner,
 //	                 before distribution's garbage-collect takes their bytes
+//	hagane registry-window open [duration] | close | status
+//	                 open the collection window (2h by default, 24h at
+//	                 most): pushes are refused with 503 while
+//	                 distribution's garbage-collect runs; pulls go on
 //	hagane registry-jwks
 //	                 print the keys the storage registry is to trust, for its
 //	                 auth.token.jwks file (docs/guides/registry.md)
@@ -372,6 +376,8 @@ func main() {
 		err = registryCmd(ctx)
 	case "registry-forget":
 		err = registryForget(ctx)
+	case "registry-window":
+		err = registryWindow(ctx, os.Args[2:])
 	case "registry-jwks":
 		err = registryJWKS(ctx)
 	case "rotate-signing-key":
@@ -1192,6 +1198,7 @@ func serve(ctx context.Context, args []string) error {
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
+	go srv.RunPackageRetention(ctx, time.Hour)
 	go srv.RunProjectArchives(ctx, time.Hour)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))

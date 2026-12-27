@@ -371,14 +371,62 @@ func (s *Server) packageSettings(ctx context.Context, sc scope) (api.PackageSett
 	if err != nil && !store.NotFound(err) {
 		return api.PackageSettings{}, internalError(err)
 	}
-	out := api.PackageSettings{ImmutableTags: row.ImmutableTags, Used: row.Used}
+	out := api.PackageSettings{ImmutableTags: row.ImmutableTags, Used: row.Used, RetentionFrom: api.PackageSettingsRetentionFromNone}
 	if out.ImmutableTags == nil {
 		out.ImmutableTags = []string{}
+	}
+	switch {
+	case row.Retention != nil:
+		out.RetentionFrom = api.PackageSettingsRetentionFromRepo
+		out.Retention = retentionOf(row.Retention)
+	case row.OrgRetention != nil:
+		out.RetentionFrom = api.PackageSettingsRetentionFromOrg
+		out.Retention = retentionOf(row.OrgRetention)
 	}
 	if s.registry != nil {
 		out.Quota = s.registry.Quota
 	}
 	return out, nil
+}
+
+// retentionOf reads stored rules; ones that don't parse are none.
+func retentionOf(b []byte) api.PackageRetention {
+	var r api.PackageRetention
+	_ = json.Unmarshal(b, &r)
+	return r
+}
+
+// retentionJSON checks rules and gives them as stored: nil when they
+// delete nothing and none is true.
+func retentionJSON(r api.PackageRetention, none bool) ([]byte, error) {
+	if r.UntaggedDays < 0 || r.UntaggedDays > 3650 {
+		return nil, invalid("retention.untagged_days", "1 to 3650 days, or 0 for none")
+	}
+	if len(r.Tags) > 10 {
+		return nil, invalid("retention.tags", "at most 10 rules")
+	}
+	for _, t := range r.Tags {
+		if !tagPattern(t.Pattern) {
+			return nil, invalid("retention.tags", "not a pattern of tags: "+t.Pattern)
+		}
+		if t.OlderThanDays < 1 || t.OlderThanDays > 3650 {
+			return nil, invalid("retention.tags", "older_than_days is 1 to 3650")
+		}
+		if t.Keep < 0 || t.Keep > 1000 {
+			return nil, invalid("retention.tags", "keep is 0 to 1000")
+		}
+	}
+	if none && r.UntaggedDays == 0 && len(r.Tags) == 0 {
+		return nil, nil
+	}
+	if r.Tags == nil {
+		r.Tags = []api.PackageTagRule{}
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return b, nil
 }
 
 func (s *Server) GetPackageSettings(ctx context.Context, _ api.GetPackageSettingsRequestObject) (api.GetPackageSettingsResponseObject, error) {
@@ -408,17 +456,83 @@ func (s *Server) SetPackageSettings(ctx context.Context, req api.SetPackageSetti
 	if len(tags) > 20 {
 		return nil, invalid("immutable_tags", "at most 20 patterns")
 	}
-	if err := q(ctx).PackageSetSettings(ctx, db.PackageSetSettingsParams{Repo: sc.rid, ImmutableTags: tags}); err != nil {
+	from := req.Body.RetentionFrom
+	if from == "" {
+		from = api.SetPackageSettingsRetentionFromOrg
+	}
+	if !from.Valid() {
+		return nil, invalid("retention_from", "repo or org")
+	}
+	var rules []byte
+	if from == api.SetPackageSettingsRetentionFromRepo {
+		var err error
+		if rules, err = retentionJSON(req.Body.Retention, false); err != nil {
+			return nil, err
+		}
+	}
+	if err := q(ctx).PackageSetSettings(ctx, db.PackageSetSettingsParams{Repo: sc.rid, ImmutableTags: tags, Retention: rules}); err != nil {
 		return nil, internalError(err)
 	}
 	st := stateFrom(ctx)
-	st.resource, st.detail = "repo:"+sc.repo.ID, map[string]any{"immutable_tags": tags}
+	st.resource, st.detail = "repo:"+sc.repo.ID, map[string]any{"immutable_tags": tags, "retention_from": from}
+	if rules != nil {
+		st.detail["retention"] = json.RawMessage(rules)
+	}
 	out, err := s.packageSettings(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
 	out.ImmutableTags = tags // whoever may set them may not be able to read them
 	return api.SetPackageSettings200JSONResponse(out), nil
+}
+
+// GetOrgPackageSettings is the getOrgPackageSettings operation.
+func (s *Server) GetOrgPackageSettings(ctx context.Context, req api.GetOrgPackageSettingsRequestObject) (api.GetOrgPackageSettingsResponseObject, error) {
+	id, err := orgID(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	b, err := q(ctx).OrgPackageSettings(ctx, id)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := api.OrgPackageSettings{Retention: retentionOf(b)}
+	if out.Retention.Tags == nil {
+		out.Retention.Tags = []api.PackageTagRule{}
+	}
+	return api.GetOrgPackageSettings200JSONResponse(out), nil
+}
+
+// SetOrgPackageSettings is the setOrgPackageSettings operation: {} removes
+// the org's default.
+func (s *Server) SetOrgPackageSettings(ctx context.Context, req api.SetOrgPackageSettingsRequestObject) (api.SetOrgPackageSettingsResponseObject, error) {
+	id, err := orgID(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := retentionJSON(req.Body.Retention, true)
+	if err != nil {
+		return nil, err
+	}
+	was, err := q(ctx).SetOrgPackageSettings(ctx, db.SetOrgPackageSettingsParams{Org: id, Retention: rules})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	st := stateFrom(ctx)
+	st.resource = "org:" + id.String()
+	st.detail = map[string]any{"retention": json.RawMessage(jsonOrEmpty(rules)), "was": json.RawMessage(jsonOrEmpty(was))}
+	out := api.OrgPackageSettings{Retention: retentionOf(rules)}
+	if out.Retention.Tags == nil {
+		out.Retention.Tags = []api.PackageTagRule{}
+	}
+	return api.SetOrgPackageSettings200JSONResponse(out), nil
+}
+
+func jsonOrEmpty(b []byte) []byte {
+	if b == nil {
+		return []byte("{}")
+	}
+	return b
 }
 
 // tagPattern says whether p is a tag, but for * and ?.

@@ -97,13 +97,54 @@ SetPackageTag:
     digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$', description: A version the package has.}
 PackageSettings:
   type: object
-  required: [immutable_tags, used, quota]
+  required: [immutable_tags, used, quota, retention, retention_from]
   properties:
     immutable_tags: {type: array, items: {type: string}, description: 'Patterns of tags that can be made but not moved: * is any characters, ? is one.'}
     used: {type: integer, format: int64, description: The bytes the repo's packages take.}
     quota: {type: integer, format: int64, description: The bytes they may take; 0 without a registry.}
+    retention: {$ref: '#/PackageRetention'}
+    retention_from:
+      type: string
+      enum: [repo, org, none]
+      description: 'Whose rules `retention` is: the repo''s own, its org''s default (when it has none of its own), or none, when nothing is deleted by itself.'
 SetPackageSettings:
   type: object
   required: [immutable_tags]
   properties:
     immutable_tags: {type: array, maxItems: 20, items: {type: string, pattern: '^[A-Za-z0-9._*?-]{1,128}$'}}
+    retention: {$ref: '#/PackageRetention'}
+    retention_from:
+      type: string
+      enum: [repo, org]
+      default: org
+      description: '`repo`: the repo follows `retention`, its own (`{}` deletes nothing, whatever the org says). `org`: it follows its org''s default, and `retention` is ignored.'
+PackageRetention:
+  type: object
+  description: |
+    What goes by itself. A worker applies the rules hourly; a legal hold,
+    or an archived repo, keeps everything. Each image's deletions are one
+    audit record, `package.expired`, by Hagane. Their bytes are freed as a
+    deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+  properties:
+    untagged_days:
+      type: integer
+      minimum: 1
+      maximum: 3650
+      description: Versions without a tag that were pushed this many days ago or more are deleted, with their platforms and what refers to them unless those have tags of their own. A platform of an index, and what refers to another version, go only with it.
+    tags:
+      type: array
+      maxItems: 10
+      items: {$ref: '#/PackageTagRule'}
+PackageTagRule:
+  type: object
+  required: [pattern, older_than_days]
+  description: Deletes an image's tags matching `pattern` that were set `older_than_days` ago or more, but its `keep` newest matching ones. An immutable tag never goes. The version it named is then untagged, and goes by `untagged_days` if set.
+  properties:
+    pattern: {type: string, pattern: '^[A-Za-z0-9._*?-]{1,128}$', description: 'A tag pattern: * is any characters, ? is one.'}
+    older_than_days: {type: integer, minimum: 1, maximum: 3650}
+    keep: {type: integer, minimum: 0, maximum: 1000, default: 0}
+OrgPackageSettings:
+  type: object
+  required: [retention]
+  properties:
+    retention: {$ref: '#/PackageRetention'}

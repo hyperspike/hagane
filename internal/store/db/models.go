@@ -1422,6 +1422,11 @@ type OrgMember struct {
 	RoleID      uuid.UUID
 }
 
+type OrgPackageSetting struct {
+	OrgID     uuid.UUID
+	Retention []byte
+}
+
 type Package struct {
 	ID        uuid.UUID
 	RepoID    uuid.UUID
@@ -1473,6 +1478,8 @@ type PackageManifest struct {
 type PackageSetting struct {
 	RepoID        uuid.UUID
 	ImmutableTags []string
+	Retention     []byte
+	RetainedAt    *time.Time
 }
 
 type PackageTag struct {
@@ -1769,6 +1776,13 @@ type RefEventsSeen struct {
 	RepoID     uuid.UUID
 	Generation int64
 	At         time.Time
+}
+
+type RegistryWindow struct {
+	One       bool
+	OpenUntil time.Time
+	OpenedBy  string
+	OpenedAt  time.Time
 }
 
 type Release struct {

@@ -2076,6 +2076,27 @@ func (e OwnerRefKind) Valid() bool {
 	}
 }
 
+// Defines values for PackageSettingsRetentionFrom.
+const (
+	PackageSettingsRetentionFromNone PackageSettingsRetentionFrom = "none"
+	PackageSettingsRetentionFromOrg  PackageSettingsRetentionFrom = "org"
+	PackageSettingsRetentionFromRepo PackageSettingsRetentionFrom = "repo"
+)
+
+// Valid indicates whether the value is a known member of the PackageSettingsRetentionFrom enum.
+func (e PackageSettingsRetentionFrom) Valid() bool {
+	switch e {
+	case PackageSettingsRetentionFromNone:
+		return true
+	case PackageSettingsRetentionFromOrg:
+		return true
+	case PackageSettingsRetentionFromRepo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PrincipalRefKind.
 const (
 	PrincipalRefKindAgent PrincipalRefKind = "agent"
@@ -3534,6 +3555,24 @@ func (e SetConversationMemberRole) Valid() bool {
 	case SetConversationMemberRoleAdmin:
 		return true
 	case SetConversationMemberRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetPackageSettingsRetentionFrom.
+const (
+	SetPackageSettingsRetentionFromOrg  SetPackageSettingsRetentionFrom = "org"
+	SetPackageSettingsRetentionFromRepo SetPackageSettingsRetentionFrom = "repo"
+)
+
+// Valid indicates whether the value is a known member of the SetPackageSettingsRetentionFrom enum.
+func (e SetPackageSettingsRetentionFrom) Valid() bool {
+	switch e {
+	case SetPackageSettingsRetentionFromOrg:
+		return true
+	case SetPackageSettingsRetentionFromRepo:
 		return true
 	default:
 		return false
@@ -11602,6 +11641,15 @@ type OrgMemberPage struct {
 	NextCursor *string     `json:"next_cursor"`
 }
 
+// OrgPackageSettings defines model for OrgPackageSettings.
+type OrgPackageSettings struct {
+	// Retention What goes by itself. A worker applies the rules hourly; a legal hold,
+	// or an archived repo, keeps everything. Each image's deletions are one
+	// audit record, `package.expired`, by Hagane. Their bytes are freed as a
+	// deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+	Retention PackageRetention `json:"retention"`
+}
+
 // OrgSSO defines model for OrgSSO.
 type OrgSSO struct {
 	// IdentityProvider The provider the org requires; "" for none.
@@ -11686,6 +11734,17 @@ type PackageReferrer struct {
 	Digest       string `json:"digest"`
 }
 
+// PackageRetention What goes by itself. A worker applies the rules hourly; a legal hold,
+// or an archived repo, keeps everything. Each image's deletions are one
+// audit record, `package.expired`, by Hagane. Their bytes are freed as a
+// deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+type PackageRetention struct {
+	Tags *[]PackageTagRule `json:"tags,omitempty"`
+
+	// UntaggedDays Versions without a tag that were pushed this many days ago or more are deleted, with their platforms and what refers to them unless those have tags of their own. A platform of an index, and what refers to another version, go only with it.
+	UntaggedDays *int `json:"untagged_days,omitempty"`
+}
+
 // PackageRun defines model for PackageRun.
 type PackageRun struct {
 	CommitId string `json:"commit_id"`
@@ -11701,9 +11760,21 @@ type PackageSettings struct {
 	// Quota The bytes they may take; 0 without a registry.
 	Quota int64 `json:"quota"`
 
+	// Retention What goes by itself. A worker applies the rules hourly; a legal hold,
+	// or an archived repo, keeps everything. Each image's deletions are one
+	// audit record, `package.expired`, by Hagane. Their bytes are freed as a
+	// deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+	Retention PackageRetention `json:"retention"`
+
+	// RetentionFrom Whose rules `retention` is: the repo's own, its org's default (when it has none of its own), or none, when nothing is deleted by itself.
+	RetentionFrom PackageSettingsRetentionFrom `json:"retention_from"`
+
 	// Used The bytes the repo's packages take.
 	Used int64 `json:"used"`
 }
+
+// PackageSettingsRetentionFrom Whose rules `retention` is: the repo's own, its org's default (when it has none of its own), or none, when nothing is deleted by itself.
+type PackageSettingsRetentionFrom string
 
 // PackageTag defines model for PackageTag.
 type PackageTag struct {
@@ -11720,6 +11791,15 @@ type PackageTag struct {
 type PackageTagPage struct {
 	Items      []PackageTag `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
+}
+
+// PackageTagRule Deletes an image's tags matching `pattern` that were set `older_than_days` ago or more, but its `keep` newest matching ones. An immutable tag never goes. The version it named is then untagged, and goes by `untagged_days` if set.
+type PackageTagRule struct {
+	Keep          *int `json:"keep,omitempty"`
+	OlderThanDays int  `json:"older_than_days"`
+
+	// Pattern A tag pattern: * is any characters, ? is one.
+	Pattern string `json:"pattern"`
 }
 
 // PackageVersion defines model for PackageVersion.
@@ -13890,7 +13970,19 @@ type SetOrgSSO struct {
 // SetPackageSettings defines model for SetPackageSettings.
 type SetPackageSettings struct {
 	ImmutableTags []string `json:"immutable_tags"`
+
+	// Retention What goes by itself. A worker applies the rules hourly; a legal hold,
+	// or an archived repo, keeps everything. Each image's deletions are one
+	// audit record, `package.expired`, by Hagane. Their bytes are freed as a
+	// deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+	Retention *PackageRetention `json:"retention,omitempty"`
+
+	// RetentionFrom `repo`: the repo follows `retention`, its own (`{}` deletes nothing, whatever the org says). `org`: it follows its org's default, and `retention` is ignored.
+	RetentionFrom *SetPackageSettingsRetentionFrom `json:"retention_from,omitempty"`
 }
+
+// SetPackageSettingsRetentionFrom `repo`: the repo follows `retention`, its own (`{}` deletes nothing, whatever the org says). `org`: it follows its org's default, and `retention` is ignored.
+type SetPackageSettingsRetentionFrom string
 
 // SetPackageTag defines model for SetPackageTag.
 type SetPackageTag struct {
@@ -18608,6 +18700,9 @@ type FreezeOrgMemberJSONRequestBody = FreezeRequest
 // UnfreezeOrgMemberJSONRequestBody defines body for UnfreezeOrgMember for application/json ContentType.
 type UnfreezeOrgMemberJSONRequestBody = UnfreezeRequest
 
+// SetOrgPackageSettingsJSONRequestBody defines body for SetOrgPackageSettings for application/json ContentType.
+type SetOrgPackageSettingsJSONRequestBody = OrgPackageSettings
+
 // CreateOrgProjectJSONRequestBody defines body for CreateOrgProject for application/json ContentType.
 type CreateOrgProjectJSONRequestBody = CreateProject
 
@@ -22195,6 +22290,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
 	UnfreezeOrgMember(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgPackageSettings Get an org's package settings
+	//
+	// The default retention rules of the org's repos that have none of their own. For the org's owners.
+	//
+	// Corresponds with GET /orgs/{org}/package-settings (the `GetOrgPackageSettings` operationId).
+	GetOrgPackageSettings(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgPackageSettingsWithBody Set an org's package settings
+	//
+	// Sets the default retention rules (`PackageRetention`) of the org's repos
+	// that have none of their own; `{}` removes them. They apply to what's
+	// there already, at the worker's next round.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+	SetOrgPackageSettingsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgPackageSettings Set an org's package settings
+	//
+	// Sets the default retention rules (`PackageRetention`) of the org's repos
+	// that have none of their own; `{}` removes them. They apply to what's
+	// there already, at the worker's next round.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+	SetOrgPackageSettings(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgPackages List an org's packages
 	//
@@ -33578,6 +33702,65 @@ func (c *Client) UnfreezeOrgMemberWithBody(ctx context.Context, org OrgParam, lo
 // Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
 func (c *Client) UnfreezeOrgMember(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUnfreezeOrgMemberRequest(c.Server, org, login, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgPackageSettings Get an org's package settings
+//
+// The default retention rules of the org's repos that have none of their own. For the org's owners.
+//
+// Corresponds with GET /orgs/{org}/package-settings (the `GetOrgPackageSettings` operationId).
+func (c *Client) GetOrgPackageSettings(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgPackageSettingsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgPackageSettingsWithBody Set an org's package settings
+//
+// Sets the default retention rules (`PackageRetention`) of the org's repos
+// that have none of their own; `{}` removes them. They apply to what's
+// there already, at the worker's next round.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+func (c *Client) SetOrgPackageSettingsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgPackageSettingsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgPackageSettings Set an org's package settings
+//
+// Sets the default retention rules (`PackageRetention`) of the org's repos
+// that have none of their own; `{}` removes them. They apply to what's
+// there already, at the worker's next round.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+func (c *Client) SetOrgPackageSettings(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgPackageSettingsRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -56366,6 +56549,87 @@ func NewUnfreezeOrgMemberRequestWithBody(server string, org OrgParam, login Logi
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrgPackageSettingsRequest constructs an http.Request for the GetOrgPackageSettings method
+func NewGetOrgPackageSettingsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/package-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgPackageSettingsRequest calls the generic SetOrgPackageSettings builder with application/json body
+func NewSetOrgPackageSettingsRequest(server string, org OrgParam, body SetOrgPackageSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgPackageSettingsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgPackageSettingsRequestWithBody constructs an http.Request for the SetOrgPackageSettings method, with any body, and a specified content type
+func NewSetOrgPackageSettingsRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/package-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -87174,6 +87438,37 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/members/{login}/unfreeze (the `UnfreezeOrgMember` operationId).
 	UnfreezeOrgMemberWithResponse(ctx context.Context, org OrgParam, login LoginParam, body UnfreezeOrgMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UnfreezeOrgMemberResponse, error)
 
+	// GetOrgPackageSettingsWithResponse Get an org's package settings
+	//
+	// The default retention rules of the org's repos that have none of their own. For the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/package-settings (the `GetOrgPackageSettings` operationId).
+	GetOrgPackageSettingsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgPackageSettingsResponse, error)
+
+	// SetOrgPackageSettingsWithBodyWithResponse Set an org's package settings
+	//
+	// Sets the default retention rules (`PackageRetention`) of the org's repos
+	// that have none of their own; `{}` removes them. They apply to what's
+	// there already, at the worker's next round.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+	SetOrgPackageSettingsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgPackageSettingsResponse, error)
+
+	// SetOrgPackageSettingsWithResponse Set an org's package settings
+	//
+	// Sets the default retention rules (`PackageRetention`) of the org's repos
+	// that have none of their own; `{}` removes them. They apply to what's
+	// there already, at the worker's next round.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+	SetOrgPackageSettingsWithResponse(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgPackageSettingsResponse, error)
+
 	// ListOrgPackagesWithResponse List an org's packages
 	//
 	// Those of the repos whose packages the caller may read, the last changed first. A token
@@ -107214,6 +107509,123 @@ func (r UnfreezeOrgMemberResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UnfreezeOrgMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgPackageSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgPackageSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgPackageSettingsResponse) GetJSON200() *OrgPackageSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgPackageSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgPackageSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgPackageSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgPackageSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgPackageSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgPackageSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgPackageSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgPackageSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgPackageSettingsResponse) GetJSON200() *OrgPackageSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgPackageSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgPackageSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgPackageSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgPackageSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgPackageSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgPackageSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgPackageSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -139221,6 +139633,55 @@ func (c *ClientWithResponses) UnfreezeOrgMemberWithResponse(ctx context.Context,
 	return ParseUnfreezeOrgMemberResponse(rsp)
 }
 
+// GetOrgPackageSettingsWithResponse Get an org's package settings
+//
+// The default retention rules of the org's repos that have none of their own. For the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/package-settings (the `GetOrgPackageSettings` operationId).
+func (c *ClientWithResponses) GetOrgPackageSettingsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgPackageSettingsResponse, error) {
+	rsp, err := c.GetOrgPackageSettings(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgPackageSettingsResponse(rsp)
+}
+
+// SetOrgPackageSettingsWithBodyWithResponse Set an org's package settings
+//
+// Sets the default retention rules (`PackageRetention`) of the org's repos
+// that have none of their own; `{}` removes them. They apply to what's
+// there already, at the worker's next round.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+func (c *ClientWithResponses) SetOrgPackageSettingsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgPackageSettingsResponse, error) {
+	rsp, err := c.SetOrgPackageSettingsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgPackageSettingsResponse(rsp)
+}
+
+// SetOrgPackageSettingsWithResponse Set an org's package settings
+//
+// Sets the default retention rules (`PackageRetention`) of the org's repos
+// that have none of their own; `{}` removes them. They apply to what's
+// there already, at the worker's next round.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
+func (c *ClientWithResponses) SetOrgPackageSettingsWithResponse(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgPackageSettingsResponse, error) {
+	rsp, err := c.SetOrgPackageSettings(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgPackageSettingsResponse(rsp)
+}
+
 // ListOrgPackagesWithResponse List an org's packages
 //
 // Those of the repos whose packages the caller may read, the last changed first. A token
@@ -159255,6 +159716,93 @@ func ParseUnfreezeOrgMemberResponse(rsp *http.Response) (*UnfreezeOrgMemberRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgPackageSettingsResponse parses an HTTP response from a GetOrgPackageSettingsWithResponse call
+func ParseGetOrgPackageSettingsResponse(rsp *http.Response) (*GetOrgPackageSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgPackageSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgPackageSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgPackageSettingsResponse parses an HTTP response from a SetOrgPackageSettingsWithResponse call
+func ParseSetOrgPackageSettingsResponse(rsp *http.Response) (*SetOrgPackageSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgPackageSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgPackageSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

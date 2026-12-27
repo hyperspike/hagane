@@ -231,3 +231,62 @@ func listen(ctx context.Context, addr string, h http.Handler) error {
 	<-done
 	return nil
 }
+
+// registryWindow opens, closes or shows the collection window
+// (docs/guides/registry.md): while it's open every replica's door refuses
+// pushes, within a few seconds, so distribution's garbage-collect can run.
+func registryWindow(ctx context.Context, args []string) error {
+	pool, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	q, now := db.New(pool), time.Now()
+	usage := errors.New("usage: hagane registry-window open [duration] | close | status")
+	if len(args) == 0 {
+		return usage
+	}
+	who := "operator"
+	if u := os.Getenv("USER"); u != "" {
+		who = u
+	}
+	switch args[0] {
+	case "status":
+		until, err := q.RegistryWindow(ctx, now)
+		if err != nil {
+			return err
+		}
+		if !until.After(time.Unix(0, 0)) {
+			fmt.Println("closed")
+			return nil
+		}
+		fmt.Println("open until", until.UTC().Format(time.RFC3339))
+		return nil
+	case "open":
+		d := 2 * time.Hour
+		if len(args) > 1 {
+			if d, err = time.ParseDuration(args[1]); err != nil || d <= 0 || d > 24*time.Hour {
+				return fmt.Errorf("a duration up to 24h, such as 90m: %q", args[1])
+			}
+		}
+		until := now.Add(d)
+		if _, err := server.SetCollectionWindow(ctx, q, until, who, now); err != nil {
+			return err
+		}
+		slog.Info("the collection window is open: pushes are refused, within 5 seconds on every replica; run distribution's garbage-collect, then close it",
+			"until", until.UTC().Format(time.RFC3339))
+		return nil
+	case "close":
+		was, err := server.SetCollectionWindow(ctx, q, time.Time{}, who, now)
+		if err != nil {
+			return err
+		}
+		if was.IsZero() {
+			slog.Info("the collection window was not open")
+		} else {
+			slog.Info("the collection window is closed")
+		}
+		return nil
+	}
+	return usage
+}

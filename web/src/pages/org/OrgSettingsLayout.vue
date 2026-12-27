@@ -35,6 +35,7 @@ const sections = computed(() =>
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
     { key: "actions-policy", label: "Actions policy", icon: "workflow", show: can("org.rulesets.read") },
     { key: "code-graph", label: "Code graph", icon: "graph", show: can("org.graph.settings.read") },
+    { key: "packages", label: "Packages", icon: "package", show: can("org.packages.read") },
     { key: "runners", label: "Runners", icon: "cpu", show: can("org.runners.write") },
     { key: "secrets", label: "Secrets and variables", icon: "lock", show: can("org.secrets.write") },
     { key: "ip-allowlist", label: "IP allowlist", icon: "globe", show: can("org.ipallowlist.read") },
@@ -42,7 +43,7 @@ const sections = computed(() =>
     { key: "security", label: "Security", icon: "shield", show: can("org.security.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "packages" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
     label: string;
     icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "issue-opened" | "hubot" | "cpu" | "link" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "shield" | "log";
   }[],

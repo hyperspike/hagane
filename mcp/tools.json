@@ -9118,6 +9118,41 @@
     }
   },
   {
+    "name": "get_org_package_settings",
+    "title": "Get an org's package settings",
+    "description": "Get an org's package settings. The default retention rules of the org's repos that have none of their own. For the org's owners.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgPackageSettings",
+      "method": "GET",
+      "path": "/orgs/{org}/package-settings"
+    }
+  },
+  {
     "name": "get_org_ruleset",
     "title": "Get one of the org's rulesets",
     "description": "Get one of the org's rulesets.",
@@ -21378,6 +21413,57 @@
               },
               "maxItems": 20,
               "type": "array"
+            },
+            "retention": {
+              "description": "What goes by itself. A worker applies the rules hourly; a legal hold,\nor an archived repo, keeps everything. Each image's deletions are one\naudit record, `package.expired`, by Hagane. Their bytes are freed as a\ndeletion's are (docs/design/registry.md §8). `{}` deletes nothing.\n",
+              "properties": {
+                "tags": {
+                  "items": {
+                    "description": "Deletes an image's tags matching `pattern` that were set `older_than_days` ago or more, but its `keep` newest matching ones. An immutable tag never goes. The version it named is then untagged, and goes by `untagged_days` if set.",
+                    "properties": {
+                      "keep": {
+                        "default": 0,
+                        "maximum": 1000,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "older_than_days": {
+                        "maximum": 3650,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "pattern": {
+                        "description": "A tag pattern: * is any characters, ? is one.",
+                        "pattern": "^[A-Za-z0-9._*?-]{1,128}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "pattern",
+                      "older_than_days"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "untagged_days": {
+                  "description": "Versions without a tag that were pushed this many days ago or more are deleted, with their platforms and what refers to them unless those have tags of their own. A platform of an index, and what refers to another version, go only with it.",
+                  "maximum": 3650,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "retention_from": {
+              "default": "org",
+              "description": "`repo`: the repo follows `retention`, its own (`{}` deletes nothing, whatever the org says). `org`: it follows its org's default, and `retention` is ignored.",
+              "enum": [
+                "repo",
+                "org"
+              ],
+              "type": "string"
             }
           },
           "required": [

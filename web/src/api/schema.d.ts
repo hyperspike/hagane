@@ -229,6 +229,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/package-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an org's package settings
+         * @description The default retention rules of the org's repos that have none of their own. For the org's owners.
+         */
+        get: operations["getOrgPackageSettings"];
+        /**
+         * Set an org's package settings
+         * @description Sets the default retention rules (`PackageRetention`) of the org's repos
+         *     that have none of their own; `{}` removes them. They apply to what's
+         *     there already, at the worker's next round.
+         */
+        put: operations["setOrgPackageSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/packages": {
         parameters: {
             query?: never;
@@ -17107,9 +17135,44 @@ export interface components {
              * @description The bytes they may take; 0 without a registry.
              */
             quota: number;
+            retention: components["schemas"]["PackageRetention"];
+            /**
+             * @description Whose rules `retention` is: the repo's own, its org's default (when it has none of its own), or none, when nothing is deleted by itself.
+             * @enum {string}
+             */
+            retention_from: "repo" | "org" | "none";
         };
         SetPackageSettings: {
             immutable_tags: string[];
+            retention?: components["schemas"]["PackageRetention"];
+            /**
+             * @description `repo`: the repo follows `retention`, its own (`{}` deletes nothing, whatever the org says). `org`: it follows its org's default, and `retention` is ignored.
+             * @default org
+             * @enum {string}
+             */
+            retention_from: "repo" | "org";
+        };
+        /**
+         * @description What goes by itself. A worker applies the rules hourly; a legal hold,
+         *     or an archived repo, keeps everything. Each image's deletions are one
+         *     audit record, `package.expired`, by Hagane. Their bytes are freed as a
+         *     deletion's are (docs/design/registry.md §8). `{}` deletes nothing.
+         */
+        PackageRetention: {
+            /** @description Versions without a tag that were pushed this many days ago or more are deleted, with their platforms and what refers to them unless those have tags of their own. A platform of an index, and what refers to another version, go only with it. */
+            untagged_days?: number;
+            tags?: components["schemas"]["PackageTagRule"][];
+        };
+        /** @description Deletes an image's tags matching `pattern` that were set `older_than_days` ago or more, but its `keep` newest matching ones. An immutable tag never goes. The version it named is then untagged, and goes by `untagged_days` if set. */
+        PackageTagRule: {
+            /** @description A tag pattern: * is any characters, ? is one. */
+            pattern: string;
+            older_than_days: number;
+            /** @default 0 */
+            keep: number;
+        };
+        OrgPackageSettings: {
+            retention: components["schemas"]["PackageRetention"];
         };
         Release: {
             /** Format: uuid */
@@ -21361,6 +21424,59 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgPackageSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgPackageSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgPackageSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgPackageSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgPackageSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

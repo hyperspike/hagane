@@ -163,6 +163,8 @@ paths:
     $ref: paths/org-chat-retention.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
+  /orgs/{org}/package-settings:
+    $ref: paths/org-package-settings.yaml
   /orgs/{org}/packages:
     $ref: paths/org-packages.yaml
   /orgs/{org}/repos:
@@ -1158,6 +1160,7 @@ components:
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
+            org:packages: See and set orgs' package settings, such as their repos' default retention rules.
             org:issues: Define orgs' issue types and issue fields.
             projects:read: See the projects you can read, and the items in them whose issues you can read.
             projects:write: Also make projects, and change the items, fields and views of those you can write to.
@@ -2634,6 +2637,12 @@ components:
       $ref: components/packages.yaml#/PackageSettings
     SetPackageSettings:
       $ref: components/packages.yaml#/SetPackageSettings
+    PackageRetention:
+      $ref: components/packages.yaml#/PackageRetention
+    PackageTagRule:
+      $ref: components/packages.yaml#/PackageTagRule
+    OrgPackageSettings:
+      $ref: components/packages.yaml#/OrgPackageSettings
     Release:
       $ref: components/releases.yaml#/Release
     ReleasePage:

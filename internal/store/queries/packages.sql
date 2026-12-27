@@ -89,7 +89,23 @@ SELECT refused::text AS refused, digests::text[] AS digests, tags::text[] AS tag
 FROM hagane_package_delete(sqlc.arg(repo)::uuid, sqlc.arg(image)::text, sqlc.arg(digest)::text, sqlc.arg(now)::timestamptz);
 
 -- name: PackageSettings :one
-SELECT immutable_tags::text[] AS immutable_tags, used::bigint AS used FROM hagane_package_settings(sqlc.arg(repo)::uuid);
+SELECT immutable_tags::text[] AS immutable_tags, used::bigint AS used, retention::jsonb AS retention, org_retention::jsonb AS org_retention
+FROM hagane_package_settings(sqlc.arg(repo)::uuid);
 
 -- name: PackageSetSettings :exec
-SELECT hagane_package_set_settings(sqlc.arg(repo)::uuid, sqlc.arg(immutable_tags)::text[]);
+SELECT hagane_package_set_settings(sqlc.arg(repo)::uuid, sqlc.arg(immutable_tags)::text[], sqlc.narg(retention)::jsonb);
+
+-- name: PackageRetain :one
+SELECT hagane_package_retain(sqlc.arg(now)::timestamptz, sqlc.arg(round)::timestamptz, sqlc.arg(lim)::int)::bigint AS n;
+
+-- name: OrgPackageSettings :one
+SELECT hagane_org_package_settings(sqlc.arg(org)::uuid)::jsonb AS retention;
+
+-- name: SetOrgPackageSettings :one
+SELECT hagane_set_org_package_settings(sqlc.arg(org)::uuid, sqlc.narg(retention)::jsonb)::jsonb AS was;
+
+-- name: RegistryWindow :one
+SELECT coalesce(hagane_registry_window(sqlc.arg(now)::timestamptz), 'epoch')::timestamptz AS open_until;
+
+-- name: RegistryWindowSet :one
+SELECT coalesce(hagane_registry_window_set(sqlc.narg(until)::timestamptz, sqlc.arg(by)::text, sqlc.arg(now)::timestamptz), 'epoch')::timestamptz AS was;

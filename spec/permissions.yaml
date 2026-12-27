@@ -214,6 +214,12 @@ permissions:
   org.transfers.respond:
     resource: org
     description: See the repositories offered to the org, and accept or reject them.
+  org.packages.read:
+    resource: org
+    description: See the org's package settings, such as its repos' default retention rules.
+  org.packages.write:
+    resource: org
+    description: Set the org's package settings, such as its repos' default retention rules.
   org.graph.settings.read:
     resource: org
     description: See the org's code graph settings, such as its private Go modules.
@@ -507,6 +513,8 @@ scopes:
     permissions: [org.runners.write]
   org:graph:
     permissions: [org.graph.settings.read, org.graph.settings.write]
+  org:packages:
+    permissions: [org.packages.read, org.packages.write]
   org:issues:
     permissions: [org.issues.types.write, org.issues.fields.write]
   projects:read:
@@ -655,7 +663,7 @@ roles:
       permissions: [org.repos.create, org.teams.write, org.transfers.respond, org.members.write,
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
                     org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
-                    org.graph.settings.read, org.graph.settings.write, org.email.write, org.imports.read, org.imports.write,
+                    org.graph.settings.read, org.graph.settings.write, org.packages.read, org.packages.write, org.email.write, org.imports.read, org.imports.write,
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,

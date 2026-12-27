@@ -403,3 +403,117 @@ func TestPackageTags(t *testing.T) {
 	r, err = bob.SetPackageTagWithResponse(ctx, "acme", "widgets", "v6", nil, client.SetPackageTag{Digest: digestOf(old)})
 	want(t, "archived", r, err, 409)
 }
+
+// TestPackageRetention: with no rules nothing goes; an org's default and a
+// repo's own rules delete old untagged versions and old tags, but never an
+// immutable tag, the newest kept, a version an index needs, or anything
+// under a legal hold; each image's batch is audited.
+func TestPackageRetention(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	o := newOCI(t, h, 0)
+	alice, bob := o.as(fixture.TokenAlice), o.as(fixture.TokenBob)
+	name := ociW + "/api"
+	b := o.tok(fixture.TokenBob, pushTo(name))
+	old, fresh, kept := o.push(b, name, "", "old"), o.push(b, name, "", "fresh"), o.push(b, name, "v1", "kept")
+	plat := o.push(b, name, "", "a platform")
+	idx := indexOf(plat)
+	o.want("an index", o.send(b, "PUT", "/v2/"+name+"/manifests/release", mtIndex, idx), 201)
+	var agents []string
+	for i := 1; i <= 3; i++ {
+		agents = append(agents, o.push(b, name, "agent-"+fmt.Sprint(i), "agent "+fmt.Sprint(i)))
+	}
+	o.want("a tag no rule matches", o.send(b, "PUT", "/v2/"+name+"/manifests/keepme", mtImage, imageOf("{}", "fresh")), 201)
+	// Everything but fresh was pushed and tagged a month ago; agent-3 is the newest agent tag.
+	o.exec(`UPDATE package_manifests SET created_at = created_at - interval '30 days' WHERE digest <> $1`, digestOf(fresh))
+	o.exec(`UPDATE package_tags SET moved_at = moved_at - interval '30 days' - make_interval(secs => CASE tag WHEN 'agent-3' THEN 0 WHEN 'agent-2' THEN 1 ELSE 2 END)`)
+	retain := func() int64 {
+		t.Helper()
+		n, err := o.srv.RetainPackages(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := retain(); n != 0 {
+		t.Fatalf("no rules, yet %d went", n)
+	}
+
+	rules := client.PackageRetention{UntaggedDays: ptr(14), Tags: &[]client.PackageTagRule{{Pattern: "agent-*", OlderThanDays: 7, Keep: ptr(1)}, {Pattern: "v*", OlderThanDays: 1}}}
+	if r, err := bob.SetOrgPackageSettingsWithResponse(ctx, "acme", client.OrgPackageSettings{Retention: rules}); err != nil || r.StatusCode() != 403 {
+		t.Fatalf("a member sets the org's: %v %d", err, r.StatusCode())
+	}
+	bad := client.PackageRetention{Tags: &[]client.PackageTagRule{{Pattern: "a(b)", OlderThanDays: 1}}}
+	if r, err := alice.SetOrgPackageSettingsWithResponse(ctx, "acme", client.OrgPackageSettings{Retention: bad}); err != nil || r.StatusCode() != 400 {
+		t.Fatalf("a bad pattern: %v %d", err, r.StatusCode())
+	}
+	if r, err := alice.SetOrgPackageSettingsWithResponse(ctx, "acme", client.OrgPackageSettings{Retention: rules}); err != nil || r.StatusCode() != 200 ||
+		r.JSON200.Retention.UntaggedDays == nil || *r.JSON200.Retention.UntaggedDays != 14 {
+		t.Fatalf("the org's: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	// The repo opts out with rules of its own that delete nothing, and
+	// keeps v* tags immutable.
+	r, err := alice.SetPackageSettingsWithResponse(ctx, "acme", "widgets", nil, client.SetPackageSettings{ImmutableTags: []string{"v*"},
+		RetentionFrom: ptr(client.SetPackageSettingsRetentionFromRepo), Retention: &client.PackageRetention{}})
+	if err != nil || r.StatusCode() != 200 || r.JSON200.RetentionFrom != client.PackageSettingsRetentionFromRepo {
+		t.Fatalf("the repo's: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	if n := retain(); n != 0 {
+		t.Fatalf("the repo's own rules delete nothing, yet %d went", n)
+	}
+	// A hold keeps everything.
+	r, err = alice.SetPackageSettingsWithResponse(ctx, "acme", "widgets", nil, client.SetPackageSettings{ImmutableTags: []string{"v*"}})
+	if err != nil || r.StatusCode() != 200 || r.JSON200.RetentionFrom != client.PackageSettingsRetentionFromOrg || r.JSON200.Retention.UntaggedDays == nil || *r.JSON200.Retention.UntaggedDays != 14 {
+		t.Fatalf("the org's again: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	o.exec(`INSERT INTO legal_holds (enterprise_id, scope, org_id, repo_name, repo_ids, reason, created_by, created_at) SELECT enterprise_id, 'repo', org_id, name, ARRAY[id], 'x', $2, now() FROM repos WHERE id = $1`, fixture.RepoWidgets, fixture.Alice)
+	if n := retain(); n != 0 {
+		t.Fatalf("held, yet %d went", n)
+	}
+	o.exec(`UPDATE legal_holds SET released_at = now(), released_by = $1`, fixture.Alice)
+
+	// agent-1 and agent-2 go (agent-3 is the newest), then the untagged:
+	// old and what agent-1 and agent-2 named; fresh is too new, kept has
+	// v1, which is immutable, and the platform goes only with its index,
+	// which is tagged.
+	if n := retain(); n != 5 {
+		t.Fatalf("%d went, not 5", n)
+	}
+	for _, ref := range []string{"agent-1", "agent-2", digestOf(old), digestOf(agents[0]), digestOf(agents[1])} {
+		o.want("gone "+ref, o.send(b, "GET", "/v2/"+name+"/manifests/"+ref, "", ""), 404)
+	}
+	for _, ref := range []string{"agent-3", "keepme", "v1", "release", digestOf(fresh), digestOf(kept), digestOf(plat), digestOf(agents[2])} {
+		o.want("kept "+ref, o.send(b, "GET", "/v2/"+name+"/manifests/"+ref, "", ""), 200)
+	}
+	if n := o.n(`SELECT count(*) FROM audit_log WHERE event = 'package.expired' AND actor_kind = 'system' AND detail->>'count' = '3'
+		AND detail->'tags' = '["agent-1", "agent-2"]' AND detail->'package'->>'image' = 'api'`); n != 1 {
+		t.Errorf("%d audit records", n)
+	}
+	if n := retain(); n != 0 {
+		t.Fatalf("again, %d went", n)
+	}
+}
+
+// TestRegistryCollectionWindow: while the window is open pushes wait with
+// 503 and pulls go on.
+func TestRegistryCollectionWindow(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	o := newOCI(t, h, 0)
+	name := ociW + "/win"
+	b := o.tok(fixture.TokenBob, pushTo(name))
+	m := o.push(b, name, "v1", "before")
+	if err := o.srv.SetCollectionWindow(ctx, fixture.Now.Add(time.Hour), "test"); err != nil {
+		t.Fatal(err)
+	}
+	a := o.want("an upload", o.send(b, "POST", "/v2/"+name+"/blobs/uploads/", "", ""), 503)
+	if a.head.Get("Retry-After") == "" || !strings.Contains(a.body, "UNAVAILABLE") {
+		t.Fatalf("%v %s", a.head, a.body)
+	}
+	o.want("a manifest", o.send(b, "PUT", "/v2/"+name+"/manifests/v2", mtImage, m), 503)
+	o.want("a pull", o.send(b, "GET", "/v2/"+name+"/manifests/v1", "", ""), 200)
+	if err := o.srv.SetCollectionWindow(ctx, time.Time{}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	o.want("after", o.send(b, "PUT", "/v2/"+name+"/manifests/v2", mtImage, m), 201)
+}

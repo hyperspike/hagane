@@ -77,6 +77,8 @@ type RegistryOptions struct {
 type registry struct {
 	RegistryOptions
 	proxy *httputil.ReverseProxy
+	// collecting is the collection window, as last read (retention.go).
+	collecting collectionWindow
 }
 
 func newRegistry(s *Server, o RegistryOptions) *registry {
@@ -320,6 +322,11 @@ func (s *Server) serveRegistry(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
+	if kind != "" && (!read || kind == "uploads") {
+		if err := s.refuseWhileCollecting(w, r); err != nil {
+			return err
+		}
+	}
 	q := registryRequest{s: s, g: s.registry, w: w, r: r, n: n, ref: ref}
 	var ok bool
 	q.c, ok = s.registryCaller(r)

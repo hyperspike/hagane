@@ -1,0 +1,44 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgPackageSettings
+  summary: Get an org's package settings
+  description: The default retention rules of the org's repos that have none of their own. For the org's owners.
+  tags: [packages]
+  x-permission: org.packages.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgPackageSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgPackageSettings
+  summary: Set an org's package settings
+  description: |
+    Sets the default retention rules (`PackageRetention`) of the org's repos
+    that have none of their own; `{}` removes them. They apply to what's
+    there already, at the worker's next round.
+  tags: [packages]
+  x-permission: org.packages.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.package.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/OrgPackageSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgPackageSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

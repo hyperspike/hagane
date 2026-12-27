@@ -40,3 +40,26 @@ export function checkPackageTag(tag: string): string {
 
 /** Patterns from a text field: one a line, or between commas. */
 export const patternsIn = (text: string): string[] => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+
+/** A retention rule for tags, as the API has it. */
+export type TagRule = { pattern: string; older_than_days: number; keep: number };
+
+/** Tag rules as text: one a line, "pattern days [keep]". */
+export const tagRulesText = (rules: readonly TagRule[] | undefined): string =>
+  (rules ?? []).map((r) => `${r.pattern} ${r.older_than_days}${r.keep ? ` ${r.keep}` : ""}`).join("\n");
+
+/** Reads tag rules from text, or says what's wrong with a line. */
+export function parseTagRules(text: string): { rules: TagRule[]; error: string } {
+  const rules: TagRule[] = [];
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  for (const [i, line] of lines.entries()) {
+    const [pattern, days, keep, ...more] = line.split(/\s+/);
+    const n = Number(days), k = keep === undefined ? 0 : Number(keep);
+    if (!pattern || !/^[A-Za-z0-9._*?-]{1,128}$/.test(pattern)) return { rules, error: `Line ${i + 1}: the pattern has letters, digits, . _ - * and ? only.` };
+    if (!Number.isInteger(n) || n < 1 || n > 3650) return { rules, error: `Line ${i + 1}: after the pattern, the days a tag is kept: 1 to 3650.` };
+    if (!Number.isInteger(k) || k < 0 || k > 1000 || more.length) return { rules, error: `Line ${i + 1}: last, how many of the newest to keep anyway: 0 to 1000.` };
+    rules.push({ pattern, older_than_days: n, keep: k });
+  }
+  if (rules.length > 10) return { rules, error: "At most 10 rules." };
+  return { rules, error: "" };
+}

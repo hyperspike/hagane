@@ -184,6 +184,13 @@ A layer isn't in a repo until `package_blobs` has it, whatever distribution says
 
 Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't help the bill without it.
 
+*As built (R3):*
+- **Off by default** (Dan, 2026-12-27). A repo's rules are its own (`package_settings.retention`) or, when it has none, its org's default (`org_package_settings`, `org.packages.write`). With neither, nothing goes. A repo can opt out of its org's with rules of its own that delete nothing (`{}`).
+- **The rules.** `untagged_days` deletes versions without a tag pushed that long ago. "Versions" means what the API lists: not an index's platforms, nor what refers to another version that's here. Those go with their version, as a deletion takes them, unless they have tags of their own. Up to 10 tag rules (`pattern`, `older_than_days`, `keep`) delete an image's tags matching the pattern that were set that long ago, but its `keep` newest matching ones. An immutable tag never goes. The version a deleted tag named is then untagged, and goes by `untagged_days` in the same round if it's old enough.
+- **The worker** (`RunPackageRetention`, hourly in `hagane serve`; `RetainPackages` for tests) calls `hagane_package_retain` with 50 repos at a time until each repo with rules has been looked at once. A round is marked with its start, so a repo isn't looked at twice. It skips repos that are archived, importing, deleted or under a legal hold, each enterprise under its hold lock as chat's expiry does. A deletion is R2's own (`hagane_package_remove`, which the API's deletion now calls after its permission check), so garbage, freed layers and the hour's grace are the same. Each image's batch is one `package.expired` audit record by `hagane` (`system`, operation `retention`) with the tags, the count, the first 100 digests and the rules. Webhooks aren't told.
+- **The collection window** is `registry_window`, one row, set by `hagane registry-window open [duration] | close | status` (2 hours by default, 24 at most, so a forgotten window closes by itself). While it's open, every replica's door refuses pushes (uploads and manifest writes, not pulls) with 503 `UNAVAILABLE` and a `Retry-After`. Each replica reads the row at most every 5 seconds. The operator then runs distribution's `garbage-collect` (docs/guides/registry.md).
+- **Checked** with the real binary in the tests, distribution v3.1.5 on a directory: a month-old untagged image and two of three old `agent-*` tags gone, with what they named; an immutable tag, the newest agent tag, a tagged index's platform and a new image kept; nothing gone with no rules, with the repo's empty rules over the org's, or under a hold. A push refused in the window, and a pull let through. **Not checked:** many repos, and S3.
+
 ## 9. Running it
 
 - distribution **v3.1.5 or later**: that release fixed several security problems. Its debug port off, and reachable only from the door.
@@ -198,7 +205,7 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 | **R0** | A spike: distribution behind a stub that rewrites names | **Done**, [results](../spikes/registry/README.md) | |
 | **R1** | **Built** (00122). Permissions, tokens, the door, Postgres records, quota, audit and events, `packages:` in workflows. Agents can't push yet | A job pushes an image; a kubelet pulls it; a rename keeps it; a revoked token stops at the next request | R0; the LFS credential code split so both use it |
 | **R2** | **Built** (00126). Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
-| **R3** | Retention rules, the collection window | Old untagged images go by themselves | R2 |
+| **R3** | **Built** (00228). Retention rules, the collection window | Old untagged images go by themselves | R2 |
 | **R4** | Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
 | **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
 
