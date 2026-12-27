@@ -53,6 +53,6 @@ async function raise() {
       <button type="submit" class="btn btn-small btn-primary" :disabled="busy">Raise</button>
       <button type="button" class="btn btn-small" @click="open = false">Cancel</button>
     </form>
-    <span v-if="error" class="danger" role="alert">{{ error }}</span>
+    <span v-if="error" class="text-danger" role="alert">{{ error }}</span>
   </span>
 </template>

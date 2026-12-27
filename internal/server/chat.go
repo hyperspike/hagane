@@ -567,7 +567,11 @@ func (s *Server) GetOrganizationChat(ctx context.Context, req api.GetOrganizatio
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return api.GetOrganizationChat200JSONResponse{Enabled: on, OutsideCollaboratorsDirect: &outside}, nil
+	private, err := q(ctx).ChatOrgPrivateTasks(ctx, a.OrgID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return api.GetOrganizationChat200JSONResponse{Enabled: on, OutsideCollaboratorsDirect: &outside, PrivateChannelTasks: &private}, nil
 }
 
 func (s *Server) UpdateOrganizationChat(ctx context.Context, req api.UpdateOrganizationChatRequestObject) (api.UpdateOrganizationChatResponseObject, error) {
@@ -590,11 +594,24 @@ func (s *Server) UpdateOrganizationChat(ctx context.Context, req api.UpdateOrgan
 		}
 		st.detail["outside_collaborators_direct"], st.detail["outside_was"] = *o, was
 	}
+	// CH5: whether its private channels start agent tasks.
+	if o := req.Body.PrivateChannelTasks; o != nil {
+		was, err := q(ctx).SetOrgChatPrivateTasks(ctx, db.SetOrgChatPrivateTasksParams{OrgID: a.OrgID, Allowed: *o})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		st.detail["private_channel_tasks"], st.detail["private_tasks_was"] = *o, was
+	}
 	outside, err := q(ctx).ChatOrgOutsideDirect(ctx, a.OrgID)
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return api.UpdateOrganizationChat200JSONResponse{Enabled: req.Body.Enabled, OutsideCollaboratorsDirect: &outside}, nil
+	private, err := q(ctx).ChatOrgPrivateTasks(ctx, a.OrgID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	return api.UpdateOrganizationChat200JSONResponse{Enabled: req.Body.Enabled, OutsideCollaboratorsDirect: &outside,
+		PrivateChannelTasks: &private}, nil
 }
 
 // --- your settings ---

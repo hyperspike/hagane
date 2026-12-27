@@ -319,7 +319,7 @@ Already there from CH1: agents post in issue threads with their own token, chat 
 
 ### Built (2026-12-27)
 
-All three slices, on branch chat-agents: 00215 (task threads, a new conversation kind `task` for a task without an issue, a task's token kept to its thread, `steers`), 00219 (notices; mentions start tasks in the post request, the message's `agent_task` naming it) and 00220 (budget notices with `budget` and `can_raise`; the SPA's raise control calls setAgentBudgets or updateAgent). Left as they were: edits never start tasks, as comment edits don't; a notice tells nobody's inbox. A channel task's prompt carries the channel's messages into the task, which its repo's task readers see: who mentions the agent in a private channel shares those messages with them.
+All three slices, on branch chat-agents: 00215 (task threads, a new conversation kind `task` for a task without an issue, a task's token kept to its thread, `steers`), 00219 (notices; mentions start tasks in the post request, the message's `agent_task` naming it) and 00220 (budget notices with `budget` and `can_raise`; the SPA's raise control calls setAgentBudgets or updateAgent). Left as they were: edits never start tasks, as comment edits don't; a notice tells nobody's inbox. A channel task's prompt carries the channel's messages into the task, which its repo's task readers see. Dan (2026-12-27): an org setting, `private_channel_tasks` on the org's chat settings, on by default; off, naming an agent in a private channel gets a notice saying why instead of a task.
 
 ### Decided (Dan, 2026-12-27)
 

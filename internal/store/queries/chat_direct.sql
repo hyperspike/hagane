@@ -66,3 +66,9 @@ SELECT chat_outside_direct FROM orgs WHERE id = sqlc.arg(org)::uuid;
 
 -- name: SetOrgChatOutsideDirect :one
 SELECT hagane_set_org_chat_outside_direct(sqlc.arg(org_id)::uuid, sqlc.arg(allowed)::boolean)::boolean AS was;
+
+-- name: ChatOrgPrivateTasks :one
+SELECT chat_private_channel_tasks FROM orgs WHERE id = sqlc.arg(org)::uuid;
+
+-- name: SetOrgChatPrivateTasks :one
+SELECT hagane_set_org_chat_private_tasks(sqlc.arg(org_id)::uuid, sqlc.arg(allowed)::boolean)::boolean AS was;

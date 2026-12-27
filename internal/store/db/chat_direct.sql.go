@@ -285,6 +285,17 @@ func (q *Queries) ChatOrgOutsideDirect(ctx context.Context, org uuid.UUID) (bool
 	return chat_outside_direct, err
 }
 
+const chatOrgPrivateTasks = `-- name: ChatOrgPrivateTasks :one
+SELECT chat_private_channel_tasks FROM orgs WHERE id = $1::uuid
+`
+
+func (q *Queries) ChatOrgPrivateTasks(ctx context.Context, org uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, chatOrgPrivateTasks, org)
+	var chat_private_channel_tasks bool
+	err := row.Scan(&chat_private_channel_tasks)
+	return chat_private_channel_tasks, err
+}
+
 const chatStartDirect = `-- name: ChatStartDirect :one
 
 SELECT d.id::uuid AS id, d.existing::boolean AS existing
@@ -350,6 +361,22 @@ type SetOrgChatOutsideDirectParams struct {
 
 func (q *Queries) SetOrgChatOutsideDirect(ctx context.Context, arg SetOrgChatOutsideDirectParams) (bool, error) {
 	row := q.db.QueryRow(ctx, setOrgChatOutsideDirect, arg.OrgID, arg.Allowed)
+	var was bool
+	err := row.Scan(&was)
+	return was, err
+}
+
+const setOrgChatPrivateTasks = `-- name: SetOrgChatPrivateTasks :one
+SELECT hagane_set_org_chat_private_tasks($1::uuid, $2::boolean)::boolean AS was
+`
+
+type SetOrgChatPrivateTasksParams struct {
+	OrgID   uuid.UUID
+	Allowed bool
+}
+
+func (q *Queries) SetOrgChatPrivateTasks(ctx context.Context, arg SetOrgChatPrivateTasksParams) (bool, error) {
+	row := q.db.QueryRow(ctx, setOrgChatPrivateTasks, arg.OrgID, arg.Allowed)
 	var was bool
 	err := row.Scan(&was)
 	return was, err

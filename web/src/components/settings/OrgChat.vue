@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Org settings › General: whether the org has chat. On by default; off
+// Org settings › General: whether the org has chat, and what of it. On by default; off
 // hides its threads and stops new messages, and deletes nothing.
 import { ref } from "vue";
 import { api } from "@/api/client";
@@ -11,12 +11,14 @@ const props = defineProps<{ org: string }>();
 const params = () => ({ params: { path: { org: props.org } } });
 const on = ref(true);
 const outside = ref(false);
+const privateTasks = ref(true);
 const saved = useLoad(
   () => props.org,
   async () => {
     const s = await call(api.GET("/orgs/{org}/chat", params()));
     on.value = s.enabled;
     outside.value = !!s.outside_collaborators_direct;
+    privateTasks.value = s.private_channel_tasks !== false;
     return s;
   },
 );
@@ -24,7 +26,7 @@ const form = ref({ busy: false, error: "", done: false });
 async function save() {
   form.value = { busy: true, error: "", done: false };
   try {
-    saved.data = await call(api.PUT("/orgs/{org}/chat", { ...params(), body: { enabled: on.value, outside_collaborators_direct: outside.value } }));
+    saved.data = await call(api.PUT("/orgs/{org}/chat", { ...params(), body: { enabled: on.value, outside_collaborators_direct: outside.value, private_channel_tasks: privateTasks.value } }));
     form.value.done = true;
   } catch (e) {
     form.value.error = failure(e);
@@ -53,8 +55,16 @@ async function save() {
             ></span
           >
         </label>
+        <label class="choice">
+          <input v-model="privateTasks" type="checkbox" />
+          <span
+            >Agents may be asked in private channels<span class="help small secondary"
+              >Naming an agent in a private channel starts a task on its repository, with the channel's last messages as its prompt: whoever reads the repository's agent tasks reads them, in the channel or not.</span
+            ></span
+          >
+        </label>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary" :disabled="on === saved.data.enabled && outside === !!saved.data.outside_collaborators_direct">Save</button>
+          <button type="submit" class="btn btn-primary" :disabled="on === saved.data.enabled && outside === !!saved.data.outside_collaborators_direct && privateTasks === (saved.data.private_channel_tasks !== false)">Save</button>
           <span v-if="form.done" class="small text-success" role="status">Saved.</span>
         </div>
         <p v-if="form.error" class="text-danger" role="alert">{{ form.error }}</p>

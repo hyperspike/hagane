@@ -26520,6 +26520,14 @@ components:
             Whether collaborators on the org's repos who aren't in the org may
             take part in direct conversations. Off by default. Left out of an
             update, it stays as it is.
+        private_channel_tasks:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+          description: |
+            Whether naming an agent in a private channel starts a task. On by
+            default. The task's prompt is the channel's last messages, and
+            whoever reads the repository's agent tasks reads it, in the
+            channel or not. Left out of an update, it stays as it is.
     OrgChatRetention:
       type: object
       description: |

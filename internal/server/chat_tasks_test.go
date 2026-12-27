@@ -190,6 +190,33 @@ func TestChatMentionTasks(t *testing.T) {
 		t.Errorf("bob, who manages ops, edits a notice: %d", r.StatusCode())
 	}
 
+	// A private channel, once its org says they don't start tasks: a
+	// notice, and no task.
+	hush, err := bob.CreateOrgChannelWithResponse(ctx, "acme", client.CreateChannel{Name: "hush", Private: ptr(true), Repository: ptr("widgets")})
+	want(t, "hush", hush, err, 201)
+	oc, err := alice.UpdateOrganizationChatWithResponse(ctx, "acme", client.OrgChatSettings{Enabled: true, PrivateChannelTasks: ptr(false)})
+	want(t, "private channel tasks off", oc, err, 200)
+	if !oc.JSON200.Enabled || deref(oc.JSON200.PrivateChannelTasks) {
+		t.Fatalf("the org's chat: %+v", oc.JSON200)
+	}
+	if x := post(bob, hush.JSON201.Id, "@agent-bob rotate the keys"); x.AgentTask != nil {
+		t.Errorf("a task from a private channel with them off")
+	}
+	hm, err := bob.ListConversationMessagesWithResponse(ctx, hush.JSON201.Id, nil)
+	want(t, "hush messages", hm, err, 200)
+	told := false
+	for _, x := range hm.JSON200.Items {
+		told = told || (deref(x.Notice) && strings.Contains(x.Body, "private channels"))
+	}
+	if !told {
+		t.Errorf("no notice in the private channel")
+	}
+	oc, err = alice.UpdateOrganizationChatWithResponse(ctx, "acme", client.OrgChatSettings{Enabled: true, PrivateChannelTasks: ptr(true)})
+	want(t, "private channel tasks on", oc, err, 200)
+	if x := post(bob, hush.JSON201.Id, "@agent-bob rotate the keys, please"); x.AgentTask == nil {
+		t.Errorf("no task from a private channel with them on")
+	}
+
 	// With one: on its repo, the channel's messages the prompt, in a
 	// thread of its own.
 	builds, err := bob.CreateOrgChannelWithResponse(ctx, "acme", client.CreateChannel{Name: "builds", Repository: ptr("widgets")})

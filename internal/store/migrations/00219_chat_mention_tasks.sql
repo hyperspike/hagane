@@ -11,6 +11,13 @@ ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_notice CHECK (NOT notice 
 
 CREATE INDEX agent_tasks_source ON agent_tasks (source_id) WHERE source_id IS NOT NULL;
 
+-- Whether naming an agent in one of the org's private channels starts a
+-- task: on by default. The task's prompt carries the channel's messages,
+-- and whoever reads the repo's tasks reads it, members of the channel or
+-- not; an org that wants its private channels kept to their members turns
+-- it off.
+ALTER TABLE orgs ADD COLUMN chat_private_channel_tasks boolean NOT NULL DEFAULT true;
+
 -- +goose StatementBegin
 -- Writes notice body_ in conversation c, for this schema's own functions.
 CREATE FUNCTION hagane_chat_notice(c uuid, body_ text, at timestamptz) RETURNS uuid
@@ -121,6 +128,11 @@ BEGIN
       || 'Whoever manages the channel can set one.', at);
     RETURN;
   END IF;
+  IF v.kind = 'channel' AND v.private AND NOT (SELECT o.chat_private_channel_tasks FROM orgs o WHERE o.id = v.org_id) THEN
+    notice_id := hagane_chat_notice(v.id, ag.login || ' wasn''t asked to do anything: this org doesn''t start agent tasks from private channels, '
+      || 'whose messages a task would show to everyone who reads the repository''s tasks.', at);
+    RETURN;
+  END IF;
   SELECT * INTO r FROM repos WHERE id = v.repo_id AND deleted_at IS NULL;
   IF r.id IS NULL OR r.archived OR NOT coalesce('repo.agenttasks.write' = ANY(hagane_request_repo_perms(r.id)), false)
     OR hagane_agent_task_agent(ag, r) <> '' THEN
@@ -163,6 +175,23 @@ BEGIN
                              'repo_id', r.id, 'conversation', v.id, 'message', mid, 'max_cost', hagane_agent_task_default_cost()));
 END $$;
 
+-- Sets whether org oid's private channels start agent tasks, for its
+-- owners (org.channels.admin). Returns what it was.
+CREATE FUNCTION hagane_set_org_chat_private_tasks(oid uuid, allowed boolean) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE was boolean;
+BEGIN
+  IF hagane_current_principal() IS NULL OR NOT 'org.channels.admin' = ANY(hagane_request_org_perms(oid)) THEN
+    RAISE EXCEPTION 'only org.channels.admin says whether private channels start agent tasks' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT chat_private_channel_tasks INTO was FROM orgs WHERE id = oid AND deleted_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no such org' USING ERRCODE = 'no_data_found';
+  END IF;
+  UPDATE orgs SET chat_private_channel_tasks = allowed WHERE id = oid;
+  RETURN was;
+END $$;
+
 -- The tasks messages mids started, for a request that reads them.
 CREATE FUNCTION hagane_chat_message_tasks(mids uuid[]) RETURNS TABLE (message_id uuid, number bigint, repository text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -173,10 +202,12 @@ $$;
 -- +goose StatementEnd
 
 REVOKE ALL ON FUNCTION hagane_chat_notice(uuid, text, timestamptz), hagane_chat_mention_task(uuid, text[], timestamptz),
-  hagane_chat_message_tasks(uuid[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION hagane_chat_mention_task(uuid, text[], timestamptz), hagane_chat_message_tasks(uuid[]) TO hagane_app;
+  hagane_chat_message_tasks(uuid[]), hagane_set_org_chat_private_tasks(uuid, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hagane_chat_mention_task(uuid, text[], timestamptz), hagane_chat_message_tasks(uuid[]),
+  hagane_set_org_chat_private_tasks(uuid, boolean) TO hagane_app;
 
 -- +goose Down
+DROP FUNCTION hagane_set_org_chat_private_tasks(uuid, boolean);
 DROP FUNCTION hagane_chat_message_tasks(uuid[]);
 DROP FUNCTION hagane_chat_mention_task(uuid, text[], timestamptz);
 
@@ -229,6 +260,7 @@ $$;
 -- +goose StatementEnd
 
 DROP FUNCTION hagane_chat_notice(uuid, text, timestamptz);
+ALTER TABLE orgs DROP COLUMN chat_private_channel_tasks;
 DROP INDEX agent_tasks_source;
 DELETE FROM chat_messages WHERE notice;
 ALTER TABLE chat_messages DROP CONSTRAINT chat_messages_notice;

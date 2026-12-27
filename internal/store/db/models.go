@@ -1401,6 +1401,7 @@ type Org struct {
 	ChatOutsideDirect        bool
 	ChatRetentionChannelDays *int32
 	ChatRetentionThreadDays  *int32
+	ChatPrivateChannelTasks  bool
 }
 
 type OrgFreeze struct {

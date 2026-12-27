@@ -11519,6 +11519,12 @@ type OrgChatSettings struct {
 	// take part in direct conversations. Off by default. Left out of an
 	// update, it stays as it is.
 	OutsideCollaboratorsDirect *bool `json:"outside_collaborators_direct,omitempty"`
+
+	// PrivateChannelTasks Whether naming an agent in a private channel starts a task. On by
+	// default. The task's prompt is the channel's last messages, and
+	// whoever reads the repository's agent tasks reads it, in the
+	// channel or not. Left out of an update, it stays as it is.
+	PrivateChannelTasks *bool `json:"private_channel_tasks,omitempty"`
 }
 
 // OrgEmailSettings defines model for OrgEmailSettings.

@@ -14054,6 +14054,13 @@ export interface components {
              *     update, it stays as it is.
              */
             outside_collaborators_direct?: boolean;
+            /**
+             * @description Whether naming an agent in a private channel starts a task. On by
+             *     default. The task's prompt is the channel's last messages, and
+             *     whoever reads the repository's agent tasks reads it, in the
+             *     channel or not. Left out of an update, it stays as it is.
+             */
+            private_channel_tasks?: boolean;
         };
         /**
          * @description How long an org keeps its chat messages, separately for its channels
