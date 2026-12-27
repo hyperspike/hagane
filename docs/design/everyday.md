@@ -50,8 +50,8 @@ Chosen here, open to change:
 | D5 | Org labels, issue transfer | 00249–00250 |
 | D6 | Follows, release notifications, download counts | 00251 |
 | D7 | Notebooks, contributor and commit graphs | 00252 |
-| D8 | Wiki | 00253–00254 |
-| D9 | Pull and push mirrors | 00255–00256 |
+| D8 | Wiki | 00253 |
+| D9 | Pull and push mirrors | 00255 |
 | D10 | Iterations, time tracking | 00257–00258 |
 | D11 | Autolinks, Slack incoming webhooks | 00259 |
 | D12 | Slack app, Jira development panel | 00260–00261 |
@@ -152,3 +152,23 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Importers don't carry wikis yet.
   - Forks get no wiki.
   - A repo's deploy keys reach its wiki too.
+
+## As built (D9, 00255)
+
+- **`repo_mirrors`** has one row per mirror: at most one pull mirror and up to ten push mirrors per repo.
+  - The repo's admins (`repo.settings.write`) list, add, change, run and remove them.
+  - The secret is sealed and bound to its row, and is never returned (`has_secret`).
+- **Remotes.**
+  - A remote is https://, or SSH (`ssh://` or `user@host:path`) with `known_hosts`, as gitdb requires. Credentials can't go in the URL.
+  - Hagane resolves the host and refuses private addresses, which tests allow via `ImportOptions.Insecure`. gitdb dials the remote itself.
+- **The worker** (`RunMirrors`, every minute; `Mirrors` runs once) claims due mirrors by lease through SECURITY DEFINER functions.
+  - It opens the secret and lends it to gitdb's secret store for the run only (the importers' handoff, `HAGANE_IMPORT_SECRETS`).
+  - It calls `FetchMirror` or `PushMirror` as Hagane, then records `ok`, `partial` (refs refused, listed) or `failed`.
+  - Failures back off from 10 minutes, doubling, up to a day.
+  - Push mirrors are due again on each push (`hagane_mirror_pushed` from the push consumer), and otherwise hourly.
+  - `syncRepoMirror` makes a mirror due now.
+- **A pull mirror is read-only.** authz refuses every write to it unless Hagane makes the write as itself, so both the API's writes and git pushes are refused. This was tried against a real gitdb in TestGitdbAsksHagane.
+- **Left out.**
+  - Readers aren't yet shown "mirrored from" (`hagane_mirrored_from` exists but isn't served).
+  - Mirrors were tried only against the fake git and a real gitdb's refusal, never against a real remote.
+  - Wikis aren't mirrored.

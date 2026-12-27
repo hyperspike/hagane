@@ -230,6 +230,20 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		return &authzv1.CheckResponse{Allow: false, Reason: "your account is frozen here: see your security page",
 			Ttl: durationpb.New(p.opt.TTL)}, nil
 	}
+	// A pull mirror (00255) takes refs only from its remote, which Hagane
+	// fetches as itself (allowed above): nobody writes it, through
+	// Hagane's API or over git.
+	if op := req.GetOp(); op != authzv1.Op_OP_READ && !wiki && from.RepoFound {
+		pull, err := p.q.GitdbPullMirror(ctx, req.GetRepositoryId())
+		if err != nil {
+			slog.Error("authz: a pull mirror", "err", err)
+			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		}
+		if pull {
+			return &authzv1.CheckResponse{Allow: false, Reason: "this repository is a pull mirror: it takes changes only from its remote",
+				Ttl: durationpb.New(p.opt.TTL)}, nil
+		}
+	}
 	row := db.GitdbCheckRow{Known: from.Known, Kind: from.Kind, DefaultBranch: from.DefaultBranch, RepoFound: from.RepoFound, Perms: from.Perms}
 	if wiki {
 		row.DefaultBranch = WikiBranch

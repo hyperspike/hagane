@@ -915,6 +915,24 @@ func (e CreatePullReviewCommentSide) Valid() bool {
 	}
 }
 
+// Defines values for CreateRepoMirrorDirection.
+const (
+	CreateMirrorPull CreateRepoMirrorDirection = "pull"
+	CreateMirrorPush CreateRepoMirrorDirection = "push"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoMirrorDirection enum.
+func (e CreateRepoMirrorDirection) Valid() bool {
+	switch e {
+	case CreateMirrorPull:
+		return true
+	case CreateMirrorPush:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepositoryObjectFormat.
 const (
 	CreateRepositoryObjectFormatSha1   CreateRepositoryObjectFormat = "sha1"
@@ -2808,6 +2826,45 @@ func (e ReactionContent) Valid() bool {
 	case ReactionPlusOne:
 		return true
 	case ReactionRocket:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoMirrorDirection.
+const (
+	MirrorPull RepoMirrorDirection = "pull"
+	MirrorPush RepoMirrorDirection = "push"
+)
+
+// Valid indicates whether the value is a known member of the RepoMirrorDirection enum.
+func (e RepoMirrorDirection) Valid() bool {
+	switch e {
+	case MirrorPull:
+		return true
+	case MirrorPush:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoMirrorLastStatus.
+const (
+	MirrorFailed  RepoMirrorLastStatus = "failed"
+	MirrorOk      RepoMirrorLastStatus = "ok"
+	MirrorPartial RepoMirrorLastStatus = "partial"
+)
+
+// Valid indicates whether the value is a known member of the RepoMirrorLastStatus enum.
+func (e RepoMirrorLastStatus) Valid() bool {
+	switch e {
+	case MirrorFailed:
+		return true
+	case MirrorOk:
+		return true
+	case MirrorPartial:
 		return true
 	default:
 		return false
@@ -8411,6 +8468,28 @@ type CreateRelease struct {
 	Title  *string `json:"title,omitempty"`
 }
 
+// CreateRepoMirror defines model for CreateRepoMirror.
+type CreateRepoMirror struct {
+	Direction    CreateRepoMirrorDirection `json:"direction"`
+	EverySeconds *int                      `json:"every_seconds,omitempty"`
+
+	// KnownHosts The SSH host keys, as known_hosts lines; required for ssh.
+	KnownHosts *[]string `json:"known_hosts,omitempty"`
+
+	// Prune Deletes the other side's branches this side lacks; true by default.
+	Prune *bool `json:"prune,omitempty"`
+
+	// Secret A token or password, or an unencrypted SSH private key.
+	Secret *string `json:"secret,omitempty"`
+	Url    string  `json:"url"`
+
+	// Username HTTP Basic's user, or the SSH user; x-access-token for a GitHub token.
+	Username *string `json:"username,omitempty"`
+}
+
+// CreateRepoMirrorDirection defines model for CreateRepoMirror.Direction.
+type CreateRepoMirrorDirection string
+
 // CreateRepository defines model for CreateRepository.
 type CreateRepository struct {
 	AutoInit      *bool   `json:"auto_init,omitempty"`
@@ -13715,6 +13794,44 @@ type RenderedFile struct {
 	Path string `json:"path"`
 }
 
+// RepoMirror defines model for RepoMirror.
+type RepoMirror struct {
+	CreatedAt    time.Time           `json:"created_at"`
+	Direction    RepoMirrorDirection `json:"direction"`
+	Enabled      bool                `json:"enabled"`
+	EverySeconds int                 `json:"every_seconds"`
+
+	// Failures Runs failed in a row; each waits longer, up to a day.
+	Failures   int                `json:"failures"`
+	HasSecret  bool               `json:"has_secret"`
+	Id         openapi_types.UUID `json:"id"`
+	KnownHosts []string           `json:"known_hosts"`
+	LastAt     *time.Time         `json:"last_at,omitempty"`
+
+	// LastError What went wrong last, or the refs refused.
+	LastError  string                `json:"last_error"`
+	LastStatus *RepoMirrorLastStatus `json:"last_status,omitempty"`
+
+	// NextAt When it's next due.
+	NextAt time.Time `json:"next_at"`
+
+	// Prune Deletes the other side's branches that this side doesn't have.
+	Prune    bool   `json:"prune"`
+	Url      string `json:"url"`
+	Username string `json:"username"`
+}
+
+// RepoMirrorDirection defines model for RepoMirror.Direction.
+type RepoMirrorDirection string
+
+// RepoMirrorLastStatus defines model for RepoMirror.LastStatus.
+type RepoMirrorLastStatus string
+
+// RepoMirrorList defines model for RepoMirrorList.
+type RepoMirrorList struct {
+	Items []RepoMirror `json:"items"`
+}
+
 // RepoStar defines model for RepoStar.
 type RepoStar struct {
 	// Count How many users have.
@@ -15988,6 +16105,18 @@ type UpdateRelease struct {
 	Tag    *string `json:"tag,omitempty"`
 	Target *string `json:"target,omitempty"`
 	Title  *string `json:"title,omitempty"`
+}
+
+// UpdateRepoMirror defines model for UpdateRepoMirror.
+type UpdateRepoMirror struct {
+	Enabled      *bool     `json:"enabled,omitempty"`
+	EverySeconds *int      `json:"every_seconds,omitempty"`
+	KnownHosts   *[]string `json:"known_hosts,omitempty"`
+	Prune        *bool     `json:"prune,omitempty"`
+
+	// Secret A new secret; empty removes it.
+	Secret   *string `json:"secret,omitempty"`
+	Username *string `json:"username,omitempty"`
 }
 
 // UpdateRepository A partial update. Fields are pointers in Go (x-go-type-skip-optional-pointer:
@@ -19898,6 +20027,12 @@ type CreateMilestoneJSONRequestBody = CreateMilestone
 
 // UpdateMilestoneJSONRequestBody defines body for UpdateMilestone for application/json ContentType.
 type UpdateMilestoneJSONRequestBody = UpdateMilestone
+
+// CreateRepoMirrorJSONRequestBody defines body for CreateRepoMirror for application/json ContentType.
+type CreateRepoMirrorJSONRequestBody = CreateRepoMirror
+
+// UpdateRepoMirrorJSONRequestBody defines body for UpdateRepoMirror for application/json ContentType.
+type UpdateRepoMirrorJSONRequestBody = UpdateRepoMirror
 
 // SetPackageSettingsJSONRequestBody defines body for SetPackageSettings for application/json ContentType.
 type SetPackageSettingsJSONRequestBody = SetPackageSettings
@@ -26788,6 +26923,71 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 	UpdateMilestone(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoMirrors List the repository's mirrors
+	//
+	// Its pull mirror, if it has one, then its push mirrors. Secrets are never shown, only whether there is one.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/mirrors (the `ListRepoMirrors` operationId).
+	ListRepoMirrors(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoMirrorWithBody Mirror the repository from or to a remote
+	//
+	// pull: the repository is fetched from url every every_seconds (8 hours
+	// by default, at least 10 minutes) and on demand, and nobody pushes to
+	// it; at most one. push: the repository is pushed to url after each push
+	// to it and every every_seconds; up to 10. url is https://, or an SSH
+	// remote with known_hosts; its host must be a public address unless the
+	// operator allows private ones. The secret (a token, or an SSH private
+	// key) is sealed, and lent to gitdb only for each run.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+	CreateRepoMirrorWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoMirror Mirror the repository from or to a remote
+	//
+	// pull: the repository is fetched from url every every_seconds (8 hours
+	// by default, at least 10 minutes) and on demand, and nobody pushes to
+	// it; at most one. push: the repository is pushed to url after each push
+	// to it and every every_seconds; up to 10. url is https://, or an SSH
+	// remote with known_hosts; its host must be a public address unless the
+	// operator allows private ones. The secret (a token, or an SSH private
+	// key) is sealed, and lent to gitdb only for each run.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+	CreateRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoMirror Stop mirroring
+	//
+	// A pull mirror's repository keeps what it has, and can be pushed to again.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/mirrors/{id} (the `DeleteRepoMirror` operationId).
+	DeleteRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoMirrorWithBody Change a mirror
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+	UpdateRepoMirrorWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoMirror Change a mirror
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+	UpdateRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, body UpdateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SyncRepoMirror Fetch or push a mirror now
+	//
+	// Makes it due now; the mirror worker runs it within a minute.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/mirrors/{id}/sync (the `SyncRepoMirror` operationId).
+	SyncRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoEmergencyOverrides List the emergency overrides active on a repo
 	//
@@ -42652,6 +42852,141 @@ func (c *Client) UpdateMilestoneWithBody(ctx context.Context, owner OwnerParam, 
 // Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 func (c *Client) UpdateMilestone(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMilestoneRequest(c.Server, owner, repo, milestoneId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoMirrors List the repository's mirrors
+//
+// Its pull mirror, if it has one, then its push mirrors. Secrets are never shown, only whether there is one.
+//
+// Corresponds with GET /repos/{owner}/{repo}/mirrors (the `ListRepoMirrors` operationId).
+func (c *Client) ListRepoMirrors(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoMirrorsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoMirrorWithBody Mirror the repository from or to a remote
+//
+// pull: the repository is fetched from url every every_seconds (8 hours
+// by default, at least 10 minutes) and on demand, and nobody pushes to
+// it; at most one. push: the repository is pushed to url after each push
+// to it and every every_seconds; up to 10. url is https://, or an SSH
+// remote with known_hosts; its host must be a public address unless the
+// operator allows private ones. The secret (a token, or an SSH private
+// key) is sealed, and lent to gitdb only for each run.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+func (c *Client) CreateRepoMirrorWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoMirrorRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoMirror Mirror the repository from or to a remote
+//
+// pull: the repository is fetched from url every every_seconds (8 hours
+// by default, at least 10 minutes) and on demand, and nobody pushes to
+// it; at most one. push: the repository is pushed to url after each push
+// to it and every every_seconds; up to 10. url is https://, or an SSH
+// remote with known_hosts; its host must be a public address unless the
+// operator allows private ones. The secret (a token, or an SSH private
+// key) is sealed, and lent to gitdb only for each run.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+func (c *Client) CreateRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoMirrorRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoMirror Stop mirroring
+//
+// A pull mirror's repository keeps what it has, and can be pushed to again.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/mirrors/{id} (the `DeleteRepoMirror` operationId).
+func (c *Client) DeleteRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoMirrorRequest(c.Server, owner, repo, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoMirrorWithBody Change a mirror
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+func (c *Client) UpdateRepoMirrorWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoMirrorRequestWithBody(c.Server, owner, repo, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoMirror Change a mirror
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+func (c *Client) UpdateRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, body UpdateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoMirrorRequest(c.Server, owner, repo, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SyncRepoMirror Fetch or push a mirror now
+//
+// Makes it due now; the mirror worker runs it within a minute.
+//
+// Corresponds with POST /repos/{owner}/{repo}/mirrors/{id}/sync (the `SyncRepoMirror` operationId).
+func (c *Client) SyncRepoMirror(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSyncRepoMirrorRequest(c.Server, owner, repo, id)
 	if err != nil {
 		return nil, err
 	}
@@ -79162,6 +79497,258 @@ func NewUpdateMilestoneRequestWithBody(server string, owner OwnerParam, repo Rep
 	return req, nil
 }
 
+// NewListRepoMirrorsRequest constructs an http.Request for the ListRepoMirrors method
+func NewListRepoMirrorsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/mirrors"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoMirrorRequest calls the generic CreateRepoMirror builder with application/json body
+func NewCreateRepoMirrorRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoMirrorJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoMirrorRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoMirrorRequestWithBody constructs an http.Request for the CreateRepoMirror method, with any body, and a specified content type
+func NewCreateRepoMirrorRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/mirrors"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoMirrorRequest constructs an http.Request for the DeleteRepoMirror method
+func NewDeleteRepoMirrorRequest(server string, owner OwnerParam, repo RepoParam, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/mirrors/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRepoMirrorRequest calls the generic UpdateRepoMirror builder with application/json body
+func NewUpdateRepoMirrorRequest(server string, owner OwnerParam, repo RepoParam, id openapi_types.UUID, body UpdateRepoMirrorJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRepoMirrorRequestWithBody(server, owner, repo, id, "application/json", bodyReader)
+}
+
+// NewUpdateRepoMirrorRequestWithBody constructs an http.Request for the UpdateRepoMirror method, with any body, and a specified content type
+func NewUpdateRepoMirrorRequestWithBody(server string, owner OwnerParam, repo RepoParam, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/mirrors/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSyncRepoMirrorRequest constructs an http.Request for the SyncRepoMirror method
+func NewSyncRepoMirrorRequest(server string, owner OwnerParam, repo RepoParam, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/mirrors/" + pathParam2 + "/sync"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRepoEmergencyOverridesRequest constructs an http.Request for the ListRepoEmergencyOverrides method
 func NewListRepoEmergencyOverridesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
 	var err error
@@ -96309,6 +96896,77 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/milestones/{milestone_id} (the `UpdateMilestone` operationId).
 	UpdateMilestoneWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, milestoneId MilestoneIDParam, body UpdateMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMilestoneResponse, error)
+
+	// ListRepoMirrorsWithResponse List the repository's mirrors
+	//
+	// Its pull mirror, if it has one, then its push mirrors. Secrets are never shown, only whether there is one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/mirrors (the `ListRepoMirrors` operationId).
+	ListRepoMirrorsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoMirrorsResponse, error)
+
+	// CreateRepoMirrorWithBodyWithResponse Mirror the repository from or to a remote
+	//
+	// pull: the repository is fetched from url every every_seconds (8 hours
+	// by default, at least 10 minutes) and on demand, and nobody pushes to
+	// it; at most one. push: the repository is pushed to url after each push
+	// to it and every every_seconds; up to 10. url is https://, or an SSH
+	// remote with known_hosts; its host must be a public address unless the
+	// operator allows private ones. The secret (a token, or an SSH private
+	// key) is sealed, and lent to gitdb only for each run.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+	CreateRepoMirrorWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoMirrorResponse, error)
+
+	// CreateRepoMirrorWithResponse Mirror the repository from or to a remote
+	//
+	// pull: the repository is fetched from url every every_seconds (8 hours
+	// by default, at least 10 minutes) and on demand, and nobody pushes to
+	// it; at most one. push: the repository is pushed to url after each push
+	// to it and every every_seconds; up to 10. url is https://, or an SSH
+	// remote with known_hosts; its host must be a public address unless the
+	// operator allows private ones. The secret (a token, or an SSH private
+	// key) is sealed, and lent to gitdb only for each run.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+	CreateRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoMirrorResponse, error)
+
+	// DeleteRepoMirrorWithResponse Stop mirroring
+	//
+	// A pull mirror's repository keeps what it has, and can be pushed to again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/mirrors/{id} (the `DeleteRepoMirror` operationId).
+	DeleteRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoMirrorResponse, error)
+
+	// UpdateRepoMirrorWithBodyWithResponse Change a mirror
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+	UpdateRepoMirrorWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoMirrorResponse, error)
+
+	// UpdateRepoMirrorWithResponse Change a mirror
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+	UpdateRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, body UpdateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoMirrorResponse, error)
+
+	// SyncRepoMirrorWithResponse Fetch or push a mirror now
+	//
+	// Makes it due now; the mirror worker runs it within a minute.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/mirrors/{id}/sync (the `SyncRepoMirror` operationId).
+	SyncRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SyncRepoMirrorResponse, error)
 
 	// ListRepoEmergencyOverridesWithResponse List the emergency overrides active on a repo
 	//
@@ -131808,6 +132466,288 @@ func (r UpdateMilestoneResponse) ContentType() string {
 	return ""
 }
 
+type ListRepoMirrorsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepoMirrorList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoMirrorsResponse) GetJSON200() *RepoMirrorList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoMirrorsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoMirrorsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoMirrorsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoMirrorsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoMirrorsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoMirrorsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoMirrorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RepoMirror
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoMirrorResponse) GetJSON201() *RepoMirror {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoMirrorResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoMirrorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateRepoMirrorResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoMirrorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoMirrorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoMirrorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoMirrorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoMirrorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoMirrorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoMirrorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoMirrorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoMirrorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoMirrorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoMirrorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoMirrorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRepoMirrorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepoMirror
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRepoMirrorResponse) GetJSON200() *RepoMirror {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateRepoMirrorResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateRepoMirrorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateRepoMirrorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRepoMirrorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRepoMirrorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRepoMirrorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRepoMirrorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SyncRepoMirrorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SyncRepoMirrorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SyncRepoMirrorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SyncRepoMirrorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SyncRepoMirrorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SyncRepoMirrorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SyncRepoMirrorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoEmergencyOverridesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -154193,6 +155133,119 @@ func (c *ClientWithResponses) UpdateMilestoneWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseUpdateMilestoneResponse(rsp)
+}
+
+// ListRepoMirrorsWithResponse List the repository's mirrors
+//
+// Its pull mirror, if it has one, then its push mirrors. Secrets are never shown, only whether there is one.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/mirrors (the `ListRepoMirrors` operationId).
+func (c *ClientWithResponses) ListRepoMirrorsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoMirrorsResponse, error) {
+	rsp, err := c.ListRepoMirrors(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoMirrorsResponse(rsp)
+}
+
+// CreateRepoMirrorWithBodyWithResponse Mirror the repository from or to a remote
+//
+// pull: the repository is fetched from url every every_seconds (8 hours
+// by default, at least 10 minutes) and on demand, and nobody pushes to
+// it; at most one. push: the repository is pushed to url after each push
+// to it and every every_seconds; up to 10. url is https://, or an SSH
+// remote with known_hosts; its host must be a public address unless the
+// operator allows private ones. The secret (a token, or an SSH private
+// key) is sealed, and lent to gitdb only for each run.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+func (c *ClientWithResponses) CreateRepoMirrorWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoMirrorResponse, error) {
+	rsp, err := c.CreateRepoMirrorWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoMirrorResponse(rsp)
+}
+
+// CreateRepoMirrorWithResponse Mirror the repository from or to a remote
+//
+// pull: the repository is fetched from url every every_seconds (8 hours
+// by default, at least 10 minutes) and on demand, and nobody pushes to
+// it; at most one. push: the repository is pushed to url after each push
+// to it and every every_seconds; up to 10. url is https://, or an SSH
+// remote with known_hosts; its host must be a public address unless the
+// operator allows private ones. The secret (a token, or an SSH private
+// key) is sealed, and lent to gitdb only for each run.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/mirrors (the `CreateRepoMirror` operationId).
+func (c *ClientWithResponses) CreateRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoMirrorResponse, error) {
+	rsp, err := c.CreateRepoMirror(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoMirrorResponse(rsp)
+}
+
+// DeleteRepoMirrorWithResponse Stop mirroring
+//
+// A pull mirror's repository keeps what it has, and can be pushed to again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/mirrors/{id} (the `DeleteRepoMirror` operationId).
+func (c *ClientWithResponses) DeleteRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoMirrorResponse, error) {
+	rsp, err := c.DeleteRepoMirror(ctx, owner, repo, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoMirrorResponse(rsp)
+}
+
+// UpdateRepoMirrorWithBodyWithResponse Change a mirror
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+func (c *ClientWithResponses) UpdateRepoMirrorWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoMirrorResponse, error) {
+	rsp, err := c.UpdateRepoMirrorWithBody(ctx, owner, repo, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoMirrorResponse(rsp)
+}
+
+// UpdateRepoMirrorWithResponse Change a mirror
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/mirrors/{id} (the `UpdateRepoMirror` operationId).
+func (c *ClientWithResponses) UpdateRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, body UpdateRepoMirrorJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoMirrorResponse, error) {
+	rsp, err := c.UpdateRepoMirror(ctx, owner, repo, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoMirrorResponse(rsp)
+}
+
+// SyncRepoMirrorWithResponse Fetch or push a mirror now
+//
+// Makes it due now; the mirror worker runs it within a minute.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/mirrors/{id}/sync (the `SyncRepoMirror` operationId).
+func (c *ClientWithResponses) SyncRepoMirrorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SyncRepoMirrorResponse, error) {
+	rsp, err := c.SyncRepoMirror(ctx, owner, repo, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSyncRepoMirrorResponse(rsp)
 }
 
 // ListRepoEmergencyOverridesWithResponse List the emergency overrides active on a repo
@@ -184084,6 +185137,219 @@ func ParseUpdateMilestoneResponse(rsp *http.Response) (*UpdateMilestoneResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoMirrorsResponse parses an HTTP response from a ListRepoMirrorsWithResponse call
+func ParseListRepoMirrorsResponse(rsp *http.Response) (*ListRepoMirrorsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoMirrorsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepoMirrorList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoMirrorResponse parses an HTTP response from a CreateRepoMirrorWithResponse call
+func ParseCreateRepoMirrorResponse(rsp *http.Response) (*CreateRepoMirrorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoMirrorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RepoMirror
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoMirrorResponse parses an HTTP response from a DeleteRepoMirrorWithResponse call
+func ParseDeleteRepoMirrorResponse(rsp *http.Response) (*DeleteRepoMirrorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoMirrorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRepoMirrorResponse parses an HTTP response from a UpdateRepoMirrorWithResponse call
+func ParseUpdateRepoMirrorResponse(rsp *http.Response) (*UpdateRepoMirrorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRepoMirrorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepoMirror
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSyncRepoMirrorResponse parses an HTTP response from a SyncRepoMirrorWithResponse call
+func ParseSyncRepoMirrorResponse(rsp *http.Response) (*SyncRepoMirrorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SyncRepoMirrorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

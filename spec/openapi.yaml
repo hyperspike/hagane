@@ -1025,6 +1025,12 @@ paths:
     $ref: paths/code-blob.yaml
   /repos/{owner}/{repo}/stats/contributors:
     $ref: paths/repo-stats-contributors.yaml
+  /repos/{owner}/{repo}/mirrors:
+    $ref: paths/repo-mirrors.yaml
+  /repos/{owner}/{repo}/mirrors/{id}:
+    $ref: paths/repo-mirror.yaml
+  /repos/{owner}/{repo}/mirrors/{id}/sync:
+    $ref: paths/repo-mirror-sync.yaml
   /repos/{owner}/{repo}/wiki:
     $ref: paths/repo-wiki.yaml
   /repos/{owner}/{repo}/wiki/pages:
@@ -2294,6 +2300,14 @@ components:
       $ref: components/everyday.yaml#/WikiPage
     SaveWikiPage:
       $ref: components/everyday.yaml#/SaveWikiPage
+    RepoMirror:
+      $ref: components/everyday.yaml#/RepoMirror
+    RepoMirrorList:
+      $ref: components/everyday.yaml#/RepoMirrorList
+    CreateRepoMirror:
+      $ref: components/everyday.yaml#/CreateRepoMirror
+    UpdateRepoMirror:
+      $ref: components/everyday.yaml#/UpdateRepoMirror
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

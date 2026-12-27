@@ -48,6 +48,12 @@ type Git interface {
 	CompareFiles(ctx context.Context, repo RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
 	Blame(ctx context.Context, repo RepoKey, ref, path string, from, to int) (api.BlameView, Pin, error)
 	ListCommits(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int) ([]api.GitCommit, string, Pin, error)
+	// MirrorFetch fetches a pull mirror's refs from its remote, as Hagane
+	// (MirrorService.FetchMirror); MirrorPush pushes the repo's to one
+	// (MirrorService.PushMirror). Each says how many refs changed and the
+	// refs refused, with why.
+	MirrorFetch(ctx context.Context, repo RepoKey, m MirrorRemote) (changed int, rejected []string, err error)
+	MirrorPush(ctx context.Context, repo RepoKey, m MirrorRemote) (changed int, rejected []string, err error)
 	// CommitsSince is ListCommits from a commit, of those authored after a
 	// time, merges left out: the contributor graphs' walk (D7).
 	CommitsSince(ctx context.Context, repo RepoKey, commit string, after time.Time, pageToken string, limit int) ([]api.GitCommit, string, error)
@@ -192,6 +198,14 @@ type NewRepo struct {
 	ID, Org, Name, ObjectFormat, DefaultBranch string
 	AutoInit                                   bool
 	Author                                     api.Signature
+}
+
+// MirrorRemote is a mirror's remote: its URL, and the credential gitdb
+// reads from its secret store (SecretRef) as Username.
+type MirrorRemote struct {
+	URL, Username, SecretRef string
+	KnownHosts                []string
+	Prune                     bool
 }
 
 // Ref is a branch and its commit.

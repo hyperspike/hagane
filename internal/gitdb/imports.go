@@ -105,3 +105,47 @@ func (g *Git) ImportFiles(ctx context.Context, repo int64) ([]importer.File, boo
 	}
 	return nil, false, statusError(err)
 }
+
+func mirrorRemote(m server.MirrorRemote) *gitv1.MirrorRemote {
+	r := &gitv1.MirrorRemote{Url: m.URL, KnownHosts: m.KnownHosts}
+	if m.SecretRef != "" {
+		r.Credential = &gitv1.MirrorCredential{SecretRef: m.SecretRef, Username: m.Username}
+	}
+	return r
+}
+
+func rejectedOf(rs []*gitv1.MirrorRefStatus) []string {
+	var out []string
+	for _, r := range rs {
+		if r.GetStatus() == gitv1.MirrorRefStatus_STATUS_REJECTED {
+			out = append(out, r.GetName()+": "+r.GetReason())
+		}
+	}
+	return out
+}
+
+// MirrorFetch implements server.Git: a pull mirror's fetch, as Hagane.
+func (g *Git) MirrorFetch(ctx context.Context, k server.RepoKey, m server.MirrorRemote) (int, []string, error) {
+	res, err := gitv1.NewMirrorServiceClient(g.c.Conn()).FetchMirror(ctx, &gitv1.FetchMirrorRequest{Header: write(k), Remote: mirrorRemote(m),
+		Prune: m.Prune})
+	if err != nil {
+		return 0, nil, statusError(err)
+	}
+	return len(res.GetChanges()), rejectedOf(res.GetRejected()), nil
+}
+
+// MirrorPush implements server.Git: a push mirror's push, as Hagane.
+func (g *Git) MirrorPush(ctx context.Context, k server.RepoKey, m server.MirrorRemote) (int, []string, error) {
+	res, err := gitv1.NewMirrorServiceClient(g.c.Conn()).PushMirror(ctx, &gitv1.PushMirrorRequest{Repository: repoOf(k), Remote: mirrorRemote(m),
+		Prune: m.Prune})
+	if err != nil {
+		return 0, nil, statusError(err)
+	}
+	n := 0
+	for _, u := range res.GetUpdates() {
+		if s := u.GetStatus(); s != gitv1.MirrorRefStatus_STATUS_UP_TO_DATE && s != gitv1.MirrorRefStatus_STATUS_REJECTED {
+			n++
+		}
+	}
+	return n, rejectedOf(res.GetUpdates()), nil
+}

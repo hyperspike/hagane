@@ -263,6 +263,40 @@ func TestGitdbAsksHagane(t *testing.T) {
 	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets", "main", map[string]string{"a": "1\n"}); err != nil {
 		t.Errorf("owner push: %v", err)
 	}
+	// The wiki (00253): made by the first page saved, then read and pushed
+	// over git as the repo is; bob, with no grant, doesn't read it.
+	w, err := alice.SaveWikiPageWithResponse(ctx, "acme", "gadgets", &client.SaveWikiPageParams{Name: "Home"}, client.SaveWikiPage{Body: "# Gadgets\n"})
+	if err != nil || w.StatusCode() != 200 {
+		t.Fatalf("the first wiki page: %v %s", err, w.Body)
+	}
+	if _, err := g.LsRemote(t, tokens["alice"], "acme/gadgets.wiki"); err != nil {
+		t.Errorf("alice reads the wiki over git: %v", err)
+	}
+	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets.wiki", "main", map[string]string{"Setup.md": "Steps\n"}); err != nil {
+		t.Errorf("alice pushes to the wiki: %v", err)
+	}
+	if _, err := g.LsRemote(t, tokens["bob"], "acme/gadgets.wiki"); err == nil {
+		t.Error("bob reads a private repo's wiki without a grant")
+	}
+	p, err := alice.GetWikiPageWithResponse(ctx, "acme", "gadgets", &client.GetWikiPageParams{Name: "Setup"})
+	if err != nil || p.StatusCode() != 200 || p.JSON200.Body != "Steps\n" {
+		t.Errorf("the pushed page: %v %s", err, p.Body)
+	}
+	// A pull mirror (00255) takes nothing but its remote's refs: not even
+	// its owner pushes.
+	if _, err := f.DB.Super.Exec(ctx, `INSERT INTO repo_mirrors (repo_id, direction, url, created_at, next_at)
+		SELECT id, 'pull', 'https://example.com/x.git', now(), now() + interval '1 day' FROM repos WHERE name = 'gadgets'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.PushAs(t, tokens["alice"], "acme/gadgets", "main", map[string]string{"a": "mirrored\n"}); err == nil {
+		t.Error("alice pushed to a pull mirror")
+	}
+	if _, err := g.LsRemote(t, tokens["alice"], "acme/gadgets"); err != nil {
+		t.Errorf("alice reads the pull mirror: %v", err)
+	}
+	if _, err := f.DB.Super.Exec(ctx, `DELETE FROM repo_mirrors`); err != nil {
+		t.Fatal(err)
+	}
 	// An agent task's branch is the agent's alone, written through Hagane's
 	// API: over git, not even the org's owner pushes there. A branch named
 	// so that no task has is anyone's.

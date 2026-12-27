@@ -1,0 +1,50 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listRepoMirrors
+  summary: List the repository's mirrors
+  description: Its pull mirror, if it has one, then its push mirrors. Secrets are never shown, only whether there is one.
+  tags: [repos]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The mirrors.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepoMirrorList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createRepoMirror
+  summary: Mirror the repository from or to a remote
+  description: |
+    pull: the repository is fetched from url every every_seconds (8 hours
+    by default, at least 10 minutes) and on demand, and nobody pushes to
+    it; at most one. push: the repository is pushed to url after each push
+    to it and every every_seconds; up to 10. url is https://, or an SSH
+    remote with known_hosts; its host must be a public address unless the
+    operator allows private ones. The secret (a token, or an SSH private
+    key) is sealed, and lent to gitdb only for each run.
+  tags: [repos]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.mirror.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateRepoMirror'}
+  responses:
+    '201':
+      description: The mirror, due now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RepoMirror'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

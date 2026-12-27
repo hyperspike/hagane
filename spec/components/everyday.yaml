@@ -184,3 +184,48 @@ SaveWikiPage:
     body: {type: string, maxLength: 524288}
     message: {type: string, maxLength: 1000, description: 'The commit''s message; "Update <name>" or "Create <name>" by default.'}
     expected_commit_id: {type: string, description: The wiki's commit the edit started from.}
+RepoMirror:
+  type: object
+  required: [id, direction, url, username, has_secret, known_hosts, every_seconds, prune, enabled, created_at, next_at, last_error, failures]
+  properties:
+    id: {type: string, format: uuid}
+    direction: {type: string, enum: [pull, push], x-enum-varnames: [MirrorPull, MirrorPush]}
+    url: {type: string}
+    username: {type: string}
+    has_secret: {type: boolean}
+    known_hosts: {type: array, items: {type: string}}
+    every_seconds: {type: integer}
+    prune: {type: boolean, description: "Deletes the other side's branches that this side doesn't have."}
+    enabled: {type: boolean}
+    created_at: {type: string, format: date-time}
+    next_at: {type: string, format: date-time, description: When it's next due.}
+    last_at: {type: string, format: date-time}
+    last_status: {type: string, enum: [ok, failed, partial], x-enum-varnames: [MirrorOk, MirrorFailed, MirrorPartial]}
+    last_error: {type: string, description: 'What went wrong last, or the refs refused.'}
+    failures: {type: integer, description: 'Runs failed in a row; each waits longer, up to a day.'}
+RepoMirrorList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/RepoMirror'}}
+CreateRepoMirror:
+  type: object
+  required: [direction, url]
+  properties:
+    direction: {type: string, enum: [pull, push], x-enum-varnames: [CreateMirrorPull, CreateMirrorPush]}
+    url: {type: string, minLength: 1, maxLength: 2048}
+    username: {type: string, maxLength: 255, description: "HTTP Basic's user, or the SSH user; x-access-token for a GitHub token."}
+    secret: {type: string, maxLength: 16384, writeOnly: true, description: 'A token or password, or an unencrypted SSH private key.'}
+    known_hosts: {type: array, maxItems: 20, items: {type: string, maxLength: 4096}, description: "The SSH host keys, as known_hosts lines; required for ssh."}
+    every_seconds: {type: integer, minimum: 600, maximum: 604800}
+    prune: {type: boolean, x-go-type-skip-optional-pointer: false, description: 'Deletes the other side''s branches this side lacks; true by default.'}
+UpdateRepoMirror:
+  type: object
+  minProperties: 1
+  properties:
+    enabled: {type: boolean, x-go-type-skip-optional-pointer: false}
+    every_seconds: {type: integer, minimum: 600, maximum: 604800, x-go-type-skip-optional-pointer: false}
+    prune: {type: boolean, x-go-type-skip-optional-pointer: false}
+    username: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
+    secret: {type: string, maxLength: 16384, writeOnly: true, x-go-type-skip-optional-pointer: false, description: 'A new secret; empty removes it.'}
+    known_hosts: {type: array, maxItems: 20, items: {type: string, maxLength: 4096}, x-go-type-skip-optional-pointer: false}

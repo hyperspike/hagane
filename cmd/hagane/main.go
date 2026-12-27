@@ -1297,6 +1297,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunLicence(ctx, time.Hour)
 	go srv.RunPackageCollect(ctx, 6*time.Hour)
 	go srv.RunProjectArchives(ctx, time.Hour)
+	go srv.RunMirrors(ctx, time.Minute)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))
 	if err != nil {

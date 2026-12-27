@@ -2091,6 +2091,28 @@ type RepoGrant struct {
 	RoleID      uuid.UUID
 }
 
+type RepoMirror struct {
+	ID         uuid.UUID
+	RepoID     uuid.UUID
+	Direction  string
+	Url        string
+	Username   string
+	Secret     string
+	KnownHosts []string
+	Every      pgtype.Interval
+	Prune      bool
+	Enabled    bool
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+	NextAt     time.Time
+	LastAt     *time.Time
+	LastStatus *string
+	LastError  string
+	Failures   int32
+	Lease      *uuid.UUID
+	LeaseUntil *time.Time
+}
+
 type RepoStar struct {
 	PrincipalID uuid.UUID
 	RepoID      uuid.UUID

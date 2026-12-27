@@ -11317,6 +11317,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/mirrors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repository's mirrors
+         * @description Its pull mirror, if it has one, then its push mirrors. Secrets are never shown, only whether there is one.
+         */
+        get: operations["listRepoMirrors"];
+        put?: never;
+        /**
+         * Mirror the repository from or to a remote
+         * @description pull: the repository is fetched from url every every_seconds (8 hours
+         *     by default, at least 10 minutes) and on demand, and nobody pushes to
+         *     it; at most one. push: the repository is pushed to url after each push
+         *     to it and every every_seconds; up to 10. url is https://, or an SSH
+         *     remote with known_hosts; its host must be a public address unless the
+         *     operator allows private ones. The secret (a token, or an SSH private
+         *     key) is sealed, and lent to gitdb only for each run.
+         */
+        post: operations["createRepoMirror"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/mirrors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop mirroring
+         * @description A pull mirror's repository keeps what it has, and can be pushed to again.
+         */
+        delete: operations["deleteRepoMirror"];
+        options?: never;
+        head?: never;
+        /** Change a mirror */
+        patch: operations["updateRepoMirror"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/mirrors/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch or push a mirror now
+         * @description Makes it due now; the mirror worker runs it within a minute.
+         */
+        post: operations["syncRepoMirror"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/wiki": {
         parameters: {
             query?: never;
@@ -15628,6 +15713,61 @@ export interface components {
             message?: string;
             /** @description The wiki's commit the edit started from. */
             expected_commit_id?: string;
+        };
+        RepoMirror: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            direction: "pull" | "push";
+            url: string;
+            username: string;
+            has_secret: boolean;
+            known_hosts: string[];
+            every_seconds: number;
+            /** @description Deletes the other side's branches that this side doesn't have. */
+            prune: boolean;
+            enabled: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it's next due.
+             */
+            next_at: string;
+            /** Format: date-time */
+            last_at?: string;
+            /** @enum {string} */
+            last_status?: "ok" | "failed" | "partial";
+            /** @description What went wrong last, or the refs refused. */
+            last_error: string;
+            /** @description Runs failed in a row; each waits longer, up to a day. */
+            failures: number;
+        };
+        RepoMirrorList: {
+            items: components["schemas"]["RepoMirror"][];
+        };
+        CreateRepoMirror: {
+            /** @enum {string} */
+            direction: "pull" | "push";
+            url: string;
+            /** @description HTTP Basic's user, or the SSH user; x-access-token for a GitHub token. */
+            username?: string;
+            /** @description A token or password, or an unencrypted SSH private key. */
+            secret?: string;
+            /** @description The SSH host keys, as known_hosts lines; required for ssh. */
+            known_hosts?: string[];
+            every_seconds?: number;
+            /** @description Deletes the other side's branches this side lacks; true by default. */
+            prune?: boolean;
+        };
+        UpdateRepoMirror: {
+            enabled?: boolean;
+            every_seconds?: number;
+            prune?: boolean;
+            username?: string;
+            /** @description A new secret; empty removes it. */
+            secret?: string;
+            known_hosts?: string[];
         };
         PinnedIssueList: {
             /** @description In their order on the list. */
@@ -40915,6 +41055,146 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ContributorStats"];
                 };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoMirrors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mirrors. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoMirrorList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoMirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRepoMirror"];
+            };
+        };
+        responses: {
+            /** @description The mirror, due now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoMirror"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoMirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRepoMirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRepoMirror"];
+            };
+        };
+        responses: {
+            /** @description The mirror. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoMirror"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    syncRepoMirror: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Due now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

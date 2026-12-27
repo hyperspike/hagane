@@ -56,6 +56,9 @@ type FakeGit struct {
 	seeded int
 	// access is the git access log StreamGitAccess serves (AddGitAccess).
 	access []GitAccessRecord
+	// remotes and mirrorCalls are the mirror fakes' (SetRemote).
+	remotes     map[string]string
+	mirrorCalls []string
 	// Orgs are those CreateOrg made.
 	Orgs []string
 	// Forge are gitdb's signing keys, for ForgeKeys.
@@ -2130,4 +2133,89 @@ func (g *FakeGit) DisableSSHCA(_ context.Context, id int64) error {
 		g.SSHCAs[id] = c
 	}
 	return nil
+}
+
+// Remotes are the fake's mirror remotes: a URL, and the fake repo (by
+// Hagane id) it stands for.
+func (g *FakeGit) SetRemote(url, repoID string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.remotes == nil {
+		g.remotes = map[string]string{}
+	}
+	g.remotes[url] = repoID
+}
+
+// MirrorCalls are the mirror runs made, as "fetch|push url as user@ref".
+func (g *FakeGit) MirrorCalls() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]string(nil), g.mirrorCalls...)
+}
+
+// copyRefs makes to's branches and tags from's, and their commits.
+func copyRefs(from, to *fakeRepo, prune bool) int {
+	n := 0
+	for id, c := range from.commits {
+		to.commits[id] = c
+	}
+	for b, c := range from.branches {
+		if to.branches[b] != c {
+			to.branches[b] = c
+			n++
+		}
+	}
+	for t, c := range from.tags {
+		if to.tags[t] != c {
+			to.tags[t] = c
+			n++
+		}
+	}
+	if prune {
+		for b := range to.branches {
+			if _, ok := from.branches[b]; !ok {
+				delete(to.branches, b)
+				n++
+			}
+		}
+	}
+	if n > 0 {
+		to.gen++
+	}
+	return n
+}
+
+func (g *FakeGit) mirror(kind string, key RepoKey, m MirrorRemote) (*fakeRepo, *fakeRepo, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mirrorCalls = append(g.mirrorCalls, kind+" "+m.URL+" as "+m.Username+"@"+m.SecretRef)
+	r, err := g.open(key.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	other := g.repos[g.remotes[m.URL]]
+	if other == nil {
+		return nil, nil, problem(http.StatusBadGateway, "mirror_failed", "The remote couldn't be reached.")
+	}
+	return r, other, nil
+}
+
+func (g *FakeGit) MirrorFetch(_ context.Context, key RepoKey, m MirrorRemote) (int, []string, error) {
+	r, remote, err := g.mirror("fetch", key, m)
+	if err != nil {
+		return 0, nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return copyRefs(remote, r, m.Prune), nil, nil
+}
+
+func (g *FakeGit) MirrorPush(_ context.Context, key RepoKey, m MirrorRemote) (int, []string, error) {
+	r, remote, err := g.mirror("push", key, m)
+	if err != nil {
+		return 0, nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return copyRefs(r, remote, m.Prune), nil, nil
 }
