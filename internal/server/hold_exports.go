@@ -83,7 +83,17 @@ func (s *Server) ListHoldExports(ctx context.Context, req api.ListHoldExportsReq
 	}
 	page := api.ListHoldExports200JSONResponse{Items: []api.HoldExport{}}
 	for _, r := range rows {
-		page.Items = append(page.Items, holdExportAPI(r, by))
+		x := holdExportAPI(r, by)
+		if x.State == api.ExportFinished {
+			parts, err := q(ctx).HoldExportParts(ctx, db.HoldExportPartsParams{EnterpriseID: eid, HoldID: req.HoldId, ID: r.ID})
+			if err != nil {
+				return nil, internalError(err)
+			}
+			for _, p := range parts {
+				x.Parts = append(x.Parts, api.ExportPart{N: int(p.N), Size: p.Size, Sha256: p.Sha256})
+			}
+		}
+		page.Items = append(page.Items, x)
 	}
 	return page, nil
 }

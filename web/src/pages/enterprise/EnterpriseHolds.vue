@@ -8,6 +8,7 @@ import { computed, reactive, ref } from "vue";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import ErrorState from "@/components/ErrorState.vue";
+import HoldExports from "@/components/settings/HoldExports.vue";
 import ChatRetentionChoice from "@/components/settings/ChatRetentionChoice.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
@@ -219,6 +220,8 @@ async function release(h: Hold) {
             <p class="small secondary">
               Placed by {{ h.created_by }} <RelTime :at="h.created_at" /><template v-if="h.released_at">; released by {{ h.released_by }} <RelTime :at="h.released_at" /></template>.
             </p>
+            <!-- A hold on a user or the enterprise keeps direct conversations; one on an org or a repo, none. -->
+            <HoldExports v-if="h.scope === 'user' || h.scope === 'enterprise'" :enterprise="slug" :hold="h" :can-write="can('enterprise.holds.write')" />
           </div>
           <button v-if="!h.released_at && can('enterprise.holds.write')" type="button" class="btn btn-small" :aria-label="`Release the hold on ${covers(h)}`" @click="release(h)">Release</button>
         </li>

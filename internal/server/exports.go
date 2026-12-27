@@ -103,7 +103,18 @@ func (s *Server) ListOrgExports(ctx context.Context, req api.ListOrgExportsReque
 		return nil, internalError(err)
 	}
 	for _, r := range rows {
-		page.Items = append(page.Items, exportAPI(r, by))
+		x := exportAPI(r, by)
+		// A finished one's parts, to download from the list.
+		if x.State == api.ExportFinished {
+			parts, err := q(ctx).ExportParts(ctx, db.ExportPartsParams{OrgID: oid, ID: r.ID})
+			if err != nil {
+				return nil, internalError(err)
+			}
+			for _, p := range parts {
+				x.Parts = append(x.Parts, api.ExportPart{N: int(p.N), Size: p.Size, Sha256: p.Sha256})
+			}
+		}
+		page.Items = append(page.Items, x)
 	}
 	return api.ListOrgExports200JSONResponse(page), nil
 }

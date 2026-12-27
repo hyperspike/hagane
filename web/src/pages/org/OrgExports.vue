@@ -6,6 +6,7 @@ import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { ExportInclude, OrgExport } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
+import ExportImports from "@/components/settings/ExportImports.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import LoadMore from "@/components/LoadMore.vue";
@@ -138,6 +139,7 @@ onUnmounted(() => clearInterval(timer));
       </li>
       <LoadMore v-if="exports.next" :loading="exports.loadingMore" @more="exports.more" />
     </ul>
+    <ExportImports :org="login" />
   </div>
 </template>
 

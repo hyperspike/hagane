@@ -157,4 +157,6 @@ export type AgentBudgets = S["AgentBudgets"];
 export type AgentUsage = S["AgentUsage"];
 export type AgentTaskBudget = S["AgentTaskBudget"];
 export type OrgExport = S["OrgExport"];
+export type OrgExportImport = S["OrgExportImport"];
+export type HoldExport = S["HoldExport"];
 export type ExportInclude = S["ExportInclude"];

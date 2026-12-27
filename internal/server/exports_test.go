@@ -676,7 +676,7 @@ func TestOrgExportRoundTrip(t *testing.T) {
 	}
 	g, err := alice.GetOrgExportImportWithResponse(ctx, "acme-copy", r.JSON202.Id)
 	want(t, "import", g, err, 200)
-	if x := g.JSON200; x.State != client.ExportImportFinished || x.Error != "" || x.People["same"] == 0 || x.People["unmapped"] != 0 {
+	if x := g.JSON200; x.State != client.ExportImportFinished || x.Error != "" || x.People["same"] == 0 || x.People["unmapped"] != 0 || x.UnitsDone != x.Units {
 		t.Fatalf("import: %+v", x)
 	}
 	second := h.exported(alice, "acme-copy")
@@ -1034,6 +1034,10 @@ func TestOrgExportImportUpload(t *testing.T) {
 	want(t, "export", r, err, 202)
 	h.run()
 	x := h.get(alice, r.JSON202.Id)
+	// The list has a finished export's parts, to download from it.
+	if l, _ := alice.ListOrgExportsWithResponse(ctx, "acme", nil); l.JSON200 == nil || len(l.JSON200.Items) == 0 || len(l.JSON200.Items[0].Parts) != len(x.Parts) {
+		t.Errorf("acme's exports: %s", l.Body)
+	}
 	var parts [][]byte
 	for _, p := range x.Parts {
 		req, _ := http.NewRequestWithContext(ctx, "GET", h.ts.URL+"/api/v1/orgs/acme/exports/"+x.Id.String()+"/parts/"+strconv.Itoa(p.N), nil)

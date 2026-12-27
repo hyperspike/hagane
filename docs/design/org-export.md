@@ -126,11 +126,13 @@ E1 is useful by itself: code and everything said about it, which is most of a cu
 - **The API:** `listOrgExportImports`, `createOrgExportImport`, `getOrgExportImport` and `uploadOrgExportImportPart`, under `org.export`, agents refused, creating and each upload audited. It needs the blob store and a gitdb that takes bundles: `503` without them.
 - **Found on the way:** E2 exported no repo's own webhooks, rulesets or runners, whose rows have no org; 00241 fixes their readers.
 - **Tests:** the round trip; an upload in parts, with a part sent again, one past the last, and an export whose manifest claims the enterprise matching nobody by login; an export brought in by someone who can't export its org, refused; the real gitdb.
-- **Left:** an SPA screen for imports; reading parts from another Hagane's bucket.
+- **The SPA:** Org settings › Export › Bring in an export, while the org has no repositories: pick a finished export of another org here, or upload its tar files, put in order by their names; then watch it, with who its people became and what wasn't brought in, and why.
+- **Left:** reading parts from another Hagane's bucket.
 
 **E4**, 2026-12-27 (00242; 5 operations):
 
 - **An export's kind:** `org_exports` gains `kind` (`org` or `direct`), the hold, the reason and the custodians, and the same worker writes it, with `hold.json` and `chat/`, kept 7 days and swept as any export is.
 - **What a hold keeps:** a user hold's export has its user's direct conversations; an enterprise hold's names whose, 1 to 100 logins; an org or repo hold keeps no direct conversation, so it is refused. Every direct conversation a custodian is or was in, with deleted messages and who deleted them, every edit, those who left, and unlinked files.
 - **The API:** `listHoldExports`, `createHoldExport`, `getHoldExport`, `deleteHoldExport` and `downloadHoldExportPart` under the enterprise's holds. Asking, deleting and downloading need `enterprise.holds.write`; each is audited, the request with its reason. No org lists one, and no org imports one.
-- **Left:** an SPA screen on the hold.
+- **The SPA:** under each user or enterprise hold in Enterprise settings › Retention and legal holds: ask for one with a reason (and whose, for an enterprise hold), watch it, download its parts with their hashes, delete it.
+- **Found while building the SPA:** the export lists left out a finished export's parts, so the Export page (E2) offered nothing to download; both lists now carry them.

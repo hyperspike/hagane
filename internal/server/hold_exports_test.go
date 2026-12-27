@@ -88,6 +88,10 @@ func TestHoldExport(t *testing.T) {
 	if g.JSON200.State != client.ExportFinished || len(g.JSON200.Parts) == 0 {
 		t.Fatalf("export: %s", g.Body)
 	}
+	// The list has its parts, to download from it.
+	if l, _ := alice.ListHoldExportsWithResponse(ctx, "acme", onBob, nil); l.JSON200 == nil || len(l.JSON200.Items) != 1 || len(l.JSON200.Items[0].Parts) != len(g.JSON200.Parts) {
+		t.Errorf("the hold's exports: %s", l.Body)
+	}
 	// Not an org's: no org lists it.
 	if l, _ := alice.ListOrgExportsWithResponse(ctx, "acme", nil); l.JSON200 == nil || len(l.JSON200.Items) != 0 {
 		t.Errorf("acme's exports: %s", l.Body)

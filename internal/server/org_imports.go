@@ -44,6 +44,11 @@ func orgImportAPI(r db.OrgImportsRow, by map[uuid.UUID]api.PrincipalRef) api.Org
 		RequestedBy: personOf(by, r.RequestedBy), Units: int(r.Units), UnitsDone: int(r.UnitsDone), Error: r.Error, CreatedAt: r.CreatedAt,
 		StartedAt: timeOrNil(r.StartedAt), FinishedAt: timeOrNil(r.FinishedAt), Counts: map[string]int64{}, People: map[string]int64{},
 		LeftOut: []api.ExportImportLeftOut{}}
+	// The last step, the end, isn't counted as the others are: a finished
+	// import has done them all.
+	if x.State == api.ExportImportFinished {
+		x.UnitsDone = x.Units
+	}
 	if r.FromExport != uuid.Nil {
 		x.FromExport = &r.FromExport
 	}
