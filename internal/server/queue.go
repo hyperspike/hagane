@@ -72,7 +72,7 @@ func (s *Server) EnqueuePull(ctx context.Context, req api.EnqueuePullRequestObje
 	var msgs []string
 	for _, b := range blocking(cur.MergeBlockers) {
 		if b.Kind != api.BlockerBehind { // the queue tests it on the tip
-			msgs = append(msgs, b.Message+" (ruleset "+b.Ruleset+")")
+			msgs = append(msgs, b.Message+" ("+blockerSource(b)+")")
 		}
 	}
 	if len(msgs) > 0 {

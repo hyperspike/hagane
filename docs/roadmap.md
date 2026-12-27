@@ -78,7 +78,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | Check runs with annotations, test and coverage reports | M | Done (#8: 00150, 00166) |
-| Named approval rules, each with its own approvers | M | Later; counts, CODEOWNERS and review tiers cover most of it |
+| Named approval rules, each with its own approvers | M | Done (00280): a repo's rules, with people and teams, counts, branches and paths, on top of the rulesets; org-level rules wait for someone to ask ([design](design/approval-rules.md), [guide](guides/approval-rules.md)) |
 | Pipeline graph; linting a workflow before the push | S each | Later |
 | A deployments API for outside tools | S | Later; deployments are read-only, and only jobs make them |
 | More triggers: create, delete, label, fork, checks | S | Later |

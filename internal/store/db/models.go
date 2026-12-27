@@ -232,6 +232,24 @@ type Approval struct {
 	DecidedAt     *time.Time
 }
 
+type ApprovalRule struct {
+	ID        uuid.UUID
+	RepoID    uuid.UUID
+	Name      string
+	Required  int32
+	Branches  []string
+	Paths     []string
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type ApprovalRuleApprover struct {
+	RuleID      uuid.UUID
+	PrincipalID *uuid.UUID
+	TeamID      *uuid.UUID
+}
+
 type ArtifactBlock struct {
 	ArtifactID int64
 	BlockID    string

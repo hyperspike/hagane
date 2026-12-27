@@ -55,6 +55,18 @@ const signedOnly = computed(() => !!baseRules.data?.rules.some((r) => r.type ===
 const linear = computed(() => !!baseRules.data?.rules.some((r) => r.type === "required_linear_history"));
 const methods = computed(() => (linear.value ? allMethods.filter((m) => m.value !== "merge") : allMethods));
 watch(linear, (l) => l && method.value === "merge" && (method.value = "squash"), { immediate: true });
+// The repo's approval rules that apply here, read again with the pull
+// request: each shows its approvals, and a blocker of theirs shows there
+// rather than in the list of what the rulesets need.
+const pullRound = ref(0);
+watch(() => props.pull, () => pullRound.value++);
+const approvalRules = useLoad(
+  () => `${props.repo.owner}/${props.repo.repo}#${p.value.number}@${pullRound.value}`,
+  () => call(api.GET("/repos/{owner}/{repo}/pulls/{number}/approval-rules", { params: { path: { ...props.repo, number: p.value.number } } })),
+);
+const rulesetBlockers = computed(() => (p.value.merge_blockers ?? []).filter((b) => b.kind !== "approval_rule" || !approvalRules.data));
+const ruleWho = (r: { users: { login: string }[]; teams: { name: string }[] }) =>
+  [...r.users.map((u) => `@${u.login}`), ...r.teams.map((t) => `${t.name} (team)`)].join(", ");
 // The head's checks, read again whenever the page reloads the pull request.
 const checks = useStatus(() => ({ repo: props.repo, sha: p.value.head.sha || undefined }));
 watch(() => props.pull, () => checks.reload());
@@ -139,12 +151,23 @@ function merge() {
         </div>
         <div v-show="checksOpen" id="mb-checks" class="checks-list"><ChecksList :statuses="checks.data.statuses" :repo="repo" /></div>
       </div>
-      <ul v-if="p.merge_blockers?.length" class="blockers" aria-label="What the rules still need">
-        <li v-for="b in p.merge_blockers" :key="`${b.ruleset_id}:${b.kind}`" class="row">
+      <ul v-if="approvalRules.data?.items.length" class="blockers" aria-label="Approval rules">
+        <li v-for="r in approvalRules.data.items" :key="r.id" class="row">
+          <Icon :name="r.satisfied ? 'check' : r.bypassed ? 'alert' : 'x'" :class="r.satisfied ? 'text-success' : r.bypassed ? 'muted' : 'text-danger'" />
+          <p>
+            <strong>{{ r.name }}</strong>:
+            <template v-if="r.required_approvals">{{ r.approvals }} of {{ r.required_approvals }} approvals</template><template v-else>optional, {{ plural(r.approvals, "approval") }}</template>
+            <template v-if="r.approved_by.length"> ({{ r.approved_by.map((a) => a.login).join(", ") }})</template>.
+            <span class="secondary small">From {{ ruleWho(r) || "nobody" }}<template v-if="r.bypassed && !r.satisfied">; you may bypass it</template>.</span>
+          </p>
+        </li>
+      </ul>
+      <ul v-if="rulesetBlockers.length" class="blockers" aria-label="What the rules still need">
+        <li v-for="b in rulesetBlockers" :key="`${b.ruleset_id}:${b.kind}`" class="row">
           <Icon :name="b.evaluate || b.bypassed ? 'alert' : 'x'" :class="b.evaluate || b.bypassed ? 'muted' : 'text-danger'" />
           <p>
             {{ b.message }}
-            <span class="secondary small">({{ b.ruleset }}<template v-if="b.evaluate">, evaluate only</template><template v-if="b.bypassed">, you may bypass it</template>)</span>
+            <span class="secondary small">({{ b.kind === "approval_rule" ? `approval rule ${b.ruleset}` : b.ruleset }}<template v-if="b.evaluate">, evaluate only</template><template v-if="b.bypassed">, you may bypass it</template>)</span>
           </p>
         </li>
       </ul>

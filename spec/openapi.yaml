@@ -1181,6 +1181,12 @@ paths:
     $ref: paths/repo-pull-impact.yaml
   /repos/{owner}/{repo}/pulls/{number}/review-tier:
     $ref: paths/repo-pull-review-tier.yaml
+  /repos/{owner}/{repo}/pulls/{number}/approval-rules:
+    $ref: paths/repo-pull-approval-rules.yaml
+  /repos/{owner}/{repo}/approval-rules:
+    $ref: paths/repo-approval-rules.yaml
+  /repos/{owner}/{repo}/approval-rules/{rule_id}:
+    $ref: paths/repo-approval-rule.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
@@ -2008,6 +2014,18 @@ components:
       $ref: components/pulls.yaml#/TierThresholdFrom
     PullTeamRef:
       $ref: components/pulls.yaml#/PullTeamRef
+    ApprovalRule:
+      $ref: components/pulls.yaml#/ApprovalRule
+    ApprovalRuleList:
+      $ref: components/pulls.yaml#/ApprovalRuleList
+    CreateApprovalRule:
+      $ref: components/pulls.yaml#/CreateApprovalRule
+    UpdateApprovalRule:
+      $ref: components/pulls.yaml#/UpdateApprovalRule
+    PullApprovalRule:
+      $ref: components/pulls.yaml#/PullApprovalRule
+    PullApprovalRuleList:
+      $ref: components/pulls.yaml#/PullApprovalRuleList
     SubmitPullReview:
       $ref: components/pulls.yaml#/SubmitPullReview
     ApplySuggestions:

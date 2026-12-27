@@ -10310,6 +10310,61 @@
     }
   },
   {
+    "name": "get_pull_approval_rules",
+    "title": "Get where a pull request stands with the approval rules",
+    "description": "Get where a pull request stands with the approval rules. Each of the repository's approval rules that applies to the pull\nrequest (its base branch is one of the rule's, and it changes a path\nthe rule's paths match), with the approvals that count for it. One\nthat isn't satisfied is a merge blocker of kind approval_rule. A\nclosed or merged pull request has none.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullApprovalRules",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/approval-rules"
+    }
+  },
+  {
     "name": "get_pull_coverage",
     "title": "Get a pull request's coverage",
     "description": "Get a pull request's coverage. The coverage at its head, from the latest check run of each name with\ncoverage there (a line is covered if any covered it), and that of the\nlines it adds or changes: what the reports say of those, file by file,\nwith the ones that didn't run. Report paths are matched to the repo's\nby suffix, as they are often absolute or Go import paths.",
@@ -10892,6 +10947,60 @@
       "id": "getRepoAgentTask",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}"
+    }
+  },
+  {
+    "name": "get_repo_approval_rule",
+    "title": "Read an approval rule",
+    "description": "Read an approval rule.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "getRepoApprovalRule",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/approval-rules/{rule_id}"
     }
   },
   {
@@ -17829,6 +17938,51 @@
       "id": "listRepoAgentTasks",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/agent-tasks"
+    }
+  },
+  {
+    "name": "list_repo_approval_rules",
+    "title": "List a repository's approval rules",
+    "description": "List a repository's approval rules. By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoApprovalRules",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/approval-rules"
     }
   },
   {

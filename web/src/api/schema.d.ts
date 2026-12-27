@@ -13604,6 +13604,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/approval-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get where a pull request stands with the approval rules
+         * @description Each of the repository's approval rules that applies to the pull
+         *     request (its base branch is one of the rule's, and it changes a path
+         *     the rule's paths match), with the approvals that count for it. One
+         *     that isn't satisfied is a merge blocker of kind approval_rule. A
+         *     closed or merged pull request has none.
+         */
+        get: operations["getPullApprovalRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/approval-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repository's approval rules
+         * @description By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+         */
+        get: operations["listRepoApprovalRules"];
+        put?: never;
+        /**
+         * Make an approval rule
+         * @description A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+         */
+        post: operations["createRepoApprovalRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/approval-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        /** Read an approval rule */
+        get: operations["getRepoApprovalRule"];
+        put?: never;
+        post?: never;
+        /** Delete an approval rule */
+        delete: operations["deleteRepoApprovalRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an approval rule
+         * @description Approvals already given count again under the rule as it is now; none is dismissed.
+         */
+        patch: operations["updateRepoApprovalRule"];
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -14202,10 +14286,10 @@ export interface components {
         };
         MergeBlocker: {
             /**
-             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
              * @enum {string}
              */
-            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier";
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule";
             message: string;
             ruleset: string;
             /** Format: uuid */
@@ -14291,6 +14375,72 @@ export interface components {
         PullTeamRef: {
             slug: string;
             name: string;
+        };
+        /** @description A named approval rule of a repository's: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md). */
+        ApprovalRule: {
+            /** Format: uuid */
+            id: string;
+            /** @example Security */
+            name: string;
+            /** @description 0: an optional rule, shown on the pull request and never blocking. */
+            required_approvals: number;
+            /** @description The base branches it applies to, as rulesets' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch. */
+            branches: string[];
+            /** @description It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request. */
+            paths: string[];
+            /** @description People whose approval counts. */
+            users: components["schemas"]["PrincipalRef"][];
+            /** @description Teams of the repository's org whose members' approval counts, and that of the members of the teams below them. */
+            teams: components["schemas"]["PullTeamRef"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ApprovalRuleList: {
+            items: components["schemas"]["ApprovalRule"][];
+        };
+        CreateApprovalRule: {
+            name: string;
+            /** @default 1 */
+            required_approvals: number;
+            branches?: string[];
+            paths?: string[];
+            /** @description Logins of people who may review the repository's pull requests. */
+            users?: string[];
+            /** @description Slugs of teams of the repository's org. */
+            teams?: string[];
+        };
+        /** @description A partial update; a list given replaces the list. */
+        UpdateApprovalRule: {
+            name?: string;
+            required_approvals?: number;
+            branches?: string[];
+            paths?: string[];
+            users?: string[];
+            teams?: string[];
+        };
+        /** @description An approval rule that applies to a pull request, and where it stands. */
+        PullApprovalRule: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            required_approvals: number;
+            /** @description Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base's pull_request rules dismiss stale reviews. */
+            approvals: number;
+            approved_by: components["schemas"]["PrincipalRef"][];
+            /** @description approvals is at least required_approvals. */
+            satisfied: boolean;
+            /** @description You hold an emergency override on the repository: it doesn't block you. */
+            bypassed: boolean;
+            users: components["schemas"]["PrincipalRef"][];
+            teams: components["schemas"]["PullTeamRef"][];
+            /** @description For a rule with paths: the changed paths that brought it in, up to 20. */
+            matched_paths: string[];
+        };
+        PullApprovalRuleList: {
+            /** @description The rules that apply, by name: those of other branches, and those whose paths it doesn't change, are left out. */
+            items: components["schemas"]["PullApprovalRule"][];
         };
         SubmitPullReview: {
             /** @enum {string} */
@@ -44969,6 +45119,176 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullApprovalRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules that apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullApprovalRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoApprovalRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approval rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApprovalRule"];
+            };
+        };
+        responses: {
+            /** @description The approval rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approval rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateApprovalRule"];
+            };
+        };
+        responses: {
+            /** @description The approval rule, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

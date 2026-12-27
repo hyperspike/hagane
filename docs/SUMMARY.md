@@ -14,6 +14,7 @@
 - [The OCI registry](guides/registry.md)
 - [Backups and restore](guides/backup-restore.md)
 - [The command line: hags](guides/hags.md)
+- [Approval rules](guides/approval-rules.md)
 - [The demo stack](guides/demo.md)
 
 # Design
@@ -37,6 +38,7 @@
 - [Workload authorization grants (WAG)](design/wag.md)
 - [Check runs, annotations, test and coverage reports](design/check-runs.md)
 - [Emergency override](design/emergency-override.md)
+- [Named approval rules](design/approval-rules.md)
 - [Backup and restore](design/backup-restore.md)
 - [Maintenance mode and upgrade pre-flight](design/maintenance-and-upgrades.md)
 - [The rest of SAML, and SSH certificates](design/saml-and-ssh-certificates.md)

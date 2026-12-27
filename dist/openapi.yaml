@@ -24133,6 +24133,173 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/approval-rules:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getPullApprovalRules
+      summary: Get where a pull request stands with the approval rules
+      description: |
+        Each of the repository's approval rules that applies to the pull
+        request (its base branch is one of the rule's, and it changes a path
+        the rule's paths match), with the approvals that count for it. One
+        that isn't satisfied is a merge blocker of kind approval_rule. A
+        closed or merged pull request has none.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The rules that apply.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullApprovalRuleList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/approval-rules:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoApprovalRules
+      summary: List a repository's approval rules
+      description: By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The approval rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRuleList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoApprovalRule
+      summary: Make an approval rule
+      description: A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+      tags:
+        - pulls
+      x-permission: repo.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.approvalrule.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalRule'
+      responses:
+        '201':
+          description: The approval rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRule'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/approval-rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getRepoApprovalRule
+      summary: Read an approval rule
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The approval rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRule'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateRepoApprovalRule
+      summary: Change an approval rule
+      description: Approvals already given count again under the rule as it is now; none is dismissed.
+      tags:
+        - pulls
+      x-permission: repo.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.approvalrule.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApprovalRule'
+      responses:
+        '200':
+          description: The approval rule, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRule'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoApprovalRule
+      summary: Delete an approval rule
+      tags:
+        - pulls
+      x-permission: repo.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.approvalrule.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/approvals:
     get:
       operationId: listMyApprovals
@@ -26368,6 +26535,7 @@ components:
             - status_checks
             - behind
             - review_tier
+            - approval_rule
           x-enum-varnames:
             - BlockerApprovals
             - BlockerChangesRequested
@@ -26376,7 +26544,8 @@ components:
             - BlockerStatusChecks
             - BlockerBehind
             - BlockerReviewTier
-          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier).'
+            - BlockerApprovalRule
+          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier); approval_rule: one of the repository''s approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule''s name and id.'
         message:
           type: string
         ruleset:
@@ -26576,6 +26745,220 @@ components:
           type: string
         name:
           type: string
+    ApprovalRule:
+      type: object
+      description: 'A named approval rule of a repository''s: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md).'
+      required:
+        - id
+        - name
+        - required_approvals
+        - branches
+        - paths
+        - users
+        - teams
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Security
+        required_approvals:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: '0: an optional rule, shown on the pull request and never blocking.'
+        branches:
+          type: array
+          items:
+            type: string
+          description: 'The base branches it applies to, as rulesets'' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch.'
+        paths:
+          type: array
+          items:
+            type: string
+          description: 'It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request.'
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+          description: People whose approval counts.
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullTeamRef'
+          description: Teams of the repository's org whose members' approval counts, and that of the members of the teams below them.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ApprovalRuleList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalRule'
+    CreateApprovalRule:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^\S(.*\S)?$
+        required_approvals:
+          type: integer
+          minimum: 0
+          maximum: 20
+          default: 1
+          x-go-type-skip-optional-pointer: false
+        branches:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+        paths:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+        users:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 39
+          description: Logins of people who may review the repository's pull requests.
+        teams:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 63
+          description: Slugs of teams of the repository's org.
+    UpdateApprovalRule:
+      type: object
+      description: A partial update; a list given replaces the list.
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^\S(.*\S)?$
+          x-go-type-skip-optional-pointer: false
+        required_approvals:
+          type: integer
+          minimum: 0
+          maximum: 20
+          x-go-type-skip-optional-pointer: false
+        branches:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        paths:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        users:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 39
+          x-go-type-skip-optional-pointer: false
+        teams:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 63
+          x-go-type-skip-optional-pointer: false
+    PullApprovalRule:
+      type: object
+      description: An approval rule that applies to a pull request, and where it stands.
+      required:
+        - id
+        - name
+        - required_approvals
+        - approvals
+        - approved_by
+        - satisfied
+        - bypassed
+        - users
+        - teams
+        - matched_paths
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        required_approvals:
+          type: integer
+          minimum: 0
+        approvals:
+          type: integer
+          minimum: 0
+          description: 'Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base''s pull_request rules dismiss stale reviews.'
+        approved_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        satisfied:
+          type: boolean
+          description: approvals is at least required_approvals.
+        bypassed:
+          type: boolean
+          description: 'You hold an emergency override on the repository: it doesn''t block you.'
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullTeamRef'
+        matched_paths:
+          type: array
+          items:
+            type: string
+          description: 'For a rule with paths: the changed paths that brought it in, up to 20.'
+    PullApprovalRuleList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullApprovalRule'
+          description: 'The rules that apply, by name: those of other branches, and those whose paths it doesn''t change, are left out.'
     SubmitPullReview:
       type: object
       required:

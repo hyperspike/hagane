@@ -18,10 +18,10 @@ const any = computed(() => SETTINGS_PERMS.some(can));
 const general = computed(() => SETTINGS_PERMS.filter((p) => p !== "repo.webhooks.read" && p !== "repo.deploykeys.read" && p !== "repo.secretalerts.read" && p !== "repo.environments.write").some(can));
 const section = computed(() => {
   const n = String(route.name);
-  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : n === "settings-runners" ? "runners" : n === "settings-secrets" ? "secrets" : n.startsWith("settings-environment") ? "environments" : n === "settings-deploy-keys" ? "deploy-keys" : n === "settings-secret-scanning" ? "secret-scanning" : n === "settings-agent-tasks" ? "agent-tasks" : "general";
+  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : n === "settings-approval-rules" ? "approval-rules" : n === "settings-runners" ? "runners" : n === "settings-secrets" ? "secrets" : n.startsWith("settings-environment") ? "environments" : n === "settings-deploy-keys" ? "deploy-keys" : n === "settings-secret-scanning" ? "secret-scanning" : n === "settings-agent-tasks" ? "agent-tasks" : "general";
 });
 const allowed = computed(() =>
-  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" ? can("repo.rulesets.read") : section.value === "runners" ? can("repo.runners.write") : section.value === "secrets" ? can("repo.secrets.write") : section.value === "environments" ? can("repo.environments.write") || can("repo.secrets.write") : section.value === "deploy-keys" ? can("repo.deploykeys.read") : section.value === "secret-scanning" ? can("repo.secretalerts.read") : section.value === "agent-tasks" ? can("repo.settings.write") : general.value,
+  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" || section.value === "approval-rules" ? can("repo.rulesets.read") : section.value === "runners" ? can("repo.runners.write") : section.value === "secrets" ? can("repo.secrets.write") : section.value === "environments" ? can("repo.environments.write") || can("repo.secrets.write") : section.value === "deploy-keys" ? can("repo.deploykeys.read") : section.value === "secret-scanning" ? can("repo.secretalerts.read") : section.value === "agent-tasks" ? can("repo.settings.write") : general.value,
 );
 const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this repository's settings." });
 </script>
@@ -36,6 +36,9 @@ const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change
         </RouterLink>
         <RouterLink v-if="can('repo.rulesets.read')" :to="rulesLink(repoRef)" :class="{ on: section === 'rules' }" :aria-current="section === 'rules' ? 'page' : undefined">
           <Icon name="shield-lock" />Rulesets
+        </RouterLink>
+        <RouterLink v-if="can('repo.rulesets.read')" :to="{ name: 'settings-approval-rules', params: { owner: repoRef.owner, repo: repoRef.repo } }" :class="{ on: section === 'approval-rules' }" :aria-current="section === 'approval-rules' ? 'page' : undefined">
+          <Icon name="people" />Approval rules
         </RouterLink>
         <RouterLink v-if="can('repo.runners.write')" :to="{ name: 'settings-runners', params: { owner: repoRef.owner, repo: repoRef.repo } }" :class="{ on: section === 'runners' }" :aria-current="section === 'runners' ? 'page' : undefined">
           <Icon name="cpu" />Runners

@@ -191,8 +191,14 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 	prs := rules.PullRequests(sets, rrepo, fullRef(p.BaseRef))
 	required := rules.RequiredFor(sets, rrepo, fullRef(p.BaseRef))
 	tierRules := rules.TierRules(sets, rrepo, fullRef(p.BaseRef))
+	// The repo's approval rules (approval_rules.go), on top of the rulesets.
+	states, err := s.approvalRuleStates(ctx, sc, i, p.BaseRef, head, changes, dismissesStale(prs))
+	if err != nil {
+		return nil, err
+	}
+	named := approvalRuleBlockers(states)
 	if len(prs) == 0 && len(required) == 0 && len(tierRules) == 0 {
-		return []api.MergeBlocker{}, nil
+		return append([]api.MergeBlocker{}, named...), nil
 	}
 	wbs, err := requiredBlockers(ctx, sc, head, required)
 	if err != nil {
@@ -297,11 +303,7 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 		if err != nil {
 			return nil, err
 		}
-		dismiss := false
-		for _, r := range prs {
-			dismiss = dismiss || (r.Checks == nil && !r.Evaluate && r.Params.DismissStale)
-		}
-		approvers, _ := countApprovals(i, reviews, mergers, by, head, dismiss)
+		approvers, _ := countApprovals(i, reviews, mergers, by, head, dismissesStale(prs))
 		for _, r := range tierRules {
 			if need := r.Params.Approvals.For(string(tier.Tier)); len(approvers) < need {
 				out = append(out, api.MergeBlocker{Kind: api.BlockerReviewTier, Ruleset: r.Ruleset, RulesetId: uuid.MustParse(r.RulesetID),
@@ -310,7 +312,7 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 			}
 		}
 	}
-	return append(out, wbs...), nil
+	return append(append(out, wbs...), named...), nil
 }
 
 // requiredBlockers are the required workflows whose runs at head haven't
