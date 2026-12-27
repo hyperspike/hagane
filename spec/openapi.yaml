@@ -3214,6 +3214,12 @@ components:
       $ref: components/exports.yaml#/OrgExportImportPage
     CreateOrgExportImport:
       $ref: components/exports.yaml#/CreateOrgExportImport
+    ExportImportSource:
+      $ref: components/exports.yaml#/ExportImportSource
+    ExportImportFromHagane:
+      $ref: components/exports.yaml#/ExportImportFromHagane
+    ExportImportFromBucket:
+      $ref: components/exports.yaml#/ExportImportFromBucket
     HoldExport:
       $ref: components/exports.yaml#/HoldExport
     HoldExportPage:

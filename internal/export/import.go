@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/secrets"
 )
 
 // The importer (E3, docs/design/org-export.md): an export brought into an
@@ -51,6 +53,12 @@ type ImportOptions struct {
 	Repos   Repos
 	TempDir string
 	Now     func() time.Time
+	// HTTP fetches the parts of an import from another Hagane or a bucket:
+	// an egress client. Seal opens its credentials. Without both, such an
+	// import fails.
+	HTTP     *http.Client
+	Seal     secrets.Sealer
+	Insecure bool
 }
 
 // Importer runs imports.
@@ -165,6 +173,9 @@ func (j *imp) hold(ctx context.Context, stop context.CancelCauseFunc) {
 }
 
 func (j *imp) work(ctx context.Context) error {
+	if err := j.fetch(ctx); err != nil {
+		return err
+	}
 	if err := j.gather(ctx); err != nil {
 		return err
 	}
@@ -905,6 +916,93 @@ func (j *imp) finish(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	if !done {
+		return errLost
+	}
+	return nil
+}
+
+// fetch brings an import's parts from where they are, another Hagane or a
+// bucket, into storage, as if uploaded: those fetched before are kept.
+func (j *imp) fetch(ctx context.Context) error {
+	var src Source
+	var listed []byte
+	err := j.m.o.Pool.QueryRow(ctx, `SELECT kind, url, org, export_id, endpoint, region, path_style, access_key, secret, parts
+		FROM hagane_org_import_source($1)`, j.id).
+		Scan(&src.Kind, &src.URL, &src.Org, &src.ExportID, &src.Endpoint, &src.Region, &src.PathStyle, &src.AccessKey, &src.Secret, &listed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var parts []SourcePart
+	if err := json.Unmarshal(listed, &parts); err != nil {
+		return err
+	}
+	rows, err := j.m.o.Pool.Query(ctx, `SELECT n FROM hagane_org_import_parts($1)`, j.id)
+	if err != nil {
+		return err
+	}
+	have, err := pgx.CollectRows(rows, pgx.RowTo[int32])
+	if err != nil {
+		return err
+	}
+	parts = slices.DeleteFunc(parts, func(p SourcePart) bool { return slices.Contains(have, int32(p.N)) })
+	if len(parts) == 0 {
+		return nil
+	}
+	if src.Secret == "" {
+		return fatal{errors.New("the source's credentials are gone")}
+	}
+	if j.m.o.HTTP == nil || j.m.o.Seal == nil {
+		return fatal{errors.New("this Hagane isn't set up to fetch an export from elsewhere")}
+	}
+	if src.Secret, err = j.m.o.Seal.Open(ctx, src.Secret, secrets.AAD("org_import_sources", "secret", j.id.String())); err != nil {
+		return fmt.Errorf("the source's credentials: %w", err)
+	}
+	var bucket *blobstore.S3
+	if src.Kind == "bucket" {
+		if bucket, err = OpenBucket(ctx, j.m.o.HTTP, src, j.m.o.Insecure); err != nil {
+			return fatal{err}
+		}
+	}
+	for _, p := range parts {
+		if err := j.fetchPart(ctx, src, bucket, p); err != nil {
+			return fmt.Errorf("fetching part %d: %w", p.N, err)
+		}
+	}
+	return nil
+}
+
+func (j *imp) fetchPart(ctx context.Context, src Source, bucket *blobstore.S3, p SourcePart) error {
+	rc, err := src.open(ctx, j.m.o.HTTP, bucket, p)
+	if errors.Is(err, errFetch) {
+		return fatal{err}
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rc.Close() }()
+	key := "imports/" + j.oid.String() + "/" + j.id.String() + "/" + uuid.NewString() + ".tar"
+	h := sha256.New()
+	c := &countReader{r: io.TeeReader(io.LimitReader(rc, p.Size), h)}
+	if err := j.m.o.Blobs.Put(ctx, key, c, p.Size); err != nil {
+		return err
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	drop := func() { _ = j.m.o.Blobs.Delete(context.WithoutCancel(ctx), key) }
+	if c.n != p.Size || p.SHA256 != "" && sum != p.SHA256 {
+		drop()
+		return errors.New("it isn't as the source listed it")
+	}
+	var ok bool
+	if err := j.m.o.Pool.QueryRow(ctx, `SELECT hagane_org_import_fetched($1, $2, $3, $4, $5, $6, $7)`,
+		j.id, j.lease, p.N, key, p.Size, sum, j.m.o.Now()).Scan(&ok); err != nil {
+		drop()
+		return err
+	}
+	if !ok {
+		drop()
 		return errLost
 	}
 	return nil

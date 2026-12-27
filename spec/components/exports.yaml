@@ -61,6 +61,7 @@ OrgExportImport:
     id: {type: string, format: uuid}
     state: {$ref: '../openapi.yaml#/components/schemas/ExportImportState'}
     from_export: {type: string, format: uuid, x-go-type-skip-optional-pointer: false, description: 'The export of this Hagane''s it was made from.'}
+    source: {$ref: '../openapi.yaml#/components/schemas/ExportImportSource'}
     parts: {type: integer}
     parts_here: {type: integer}
     requested_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
@@ -82,7 +83,38 @@ CreateOrgExportImport:
   type: object
   properties:
     from_export: {type: string, format: uuid, description: 'An export of this Hagane''s, finished, of an org whose exports you may make.'}
-    parts: {type: integer, minimum: 1, maximum: 100000, description: 'Without from_export: how many parts will be uploaded.'}
+    parts: {type: integer, minimum: 1, maximum: 100000, description: 'Without the others: how many parts will be uploaded.'}
+    from_hagane: {$ref: '../openapi.yaml#/components/schemas/ExportImportFromHagane'}
+    from_bucket: {$ref: '../openapi.yaml#/components/schemas/ExportImportFromBucket'}
+ExportImportSource:
+  type: object
+  description: Where an import's parts were fetched from. Never its credentials.
+  required: [kind, url]
+  properties:
+    kind: {type: string, enum: [hagane, bucket]}
+    url: {type: string, description: 'The other Hagane''s address, or the bucket''s s3://bucket/prefix.'}
+    org: {type: string, description: 'hagane: the org there.'}
+    export_id: {type: string, description: 'hagane: its export there.'}
+ExportImportFromHagane:
+  type: object
+  description: A finished export on another Hagane, fetched through its API. Each download is in that Hagane's audit log.
+  required: [url, org, export_id, token]
+  properties:
+    url: {type: string, maxLength: 2048, description: 'The other Hagane''s address, https://hagane.example.'}
+    org: {type: string, maxLength: 255, description: 'The org whose export it is, there.'}
+    export_id: {type: string, format: uuid}
+    token: {type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: 'A token there that may read the org''s exports. Sealed, and forgotten when the import ends.'}
+ExportImportFromBucket:
+  type: object
+  description: An export's parts, read from the bucket they're in, for when the Hagane that made it can't serve them.
+  required: [url, access_key_id, secret_access_key]
+  properties:
+    url: {type: string, maxLength: 2048, description: 'The export''s folder: s3://bucket/prefix, the prefix ending in exports/<enterprise>/<export>.'}
+    endpoint: {type: string, maxLength: 2048, description: 'An S3-compatible store''s address, if not AWS.'}
+    region: {type: string, maxLength: 64, description: 'us-east-1 if not given.'}
+    path_style: {type: boolean, description: 'The bucket in the path, as MinIO and most S3-compatible stores want.'}
+    access_key_id: {type: string, minLength: 1, maxLength: 256}
+    secret_access_key: {type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: 'Sealed, and forgotten when the import ends.'}
 HoldExport:
   type: object
   description: An export of the direct conversations a legal hold keeps.

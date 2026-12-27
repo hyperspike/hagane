@@ -40,6 +40,9 @@ type S3Options struct {
 	PublicEndpoint string
 	// Credentials, for tests; unset uses the default AWS chain.
 	AccessKey, SecretKey, Region string
+	// HTTP is the client S3 is reached with, such as an egress one for a
+	// bucket a user named; the SDK's own if nil.
+	HTTP *http.Client
 }
 
 // NewS3 is the store at o.URL.
@@ -56,6 +59,9 @@ func NewS3(ctx context.Context, o S3Options) (*S3, error) {
 	}
 	if o.Region != "" {
 		opts = append(opts, config.WithRegion(o.Region))
+	}
+	if o.HTTP != nil {
+		opts = append(opts, config.WithHTTPClient(o.HTTP))
 	}
 	cfg, err := config.LoadDefaultConfig(ctx, opts...)
 	if err != nil {

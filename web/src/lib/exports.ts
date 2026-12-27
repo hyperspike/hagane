@@ -55,10 +55,27 @@ export function importState(x: Pick<OrgExportImport, "state" | "error" | "parts"
 }
 
 /** How far a running import has got. */
-export function importProgress(x: Pick<OrgExportImport, "units" | "units_done" | "counts">): string {
+export function importProgress(x: Pick<OrgExportImport, "units" | "units_done" | "counts" | "parts" | "parts_here">): string {
+  if (x.parts_here < x.parts) return `fetching its parts: ${x.parts_here} of ${x.parts} here`;
   if (!x.units) return "checking the parts";
   const repos = x.counts.repos ?? 0;
   return `${x.units_done} of ${x.units} steps, ${plural(repos, "repository", "repositories")} so far`;
+}
+
+/** Where an import's parts came from, in words. */
+export function importFrom(x: Pick<OrgExportImport, "from_export" | "source" | "parts">): string {
+  if (x.from_export) return "from an export here";
+  if (x.source?.kind === "hagane") {
+    let host = x.source.url;
+    try {
+      host = new URL(x.source.url).host;
+    } catch {
+      // As given.
+    }
+    return `from ${x.source.org ?? "an org"} on ${host}`;
+  }
+  if (x.source?.kind === "bucket") return `from ${x.source.url}`;
+  return x.parts === 1 ? "1 uploaded part" : `${x.parts} uploaded parts`;
 }
 
 const HOW: [string, string, string][] = [

@@ -1561,6 +1561,20 @@ type OrgImportRepo struct {
 	Generation int64
 }
 
+type OrgImportSource struct {
+	ImportID  uuid.UUID
+	Kind      string
+	Url       string
+	Org       string
+	ExportID  string
+	Endpoint  string
+	Region    string
+	PathStyle bool
+	AccessKey string
+	Secret    string
+	Parts     []byte
+}
+
 type OrgImportedAudit struct {
 	ImportID uuid.UUID
 	OrgID    uuid.UUID

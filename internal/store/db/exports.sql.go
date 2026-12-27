@@ -89,6 +89,50 @@ func (q *Queries) CreateOrgImport(ctx context.Context, arg CreateOrgImportParams
 	return id, err
 }
 
+const createOrgImportFrom = `-- name: CreateOrgImportFrom :one
+SELECT coalesce(hagane_org_import_create_from($1::uuid, $2::uuid, $3::text, $4::text,
+  $5::text, $6::text, $7::text, $8::text, $9::boolean,
+  $10::text, $11::text, $12::jsonb, $13::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id
+`
+
+type CreateOrgImportFromParams struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Kind      string
+	Url       string
+	Org       string
+	ExportID  string
+	Endpoint  string
+	Region    string
+	PathStyle bool
+	AccessKey string
+	Secret    string
+	Parts     []byte
+	Now       time.Time
+}
+
+func (q *Queries) CreateOrgImportFrom(ctx context.Context, arg CreateOrgImportFromParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createOrgImportFrom,
+		arg.ID,
+		arg.OrgID,
+		arg.Kind,
+		arg.Url,
+		arg.Org,
+		arg.ExportID,
+		arg.Endpoint,
+		arg.Region,
+		arg.PathStyle,
+		arg.AccessKey,
+		arg.Secret,
+		arg.Parts,
+		arg.Now,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteExport = `-- name: DeleteExport :one
 SELECT hagane_delete_export($1::uuid, $2::uuid, $3::timestamptz)::boolean AS deleted
 `
@@ -427,6 +471,45 @@ func (q *Queries) HoldExports(ctx context.Context, arg HoldExportsParams) ([]Hol
 			&i.Parts,
 			&i.Bytes,
 			&i.Counts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgImportOrigins = `-- name: OrgImportOrigins :many
+SELECT x.import_id::uuid AS import_id, x.kind::text AS kind, x.url::text AS url, x.org::text AS org, x.export_id::text AS export_id
+FROM hagane_org_import_origins($1::uuid) x
+`
+
+type OrgImportOriginsRow struct {
+	ImportID uuid.UUID
+	Kind     string
+	Url      string
+	Org      string
+	ExportID string
+}
+
+func (q *Queries) OrgImportOrigins(ctx context.Context, orgID uuid.UUID) ([]OrgImportOriginsRow, error) {
+	rows, err := q.db.Query(ctx, orgImportOrigins, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrgImportOriginsRow{}
+	for rows.Next() {
+		var i OrgImportOriginsRow
+		if err := rows.Scan(
+			&i.ImportID,
+			&i.Kind,
+			&i.Url,
+			&i.Org,
+			&i.ExportID,
 		); err != nil {
 			return nil, err
 		}

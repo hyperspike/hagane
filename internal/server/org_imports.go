@@ -5,14 +5,19 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/blobstore"
+	orgexport "github.com/hyperspike/hagane/internal/export"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -36,7 +41,27 @@ func (s *Server) orgImportOf(ctx context.Context, oid, id uuid.UUID) (api.OrgExp
 	if err != nil {
 		return api.OrgExportImport{}, internalError(err)
 	}
-	return orgImportAPI(rows[0], by), nil
+	x := orgImportAPI(rows[0], by)
+	if err := s.orgImportOrigins(ctx, oid, []*api.OrgExportImport{&x}); err != nil {
+		return api.OrgExportImport{}, err
+	}
+	return x, nil
+}
+
+// orgImportOrigins says where imports fetched from elsewhere came from.
+func (s *Server) orgImportOrigins(ctx context.Context, oid uuid.UUID, xs []*api.OrgExportImport) error {
+	rows, err := q(ctx).OrgImportOrigins(ctx, oid)
+	if err != nil {
+		return internalError(err)
+	}
+	for _, r := range rows {
+		for _, x := range xs {
+			if x.Id == r.ImportID {
+				x.Source = api.ExportImportSource{Kind: api.ExportImportSourceKind(r.Kind), Url: r.Url, Org: r.Org, ExportId: r.ExportID}
+			}
+		}
+	}
+	return nil
 }
 
 func orgImportAPI(r db.OrgImportsRow, by map[uuid.UUID]api.PrincipalRef) api.OrgExportImport {
@@ -97,6 +122,13 @@ func (s *Server) ListOrgExportImports(ctx context.Context, req api.ListOrgExport
 	for _, r := range rows {
 		page.Items = append(page.Items, orgImportAPI(r, by))
 	}
+	xs := make([]*api.OrgExportImport, len(page.Items))
+	for i := range page.Items {
+		xs[i] = &page.Items[i]
+	}
+	if err := s.orgImportOrigins(ctx, oid, xs); err != nil {
+		return nil, err
+	}
 	return page, nil
 }
 
@@ -112,15 +144,23 @@ func (s *Server) CreateOrgExportImport(ctx context.Context, req api.CreateOrgExp
 		return nil, err
 	}
 	arg := db.CreateOrgImportParams{OrgID: oid, Now: s.now()}
+	given := 0
+	for _, b := range []bool{req.Body.FromExport != uuid.Nil, req.Body.Parts != 0, req.Body.FromHagane.Url != "", req.Body.FromBucket.Url != ""} {
+		if b {
+			given++
+		}
+	}
 	switch {
-	case req.Body.FromExport != uuid.Nil && req.Body.Parts != 0:
-		return nil, problem(http.StatusBadRequest, "invalid_request", "Give from_export or parts, not both.")
+	case given > 1:
+		return nil, problem(http.StatusBadRequest, "invalid_request", "Give one of from_export, from_hagane, from_bucket or parts.")
+	case req.Body.FromHagane.Url != "" || req.Body.FromBucket.Url != "":
+		return s.createOrgImportFrom(ctx, oid, req.Body)
 	case req.Body.FromExport != uuid.Nil:
 		arg.FromExport = &req.Body.FromExport
 	case req.Body.Parts != 0:
 		arg.Parts = int32(req.Body.Parts)
 	default:
-		return nil, problem(http.StatusBadRequest, "invalid_request", "Give from_export, or how many parts you'll upload.")
+		return nil, problem(http.StatusBadRequest, "invalid_request", "Give from_export, from_hagane or from_bucket, or how many parts you'll upload.")
 	}
 	id, err := q(ctx).CreateOrgImport(ctx, arg)
 	switch {
@@ -212,4 +252,77 @@ func (s *Server) UploadOrgExportImportPart(ctx context.Context, req api.UploadOr
 	st := stateFrom(ctx)
 	st.resource, st.detail = "export-import:"+req.ImportId.String(), map[string]any{"part": req.N, "size": n, "sha256": sum}
 	return api.UploadOrgExportImportPart204Response{}, nil
+}
+
+// createOrgImportFrom asks for an import of an export where it is: another
+// Hagane's, through its API, or a bucket's. The parts are listed now, so a
+// wrong address or refused credentials are said now; the worker fetches
+// them. The credential is sealed, and forgotten when the import ends.
+func (s *Server) createOrgImportFrom(ctx context.Context, oid uuid.UUID, b *api.CreateOrgExportImport) (api.CreateOrgExportImportResponseObject, error) {
+	if s.imports.HTTP == nil {
+		return nil, problem(http.StatusServiceUnavailable, "not_configured", "This forge can't reach other addresses.")
+	}
+	if _, ok := s.seal.(secrets.None); ok {
+		return nil, problem(http.StatusServiceUnavailable, "not_configured", "This forge has no secret store, so it can't hold the credentials.")
+	}
+	var src orgexport.Source
+	var parts []orgexport.SourcePart
+	var err error
+	if h := b.FromHagane; h.Url != "" {
+		if h.Token == "" || h.Org == "" || h.ExportId == uuid.Nil {
+			return nil, problem(http.StatusBadRequest, "invalid_request", "Give the other Hagane's address, the org there, its export's id and a token.")
+		}
+		src = orgexport.Source{Kind: "hagane", Org: h.Org, ExportID: h.ExportId.String(), Secret: h.Token}
+		if src.URL, err = orgexport.CheckHaganeURL(h.Url, s.imports.Insecure); err == nil {
+			parts, err = orgexport.ListHagane(ctx, s.imports.HTTP, src)
+		}
+	} else {
+		k := b.FromBucket
+		if k.AccessKeyId == "" || k.SecretAccessKey == "" {
+			return nil, problem(http.StatusBadRequest, "invalid_request", "Give the bucket's credentials: this Hagane's own are never used for a bucket someone names.")
+		}
+		src = orgexport.Source{Kind: "bucket", URL: strings.TrimSuffix(strings.TrimSpace(k.Url), "/"), Endpoint: k.Endpoint, Region: k.Region,
+			PathStyle: k.PathStyle, AccessKey: k.AccessKeyId, Secret: k.SecretAccessKey}
+		var bucket *blobstore.S3
+		if bucket, err = orgexport.OpenBucket(ctx, s.imports.HTTP, src, s.imports.Insecure); err == nil {
+			parts, err = orgexport.ListBucket(ctx, bucket)
+		}
+	}
+	if se := (orgexport.SourceError{}); errors.As(err, &se) {
+		return nil, problem(http.StatusUnprocessableEntity, "source", se.Msg)
+	}
+	if err != nil {
+		return nil, problem(http.StatusBadGateway, "source", err.Error())
+	}
+	if len(parts) > 100000 {
+		return nil, problem(http.StatusUnprocessableEntity, "source", "The export has more parts than an import takes.")
+	}
+	id := uuid.New()
+	sealed, err := s.seal.Seal(ctx, src.Secret, secrets.AAD("org_import_sources", "secret", id.String()))
+	if err != nil {
+		return nil, internalError(err)
+	}
+	listed, _ := json.Marshal(parts)
+	got, err := q(ctx).CreateOrgImportFrom(ctx, db.CreateOrgImportFromParams{ID: id, OrgID: oid, Kind: src.Kind, Url: src.URL, Org: src.Org,
+		ExportID: src.ExportID, Endpoint: src.Endpoint, Region: src.Region, PathStyle: src.PathStyle, AccessKey: src.AccessKey,
+		Secret: sealed, Parts: listed, Now: s.now()})
+	switch {
+	case store.IsCode(err, "55000"):
+		return nil, problem(http.StatusConflict, "not_empty", "An export is brought only into an org with no repositories.")
+	case store.IsCode(err, "42501"), store.IsCode(err, "P0002"):
+		return nil, problem(http.StatusNotFound, "not_found", "No such org.")
+	case err != nil:
+		return nil, internalError(err)
+	case got == uuid.Nil:
+		return nil, problem(http.StatusConflict, "busy", "An import into the org is already going.")
+	}
+	x, err := s.orgImportOf(ctx, oid, id)
+	if err != nil {
+		return nil, err
+	}
+	// Where from, never the credential.
+	st := stateFrom(ctx)
+	st.resource, st.detail = "export-import:"+id.String(), map[string]any{"from": src.Kind, "url": src.URL, "org": src.Org,
+		"export_id": src.ExportID, "parts": len(parts)}
+	return api.CreateOrgExportImport202JSONResponse(x), nil
 }

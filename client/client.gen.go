@@ -1020,6 +1020,24 @@ func (e EnvironmentReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for ExportImportSourceKind.
+const (
+	Bucket ExportImportSourceKind = "bucket"
+	Hagane ExportImportSourceKind = "hagane"
+)
+
+// Valid indicates whether the value is a known member of the ExportImportSourceKind enum.
+func (e ExportImportSourceKind) Valid() bool {
+	switch e {
+	case Bucket:
+		return true
+	case Hagane:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportImportState.
 const (
 	ExportImportFailed    ExportImportState = "failed"
@@ -8173,10 +8191,16 @@ type CreateOrgExport struct {
 
 // CreateOrgExportImport defines model for CreateOrgExportImport.
 type CreateOrgExportImport struct {
+	// FromBucket An export's parts, read from the bucket they're in, for when the Hagane that made it can't serve them.
+	FromBucket *ExportImportFromBucket `json:"from_bucket,omitempty"`
+
 	// FromExport An export of this Hagane's, finished, of an org whose exports you may make.
 	FromExport *openapi_types.UUID `json:"from_export,omitempty"`
 
-	// Parts Without from_export: how many parts will be uploaded.
+	// FromHagane A finished export on another Hagane, fetched through its API. Each download is in that Hagane's audit log.
+	FromHagane *ExportImportFromHagane `json:"from_hagane,omitempty"`
+
+	// Parts Without the others: how many parts will be uploaded.
 	Parts *int `json:"parts,omitempty"`
 }
 
@@ -8820,12 +8844,62 @@ type EventPage struct {
 	NextAfter int64 `json:"next_after"`
 }
 
+// ExportImportFromBucket An export's parts, read from the bucket they're in, for when the Hagane that made it can't serve them.
+type ExportImportFromBucket struct {
+	AccessKeyId string `json:"access_key_id"`
+
+	// Endpoint An S3-compatible store's address, if not AWS.
+	Endpoint *string `json:"endpoint,omitempty"`
+
+	// PathStyle The bucket in the path, as MinIO and most S3-compatible stores want.
+	PathStyle *bool `json:"path_style,omitempty"`
+
+	// Region us-east-1 if not given.
+	Region *string `json:"region,omitempty"`
+
+	// SecretAccessKey Sealed, and forgotten when the import ends.
+	SecretAccessKey *string `json:"secret_access_key,omitempty"`
+
+	// Url The export's folder: s3://bucket/prefix, the prefix ending in exports/<enterprise>/<export>.
+	Url string `json:"url"`
+}
+
+// ExportImportFromHagane A finished export on another Hagane, fetched through its API. Each download is in that Hagane's audit log.
+type ExportImportFromHagane struct {
+	ExportId openapi_types.UUID `json:"export_id"`
+
+	// Org The org whose export it is, there.
+	Org string `json:"org"`
+
+	// Token A token there that may read the org's exports. Sealed, and forgotten when the import ends.
+	Token *string `json:"token,omitempty"`
+
+	// Url The other Hagane's address, https://hagane.example.
+	Url string `json:"url"`
+}
+
 // ExportImportLeftOut defines model for ExportImportLeftOut.
 type ExportImportLeftOut struct {
 	Count int64  `json:"count"`
 	Kind  string `json:"kind"`
 	Why   string `json:"why"`
 }
+
+// ExportImportSource Where an import's parts were fetched from. Never its credentials.
+type ExportImportSource struct {
+	// ExportId hagane: its export there.
+	ExportId *string                `json:"export_id,omitempty"`
+	Kind     ExportImportSourceKind `json:"kind"`
+
+	// Org hagane: the org there.
+	Org *string `json:"org,omitempty"`
+
+	// Url The other Hagane's address, or the bucket's s3://bucket/prefix.
+	Url string `json:"url"`
+}
+
+// ExportImportSourceKind defines model for ExportImportSource.Kind.
+type ExportImportSourceKind string
 
 // ExportImportState defines model for ExportImportState.
 type ExportImportState string
@@ -12036,9 +12110,12 @@ type OrgExportImport struct {
 	People map[string]int64 `json:"people"`
 
 	// RequestedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
-	RequestedBy PrincipalRef      `json:"requested_by"`
-	StartedAt   *time.Time        `json:"started_at,omitempty"`
-	State       ExportImportState `json:"state"`
+	RequestedBy PrincipalRef `json:"requested_by"`
+
+	// Source Where an import's parts were fetched from. Never its credentials.
+	Source    *ExportImportSource `json:"source,omitempty"`
+	StartedAt *time.Time          `json:"started_at,omitempty"`
+	State     ExportImportState   `json:"state"`
 
 	// Units People, the org, each repo, then the end. 0 until it starts.
 	Units     int `json:"units"`
@@ -22409,7 +22486,10 @@ type ClientInterface interface {
 	//
 	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+	// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+	// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+	// is never in the audit log. It starts once every part is here. Its repositories stay closed
 	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 	// unless the export is of this enterprise.
 	//
@@ -22422,7 +22502,10 @@ type ClientInterface interface {
 	//
 	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+	// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+	// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+	// is never in the audit log. It starts once every part is here. Its repositories stay closed
 	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 	// unless the export is of this enterprise.
 	//
@@ -33549,7 +33632,10 @@ func (c *Client) ListOrgExportImports(ctx context.Context, org OrgParam, params 
 //
 // An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 // export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+// is never in the audit log. It starts once every part is here. Its repositories stay closed
 // until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 // unless the export is of this enterprise.
 //
@@ -33572,7 +33658,10 @@ func (c *Client) CreateOrgExportImportWithBody(ctx context.Context, org OrgParam
 //
 // An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 // export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+// is never in the audit log. It starts once every part is here. Its repositories stay closed
 // until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 // unless the export is of this enterprise.
 //
@@ -88890,7 +88979,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+	// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+	// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+	// is never in the audit log. It starts once every part is here. Its repositories stay closed
 	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 	// unless the export is of this enterprise.
 	//
@@ -88903,7 +88995,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+	// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+	// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+	// is never in the audit log. It starts once every part is here. Its repositories stay closed
 	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 	// unless the export is of this enterprise.
 	//
@@ -107681,6 +107776,10 @@ type CreateOrgExportImportResponse struct {
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSON502 the response for an HTTP 502 `application/problem+json` response
+	ApplicationproblemJSON502 *ErrorResponse
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
 	ApplicationproblemJSON503 *ErrorResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
@@ -107705,6 +107804,16 @@ func (r CreateOrgExportImportResponse) GetApplicationproblemJSON404() *NotFoundR
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
 func (r CreateOrgExportImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
 	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON502 returns the response for an HTTP 502 `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSON502() *ErrorResponse {
+	return r.ApplicationproblemJSON502
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
@@ -141999,7 +142108,10 @@ func (c *ClientWithResponses) ListOrgExportImportsWithResponse(ctx context.Conte
 //
 // An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 // export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+// is never in the audit log. It starts once every part is here. Its repositories stay closed
 // until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 // unless the export is of this enterprise.
 //
@@ -142018,7 +142130,10 @@ func (c *ClientWithResponses) CreateOrgExportImportWithBodyWithResponse(ctx cont
 //
 // An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
 // export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+// token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+// refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+// is never in the audit log. It starts once every part is here. Its repositories stay closed
 // until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
 // unless the export is of this enterprise.
 //
@@ -161716,6 +161831,20 @@ func ParseCreateOrgExportImportResponse(rsp *http.Response) (*CreateOrgExportImp
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON502 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest ErrorResponse

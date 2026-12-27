@@ -3503,7 +3503,10 @@ export interface paths {
          * Bring an export into the org
          * @description An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
          *     export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
-         *     uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+         *     uploadOrgExportImportPart, as many as parts says; or from where it is, by from_hagane (another Hagane's API, with a
+         *     token there) or from_bucket (the bucket its parts are in, with credentials for it), whose parts are listed now, so a
+         *     refusal is a 422 now, and fetched by the worker. Their credential is sealed and forgotten when the import ends, and
+         *     is never in the audit log. It starts once every part is here. Its repositories stay closed
          *     until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
          *     unless the export is of this enterprise.
          */
@@ -20620,6 +20623,7 @@ export interface components {
              * @description The export of this Hagane's it was made from.
              */
             from_export?: string;
+            source?: components["schemas"]["ExportImportSource"];
             parts: number;
             parts_here: number;
             requested_by: components["schemas"]["PrincipalRef"];
@@ -20653,8 +20657,46 @@ export interface components {
              * @description An export of this Hagane's, finished, of an org whose exports you may make.
              */
             from_export?: string;
-            /** @description Without from_export: how many parts will be uploaded. */
+            /** @description Without the others: how many parts will be uploaded. */
             parts?: number;
+            from_hagane?: components["schemas"]["ExportImportFromHagane"];
+            from_bucket?: components["schemas"]["ExportImportFromBucket"];
+        };
+        /** @description Where an import's parts were fetched from. Never its credentials. */
+        ExportImportSource: {
+            /** @enum {string} */
+            kind: "hagane" | "bucket";
+            /** @description The other Hagane's address, or the bucket's s3://bucket/prefix. */
+            url: string;
+            /** @description hagane: the org there. */
+            org?: string;
+            /** @description hagane: its export there. */
+            export_id?: string;
+        };
+        /** @description A finished export on another Hagane, fetched through its API. Each download is in that Hagane's audit log. */
+        ExportImportFromHagane: {
+            /** @description The other Hagane's address, https://hagane.example. */
+            url: string;
+            /** @description The org whose export it is, there. */
+            org: string;
+            /** Format: uuid */
+            export_id: string;
+            /** @description A token there that may read the org's exports. Sealed, and forgotten when the import ends. */
+            token: string;
+        };
+        /** @description An export's parts, read from the bucket they're in, for when the Hagane that made it can't serve them. */
+        ExportImportFromBucket: {
+            /** @description The export's folder: s3://bucket/prefix, the prefix ending in exports/<enterprise>/<export>. */
+            url: string;
+            /** @description An S3-compatible store's address, if not AWS. */
+            endpoint?: string;
+            /** @description us-east-1 if not given. */
+            region?: string;
+            /** @description The bucket in the path, as MinIO and most S3-compatible stores want. */
+            path_style?: boolean;
+            access_key_id: string;
+            /** @description Sealed, and forgotten when the import ends. */
+            secret_access_key: string;
         };
         /** @description An export of the direct conversations a legal hold keeps. */
         HoldExport: {
@@ -27441,6 +27483,8 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            422: components["responses"]["ErrorResponse"];
+            502: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

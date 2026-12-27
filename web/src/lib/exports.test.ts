@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exportProgress, exportState, holdPartURL, importPeople, importProgress, importState, partOrder, partURL } from "./exports.ts";
+import { exportProgress, exportState, holdPartURL, importFrom, importPeople, importProgress, importState, partOrder, partURL } from "./exports.ts";
 
 test("exportState", () => {
   assert.equal(exportState({ state: "finished", error: "" }), "Ready to download");
@@ -27,8 +27,16 @@ test("importState", () => {
 });
 
 test("importProgress", () => {
-  assert.equal(importProgress({ units: 0, units_done: 0, counts: {} }), "checking the parts");
-  assert.equal(importProgress({ units: 9, units_done: 4, counts: { repos: 2 } }), "4 of 9 steps, 2 repositories so far");
+  assert.equal(importProgress({ units: 0, units_done: 0, counts: {}, parts: 1, parts_here: 1 }), "checking the parts");
+  assert.equal(importProgress({ units: 9, units_done: 4, counts: { repos: 2 }, parts: 1, parts_here: 1 }), "4 of 9 steps, 2 repositories so far");
+  assert.equal(importProgress({ units: 0, units_done: 0, counts: {}, parts: 5, parts_here: 2 }), "fetching its parts: 2 of 5 here");
+});
+
+test("importFrom", () => {
+  assert.equal(importFrom({ from_export: "x", parts: 1 }), "from an export here");
+  assert.equal(importFrom({ parts: 3, source: { kind: "hagane", url: "https://old.example", org: "acme", export_id: "e" } }), "from acme on old.example");
+  assert.equal(importFrom({ parts: 3, source: { kind: "bucket", url: "s3://b/exports/e/x" } }), "from s3://b/exports/e/x");
+  assert.equal(importFrom({ parts: 1 }), "1 uploaded part");
 });
 
 test("importPeople", () => {

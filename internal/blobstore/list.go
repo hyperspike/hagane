@@ -15,6 +15,7 @@ import (
 type Object struct {
 	Key      string
 	Modified time.Time
+	Size     int64
 }
 
 // Lister lists a store's blobs, for hagane restore reconcile.
@@ -49,7 +50,7 @@ func (d *Dir) List(ctx context.Context, fn func(Object) error) error {
 		if err != nil {
 			return err
 		}
-		return fn(Object{Key: key, Modified: info.ModTime()})
+		return fn(Object{Key: key, Modified: info.ModTime(), Size: info.Size()})
 	})
 }
 
@@ -70,7 +71,7 @@ func (s *S3) List(ctx context.Context, fn func(Object) error) error {
 			if s.prefix != "" {
 				key = strings.TrimPrefix(key, s.prefix+"/")
 			}
-			if err := fn(Object{Key: key, Modified: aws.ToTime(o.LastModified)}); err != nil {
+			if err := fn(Object{Key: key, Modified: aws.ToTime(o.LastModified), Size: aws.ToInt64(o.Size)}); err != nil {
 				return err
 			}
 		}

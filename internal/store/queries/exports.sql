@@ -28,6 +28,16 @@ SELECT hagane_delete_export(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg
 SELECT coalesce(hagane_org_import_create(sqlc.arg(org_id)::uuid, sqlc.narg(from_export)::uuid, sqlc.arg(parts)::int, sqlc.arg(now)::timestamptz),
   '00000000-0000-0000-0000-000000000000')::uuid AS id;
 
+-- name: CreateOrgImportFrom :one
+SELECT coalesce(hagane_org_import_create_from(sqlc.arg(id)::uuid, sqlc.arg(org_id)::uuid, sqlc.arg(kind)::text, sqlc.arg(url)::text,
+  sqlc.arg(org)::text, sqlc.arg(export_id)::text, sqlc.arg(endpoint)::text, sqlc.arg(region)::text, sqlc.arg(path_style)::boolean,
+  sqlc.arg(access_key)::text, sqlc.arg(secret)::text, sqlc.arg(parts)::jsonb, sqlc.arg(now)::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id;
+
+-- name: OrgImportOrigins :many
+SELECT x.import_id::uuid AS import_id, x.kind::text AS kind, x.url::text AS url, x.org::text AS org, x.export_id::text AS export_id
+FROM hagane_org_import_origins(sqlc.arg(org_id)::uuid) x;
+
 -- name: OrgImportPart :one
 SELECT hagane_org_import_part(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid, sqlc.arg(n)::int, sqlc.arg(key)::text, sqlc.arg(size)::bigint,
   sqlc.arg(sha256)::text, sqlc.arg(now)::timestamptz)::text AS replaced;

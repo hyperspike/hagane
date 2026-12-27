@@ -1281,7 +1281,14 @@ func serve(ctx context.Context, args []string) error {
 	}
 	// Exports brought into an empty org (E3): gitdb must take bundles.
 	if repos := srv.ExportRepos(); repos != nil && blobs != nil {
-		go export.NewImporter(export.ImportOptions{Pool: pool, Blobs: blobs, Repos: repos, TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+		// It fetches parts from another Hagane or a bucket as the forge
+		// importers reach forges; a part may be large, so slowly.
+		allow, err := importAllow()
+		if err != nil {
+			return err
+		}
+		go export.NewImporter(export.ImportOptions{Pool: pool, Blobs: blobs, Repos: repos, TempDir: os.Getenv("HAGANE_EXPORT_DIR"),
+			HTTP: egress.ClientAllowing(allow, 6*time.Hour), Seal: seal}).Run(ctx, 5*time.Second)
 	}
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
@@ -1310,16 +1317,26 @@ func serve(ctx context.Context, args []string) error {
 	return nil
 }
 
-// importOptions is how the importer reaches other forges, and how many
-// repos it brings over at once.
-func importOptions() (server.ImportOptions, int, error) {
+// importAllow is HAGANE_IMPORT_ALLOW: the private networks imports may
+// reach, such as a forge or another Hagane on the company's own.
+func importAllow() ([]netip.Prefix, error) {
 	var allow []netip.Prefix
 	for _, v := range strings.FieldsFunc(os.Getenv("HAGANE_IMPORT_ALLOW"), func(r rune) bool { return r == ',' || r == ' ' }) {
 		p, err := netip.ParsePrefix(v)
 		if err != nil {
-			return server.ImportOptions{}, 0, fmt.Errorf("HAGANE_IMPORT_ALLOW: %w", err)
+			return nil, fmt.Errorf("HAGANE_IMPORT_ALLOW: %w", err)
 		}
 		allow = append(allow, p.Masked())
+	}
+	return allow, nil
+}
+
+// importOptions is how the importer reaches other forges, and how many
+// repos it brings over at once.
+func importOptions() (server.ImportOptions, int, error) {
+	allow, err := importAllow()
+	if err != nil {
+		return server.ImportOptions{}, 0, err
 	}
 	workers := 2
 	if v := os.Getenv("HAGANE_IMPORT_WORKERS"); v != "" {
