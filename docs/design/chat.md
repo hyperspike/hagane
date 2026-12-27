@@ -266,7 +266,7 @@ Retention, the expiry worker, legal holds and purges (00186). The export half wa
 
 ## CH4 plan (2026-12-26)
 
-Two parts, each landing on its own. Migrations 00212 and 00213; CH5 takes 00214â€“00215.
+Two parts, each landing on its own. Migration 00212 for part one; part two claims its number when it starts (00213 and 00214 went to perms fixes, 00215 to CH5).
 
 ### What's there today
 
@@ -295,7 +295,7 @@ Two parts, each landing on its own. Migrations 00212 and 00213; CH5 takes 00214â
   - `GET /conversations/{id}/mentionable` completes `@` in the composer.
   - The inbox lists chat entries, which open the conversation at the message.
 
-### Part two (00213): routing, your Hagane conversation, and `access`
+### Part two: routing, your Hagane conversation, and `access`
 
 - **Routing:** per reason, to the inbox (always), email and chat, in `chat_user_settings.routes`. Email's reasons move into it.
 - **Your Hagane conversation:** a `direct` conversation of kind `hagane`, one per person, at the top of the chat list. Its messages are a view of your inbox entries whose reason you routed to chat, read live, so it keeps nothing and adds nothing to retention or holds. Marking read or done there marks the entry.
@@ -308,6 +308,19 @@ Two parts, each landing on its own. Migrations 00212 and 00213; CH5 takes 00214â
 2. **Channel mentions over the limit are refused** with 422 `channel_mention`, rather than posted without telling anyone.
 3. **Private channels' mail follows the org's setting,** as open channels' does. Only direct conversations' mail is always `link`.
 4. **Reading in chat marks the inbox entry read,** and drops its mail.
+
+## CH5 plan (2026-12-27)
+
+Already there from CH1: agents post in issue threads with their own token, chat reads carry `x-agent-taint: untrusted`, and agents take no part in channels or direct conversations. CH5 adds the rest in three slices, from migration 00215.
+
+1. **Task threads.** Every task has a thread: its issue's when it has one, else one of its own (`conversations.agent_task_id`, its id the task's). A task's thread is read by who reads the task and written by who could comment on its issue, or with `repo.agenttasks.write`. A task's token (run `task:<id>`) reads and writes only its task's thread, and follows it with the stream. Each message it reads says whether its author could have started the task (`steers`), so the agent takes instructions only from them.
+2. **Mentions start tasks.** In an issue's or pull request's thread by the comment rules: the first agent named, by someone with `repo.agenttasks.write`, a follow-up on the agent's own pull request. In a channel, on its default repo, with the channel's last 50 messages before the mention as the prompt. Never in a direct conversation, and never from an agent's message. The task starts in the post request, and the message says which task it started.
+3. **Budgets in the thread.** A task held, or ended, for budget says so in its thread with the budget it hit. The SPA offers whoever may raise that budget the setting in place.
+
+### Decided (Dan, 2026-12-27)
+
+1. **Notices:** Hagane writes notice messages in a thread (a task held, no default repo): no author, no edits, no replies, and kept, held and expired as the conversation's other messages are.
+2. **Raising from the thread** is the monthly budget's existing setting (the org's, or the agent's), the same audited call as the API's. There is no per-task allowance.
 
 ## Decided after review (Dan, 2026-12-25)
 
