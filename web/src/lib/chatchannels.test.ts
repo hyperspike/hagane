@@ -15,6 +15,7 @@ test("conversationTitle names each kind", () => {
   assert.equal(conversationTitle({ kind: "channel", name: "general", org: "acme" }), "acme #general");
   assert.equal(conversationTitle({ kind: "channel", name: "infra", org: "acme", team: "platform" }), "acme/platform #infra");
   assert.equal(conversationTitle({ kind: "thread", name: "", repository: "acme/widgets", issue_number: 4 }), "acme/widgets#4");
+  assert.equal(conversationTitle({ kind: "task", name: "", repository: "acme/widgets", agent_task_number: 7 }), "acme/widgets task 7");
 });
 
 test("totalUnread adds up the list", () => {

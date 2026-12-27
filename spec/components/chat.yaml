@@ -23,6 +23,14 @@ ChatMessage:
     id: {type: string, format: uuid}
     conversation_id: {type: string, format: uuid}
     pos: {type: integer, format: int64, description: 'Its place in the conversation, from 1.'}
+    steers:
+      type: boolean
+      x-go-type-skip-optional-pointer: false
+      description: |
+        Only for an agent task's token: whether its author could have
+        started the task (the task's requester, or a person with
+        repo.agenttasks.write). The agent takes instructions only from
+        these; the rest it reads as anyone's.
     author: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     on_behalf_of: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     body: {type: string, description: "Markdown. Empty once it's deleted."}
@@ -174,18 +182,19 @@ Conversation:
   type: object
   description: |
     A conversation: a thread on an issue or pull request, a channel of an
-    org or a team, or a direct conversation between people of an
-    enterprise. An org's owners see the private channels they manage but
+    org or a team, a direct conversation between people of an enterprise,
+    or the thread of an agent task without an issue (kind task). An org's owners see the private channels they manage but
     can't read: read is false for them. Only its members see a direct
     conversation, the enterprise's owners included.
   required: [id, kind, name, topic, private, archived, last_pos, read_pos, unread, created_at, viewer_can]
   properties:
-    id: {type: string, format: uuid, description: "A thread's is its issue's."}
-    kind: {type: string, enum: [thread, channel, direct], x-enum-varnames: [ConversationKindThread, ConversationKindChannel, ConversationKindDirect]}
+    id: {type: string, format: uuid, description: "A thread's is its issue's, a task's its task's."}
+    kind: {type: string, enum: [thread, channel, direct, task], x-enum-varnames: [ConversationKindThread, ConversationKindChannel, ConversationKindDirect, ConversationKindTask]}
     org: {type: string, description: "The org's login: a thread's repo's, or a channel's."}
     team: {type: string, description: "A team's channel: the team's slug."}
     repository: {type: string, description: "owner/name: a thread's repo, or a channel's default repo for agent tasks, when you can see it."}
     issue_number: {type: integer, format: int64, description: "A thread's issue or pull request."}
+    agent_task_number: {type: integer, format: int64, description: "A task's thread: the task's number in its repo."}
     name: {type: string, description: "A channel's, such as releases; empty for a thread."}
     topic: {type: string}
     private: {type: boolean, description: 'A channel only its members read.'}

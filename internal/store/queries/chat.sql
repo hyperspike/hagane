@@ -138,3 +138,14 @@ SELECT ok::boolean AS ok, was FROM hagane_set_enterprise_chat_retention(sqlc.arg
 -- name: ExpireChat :one
 -- For the expiry worker (no principal): deletes up to lim expired messages.
 SELECT hagane_chat_expire(sqlc.arg(at)::timestamptz, sqlc.arg(lim)::int)::bigint AS n;
+
+-- name: ChatTaskScope :one
+-- The task the caller's credential is the token of; the zero id for none.
+SELECT coalesce(hagane_chat_task_scope(), '00000000-0000-0000-0000-000000000000')::uuid AS task;
+
+-- name: ChatSteerers :many
+SELECT x::uuid AS id FROM hagane_chat_steerers(sqlc.arg(authors)::uuid[]) AS x;
+
+-- name: ChatTaskNumber :one
+-- A task thread's task's number in its repo.
+SELECT coalesce((SELECT x.number FROM hagane_chat_task_of(sqlc.arg(task)::uuid) x), 0)::bigint AS number;

@@ -26,8 +26,12 @@ export function validChannel(name: string): boolean {
  * and team; a direct conversation (CH3) by the others in it, me being you
  * (you alone, once they all left).
  */
-export function conversationTitle(c: Pick<Conversation, "kind" | "name" | "org" | "team" | "repository" | "issue_number" | "people">, me?: string): string {
+export function conversationTitle(
+  c: Pick<Conversation, "kind" | "name" | "org" | "team" | "repository" | "issue_number" | "agent_task_number" | "people">,
+  me?: string,
+): string {
   if (c.kind === "thread") return `${c.repository ?? ""}#${c.issue_number ?? ""}`;
+  if (c.kind === "task") return `${c.repository ?? ""} task ${c.agent_task_number ?? ""}`;
   if (c.kind === "channel") return `${c.org ?? ""}${c.team ? `/${c.team}` : ""} #${c.name}`;
   const people = (c.people ?? []).map((p) => p.login);
   const others = people.filter((l) => l !== me);

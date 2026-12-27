@@ -4,6 +4,13 @@ AgentTask:
   properties:
     id: {type: string, format: uuid}
     number: {type: integer, format: int64, description: "Per repo, from 1; apart from issues' numbers."}
+    conversation_id:
+      type: string
+      format: uuid
+      description: |
+        Its thread, for listConversationMessages and the others: its
+        issue's, or its own when it has none. Its token reads and writes
+        there and nowhere else in chat.
     agent: {type: string, description: "The agent's login."}
     requested_by: {type: string, description: 'Who asked, by login.'}
     source: {type: string, enum: [api, assignment, mention, label]}

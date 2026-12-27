@@ -617,6 +617,54 @@ func (q *Queries) ChatReplies(ctx context.Context, ids []uuid.UUID) ([]ChatRepli
 	return items, nil
 }
 
+const chatSteerers = `-- name: ChatSteerers :many
+SELECT x::uuid AS id FROM hagane_chat_steerers($1::uuid[]) AS x
+`
+
+func (q *Queries) ChatSteerers(ctx context.Context, authors []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, chatSteerers, authors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatTaskNumber = `-- name: ChatTaskNumber :one
+SELECT coalesce((SELECT x.number FROM hagane_chat_task_of($1::uuid) x), 0)::bigint AS number
+`
+
+// A task thread's task's number in its repo.
+func (q *Queries) ChatTaskNumber(ctx context.Context, task uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, chatTaskNumber, task)
+	var number int64
+	err := row.Scan(&number)
+	return number, err
+}
+
+const chatTaskScope = `-- name: ChatTaskScope :one
+SELECT coalesce(hagane_chat_task_scope(), '00000000-0000-0000-0000-000000000000')::uuid AS task
+`
+
+// The task the caller's credential is the token of; the zero id for none.
+func (q *Queries) ChatTaskScope(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, chatTaskScope)
+	var task uuid.UUID
+	err := row.Scan(&task)
+	return task, err
+}
+
 const chatThreadAccess = `-- name: ChatThreadAccess :one
 
 SELECT hagane_chat_thread_access($1::uuid)::text AS access

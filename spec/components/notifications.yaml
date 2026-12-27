@@ -43,7 +43,7 @@ Notification:
     state_reason: {$ref: 'issues.yaml#/StateReason'}
     merged: {type: boolean}
     draft: {type: boolean}
-    conversation_kind: {type: string, enum: [channel, direct], x-enum-varnames: [NotificationChannel, NotificationDirect]}
+    conversation_kind: {type: string, enum: [channel, direct, task], x-enum-varnames: [NotificationChannel, NotificationDirect, NotificationTask]}
     conversation_name: {type: string, description: "A channel's name."}
     org: {type: string, description: "A channel's org."}
 NotificationPage:

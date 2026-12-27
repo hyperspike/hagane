@@ -429,7 +429,9 @@ SELECT t.id::uuid AS id, t.number::bigint AS number, t.agent::text AS agent, t.r
   coalesce(t.pull_number, 0)::bigint AS pull_number, t.runner::text AS runner, t.state::text AS state, t.reason::text AS reason,
   (t.cost IS NOT NULL)::boolean AS sees_cost, coalesce(t.max_cost, 0)::bigint AS max_cost, coalesce(t.cost, 0)::bigint AS cost,
   coalesce(t.usage, '[]')::jsonb AS usage, t.created_at::timestamptz AS created_at, coalesce(t.started_at, 'epoch')::timestamptz AS started_at,
-  coalesce(t.finished_at, 'epoch')::timestamptz AS finished_at
+  coalesce(t.finished_at, 'epoch')::timestamptz AS finished_at,
+  -- Its thread (CH5): its issue's, or its own.
+  coalesce((SELECT x.thread FROM hagane_chat_task_of(t.id) x), t.id)::uuid AS conversation_id
 FROM hagane_agent_tasks($1::uuid, $2::bigint, $3::text, $4::text,
   $5::bigint, $6::bigint, $7::int) t
 `
@@ -445,27 +447,28 @@ type AgentTasksParams struct {
 }
 
 type AgentTasksRow struct {
-	ID           uuid.UUID
-	Number       int64
-	Agent        string
-	RequestedBy  string
-	Source       string
-	IssueNumber  int64
-	Prompt       string
-	ParentNumber int64
-	Base         string
-	Branch       string
-	PullNumber   int64
-	Runner       string
-	State        string
-	Reason       string
-	SeesCost     bool
-	MaxCost      int64
-	Cost         int64
-	Usage        []byte
-	CreatedAt    time.Time
-	StartedAt    time.Time
-	FinishedAt   time.Time
+	ID             uuid.UUID
+	Number         int64
+	Agent          string
+	RequestedBy    string
+	Source         string
+	IssueNumber    int64
+	Prompt         string
+	ParentNumber   int64
+	Base           string
+	Branch         string
+	PullNumber     int64
+	Runner         string
+	State          string
+	Reason         string
+	SeesCost       bool
+	MaxCost        int64
+	Cost           int64
+	Usage          []byte
+	CreatedAt      time.Time
+	StartedAt      time.Time
+	FinishedAt     time.Time
+	ConversationID uuid.UUID
 }
 
 func (q *Queries) AgentTasks(ctx context.Context, arg AgentTasksParams) ([]AgentTasksRow, error) {
@@ -507,6 +510,7 @@ func (q *Queries) AgentTasks(ctx context.Context, arg AgentTasksParams) ([]Agent
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.ConversationID,
 		); err != nil {
 			return nil, err
 		}

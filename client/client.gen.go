@@ -721,6 +721,7 @@ func (e CommitVerificationReason) Valid() bool {
 const (
 	ConversationKindChannel ConversationKind = "channel"
 	ConversationKindDirect  ConversationKind = "direct"
+	ConversationKindTask    ConversationKind = "task"
 	ConversationKindThread  ConversationKind = "thread"
 )
 
@@ -730,6 +731,8 @@ func (e ConversationKind) Valid() bool {
 	case ConversationKindChannel:
 		return true
 	case ConversationKindDirect:
+		return true
+	case ConversationKindTask:
 		return true
 	case ConversationKindThread:
 		return true
@@ -1876,6 +1879,7 @@ func (e MergeQueueEntryState) Valid() bool {
 const (
 	NotificationChannel NotificationConversationKind = "channel"
 	NotificationDirect  NotificationConversationKind = "direct"
+	NotificationTask    NotificationConversationKind = "task"
 )
 
 // Valid indicates whether the value is a known member of the NotificationConversationKind enum.
@@ -1884,6 +1888,8 @@ func (e NotificationConversationKind) Valid() bool {
 	case NotificationChannel:
 		return true
 	case NotificationDirect:
+		return true
+	case NotificationTask:
 		return true
 	default:
 		return false
@@ -6101,6 +6107,11 @@ type AgentTask struct {
 	// Branch agent/<login>/<number>: only the agent writes it.
 	Branch string `json:"branch"`
 
+	// ConversationId Its thread, for listConversationMessages and the others: its
+	// issue's, or its own when it has none. Its token reads and writes
+	// there and nowhere else in chat.
+	ConversationId *openapi_types.UUID `json:"conversation_id,omitempty"`
+
 	// Cost What it has cost so far, as its reports say: likewise.
 	Cost       *int64             `json:"cost,omitempty"`
 	CreatedAt  time.Time          `json:"created_at"`
@@ -6772,7 +6783,13 @@ type ChatMessage struct {
 	Reactions Reactions `json:"reactions"`
 
 	// ReplyTo The message this one answers, quoted short.
-	ReplyTo   *ChatReply `json:"reply_to,omitempty"`
+	ReplyTo *ChatReply `json:"reply_to,omitempty"`
+
+	// Steers Only for an agent task's token: whether its author could have
+	// started the task (the task's requester, or a person with
+	// repo.agenttasks.write). The agent takes instructions only from
+	// these; the rest it reads as anyone's.
+	Steers    *bool `json:"steers,omitempty"`
 	ViewerCan struct {
 		Delete bool `json:"delete"`
 		Edit   bool `json:"edit"`
@@ -7288,17 +7305,20 @@ type ContactLink struct {
 }
 
 // Conversation A conversation: a thread on an issue or pull request, a channel of an
-// org or a team, or a direct conversation between people of an
-// enterprise. An org's owners see the private channels they manage but
+// org or a team, a direct conversation between people of an enterprise,
+// or the thread of an agent task without an issue (kind task). An org's owners see the private channels they manage but
 // can't read: read is false for them. Only its members see a direct
 // conversation, the enterprise's owners included.
 type Conversation struct {
+	// AgentTaskNumber A task's thread: the task's number in its repo.
+	AgentTaskNumber *int64 `json:"agent_task_number,omitempty"`
+
 	// Archived An archived channel is read, not written.
 	Archived   bool       `json:"archived"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 
-	// Id A thread's is its issue's.
+	// Id A thread's is its issue's, a task's its task's.
 	Id openapi_types.UUID `json:"id"`
 
 	// Invitations A direct conversation's pending invitations, for its members to see and their inviters to withdraw.

@@ -137,12 +137,21 @@ func chatMessagesAPI(ctx context.Context, sc scope, access string, rows []chatRo
 	if err != nil {
 		return nil, internalError(err)
 	}
+	// A task's token is told whose messages steer it (CH5).
+	steers, err := chatSteers(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	for _, m := range rows {
 		a := api.ChatMessage{Id: m.ID, ConversationId: m.ConversationID, Pos: m.Pos, Author: refOf(names, m.AuthorID),
 			Body: m.Body, CreatedAt: m.CreatedAt, Deleted: m.DeletedAt != nil, Edits: int(m.Edits),
 			Reactions: api.Reactions{Counts: map[string]int{}, Viewer: []api.ReactionContent{}}}
 		if m.OnBehalfOf != nil {
 			a.OnBehalfOf = refOf(names, m.OnBehalfOf)
+		}
+		if steers != nil {
+			v := m.AuthorID != nil && steers[*m.AuthorID]
+			a.Steers = &v
 		}
 		if m.EditedAt != nil {
 			a.EditedAt = *m.EditedAt
@@ -631,4 +640,29 @@ func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsReq
 	df, d := api.ChatSettingsDirectFrom(from), int(delay)
 	out.DirectFrom, out.EmailDelay = &df, &d
 	return api.SetChatSettings200JSONResponse(out), nil
+}
+
+// chatSteers is, for a task's token, which of rows' authors could have
+// started the task; nil for any other caller, who isn't told.
+func chatSteers(ctx context.Context, rows []chatRow) (map[uuid.UUID]bool, error) {
+	task, err := q(ctx).ChatTaskScope(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if task == uuid.Nil {
+		return nil, nil
+	}
+	who := idSet{}
+	for _, m := range rows {
+		who.add(m.AuthorID)
+	}
+	ids, err := q(ctx).ChatSteerers(ctx, who.list())
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }

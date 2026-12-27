@@ -65,6 +65,7 @@ export const isConversation = (n: Notification) => n.subject === "conversation";
 /** What it is about: the channel or conversation, or the issue's title. */
 export function subjectTitle(n: Notification) {
   if (!isConversation(n)) return n.title;
+  if (n.conversation_kind === "task") return `An agent task's thread`;
   return n.conversation_kind === "channel" ? `#${n.conversation_name}` : `Direct message from ${n.actor.login}`;
 }
 

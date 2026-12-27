@@ -13796,6 +13796,13 @@ export interface components {
              * @description Per repo, from 1; apart from issues' numbers.
              */
             number: number;
+            /**
+             * Format: uuid
+             * @description Its thread, for listConversationMessages and the others: its
+             *     issue's, or its own when it has none. Its token reads and writes
+             *     there and nowhere else in chat.
+             */
+            conversation_id?: string;
             /** @description The agent's login. */
             agent: string;
             /** @description Who asked, by login. */
@@ -13924,6 +13931,13 @@ export interface components {
              * @description Its place in the conversation, from 1.
              */
             pos: number;
+            /**
+             * @description Only for an agent task's token: whether its author could have
+             *     started the task (the task's requester, or a person with
+             *     repo.agenttasks.write). The agent takes instructions only from
+             *     these; the rest it reads as anyone's.
+             */
+            steers?: boolean;
             author?: components["schemas"]["PrincipalRef"];
             on_behalf_of?: components["schemas"]["PrincipalRef"];
             /** @description Markdown. Empty once it's deleted. */
@@ -14071,19 +14085,19 @@ export interface components {
         };
         /**
          * @description A conversation: a thread on an issue or pull request, a channel of an
-         *     org or a team, or a direct conversation between people of an
-         *     enterprise. An org's owners see the private channels they manage but
+         *     org or a team, a direct conversation between people of an enterprise,
+         *     or the thread of an agent task without an issue (kind task). An org's owners see the private channels they manage but
          *     can't read: read is false for them. Only its members see a direct
          *     conversation, the enterprise's owners included.
          */
         Conversation: {
             /**
              * Format: uuid
-             * @description A thread's is its issue's.
+             * @description A thread's is its issue's, a task's its task's.
              */
             id: string;
             /** @enum {string} */
-            kind: "thread" | "channel" | "direct";
+            kind: "thread" | "channel" | "direct" | "task";
             /** @description The org's login: a thread's repo's, or a channel's. */
             org?: string;
             /** @description A team's channel: the team's slug. */
@@ -14095,6 +14109,11 @@ export interface components {
              * @description A thread's issue or pull request.
              */
             issue_number?: number;
+            /**
+             * Format: int64
+             * @description A task's thread: the task's number in its repo.
+             */
+            agent_task_number?: number;
             /** @description A channel's, such as releases; empty for a thread. */
             name: string;
             topic: string;
@@ -15579,7 +15598,7 @@ export interface components {
             merged: boolean;
             draft: boolean;
             /** @enum {string} */
-            conversation_kind?: "channel" | "direct";
+            conversation_kind?: "channel" | "direct" | "task";
             /** @description A channel's name. */
             conversation_name?: string;
             /** @description A channel's org. */

@@ -86,6 +86,13 @@ async function cancel() {
             <dt>Issue</dt>
             <dd><RouterLink :to="issueLink(repoRef, task.data.issue)">#{{ task.data.issue }}</RouterLink></dd>
           </template>
+          <template v-if="task.data.conversation_id">
+            <dt>Chat</dt>
+            <dd>
+              <RouterLink :to="{ name: 'chat-conversation', params: { id: task.data.conversation_id } }">{{ task.data.issue ? "The issue's thread" : "Its thread" }}</RouterLink>
+              <span class="secondary small">: the agent posts progress there, and takes instructions from who could have started it</span>
+            </dd>
+          </template>
           <dt>Branch</dt>
           <dd>
             <RouterLink :to="treeLink(repoRef, task.data.branch)" class="mono">{{ task.data.branch }}</RouterLink>

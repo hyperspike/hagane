@@ -27,7 +27,8 @@ const agentTaskTokenMax = 8 * time.Hour
 func agentTaskAPI(r db.AgentTasksRow) api.AgentTask {
 	t := api.AgentTask{Id: r.ID, Number: r.Number, Agent: r.Agent, RequestedBy: r.RequestedBy, Source: api.AgentTaskSource(r.Source),
 		Issue: r.IssueNumber, Prompt: r.Prompt, Parent: r.ParentNumber, Base: r.Base, Branch: r.Branch, PullRequest: r.PullNumber,
-		Runner: api.AgentTaskRunner(r.Runner), State: api.AgentTaskState(r.State), Reason: r.Reason, CreatedAt: r.CreatedAt}
+		Runner: api.AgentTaskRunner(r.Runner), State: api.AgentTaskState(r.State), Reason: r.Reason, CreatedAt: r.CreatedAt,
+		ConversationId: r.ConversationID}
 	if r.StartedAt.Unix() != 0 {
 		t.StartedAt = r.StartedAt
 	}

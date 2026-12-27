@@ -70,6 +70,16 @@ func (s *Server) conversation(ctx context.Context, id uuid.UUID, reading, writin
 		// Its messages render as the issue's comments do.
 		stateFrom(ctx).renderRepo = c.repo
 	}
+	if row.Kind == "task" {
+		// A task's own thread (CH5): its repo, for rendering and archiving.
+		r, err := q(ctx).GetRepo(ctx, row.RepoID)
+		if err != nil {
+			return conv{}, noConversation()
+		}
+		c.repo = fromGetRepo(r)
+		c.sc.repo, c.sc.rid = c.repo, row.RepoID
+		stateFrom(ctx).renderRepo = c.repo
+	}
 	if (reading || writing) && !row.Reads {
 		return conv{}, problem(http.StatusForbidden, "forbidden", "You manage this channel, but only its members read it.")
 	}
@@ -164,6 +174,13 @@ func (s *Server) conversationAPI(ctx context.Context, c conv) (api.Conversation,
 	}
 	out.ViewerCan.Read, out.ViewerCan.Write, out.ViewerCan.Moderate, out.ViewerCan.Manage = r.Reads, c.write(), c.moderate(), r.Manages
 	out.ViewerCan.Join = r.Kind == "channel" && r.Reads && !r.Private && d.Role == "" && out.Archived == false
+	if r.Kind == "task" {
+		n, err := q(ctx).ChatTaskNumber(ctx, r.ID)
+		if err != nil {
+			return api.Conversation{}, internalError(err)
+		}
+		out.AgentTaskNumber = n
+	}
 	if r.Kind == "direct" && r.Reads {
 		if err := s.directPeople(ctx, &out); err != nil {
 			return api.Conversation{}, err
