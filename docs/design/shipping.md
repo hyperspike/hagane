@@ -201,3 +201,10 @@ No phone-home is already a rule. These are the outbound connections Hagane makes
 - Read-only on expiry (K2) isn't wired yet: `Status.ReadOnly` is computed and shown, and the maintenance session's `AddSource(maintenance.FromLicence, …)` takes it once M1 lands.
 - The SPA has a banner across every page for owners when the licence isn't plainly valid, and Enterprise settings › Licence. Neither has been tried in a browser.
 - The operators' guide is [guides/licence.md](../guides/licence.md).
+
+## As built (K3)
+
+- `internal/support` holds the redactor, the settings filter and the bundle writer. `hagane support bundle` collects the rest ([guide](../guides/support-bundle.md)).
+- Names are hidden by token. Each word in the text is looked up among the cell's logins, org names and repo names, at least four characters long. A name can still show where it's joined into a longer word.
+- `services.json` dials the host of every `HAGANE_*_URL` and `_ADDR`. It doesn't speak their protocols, so "reachable" means the port answers, not that the service works.
+- Tried by hand against a migrated scratch database; unit tests cover the redactor, the settings and the archive.

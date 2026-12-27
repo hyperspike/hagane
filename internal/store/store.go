@@ -246,3 +246,17 @@ func mustSub(f embed.FS, dir string) fs.FS {
 	}
 	return sub
 }
+
+// NewestMigration is the newest migration this binary carries, for
+// support bundles and the upgrade check.
+func NewestMigration() int64 {
+	var n int64
+	entries, _ := migrations.ReadDir("migrations")
+	for _, e := range entries {
+		var v int64
+		if _, err := fmt.Sscanf(e.Name(), "%d_", &v); err == nil && v > n {
+			n = v
+		}
+	}
+	return n
+}
