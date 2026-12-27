@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -513,10 +514,15 @@ func TestImportPlanningConfidential(t *testing.T) {
 		return r, string(g.Body)
 	}
 	r, body := report()
-	for _, secret := range []string{"Secret plans", "Hidden thing", "901", "902", "widgets", "vault", "beta", "site", "aaaaaaaa-0000-4000-8000-00000000000", "unreadable"} {
+	for _, secret := range []string{"Secret plans", "Hidden thing", "widgets", "vault", "beta", "site", "aaaaaaaa-0000-4000-8000-00000000000", "unreadable"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("the import tells of %q", secret)
 		}
+	}
+	// The hidden issues' numbers, only as numbers: a random UUID or a
+	// timestamp's fraction (".901Z") may hold the digits too.
+	if m := regexp.MustCompile(`(^|[^0-9A-Za-z.])90[12]([^0-9A-Za-z]|$)`).FindString(body); m != "" {
+		t.Errorf("the import tells of a hidden issue's number: %q", m)
 	}
 	var left []string
 	for _, l := range *r.Report.LeftOut {
