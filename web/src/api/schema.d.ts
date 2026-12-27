@@ -281,6 +281,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/packages/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an org's packages of a format
+         * @description Those at the org's address whose repo the caller may read the packages of, the last changed first. A token needs `packages:read`.
+         */
+        get: operations["listOrgLibraries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/packages/{format}/{name}/repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link a package to another repo
+         * @description The package's permissions, visibility and quota become the other repo's, which must be the org's. For the org's owners. Its address and versions don't change.
+         */
+        put: operations["moveLibrary"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/repos": {
         parameters: {
             query?: never;
@@ -11327,6 +11377,216 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/packages/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repo's packages of a format
+         * @description npm's (and later PyPI's and Maven's) packages linked to the repo, the last changed first. Container images are listPackages'.
+         */
+        get: operations["listRepoLibraries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/{format}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a package
+         * @description With its tags, its address and how to install it. 404 unless the package is linked to this repo.
+         */
+        get: operations["getLibrary"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a package
+         * @description Unpublishes every version, with its files and tags. None of its versions can be published again. 409 held while a legal hold covers the repo.
+         */
+        delete: operations["deleteLibrary"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/{format}/{name}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a package's versions
+         * @description The newest first, staged ones (an agent's, not yet released) among them, with their files and provenance.
+         */
+        get: operations["listLibraryVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a package's version */
+        get: operations["getLibraryVersion"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a package's version
+         * @description Unpublishes it, with its files and tags. It can't be published again. The package goes with its last version. 409 held while a legal hold covers the repo.
+         */
+        delete: operations["deleteLibraryVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/deprecation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Deprecate a package's version
+         * @description Clients warn whoever installs it, with the message; npm deprecate does the same. An empty message clears it.
+         */
+        put: operations["deprecateLibraryVersion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a staged version
+         * @description An agent's publish is staged: kept, but not shown to clients, since they install the highest version a range allows. This shows it, and points the tags it
+         *     asked for at it, or those named. It's what was tested, not rebuilt. An agent waits for a person's approval; an agent's workflow run is refused (403 agent_denied).
+         *     409 released when it was already.
+         */
+        post: operations["releaseLibraryVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/packages/{format}/{name}/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                tag: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Point a tag at a version
+         * @description npm's dist-tags, such as latest. Only released versions get tags. An agent waits for a person's approval, and an agent's workflow run may set only
+         *     tags that start with agent- (403 agent_denied).
+         */
+        put: operations["setLibraryTag"];
+        post?: never;
+        /**
+         * Delete a tag
+         * @description The version it names stays. 409 held while a legal hold covers the repo.
+         */
+        delete: operations["deleteLibraryTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/releases": {
         parameters: {
             query?: never;
@@ -18756,6 +19016,100 @@ export interface components {
             workflow: string;
             commit_id: string;
         };
+        Library: {
+            /** @enum {string} */
+            format: "npm" | "pypi" | "maven";
+            /** @description Its name as clients write it, such as @acme/widgets. */
+            name: string;
+            /** @description The org, whose address it's at, and its linked repo's owner. */
+            owner: string;
+            /** @description The repo it's linked to, whose permissions and visibility are its. */
+            repo: string;
+            /** @description The version its latest tag names, or the newest released; empty with none. */
+            latest: string;
+            /** @description What that version says it is. */
+            description: string;
+            /** @description Released versions. */
+            version_count: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LibraryPage: {
+            items: components["schemas"]["Library"][];
+            next_cursor?: string | null;
+        };
+        LibraryTag: {
+            name: string;
+            version: string;
+            moved_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            moved_at: string;
+        };
+        LibraryDetail: components["schemas"]["Library"] & {
+            /** @description The org's address for the format, such as https://hagane.example/api/packages/acme/npm/. */
+            registry: string;
+            /** @description The command that installs its latest version, such as npm install @acme/widgets. */
+            install: string;
+            tags: components["schemas"]["LibraryTag"][];
+        };
+        LibraryFile: {
+            filename: string;
+            /** Format: int64 */
+            size: number;
+            /** @description Hex, as Hagane computed it from the bytes. So are the others. */
+            sha1: string;
+            sha256: string;
+            sha512: string;
+            content_type: string;
+            /** @description Where clients fetch it. */
+            url: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        LibraryVersion: {
+            version: string;
+            /** @description False for an agent's publish, which clients don't see until a person releases it (releaseLibraryVersion). */
+            released: boolean;
+            /** Format: date-time */
+            released_at?: string | null;
+            /** @description The tags a staged version asked for. */
+            staged_tags: string[];
+            /** @description Its deprecation's message; null when it isn't deprecated. */
+            deprecated?: string | null;
+            tags: string[];
+            files: components["schemas"]["LibraryFile"][];
+            /** @description What the publisher's metadata says, such as its repository and gitHead. Nothing here is checked. */
+            claims: {
+                [key: string]: string;
+            };
+            /** @description Who published it, as the server saw it. */
+            published_by?: components["schemas"]["PrincipalRef"];
+            /** @description Whom the agent that published it works for. */
+            on_behalf_of?: components["schemas"]["PrincipalRef"];
+            /** @description The workflow run that published it, as the server saw it. */
+            run?: components["schemas"]["PackageRun"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        LibraryVersionPage: {
+            items: components["schemas"]["LibraryVersion"][];
+            next_cursor?: string | null;
+        };
+        SetLibraryTag: {
+            version: string;
+        };
+        ReleaseLibraryVersion: {
+            /** @description The tags to point at it; without them, those it asked for. */
+            tags?: string[] | null;
+        };
+        DeprecateLibraryVersion: {
+            /** @description Why, for clients to show; null or empty clears it. */
+            message?: string | null;
+        };
+        MoveLibrary: {
+            /** @description The name of another repo of the org. */
+            repo: string;
+        };
         PackageVersion: {
             digest: string;
             media_type: string;
@@ -22793,6 +23147,11 @@ export interface components {
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         CursorParam: string;
         LimitParam: number;
+        /** @description The package's format. */
+        LibraryFormatParam: "npm" | "pypi" | "maven";
+        /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+        LibraryNameParam: string;
+        LibraryVersionParam: string;
         /** @description The package's name below the repo's, such as api for acme/widgets/api. Without it, the repo's own. */
         PackageImageParam: string;
         /**
@@ -23473,6 +23832,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PackagePage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgLibraries: {
+        parameters: {
+            query?: {
+                /** @description Only those whose name has this. */
+                q?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of packages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    moveLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveLibrary"];
+            };
+        };
+        responses: {
+            /** @description The package, where it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Library"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
@@ -41613,6 +42038,355 @@ export interface operations {
             };
             202: components["responses"]["ApprovalRequiredResponse"];
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoLibraries: {
+        parameters: {
+            query?: {
+                /** @description Only those whose name has this. */
+                q?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of packages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The package. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDetail"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteLibrary: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listLibraryVersions: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryVersionPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLibraryVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryVersion"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteLibraryVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deprecateLibraryVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeprecateLibraryVersion"];
+            };
+        };
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryVersion"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    releaseLibraryVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                version: components["parameters"]["LibraryVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReleaseLibraryVersion"];
+            };
+        };
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryVersion"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setLibraryTag: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLibraryTag"];
+            };
+        };
+        responses: {
+            /** @description The tag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTag"];
+                };
+            };
+            202: components["responses"]["ApprovalRequiredResponse"];
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteLibraryTag: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For agents, the approved Approval that unlocks this call. */
+                "Approval-Id"?: components["parameters"]["ApprovalHeaderParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description The package's format. */
+                format: components["parameters"]["LibraryFormatParam"];
+                /** @description Its name within the org: for npm's @acme/widgets, widgets. */
+                name: components["parameters"]["LibraryNameParam"];
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ApprovalRequiredResponse"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

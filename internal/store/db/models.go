@@ -1776,6 +1776,67 @@ type PackageTag struct {
 	MovedAt   time.Time
 }
 
+type PkgFile struct {
+	VersionID   uuid.UUID
+	PackageID   uuid.UUID
+	Filename    string
+	BlobKey     string
+	Size        int64
+	Sha1        string
+	Md5         string
+	Sha256      string
+	Sha512      string
+	ContentType string
+	CreatedAt   time.Time
+}
+
+type PkgPackage struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	RepoID    uuid.UUID
+	Format    string
+	Name      string
+	LinkedBy  *uuid.UUID
+	LinkedAt  time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type PkgRetired struct {
+	OrgID     uuid.UUID
+	Format    string
+	Name      string
+	Version   string
+	Filename  string
+	DeletedAt time.Time
+}
+
+type PkgTag struct {
+	PackageID uuid.UUID
+	Tag       string
+	VersionID uuid.UUID
+	MovedBy   *uuid.UUID
+	MovedAt   time.Time
+}
+
+type PkgVersion struct {
+	ID           uuid.UUID
+	PackageID    uuid.UUID
+	Version      string
+	Metadata     []byte
+	ReleasedAt   *time.Time
+	StagedTags   []string
+	Deprecated   *string
+	PublishedBy  *uuid.UUID
+	OnBehalfOf   *uuid.UUID
+	CredentialID *uuid.UUID
+	TaskID       *int64
+	RunNumber    *int64
+	Workflow     string
+	CommitSha    string
+	CreatedAt    time.Time
+}
+
 type Principal struct {
 	ID             uuid.UUID
 	EnterpriseID   uuid.UUID

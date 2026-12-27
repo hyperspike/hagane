@@ -85,6 +85,7 @@ type Server struct {
 	attachmentQuota     int64
 	chatAttachmentQuota int64
 	releaseQuota        int64
+	pkg                 pkgOptions
 	lfsQuota            int64
 	lfsMaxObject        int64
 	lfsDirect           bool        // clients may reach the blob store
@@ -201,6 +202,13 @@ type Options struct {
 	Import ImportOptions
 	// Registry is the OCI registry; without its Storage, there's none.
 	Registry RegistryOptions
+	// PackageQuota is the bytes a repo's packages may take, images and
+	// the others together (docs/design/packages.md §1); the registry's
+	// Quota, or DefaultPackageQuota, by default.
+	PackageQuota int64
+	// PackageUpstream is where reads of packages that aren't here fall
+	// through to (the dependency proxy); nil for none.
+	PackageUpstream PackageUpstream
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
 	// Results is the read-through cache; without it, everything is
@@ -265,6 +273,16 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
+	}
+	s.pkg = pkgOptions{quota: opts.PackageQuota, upstream: opts.PackageUpstream}
+	if s.pkg.quota <= 0 {
+		s.pkg.quota = opts.Registry.Quota
+	}
+	if s.pkg.quota <= 0 {
+		s.pkg.quota = DefaultPackageQuota
+	}
+	if s.registry != nil {
+		s.registry.Quota = s.pkg.quota // one quota for a repo's packages
 	}
 	if s.clock == nil {
 		s.clock = time.Now

@@ -724,6 +724,78 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/packages/{format}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+    get:
+      operationId: listOrgLibraries
+      summary: List an org's packages of a format
+      description: |
+        Those at the org's address whose repo the caller may read the packages of, the last changed first. A token needs `packages:read`.
+      tags:
+        - packages
+      x-permission: org.repos.list
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: q
+          in: query
+          description: Only those whose name has this.
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of packages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/packages/{format}/{name}/repo:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+    put:
+      operationId: moveLibrary
+      summary: Link a package to another repo
+      description: |
+        The package's permissions, visibility and quota become the other repo's, which must be the org's. For the org's owners. Its address and versions don't change.
+      tags:
+        - packages
+      x-permission: org.packages.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: package.moved
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveLibrary'
+      responses:
+        '200':
+          description: The package, where it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Library'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/repos:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -19819,6 +19891,335 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+    get:
+      operationId: listRepoLibraries
+      summary: List a repo's packages of a format
+      description: |
+        npm's (and later PyPI's and Maven's) packages linked to the repo, the last changed first. Container images are listPackages'.
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - name: q
+          in: query
+          description: Only those whose name has this.
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of packages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}/{name}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+    get:
+      operationId: getLibrary
+      summary: Get a package
+      description: |
+        With its tags, its address and how to install it. 404 unless the package is linked to this repo.
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The package.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteLibrary
+      summary: Delete a package
+      description: |
+        Unpublishes every version, with its files and tags. None of its versions can be published again. 409 held while a legal hold covers the repo.
+      tags:
+        - packages
+      x-permission: repo.packages.delete
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.deleted
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+    get:
+      operationId: listLibraryVersions
+      summary: List a package's versions
+      description: |
+        The newest first, staged ones (an agent's, not yet released) among them, with their files and provenance.
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryVersionPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+      - $ref: '#/components/parameters/LibraryVersionParam'
+    get:
+      operationId: getLibraryVersion
+      summary: Get a package's version
+      tags:
+        - packages
+      x-permission: repo.packages.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryVersion'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteLibraryVersion
+      summary: Delete a package's version
+      description: |
+        Unpublishes it, with its files and tags. It can't be published again. The package goes with its last version. 409 held while a legal hold covers the repo.
+      tags:
+        - packages
+      x-permission: repo.packages.delete
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.deleted
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/deprecation:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+      - $ref: '#/components/parameters/LibraryVersionParam'
+    put:
+      operationId: deprecateLibraryVersion
+      summary: Deprecate a package's version
+      description: |
+        Clients warn whoever installs it, with the message; npm deprecate does the same. An empty message clears it.
+      tags:
+        - packages
+      x-permission: repo.packages.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: package.deprecated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeprecateLibraryVersion'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryVersion'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/release:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+      - $ref: '#/components/parameters/LibraryVersionParam'
+    post:
+      operationId: releaseLibraryVersion
+      summary: Release a staged version
+      description: |
+        An agent's publish is staged: kept, but not shown to clients, since they install the highest version a range allows. This shows it, and points the tags it
+        asked for at it, or those named. It's what was tested, not rebuilt. An agent waits for a person's approval; an agent's workflow run is refused (403 agent_denied).
+        409 released when it was already.
+      tags:
+        - packages
+      x-permission: repo.packages.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.released
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseLibraryVersion'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryVersion'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/packages/{format}/{name}/tags/{tag}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/LibraryFormatParam'
+      - $ref: '#/components/parameters/LibraryNameParam'
+      - name: tag
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9._-]{0,127}$
+    put:
+      operationId: setLibraryTag
+      summary: Point a tag at a version
+      description: |
+        npm's dist-tags, such as latest. Only released versions get tags. An agent waits for a person's approval, and an agent's workflow run may set only
+        tags that start with agent- (403 agent_denied).
+      tags:
+        - packages
+      x-permission: repo.packages.write
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.tagged
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetLibraryTag'
+      responses:
+        '200':
+          description: The tag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryTag'
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteLibraryTag
+      summary: Delete a tag
+      description: |
+        The version it names stays. 409 held while a legal hold covers the repo.
+      tags:
+        - packages
+      x-permission: repo.packages.delete
+      x-surface: both
+      x-agent: approve
+      x-audit:
+        event: package.untagged
+      parameters:
+        - $ref: '#/components/parameters/ApprovalHeaderParam'
+      responses:
+        '202':
+          $ref: '#/components/responses/ApprovalRequiredResponse'
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/releases:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -24489,8 +24890,8 @@ components:
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
             pulls:write: Open, review and merge pull requests, as far as your role allows.
-            packages:read: Pull the packages (container images) of repositories you can read, and list their tags.
-            packages:write: Push packages to repositories you can write to, and move their tags.
+            packages:read: Pull the packages (container images, npm packages) of repositories you can read, and list their tags.
+            packages:write: Push and publish packages to repositories you can write to, and move their tags.
             packages:delete: Delete packages, their versions and tags, as far as your role allows.
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
@@ -24782,6 +25183,34 @@ components:
         minimum: 1
         maximum: 100
         default: 30
+    LibraryFormatParam:
+      name: format
+      in: path
+      required: true
+      description: The package's format.
+      schema:
+        type: string
+        enum:
+          - npm
+          - pypi
+          - maven
+    LibraryNameParam:
+      name: name
+      in: path
+      required: true
+      description: 'Its name within the org: for npm''s @acme/widgets, widgets.'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 300
+    LibraryVersionParam:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     PackageImageParam:
       name: image
       in: query
@@ -36200,6 +36629,235 @@ components:
           type: string
         commit_id:
           type: string
+    Library:
+      type: object
+      required:
+        - format
+        - name
+        - owner
+        - repo
+        - latest
+        - description
+        - version_count
+        - updated_at
+      properties:
+        format:
+          type: string
+          enum:
+            - npm
+            - pypi
+            - maven
+        name:
+          type: string
+          description: Its name as clients write it, such as @acme/widgets.
+        owner:
+          type: string
+          description: The org, whose address it's at, and its linked repo's owner.
+        repo:
+          type: string
+          description: The repo it's linked to, whose permissions and visibility are its.
+        latest:
+          type: string
+          description: The version its latest tag names, or the newest released; empty with none.
+        description:
+          type: string
+          description: What that version says it is.
+        version_count:
+          type: integer
+          description: Released versions.
+        updated_at:
+          type: string
+          format: date-time
+    LibraryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Library'
+        next_cursor:
+          type: string
+          nullable: true
+    LibraryTag:
+      type: object
+      required:
+        - name
+        - version
+        - moved_at
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        moved_by:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          x-go-type-skip-optional-pointer: false
+        moved_at:
+          type: string
+          format: date-time
+    LibraryDetail:
+      allOf:
+        - $ref: '#/components/schemas/Library'
+        - type: object
+          required:
+            - registry
+            - install
+            - tags
+          properties:
+            registry:
+              type: string
+              description: The org's address for the format, such as https://hagane.example/api/packages/acme/npm/.
+            install:
+              type: string
+              description: The command that installs its latest version, such as npm install @acme/widgets.
+            tags:
+              type: array
+              items:
+                $ref: '#/components/schemas/LibraryTag'
+    LibraryFile:
+      type: object
+      required:
+        - filename
+        - size
+        - sha1
+        - sha256
+        - sha512
+        - content_type
+        - url
+        - created_at
+      properties:
+        filename:
+          type: string
+        size:
+          type: integer
+          format: int64
+        sha1:
+          type: string
+          description: Hex, as Hagane computed it from the bytes. So are the others.
+        sha256:
+          type: string
+        sha512:
+          type: string
+        content_type:
+          type: string
+        url:
+          type: string
+          description: Where clients fetch it.
+        created_at:
+          type: string
+          format: date-time
+    LibraryVersion:
+      type: object
+      required:
+        - version
+        - released
+        - staged_tags
+        - tags
+        - files
+        - claims
+        - created_at
+      properties:
+        version:
+          type: string
+        released:
+          type: boolean
+          description: False for an agent's publish, which clients don't see until a person releases it (releaseLibraryVersion).
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+        staged_tags:
+          type: array
+          items:
+            type: string
+          description: The tags a staged version asked for.
+        deprecated:
+          type: string
+          nullable: true
+          description: Its deprecation's message; null when it isn't deprecated.
+          x-go-type-skip-optional-pointer: false
+        tags:
+          type: array
+          items:
+            type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryFile'
+        claims:
+          type: object
+          additionalProperties:
+            type: string
+          description: What the publisher's metadata says, such as its repository and gitHead. Nothing here is checked.
+        published_by:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          description: Who published it, as the server saw it.
+          x-go-type-skip-optional-pointer: false
+        on_behalf_of:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          description: Whom the agent that published it works for.
+          x-go-type-skip-optional-pointer: false
+        run:
+          allOf:
+            - $ref: '#/components/schemas/PackageRun'
+          description: The workflow run that published it, as the server saw it.
+          x-go-type-skip-optional-pointer: false
+        created_at:
+          type: string
+          format: date-time
+    LibraryVersionPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryVersion'
+        next_cursor:
+          type: string
+          nullable: true
+    SetLibraryTag:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          type: string
+          maxLength: 128
+    ReleaseLibraryVersion:
+      type: object
+      properties:
+        tags:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9._-]{0,127}$
+          nullable: true
+          description: The tags to point at it; without them, those it asked for.
+          x-go-type-skip-optional-pointer: false
+    DeprecateLibraryVersion:
+      type: object
+      properties:
+        message:
+          type: string
+          maxLength: 1024
+          nullable: true
+          description: Why, for clients to show; null or empty clears it.
+    MoveLibrary:
+      type: object
+      required:
+        - repo
+      properties:
+        repo:
+          type: string
+          description: The name of another repo of the org.
     PackageVersion:
       type: object
       required:

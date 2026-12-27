@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryFormatParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryNameParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryVersionParam'}
+put:
+  operationId: deprecateLibraryVersion
+  summary: Deprecate a package's version
+  description: |
+    Clients warn whoever installs it, with the message; npm deprecate does the same. An empty message clears it.
+  tags: [packages]
+  x-permission: repo.packages.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: package.deprecated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/DeprecateLibraryVersion'}
+  responses:
+    '200':
+      description: The version.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LibraryVersion'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,107 @@
+Library:
+  type: object
+  required: [format, name, owner, repo, latest, description, version_count, updated_at]
+  properties:
+    format: {type: string, enum: [npm, pypi, maven]}
+    name: {type: string, description: 'Its name as clients write it, such as @acme/widgets.'}
+    owner: {type: string, description: 'The org, whose address it''s at, and its linked repo''s owner.'}
+    repo: {type: string, description: 'The repo it''s linked to, whose permissions and visibility are its.'}
+    latest: {type: string, description: 'The version its latest tag names, or the newest released; empty with none.'}
+    description: {type: string, description: What that version says it is.}
+    version_count: {type: integer, description: Released versions.}
+    updated_at: {type: string, format: date-time}
+LibraryPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Library'}}
+    next_cursor: {type: string, nullable: true}
+LibraryTag:
+  type: object
+  required: [name, version, moved_at]
+  properties:
+    name: {type: string}
+    version: {type: string}
+    moved_by:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      x-go-type-skip-optional-pointer: false
+    moved_at: {type: string, format: date-time}
+LibraryDetail:
+  allOf:
+    - {$ref: '#/Library'}
+    - type: object
+      required: [registry, install, tags]
+      properties:
+        registry: {type: string, description: 'The org''s address for the format, such as https://hagane.example/api/packages/acme/npm/.'}
+        install: {type: string, description: 'The command that installs its latest version, such as npm install @acme/widgets.'}
+        tags: {type: array, items: {$ref: '#/LibraryTag'}}
+LibraryFile:
+  type: object
+  required: [filename, size, sha1, sha256, sha512, content_type, url, created_at]
+  properties:
+    filename: {type: string}
+    size: {type: integer, format: int64}
+    sha1: {type: string, description: 'Hex, as Hagane computed it from the bytes. So are the others.'}
+    sha256: {type: string}
+    sha512: {type: string}
+    content_type: {type: string}
+    url: {type: string, description: Where clients fetch it.}
+    created_at: {type: string, format: date-time}
+LibraryVersion:
+  type: object
+  required: [version, released, staged_tags, tags, files, claims, created_at]
+  properties:
+    version: {type: string}
+    released: {type: boolean, description: 'False for an agent''s publish, which clients don''t see until a person releases it (releaseLibraryVersion).'}
+    released_at: {type: string, format: date-time, nullable: true}
+    staged_tags: {type: array, items: {type: string}, description: The tags a staged version asked for.}
+    deprecated: {type: string, nullable: true, description: 'Its deprecation''s message; null when it isn''t deprecated.', x-go-type-skip-optional-pointer: false}
+    tags: {type: array, items: {type: string}}
+    files: {type: array, items: {$ref: '#/LibraryFile'}}
+    claims:
+      type: object
+      additionalProperties: {type: string}
+      description: 'What the publisher''s metadata says, such as its repository and gitHead. Nothing here is checked.'
+    published_by:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      description: Who published it, as the server saw it.
+      x-go-type-skip-optional-pointer: false
+    on_behalf_of:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      description: Whom the agent that published it works for.
+      x-go-type-skip-optional-pointer: false
+    run:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PackageRun'}]
+      description: The workflow run that published it, as the server saw it.
+      x-go-type-skip-optional-pointer: false
+    created_at: {type: string, format: date-time}
+LibraryVersionPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/LibraryVersion'}}
+    next_cursor: {type: string, nullable: true}
+SetLibraryTag:
+  type: object
+  required: [version]
+  properties:
+    version: {type: string, maxLength: 128}
+ReleaseLibraryVersion:
+  type: object
+  properties:
+    tags:
+      type: array
+      maxItems: 10
+      items: {type: string, pattern: '^[A-Za-z][A-Za-z0-9._-]{0,127}$'}
+      nullable: true
+      description: The tags to point at it; without them, those it asked for.
+      x-go-type-skip-optional-pointer: false
+DeprecateLibraryVersion:
+  type: object
+  properties:
+    message: {type: string, maxLength: 1024, nullable: true, description: 'Why, for clients to show; null or empty clears it.'}
+MoveLibrary:
+  type: object
+  required: [repo]
+  properties:
+    repo: {type: string, description: The name of another repo of the org.}

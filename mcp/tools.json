@@ -4980,6 +4980,262 @@
     }
   },
   {
+    "name": "delete_library",
+    "title": "Delete a package",
+    "description": "Delete a package. Unpublishes every version, with its files and tags. None of its versions can be published again. 409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteLibrary",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}"
+    }
+  },
+  {
+    "name": "delete_library_tag",
+    "title": "Delete a tag",
+    "description": "Delete a tag. The version it names stays. 409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,127}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "tag": {
+          "in": "path",
+          "name": "tag"
+        }
+      },
+      "id": "deleteLibraryTag",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/tags/{tag}"
+    }
+  },
+  {
+    "name": "delete_library_version",
+    "title": "Delete a package's version",
+    "description": "Delete a package's version. Unpublishes it, with its files and tags. It can't be published again. The package goes with its last version. 409 held while a legal hold covers the repo. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "deleteLibraryVersion",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}"
+    }
+  },
+  {
     "name": "delete_milestone",
     "title": "Delete a milestone",
     "description": "Delete a milestone. Its issues keep everything else.",
@@ -5598,6 +5854,100 @@
       "id": "deleteReleaseAsset",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/releases/{release_id}/assets/{asset_id}"
+    }
+  },
+  {
+    "name": "deprecate_library_version",
+    "title": "Deprecate a package's version",
+    "description": "Deprecate a package's version. Clients warn whoever installs it, with the message; npm deprecate does the same. An empty message clears it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "message": {
+              "description": "Why, for clients to show; null or empty clears it.",
+              "maxLength": 1024,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "format",
+        "name",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "deprecateLibraryVersion",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/deprecation"
     }
   },
   {
@@ -9449,6 +9799,156 @@
       "id": "getLfsObject",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/lfs/{oid}"
+    }
+  },
+  {
+    "name": "get_library",
+    "title": "Get a package",
+    "description": "Get a package. With its tags, its address and how to install it. 404 unless the package is linked to this repo.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getLibrary",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}"
+    }
+  },
+  {
+    "name": "get_library_version",
+    "title": "Get a package's version",
+    "description": "Get a package's version.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getLibraryVersion",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}"
     }
   },
   {
@@ -15317,6 +15817,95 @@
     }
   },
   {
+    "name": "list_library_versions",
+    "title": "List a package's versions",
+    "description": "List a package's versions. The newest first, staged ones (an agent's, not yet released) among them, with their files and provenance.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listLibraryVersions",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/versions"
+    }
+  },
+  {
     "name": "list_merge_queue",
     "title": "List a branch's merge queue",
     "description": "List a branch's merge queue. Its entries in order: those being tested (batched, with their\ncandidates), then those waiting.",
@@ -16031,6 +16620,83 @@
       "id": "listOrgLabels",
       "method": "GET",
       "path": "/orgs/{org}/labels"
+    }
+  },
+  {
+    "name": "list_org_libraries",
+    "title": "List an org's packages of a format",
+    "description": "List an org's packages of a format. Those at the org's address whose repo the caller may read the packages of, the last changed first. A token needs `packages:read`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "q": {
+          "description": "Only those whose name has this.",
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        }
+      },
+      "id": "listOrgLibraries",
+      "method": "GET",
+      "path": "/orgs/{org}/packages/{format}"
     }
   },
   {
@@ -18193,6 +18859,93 @@
       "id": "listRepoIssueTypes",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/issue-types"
+    }
+  },
+  {
+    "name": "list_repo_libraries",
+    "title": "List a repo's packages of a format",
+    "description": "List a repo's packages of a format. npm's (and later PyPI's and Maven's) packages linked to the repo, the last changed first. Container images are listPackages'.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "q": {
+          "description": "Only those whose name has this.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "q": {
+          "in": "query",
+          "name": "q"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoLibraries",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/packages/{format}"
     }
   },
   {
@@ -20571,6 +21324,112 @@
     }
   },
   {
+    "name": "release_library_version",
+    "title": "Release a staged version",
+    "description": "Release a staged version. An agent's publish is staged: kept, but not shown to clients, since they install the highest version a range allows. This shows it, and points the tags it\nasked for at it, or those named. It's what was tested, not rebuilt. An agent waits for a person's approval; an agent's workflow run is refused (403 agent_denied).\n409 released when it was already. Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "tags": {
+              "description": "The tags to point at it; without them, those it asked for.",
+              "items": {
+                "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,127}$",
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "releaseLibraryVersion",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/release"
+    }
+  },
+  {
     "name": "remove_conversation_reaction",
     "title": "Take back your reaction to a message in a conversation",
     "description": "Take back your reaction to a message in a conversation.",
@@ -22846,6 +23705,107 @@
       "id": "setIssueLabels",
       "method": "PUT",
       "path": "/repos/{owner}/{repo}/issues/{number}/labels"
+    }
+  },
+  {
+    "name": "set_library_tag",
+    "title": "Point a tag at a version",
+    "description": "Point a tag at a version. npm's dist-tags, such as latest. Only released versions get tags. An agent waits for a person's approval, and an agent's workflow run may set only\ntags that start with agent- (403 agent_denied). Needs a human's approval before it runs.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "description": "For agents, the approved Approval that unlocks this call.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "version": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          "required": [
+            "version"
+          ],
+          "type": "object"
+        },
+        "format": {
+          "description": "The package's format.",
+          "enum": [
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name within the org: for npm's @acme/widgets, widgets.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,127}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "format",
+        "name",
+        "owner",
+        "repo",
+        "tag"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "approve",
+      "args": {
+        "approval_id": {
+          "in": "header",
+          "name": "Approval-Id"
+        },
+        "format": {
+          "in": "path",
+          "name": "format"
+        },
+        "name": {
+          "in": "path",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "tag": {
+          "in": "path",
+          "name": "tag"
+        }
+      },
+      "id": "setLibraryTag",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/packages/{format}/{name}/tags/{tag}"
     }
   },
   {

@@ -1,0 +1,52 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryFormatParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryNameParam'}
+  - {name: tag, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z][A-Za-z0-9._-]{0,127}$'}}
+put:
+  operationId: setLibraryTag
+  summary: Point a tag at a version
+  description: |
+    npm's dist-tags, such as latest. Only released versions get tags. An agent waits for a person's approval, and an agent's workflow run may set only
+    tags that start with agent- (403 agent_denied).
+  tags: [packages]
+  x-permission: repo.packages.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: package.tagged}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetLibraryTag'}
+  responses:
+    '200':
+      description: The tag.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LibraryTag'}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteLibraryTag
+  summary: Delete a tag
+  description: |
+    The version it names stays. 409 held while a legal hold covers the repo.
+  tags: [packages]
+  x-permission: repo.packages.delete
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: package.untagged}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '204': {description: Deleted.}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

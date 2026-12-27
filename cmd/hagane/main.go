@@ -1088,6 +1088,10 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	registry.Window = backupWindow // deleted images wait out the restore window too
+	packageQuota, err := packageQuotaFromEnv()
+	if err != nil {
+		return err
+	}
 	ix, err := searchNode(ctx, pool)
 	if err != nil {
 		return err
@@ -1126,7 +1130,7 @@ func serve(ctx context.Context, args []string) error {
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageQuota: packageQuota,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
@@ -1140,6 +1144,8 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle(server.SlackCommandsPath, srv.SlackHandler())
 	mux.Handle("/licences.txt", notices.Handler())
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
+	// Each org's npm registry, and later PyPI's and Maven's (docs/design/packages.md).
+	mux.Handle(server.PackagesPrefix, srv.Packages())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
 	oidc := actions.NewOIDCIssuer(pool, base, actionsKeys(seal, pool), nil)
 	if err := oidc.Init(ctx); err != nil {

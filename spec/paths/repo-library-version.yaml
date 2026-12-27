@@ -1,0 +1,39 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryFormatParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryNameParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryVersionParam'}
+get:
+  operationId: getLibraryVersion
+  summary: Get a package's version
+  tags: [packages]
+  x-permission: repo.packages.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The version.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LibraryVersion'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteLibraryVersion
+  summary: Delete a package's version
+  description: |
+    Unpublishes it, with its files and tags. It can't be published again. The package goes with its last version. 409 held while a legal hold covers the repo.
+  tags: [packages]
+  x-permission: repo.packages.delete
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: package.deleted}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  responses:
+    '204': {description: Deleted.}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

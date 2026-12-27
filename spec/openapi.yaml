@@ -173,6 +173,10 @@ paths:
     $ref: paths/org-package-settings.yaml
   /orgs/{org}/packages:
     $ref: paths/org-packages.yaml
+  /orgs/{org}/packages/{format}:
+    $ref: paths/org-libraries.yaml
+  /orgs/{org}/packages/{format}/{name}/repo:
+    $ref: paths/org-library-repo.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
   /orgs/{org}/teams:
@@ -1027,6 +1031,20 @@ paths:
     $ref: paths/repo-package-tag.yaml
   /repos/{owner}/{repo}/packages/settings:
     $ref: paths/repo-package-settings.yaml
+  /repos/{owner}/{repo}/packages/{format}:
+    $ref: paths/repo-libraries.yaml
+  /repos/{owner}/{repo}/packages/{format}/{name}:
+    $ref: paths/repo-library.yaml
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions:
+    $ref: paths/repo-library-versions.yaml
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}:
+    $ref: paths/repo-library-version.yaml
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/deprecation:
+    $ref: paths/repo-library-deprecation.yaml
+  /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/release:
+    $ref: paths/repo-library-release.yaml
+  /repos/{owner}/{repo}/packages/{format}/{name}/tags/{tag}:
+    $ref: paths/repo-library-tag.yaml
   /repos/{owner}/{repo}/releases:
     $ref: paths/repo-releases.yaml
   /repos/{owner}/{repo}/releases/latest:
@@ -1256,8 +1274,8 @@ components:
             repo:webhooks: See and manage repositories' webhooks.
             pulls:read: Read pull requests, their reviews and their conversations.
             pulls:write: Open, review and merge pull requests, as far as your role allows.
-            packages:read: Pull the packages (container images) of repositories you can read, and list their tags.
-            packages:write: Push packages to repositories you can write to, and move their tags.
+            packages:read: Pull the packages (container images, npm packages) of repositories you can read, and list their tags.
+            packages:write: Push and publish packages to repositories you can write to, and move their tags.
             packages:delete: Delete packages, their versions and tags, as far as your role allows.
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
@@ -1474,6 +1492,23 @@ components:
       name: limit
       in: query
       schema: {type: integer, minimum: 1, maximum: 100, default: 30}
+    LibraryFormatParam:
+      name: format
+      in: path
+      required: true
+      description: The package's format.
+      schema: {type: string, enum: [npm, pypi, maven]}
+    LibraryNameParam:
+      name: name
+      in: path
+      required: true
+      description: 'Its name within the org: for npm''s @acme/widgets, widgets.'
+      schema: {type: string, minLength: 1, maxLength: 300}
+    LibraryVersionParam:
+      name: version
+      in: path
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
     PackageImageParam:
       name: image
       in: query
@@ -2834,6 +2869,28 @@ components:
       $ref: components/packages.yaml#/PackagePage
     PackageRun:
       $ref: components/packages.yaml#/PackageRun
+    Library:
+      $ref: components/libraries.yaml#/Library
+    LibraryPage:
+      $ref: components/libraries.yaml#/LibraryPage
+    LibraryTag:
+      $ref: components/libraries.yaml#/LibraryTag
+    LibraryDetail:
+      $ref: components/libraries.yaml#/LibraryDetail
+    LibraryFile:
+      $ref: components/libraries.yaml#/LibraryFile
+    LibraryVersion:
+      $ref: components/libraries.yaml#/LibraryVersion
+    LibraryVersionPage:
+      $ref: components/libraries.yaml#/LibraryVersionPage
+    SetLibraryTag:
+      $ref: components/libraries.yaml#/SetLibraryTag
+    ReleaseLibraryVersion:
+      $ref: components/libraries.yaml#/ReleaseLibraryVersion
+    DeprecateLibraryVersion:
+      $ref: components/libraries.yaml#/DeprecateLibraryVersion
+    MoveLibrary:
+      $ref: components/libraries.yaml#/MoveLibrary
     PackageVersion:
       $ref: components/packages.yaml#/PackageVersion
     PackageVersionPage:

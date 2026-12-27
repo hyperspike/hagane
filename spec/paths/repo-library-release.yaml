@@ -1,0 +1,36 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryFormatParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryNameParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryVersionParam'}
+post:
+  operationId: releaseLibraryVersion
+  summary: Release a staged version
+  description: |
+    An agent's publish is staged: kept, but not shown to clients, since they install the highest version a range allows. This shows it, and points the tags it
+    asked for at it, or those named. It's what was tested, not rebuilt. An agent waits for a person's approval; an agent's workflow run is refused (403 agent_denied).
+    409 released when it was already.
+  tags: [packages]
+  x-permission: repo.packages.write
+  x-surface: both
+  x-agent: approve
+  x-audit: {event: package.released}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ApprovalHeaderParam'}
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ReleaseLibraryVersion'}
+  responses:
+    '200':
+      description: The version.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LibraryVersion'}
+    '202': {$ref: '../openapi.yaml#/components/responses/ApprovalRequiredResponse'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryFormatParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LibraryNameParam'}
+put:
+  operationId: moveLibrary
+  summary: Link a package to another repo
+  description: |
+    The package's permissions, visibility and quota become the other repo's, which must be the org's. For the org's owners. Its address and versions don't change.
+  tags: [packages]
+  x-permission: org.packages.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: package.moved}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/MoveLibrary'}
+  responses:
+    '200':
+      description: The package, where it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Library'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

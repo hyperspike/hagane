@@ -327,3 +327,17 @@ func registryWindow(ctx context.Context, args []string) error {
 	}
 	return usage
 }
+
+// packageQuotaFromEnv is HAGANE_PACKAGE_QUOTA, a repo's packages' bytes,
+// images and the others together; 0 for the default.
+func packageQuotaFromEnv() (int64, error) {
+	v := os.Getenv("HAGANE_PACKAGE_QUOTA")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("HAGANE_PACKAGE_QUOTA %q isn't a number of bytes", v)
+	}
+	return n, nil
+}
