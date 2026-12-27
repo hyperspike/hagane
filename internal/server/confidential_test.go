@@ -518,6 +518,8 @@ var checkedFunctions = map[string]string{
 	"hagane_issue_body_edited": "a trigger's, not granted: copies the edited row's old body into issue_edits, read nothing out",
 	// Issue transfer (00267): it refuses an issue the caller can't see.
 	"hagane_issue_transfer": "checks",
+	// A check run's pull requests for on: check_run (00288): none confidential.
+	"hagane_actions_sha_pulls": "checks",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

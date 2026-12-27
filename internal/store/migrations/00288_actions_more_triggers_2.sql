@@ -41,14 +41,15 @@ BEGIN
 END $$;
 
 -- The open pull requests of rid whose head is sha, from rid itself: a
--- check run's pull_requests, as GitHub has them (forks' aren't listed).
+-- check run's pull_requests, as GitHub has them (forks' aren't listed),
+-- and no confidential one: everyone with repo.actions.read reads a run.
 CREATE FUNCTION hagane_actions_sha_pulls(rid uuid, sha text)
 RETURNS TABLE (number bigint, head_ref text, base_ref text, base_sha text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM hagane_worker_only();
   RETURN QUERY SELECT i.number, p.head_ref, p.base_ref, p.base_sha
-  FROM pulls p JOIN issues i ON i.id = p.issue_id AND i.state = 'open' AND i.deleted_at IS NULL
+  FROM pulls p JOIN issues i ON i.id = p.issue_id AND i.state = 'open' AND i.deleted_at IS NULL AND NOT i.confidential
   WHERE p.repo_id = rid AND p.head_sha = sha AND NOT p.cross_repo AND p.merged_at IS NULL
   ORDER BY i.number LIMIT 10;
 END $$;
