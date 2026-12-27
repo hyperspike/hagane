@@ -957,6 +957,20 @@ func (q *Queries) ActionsJobConcurrency(ctx context.Context, arg ActionsJobConcu
 	return err
 }
 
+const actionsJobStepNames = `-- name: ActionsJobStepNames :exec
+SELECT hagane_actions_job_step_names($1::bigint, $2::text[])
+`
+
+type ActionsJobStepNamesParams struct {
+	Job   int64
+	Names []string
+}
+
+func (q *Queries) ActionsJobStepNames(ctx context.Context, arg ActionsJobStepNamesParams) error {
+	_, err := q.db.Exec(ctx, actionsJobStepNames, arg.Job, arg.Names)
+	return err
+}
+
 const actionsJobTimeout = `-- name: ActionsJobTimeout :exec
 SELECT hagane_actions_job_timeout($1::bigint, $2::int)
 `
@@ -2444,7 +2458,7 @@ func (q *Queries) ListRepoRunners(ctx context.Context, arg ListRepoRunnersParams
 }
 
 const listRunJobs = `-- name: ListRunJobs :many
-SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error,
+SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error, j.step_names,
   coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps,
   coalesce(d.id, 0)::bigint AS deployment_id, coalesce(d.environment, '')::text AS environment,
   coalesce(d.state, '')::text AS deployment_state
@@ -2465,6 +2479,7 @@ type ListRunJobsRow struct {
 	ParentID        *int64
 	Uses            string
 	Error           string
+	StepNames       []string
 	RunnerID        int64
 	StartedAt       *time.Time
 	StoppedAt       *time.Time
@@ -2495,6 +2510,7 @@ func (q *Queries) ListRunJobs(ctx context.Context, run int64) ([]ListRunJobsRow,
 			&i.ParentID,
 			&i.Uses,
 			&i.Error,
+			&i.StepNames,
 			&i.RunnerID,
 			&i.StartedAt,
 			&i.StoppedAt,

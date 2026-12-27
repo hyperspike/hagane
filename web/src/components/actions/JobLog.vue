@@ -136,7 +136,7 @@ const sections = computed((): Section[] => {
     const ls = by(from, to);
     covered = Math.max(covered, to);
     const st = resultStatus(s.result) ?? (s.started_at && !s.stopped_at ? "running" : undefined);
-    out.push({ key: `s${s.id}`, title: `Step ${i + 1}`, ...(st ? { status: st } : {}), time: s.started_at ? duration(s.started_at, s.stopped_at) : "", groups: groups(ls), count: ls.length });
+    out.push({ key: `s${s.id}`, title: s.name || `Step ${i + 1}`, ...(st ? { status: st } : {}), time: s.started_at ? duration(s.started_at, s.stopped_at) : "", groups: groups(ls), count: ls.length });
   }
   const rest = lines.value.filter((l) => l.index >= covered);
   if (rest.length) out.push({ key: "rest", title: finishedJob.value ? "Wrapping up" : "Running", ...(finishedJob.value ? {} : { status: "running" as const }), time: "", groups: groups(rest), count: rest.length });

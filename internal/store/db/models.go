@@ -2479,6 +2479,7 @@ type WorkflowJob struct {
 	EnvironmentID     *uuid.UUID
 	EnvironmentUrl    string
 	DeploymentID      *int64
+	StepNames         []string
 }
 
 type WorkflowRun struct {

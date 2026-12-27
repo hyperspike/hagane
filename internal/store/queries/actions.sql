@@ -119,7 +119,7 @@ FROM workflow_runs WHERE repo_id = sqlc.arg(repo)::uuid AND number = sqlc.arg(nu
 
 -- name: ListRunJobs :many
 -- Each job with its latest task's runner, times and steps.
-SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error,
+SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error, j.step_names,
   coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps,
   coalesce(d.id, 0)::bigint AS deployment_id, coalesce(d.environment, '')::text AS environment,
   coalesce(d.state, '')::text AS deployment_state
@@ -257,6 +257,9 @@ WHERE a.id = sqlc.arg(id) AND a.repo_id = sqlc.arg(repo) AND a.status = 'uploade
 
 -- name: ArtifactRemove :one
 SELECT hagane_artifact_remove(sqlc.arg(repo)::uuid, sqlc.arg(id)::bigint)::text[] AS keys;
+
+-- name: ActionsJobStepNames :exec
+SELECT hagane_actions_job_step_names(sqlc.arg(job)::bigint, sqlc.arg(names)::text[]);
 
 -- name: ActionsJobTimeout :exec
 SELECT hagane_actions_job_timeout(sqlc.arg(job)::bigint, sqlc.arg(minutes)::int);

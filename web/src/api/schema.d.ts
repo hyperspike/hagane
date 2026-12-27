@@ -14104,6 +14104,8 @@ export interface components {
         WorkflowStep: {
             /** Format: int64 */
             id: number;
+            /** @description Its name in the workflow, or as GitHub names a step without one: the action it uses, or Run and its command's first line. */
+            name?: string;
             result?: string;
             /** Format: date-time */
             started_at?: string;

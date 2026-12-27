@@ -462,7 +462,7 @@ on: push
 jobs:
   a:
     runs-on: linux
-    steps: [{run: echo}]
+    steps: [{name: Build, run: echo}, {run: echo two}]
   b:
     needs: a
     runs-on: linux
@@ -512,7 +512,8 @@ jobs:
 	if _, err := rc.UpdateLog(ctx, lg); err != nil {
 		t.Fatal(err)
 	}
-	up := connect.NewRequest(&runnerv1.UpdateTaskRequest{State: &runnerv1.TaskState{Id: task.Id},
+	up := connect.NewRequest(&runnerv1.UpdateTaskRequest{State: &runnerv1.TaskState{Id: task.Id,
+		Steps: []*runnerv1.StepState{{Id: 0, Result: runnerv1.Result_RESULT_SUCCESS}, {Id: 1}}},
 		Outputs: map[string]string{"leak": "key=org-s3cr3t", "ok": "fine"}})
 	auth(up)
 	if _, err := rc.UpdateTask(ctx, up); err != nil {
@@ -531,6 +532,10 @@ jobs:
 	want(t, "jobs", jobs, err, 200)
 	if len(jobs.JSON200.Items) != 2 || jobs.JSON200.Items[0].Status != client.JobRunning || jobs.JSON200.Items[1].Status != client.JobBlocked {
 		t.Fatalf("jobs %s", jobs.Body)
+	}
+	// Steps are named from the workflow: the runner sends no names.
+	if st := jobs.JSON200.Items[0].Steps; st == nil || len(*st) != 2 || deref((*st)[0].Name) != "Build" || deref((*st)[1].Name) != "echo two" {
+		t.Fatalf("steps %s", jobs.Body)
 	}
 	jobA := jobs.JSON200.Items[0].Id
 	lr, err := bob.GetJobLogsWithResponse(ctx, "acme", "widgets", jobA, nil)

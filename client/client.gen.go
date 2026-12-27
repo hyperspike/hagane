@@ -16202,9 +16202,12 @@ type WorkflowSchedule struct {
 
 // WorkflowStep defines model for WorkflowStep.
 type WorkflowStep struct {
-	Id        int64      `json:"id"`
-	LogIndex  *int64     `json:"log_index,omitempty"`
-	LogLength *int64     `json:"log_length,omitempty"`
+	Id        int64  `json:"id"`
+	LogIndex  *int64 `json:"log_index,omitempty"`
+	LogLength *int64 `json:"log_length,omitempty"`
+
+	// Name Its name in the workflow, or as GitHub names a step without one: the action it uses, or Run and its command's first line.
+	Name      *string    `json:"name,omitempty"`
 	Result    *string    `json:"result,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	StoppedAt *time.Time `json:"stopped_at,omitempty"`

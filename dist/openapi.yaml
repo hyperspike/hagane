@@ -26615,6 +26615,9 @@ components:
         id:
           type: integer
           format: int64
+        name:
+          type: string
+          description: 'Its name in the workflow, or as GitHub names a step without one: the action it uses, or Run and its command''s first line.'
         result:
           type: string
         started_at:

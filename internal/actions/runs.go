@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/hyperspike/hagane/internal/actions/jobparser"
 	"time"
 
 	"github.com/google/uuid"
@@ -153,6 +154,12 @@ func addJob(ctx context.Context, q *db.Queries, run int64, j Job, c called, now 
 	if err != nil {
 		return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
 	}
+	// Its steps' names, for the run page: the runner reports none.
+	if names := StepNames(j.Payload); len(names) > 0 {
+		if err := q.ActionsJobStepNames(ctx, db.ActionsJobStepNamesParams{Job: jid, Names: names}); err != nil {
+			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+		}
+	}
 	if j.Concurrency.Group != "" {
 		if err := q.ActionsJobConcurrency(ctx, db.ActionsJobConcurrencyParams{Job: jid, Grp: j.Concurrency.Group,
 			Cancel: j.Concurrency.CancelInProgress, Now: now}); err != nil {
@@ -199,4 +206,25 @@ func permsOr(p []string) []string {
 		return DefaultPermissions
 	}
 	return p
+}
+
+// StepNames are a job's steps' names, in order, from its payload: each
+// one's name, or as GitHub names a step without one.
+func StepNames(payload []byte) []string {
+	if len(payload) == 0 {
+		return nil
+	}
+	w, err := jobparser.ReadSingle(payload)
+	if err != nil {
+		return nil
+	}
+	_, job := w.Job()
+	if job == nil {
+		return nil
+	}
+	names := make([]string, 0, len(job.Steps))
+	for _, st := range job.Steps {
+		names = append(names, st.String())
+	}
+	return names
 }

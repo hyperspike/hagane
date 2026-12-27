@@ -135,6 +135,7 @@ func (s *Server) ListRunJobs(ctx context.Context, req api.ListRunJobsRequestObje
 			out.FinishedAt = *j.StoppedAt
 		}
 		_ = json.Unmarshal(j.Steps, &out.Steps)
+		nameSteps(out.Steps, j.StepNames)
 		page.Items = append(page.Items, out)
 	}
 	return api.ListRunJobs200JSONResponse(page), nil
@@ -612,4 +613,14 @@ func (s *Server) DeleteOrgVariable(ctx context.Context, req api.DeleteOrgVariabl
 		return nil, err
 	}
 	return api.DeleteOrgVariable204Response{}, nil
+}
+
+// nameSteps names a job's steps from its workflow (00263): the runner
+// reports them by their place in the job, with no names.
+func nameSteps(steps []api.WorkflowStep, names []string) {
+	for k := range steps {
+		if id := steps[k].Id; id >= 0 && int(id) < len(names) && names[id] != "" {
+			steps[k].Name = names[id]
+		}
+	}
 }
