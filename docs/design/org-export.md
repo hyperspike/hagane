@@ -1,0 +1,97 @@
+# Org export (roadmap #12)
+
+Status: agreed 2026-12-27, with the answers under [Decided](#decided). Not built yet.
+
+A customer's way out is part of what it buys. DORA's exit strategies (Article 28) and every procurement questionnaire ask the same thing: can we take everything with us, in a form we can read without you? Hagane has two exports today: the audit log (paged NDJSON or CSV) and a repo's code graph. Git can be cloned. Nothing else leaves except through the API, one call at a time.
+
+This is one archive with everything an org has: its repos and everything said about them, the way they were run, who could do what, and the record of what happened. It's written in a format of Hagane's own, documented so anyone can read it with `jq` and `tar`, and an importer reads it back into an empty Hagane. The importer is how we know nothing was left out.
+
+## Decided
+
+Dan, 2026-12-27:
+
+1. **Hagane's own format**, documented. Not GitHub's migration archive, which has no place for projects, chat, findings or confidential issues. A converter can come later if a customer asks.
+2. **Everything but secrets by default.** Actions logs and artifacts and registry images are opt-in, because they're the bulk. Secrets go out by name, never by value.
+3. **A background job writes to object storage**, in parts, and picks up where it stopped. Org owners download through links that expire. An export is kept 7 days. Starting, downloading and deleting one are audited.
+4. **Importable back into Hagane, as #12's test.** An org exported, imported into an empty Hagane and exported again comes out the same, apart from ids and times listed in the format's reference.
+
+## What goes in
+
+| Part | What | Default |
+|---|---|---|
+| The org | its settings, roles and their permissions, custom properties, IP allowlist, the IdP groups it maps | yes |
+| People | members and outside collaborators: login, name, the org's verified email, role, IdP identity; teams, nested, and their members | yes |
+| Repos | settings, topics, properties; a git bundle with every branch and tag; Git LFS files; deploy keys' public halves; rulesets; commit statuses | yes |
+| Issues and pull requests | numbers kept, bodies, comments, edits' latest text, events, labels, milestones, assignees, reactions, cross-references; reviews, review threads and line comments, review requests; confidential ones too, marked | yes |
+| Releases | notes, tags, assets | yes |
+| Attachments | every file a comment, issue or message links | yes |
+| Projects | fields, items and their values, views and their order, workflows, links to repos | yes |
+| Chat | the org's channels and threads, messages, reactions, attachments; who was in each. **Not** direct conversations: those go out only through the enterprise's legal-hold export ([chat](chat.md)) | yes |
+| Security | findings and their states, rule settings, baselines, appeals, freezes | yes |
+| Actions | workflows' settings, schedules, variables, environments and their reviewers and rules, runners' names and labels; secrets' names and when they changed | yes |
+| Webhooks | their URLs, events and settings, without their secrets; not their deliveries | yes |
+| The audit log | every record of the org's, with the hash chain's start and the anchors that cover it, so the copy can be checked without Hagane | yes |
+| Actions runs | runs, jobs and their logs | opt-in |
+| Actions artifacts | the files runs kept | opt-in |
+| Packages | the registry's images: manifests, tags, layers | opt-in |
+
+Left out on purpose: secrets' values, tokens, credentials and their hashes, sessions, notifications and watch settings (each person's own), search indexes and code graphs (rebuilt from the code), caches, webhook deliveries.
+
+## The format
+
+A set of tar files, `<org>-<yyyymmddThhmmssZ>-0001.tar` and on. None is over 4 GiB, so each one downloads, and resumes, on its own. Inside, one tree:
+
+```
+manifest.json                  format, version, org, when, what Hagane, what was asked for, and every file's size and SHA-256
+org.json  roles.jsonl  members.jsonl  teams.jsonl  properties.jsonl
+repos/<name>/repo.json  git.bundle  labels.jsonl  milestones.jsonl
+             issues.jsonl  comments.jsonl  events.jsonl  reactions.jsonl
+             pulls.jsonl  reviews.jsonl  review_comments.jsonl
+             releases.jsonl  lfs.jsonl  rulesets.jsonl  statuses.jsonl  actions.jsonl
+projects/<number>/project.json  items.jsonl  views.jsonl
+chat/conversations.jsonl  chat/<conversation>/messages.jsonl
+security/findings.jsonl  ...
+audit/records.jsonl  audit/chain.json
+blobs/sha256/<hex>             each file once, whoever links it
+```
+
+- **JSON Lines**, one record a line, in a stable order (by number, then creation), so two exports of the same org can be compared with `diff`.
+- **People** are referred to by login in every record, and described once in `members.jsonl`. Someone who left keeps their login and is marked as gone. A deleted account is `ghost`, as on GitHub.
+- **Files** are referred to by SHA-256: an attachment, a release asset, an LFS file or an avatar is in `blobs/` once. LFS files are shared across an enterprise's orgs, so an export includes only those its repos' histories name.
+- **The manifest** comes last, in the last tar, and is written to storage on its own too. A missing or damaged part shows up as a size or hash that doesn't match.
+- **Versioned:** `"format": "hagane-export", "version": 1`. A field added is a minor change readers ignore. A field changed or removed is a new version, and the importer reads every version still in support.
+- **The reference** is `docs/reference/export-format.md`, a section per file with each field's meaning. The test that writes an archive checks that every field it wrote is described there.
+
+## How it runs
+
+- **Starting one:** `POST /orgs/{org}/exports` with what to include. The new permission `org.export` is the owners' by default. Agents may not (`x-agent: deny`). One export runs per org at a time.
+- **A worker**, like the import worker: it takes an export under a lease, renews it while it writes, and writes part after part as multipart uploads to the export bucket (`HAGANE_EXPORT_BUCKET`, or under `exports/` in the blob store). Each finished part is recorded, so a restarted worker carries on from the next one. A repo's bundle comes from gitdb's `GetBundle`, streamed straight into the tar.
+- **A consistent picture:** each table is read in one repeatable-read transaction per repo, and the audit log up to a sequence fixed at the start. Something written while the export runs either is in it or isn't, never half of it. The manifest says the audit sequence and each repo's gitdb generation it reached.
+- **Status:** `GET /orgs/{org}/exports` and `/exports/{id}`: state, parts done, bytes, counts by kind, and the error if it failed.
+- **Downloads:** `GET /orgs/{org}/exports/{id}/parts/{n}` redirects to a pre-signed URL that lasts 15 minutes. Each download is audited (`org.export.downloaded`), so the record shows who took the data out.
+- **Kept 7 days**, then housekeeping deletes the parts. An owner can delete one sooner. A legal hold on the org doesn't keep exports, since they're copies.
+- **The SPA:** Org settings → Export: start one, pick the opt-ins, watch it, download the parts.
+- **Metrics:** `hagane_exports_total{result}` and `hagane_export_bytes_total`.
+
+## The importer
+
+`hagane` already imports from GitHub, GitLab, Gitea and Forgejo through `internal/importer`. A Hagane export becomes one more source, a local one with no API to call:
+
+- **Upload:** the parts are uploaded to Hagane, or read from the export bucket of the Hagane being moved to, as `POST /orgs/{org}/imports` with `kind: hagane`. The manifest is checked first, every part's size and hash, before anything is written.
+- **Git:** gitdb gets a new RPC, `ImportBundle`, that takes a bundle as a stream and commits its refs all at once, as `ImportFetch` does. The secret scan runs on it as on any import.
+- **Everything else** goes through the same steps as other imports: people mapped through `import_identities`, numbers kept, references rewritten. It also brings what other forges can't give: projects, chat channels, findings, rulesets, environments.
+- **The audit log** comes over as it was, with its chain, as records of the old org, read-only, apart from the new org's own log. It's evidence, so it isn't replayed.
+- **Secrets** come over by name, empty, and the import's summary lists them for someone to fill in.
+
+**The round-trip test:** export the demo org with everything in it, import that into an empty Hagane, export again. The two archives must be equal once ids and times are left out (the reference says which fields those are). It runs in `make test`, against the fake gitdb, with the bundle step against a real one in the e2e suite.
+
+## Slices
+
+| Slice | What | Migration |
+|---|---|---|
+| **E1** | The export job, the format, the parts and downloads, `org.export` with its audit events; the org, people, repos with bundles and LFS, issues and pull requests and all their parts, releases, attachments; the reference for those | 00225 |
+| **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00226 |
+| **E3** | The importer for `kind: hagane`, gitdb's `ImportBundle`, the round-trip test | 00227, and gitdb's next |
+| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | in 00226 or 00227 |
+
+E1 is useful by itself: code and everything said about it, which is most of a customer's way out.
