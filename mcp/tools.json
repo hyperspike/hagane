@@ -12245,6 +12245,100 @@
     }
   },
   {
+    "name": "lint_workflow",
+    "title": "Check a workflow before it's pushed",
+    "description": "Check a workflow before it's pushed. Reads a workflow file as a run would be planned from it, with the same\nparser, and says what's wrong, by line and column: YAML syntax, keys\nno workflow has, events Hagane never fires and filters they don't\ntake, needs on jobs that aren't there, expressions that don't parse\nor name no context, calls whose inputs or secrets don't match the\nworkflow called (read at ref), and what a run's trust wouldn't give\nit. Nothing is stored or run; only the check is audited.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "content": {
+              "description": "The workflow's YAML.",
+              "maxLength": 262144,
+              "type": "string"
+            },
+            "path": {
+              "description": "Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "ref": {
+              "description": "The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.",
+              "maxLength": 255,
+              "type": "string"
+            },
+            "workflows": {
+              "description": "All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in.",
+              "items": {
+                "properties": {
+                  "content": {
+                    "maxLength": 262144,
+                    "type": "string"
+                  },
+                  "path": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "lintWorkflow",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/actions/lint"
+    }
+  },
+  {
     "name": "list_actions_caches",
     "title": "List the repo's Actions cache entries",
     "description": "List the repo's Actions cache entries. Committed entries, newest first. A run restores from its own ref and tier, then the trusted entries of its pull request's base and of the default branch.",

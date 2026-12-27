@@ -97,30 +97,39 @@ var openness = map[string]int{"private": 0, "internal": 1, "limited": 2, "public
 // workflow holding the call was itself read from. Another repo's must be
 // at least as open as the run's repo, whose readers will see its jobs.
 func (s *Server) calledWorkflow(ctx context.Context, r db.ActionsCallsRow) (actions.Called, error) {
-	u, err := actions.ParseUses(r.Uses)
-	if err != nil {
+	if _, err := actions.ParseUses(r.Uses); err != nil {
 		return actions.Called{}, actions.CallErrorf("%v", err)
 	}
 	at, err := s.callFrame(ctx, r)
 	if err != nil {
 		return actions.Called{}, err
 	}
+	return s.readCalled(ctx, r.RepoID, r.Visibility, at, r.Uses)
+}
+
+// readCalled reads the workflow uses names, for a run of repo (of
+// visibility) whose calling workflow was read at at.
+func (s *Server) readCalled(ctx context.Context, repo uuid.UUID, visibility string, at callFrame, uses string) (actions.Called, error) {
+	u, err := actions.ParseUses(uses)
+	if err != nil {
+		return actions.Called{}, actions.CallErrorf("%v", err)
+	}
 	key, ref := at.key, at.ref
 	w := actions.Called{Repo: at.repo, Sha: at.sha}
 	name := at.name
 	if u.Kind == jobparser.UsesKindLocalCrossRepo {
-		src, err := s.store.Queries().ActionsCalledRepo(ctx, db.ActionsCalledRepoParams{Repo: r.RepoID, Owner: u.Owner, Name: u.Repo})
+		src, err := s.store.Queries().ActionsCalledRepo(ctx, db.ActionsCalledRepoParams{Repo: repo, Owner: u.Owner, Name: u.Repo})
 		if err != nil {
 			return actions.Called{}, err
 		}
 		// One answer for a repo that isn't there and one that's hidden.
 		hidden := actions.CallErrorf("uses: %s: there's no repository %s/%s whose workflows this one may call (another repository's must be at least as visible as this one, and not private)",
-			r.Uses, u.Owner, u.Repo)
+			uses, u.Owner, u.Repo)
 		if len(src) == 0 {
 			return actions.Called{}, hidden
 		}
 		t := src[0]
-		if t.ID != r.RepoID && t.ID != at.repo && (t.Visibility == "private" || openness[t.Visibility] < openness[r.Visibility]) {
+		if t.ID != repo && t.ID != at.repo && (t.Visibility == "private" || openness[t.Visibility] < openness[visibility]) {
 			return actions.Called{}, hidden
 		}
 		key, name = RepoKey{ID: t.ID.String(), GitdbID: t.GitdbID}, t.Owner+"/"+t.Name
@@ -129,13 +138,13 @@ func (s *Server) calledWorkflow(ctx context.Context, r db.ActionsCallsRow) (acti
 			return actions.Called{}, err
 		}
 		if w.Sha == "" {
-			return actions.Called{}, actions.CallErrorf("uses: %s: %s has no branch, tag or commit %s", r.Uses, name, u.Ref)
+			return actions.Called{}, actions.CallErrorf("uses: %s: %s has no branch, tag or commit %s", uses, name, u.Ref)
 		}
 	}
 	w.Ref = name + "/" + u.Path + "@" + ref
 	body, _, _, err := s.git.RawBlob(ctx, key, w.Sha, u.Path)
 	if isNotFound(err) {
-		return actions.Called{}, actions.CallErrorf("uses: %s: there's no %s in %s at %s", r.Uses, u.Path, name, ref)
+		return actions.Called{}, actions.CallErrorf("uses: %s: there's no %s in %s at %s", uses, u.Path, name, ref)
 	}
 	if err != nil {
 		return actions.Called{}, err
@@ -144,7 +153,7 @@ func (s *Server) calledWorkflow(ctx context.Context, r db.ActionsCallsRow) (acti
 		return actions.Called{}, err
 	}
 	if len(w.Body) > actions.MaxWorkflowSize {
-		return actions.Called{}, actions.CallErrorf("uses: %s is over 256 KiB", r.Uses)
+		return actions.Called{}, actions.CallErrorf("uses: %s is over 256 KiB", uses)
 	}
 	return w, nil
 }

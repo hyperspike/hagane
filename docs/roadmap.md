@@ -79,7 +79,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | Check runs with annotations, test and coverage reports | M | Done (#8: 00150, 00166) |
 | Named approval rules, each with its own approvers | M | Done (00280): a repo's rules, with people and teams, counts, branches and paths, on top of the rulesets; org-level rules wait for someone to ask ([design](design/approval-rules.md), [guide](guides/approval-rules.md)) |
-| Pipeline graph; linting a workflow before the push | S each | Later |
+| Pipeline graph; linting a workflow before the push | S each | Done: the run page draws jobs by `needs`; `lintWorkflow`, the web editor and `hags workflow lint` check a workflow with the runs' own parser; no warning on `git push` itself ([daily use §5](design/daily-use.md), [guide](guides/actions-lint.md)) |
 | A deployments API for outside tools | S | Built (DP1, 00284): GitHub's deployments and statuses, protected as jobs' are; deleting one, and `/compat/github`, aren't ([deployments](design/deployments.md), [guide](guides/deployments.md)) |
 | More triggers: create, delete, label, fork, checks | S | Done (00288): `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with rerequesting a check run |
 | Workflow lockfiles | M | To decide; GitHub made them GA on 2026-10-28 |

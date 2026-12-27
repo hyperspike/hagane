@@ -4887,6 +4887,24 @@ func (e WorkflowJobStatus) Valid() bool {
 	}
 }
 
+// Defines values for WorkflowProblemSeverity.
+const (
+	WorkflowProblemSeverityError   WorkflowProblemSeverity = "error"
+	WorkflowProblemSeverityWarning WorkflowProblemSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowProblemSeverity enum.
+func (e WorkflowProblemSeverity) Valid() bool {
+	switch e {
+	case WorkflowProblemSeverityError:
+		return true
+	case WorkflowProblemSeverityWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkflowRunApproval.
 const (
 	RunApproved WorkflowRunApproval = "approved"
@@ -12260,6 +12278,27 @@ type LinkIssue struct {
 	Repository *string `json:"repository,omitempty"`
 }
 
+// LintWorkflow defines model for LintWorkflow.
+type LintWorkflow struct {
+	// Content The workflow's YAML.
+	Content string `json:"content"`
+
+	// Path Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.
+	Path string `json:"path"`
+
+	// Ref The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.
+	Ref *string `json:"ref,omitempty"`
+
+	// Workflows All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in.
+	Workflows *[]LintWorkflowFile `json:"workflows,omitempty"`
+}
+
+// LintWorkflowFile defines model for LintWorkflowFile.
+type LintWorkflowFile struct {
+	Content string `json:"content"`
+	Path    string `json:"path"`
+}
+
 // LockIssue defines model for LockIssue.
 type LockIssue struct {
 	Reason *LockReason `json:"reason,omitempty"`
@@ -17245,10 +17284,35 @@ type WorkflowJobPage struct {
 	Items []WorkflowJob `json:"items"`
 }
 
+// WorkflowLint defines model for WorkflowLint.
+type WorkflowLint struct {
+	// Problems By line, then column.
+	Problems []WorkflowProblem `json:"problems"`
+}
+
 // WorkflowPage defines model for WorkflowPage.
 type WorkflowPage struct {
 	Items []Workflow `json:"items"`
 }
+
+// WorkflowProblem defines model for WorkflowProblem.
+type WorkflowProblem struct {
+	// Column From 1; 0 for the whole file.
+	Column int `json:"column"`
+
+	// Line From 1; 0 for the whole file.
+	Line    int    `json:"line"`
+	Message string `json:"message"`
+
+	// Rule The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md).
+	Rule string `json:"rule"`
+
+	// Severity An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+	Severity WorkflowProblemSeverity `json:"severity"`
+}
+
+// WorkflowProblemSeverity An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+type WorkflowProblemSeverity string
 
 // WorkflowRun defines model for WorkflowRun.
 type WorkflowRun struct {
@@ -20561,6 +20625,9 @@ type UpdateProjectWorkflowJSONRequestBody = UpdateProjectWorkflow
 
 // UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
 type UpdateRepositoryJSONRequestBody = UpdateRepository
+
+// LintWorkflowJSONRequestBody defines body for LintWorkflow for application/json ContentType.
+type LintWorkflowJSONRequestBody = LintWorkflow
 
 // CreateRepoJitRunnerJSONRequestBody defines body for CreateRepoJitRunner for application/json ContentType.
 type CreateRepoJitRunnerJSONRequestBody = CreateJitRunner
@@ -25547,6 +25614,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
 	StreamJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LintWorkflowWithBody Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflowWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LintWorkflow Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoRunners List the repo's Actions runners
 	//
@@ -39669,6 +39766,56 @@ func (c *Client) GetJobLogs(ctx context.Context, owner OwnerParam, repo RepoPara
 // Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
 func (c *Client) StreamJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStreamJobLogsRequest(c.Server, owner, repo, jobId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LintWorkflowWithBody Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *Client) LintWorkflowWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLintWorkflowRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LintWorkflow Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *Client) LintWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLintWorkflowRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -68341,6 +68488,60 @@ func NewStreamJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jo
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewLintWorkflowRequest calls the generic LintWorkflow builder with application/json body
+func NewLintWorkflowRequest(server string, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLintWorkflowRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewLintWorkflowRequestWithBody constructs an http.Request for the LintWorkflow method, with any body, and a specified content type
+func NewLintWorkflowRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/lint"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -98739,6 +98940,36 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
 	StreamJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*StreamJobLogsResponse, error)
 
+	// LintWorkflowWithBodyWithResponse Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflowWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error)
+
+	// LintWorkflowWithResponse Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error)
+
 	// ListRepoRunnersWithResponse List the repo's Actions runners
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -125754,6 +125985,68 @@ func (r StreamJobLogsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StreamJobLogsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LintWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowLint
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LintWorkflowResponse) GetJSON200() *WorkflowLint {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r LintWorkflowResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LintWorkflowResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LintWorkflowResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LintWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LintWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LintWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LintWorkflowResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -158483,6 +158776,48 @@ func (c *ClientWithResponses) StreamJobLogsWithResponse(ctx context.Context, own
 	return ParseStreamJobLogsResponse(rsp)
 }
 
+// LintWorkflowWithBodyWithResponse Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *ClientWithResponses) LintWorkflowWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error) {
+	rsp, err := c.LintWorkflowWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLintWorkflowResponse(rsp)
+}
+
+// LintWorkflowWithResponse Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *ClientWithResponses) LintWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error) {
+	rsp, err := c.LintWorkflow(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLintWorkflowResponse(rsp)
+}
+
 // ListRepoRunnersWithResponse List the repo's Actions runners
 //
 // Returns a wrapper object for the known response body format(s).
@@ -183518,6 +183853,53 @@ func ParseStreamJobLogsResponse(rsp *http.Response) (*StreamJobLogsResponse, err
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLintWorkflowResponse parses an HTTP response from a LintWorkflowWithResponse call
+func ParseLintWorkflowResponse(rsp *http.Response) (*LintWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LintWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowLint
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequestResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

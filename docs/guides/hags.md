@@ -16,6 +16,7 @@ hags pr checkout 57
 hags pr merge 57 --method squash --delete-branch
 hags run list --branch main
 hags run view 311                                    # exits 1 if the run failed
+hags workflow lint                                   # the checkout's workflows, by Hagane's parser; exits 1 on an error
 hags release create v1.4.0 --notes-file CHANGES.md --target main
 hags release view v1.4.0
 hags api /repos/{owner}/{repo}/labels                # any API path, as you

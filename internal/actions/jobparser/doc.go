@@ -9,6 +9,7 @@
 // testdata/prefixed_newline.out.yaml: Gitea pins go.yaml.in/yaml/v4 to
 // rc.3, and v4.0.0 writes a block scalar that starts with a blank line
 // as |- where rc.3 wrote |2-. Both parse to the same value. The
-// expression parser comes from third_party/actionlint.
+// expression parser comes from third_party/actionlint. resolve.go is
+// Hagane's: it exports the alias expansion for the linter.
 // Its siblings ../workflowpattern and ../glob are Gitea's too, likewise.
 package jobparser

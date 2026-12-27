@@ -675,6 +675,8 @@ paths:
     $ref: paths/org-runners.yaml
   /repos/{owner}/{repo}/actions/workflows:
     $ref: paths/repo-workflows.yaml
+  /repos/{owner}/{repo}/actions/lint:
+    $ref: paths/repo-actions-lint.yaml
   /repos/{owner}/{repo}/actions/workflows/{workflow}/enable:
     $ref: paths/repo-workflow-enable.yaml
   /repos/{owner}/{repo}/actions/workflows/{workflow}/disable:
@@ -2200,6 +2202,14 @@ components:
       $ref: components/actions.yaml#/StepSummaryPage
     JobLog:
       $ref: components/actions.yaml#/JobLog
+    LintWorkflow:
+      $ref: components/actions.yaml#/LintWorkflow
+    LintWorkflowFile:
+      $ref: components/actions.yaml#/LintWorkflowFile
+    WorkflowProblem:
+      $ref: components/actions.yaml#/WorkflowProblem
+    WorkflowLint:
+      $ref: components/actions.yaml#/WorkflowLint
     JobLogLine:
       $ref: components/actions.yaml#/JobLogLine
     WorkflowStep:

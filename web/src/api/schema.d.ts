@@ -6770,6 +6770,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/lint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a workflow before it's pushed
+         * @description Reads a workflow file as a run would be planned from it, with the same
+         *     parser, and says what's wrong, by line and column: YAML syntax, keys
+         *     no workflow has, events Hagane never fires and filters they don't
+         *     take, needs on jobs that aren't there, expressions that don't parse
+         *     or name no context, calls whose inputs or secrets don't match the
+         *     workflow called (read at ref), and what a run's trust wouldn't give
+         *     it. Nothing is stored or run; only the check is audited.
+         */
+        post: operations["lintWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/workflows/{workflow}/enable": {
         parameters: {
             query?: never;
@@ -15491,6 +15521,38 @@ export interface components {
             next_cursor: string;
             /** @description The runner sent the last line: there will be no more. */
             complete: boolean;
+        };
+        LintWorkflow: {
+            /** @description Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of. */
+            path: string;
+            /** @description The workflow's YAML. */
+            content: string;
+            /** @description The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default. */
+            ref?: string;
+            /** @description All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in. */
+            workflows?: components["schemas"]["LintWorkflowFile"][];
+        };
+        LintWorkflowFile: {
+            path: string;
+            content: string;
+        };
+        WorkflowProblem: {
+            /** @description From 1; 0 for the whole file. */
+            line: number;
+            /** @description From 1; 0 for the whole file. */
+            column: number;
+            /**
+             * @description An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+             * @enum {string}
+             */
+            severity: "error" | "warning";
+            /** @description The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md). */
+            rule: string;
+            message: string;
+        };
+        WorkflowLint: {
+            /** @description By line, then column. */
+            problems: components["schemas"]["WorkflowProblem"][];
         };
         JobLogLine: {
             /** Format: int64 */
@@ -34873,6 +34935,37 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowPage"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    lintWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LintWorkflow"];
+            };
+        };
+        responses: {
+            /** @description The problems, none when it's fine. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowLint"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

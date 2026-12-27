@@ -33,6 +33,7 @@ const Usage = `usage: hags <command> [flags]
   issue list|view|create|close|reopen|comment
   pr list|view|create|merge|checkout
   run list|view
+  workflow lint [--ref REF] [FILE]...
   release list|view|create
   repo view
   api [-X METHOD] PATH [-f key=value]... [--input FILE]
@@ -131,6 +132,8 @@ func (c *cmd) run(args []string) error {
 		return c.runList(rest)
 	case "run view":
 		return c.runView(rest)
+	case "workflow lint":
+		return c.workflowLint(rest)
 	case "release list":
 		return c.releaseList(rest)
 	case "release view":

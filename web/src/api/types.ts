@@ -81,6 +81,7 @@ export type AuditEvent = S["AuditEvent"];
 export type WorkflowRun = S["WorkflowRun"];
 export type WorkflowJob = S["WorkflowJob"];
 export type StepSummary = S["StepSummary"];
+export type WorkflowProblem = S["WorkflowProblem"];
 export type AuditStream = S["AuditStream"];
 export type GraphReport = S["GraphReport"];
 export type GraphNode = S["GraphNode"];

@@ -230,6 +230,54 @@ StepSummaryPage:
     items:
       type: array
       items: {$ref: '#/StepSummary'}
+LintWorkflow:
+  type: object
+  required: [path, content]
+  properties:
+    path:
+      type: string
+      minLength: 1
+      maxLength: 4096
+      description: Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.
+    content: {type: string, maxLength: 262144, description: The workflow's YAML.}
+    ref:
+      type: string
+      maxLength: 255
+      description: The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.
+    workflows:
+      type: array
+      maxItems: 100
+      description: >-
+        All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls
+        are read from these rather than at ref, and the workflow directory Hagane will read is the
+        first that they or path are in.
+      items: {$ref: '#/LintWorkflowFile'}
+LintWorkflowFile:
+  type: object
+  required: [path, content]
+  properties:
+    path: {type: string, minLength: 1, maxLength: 4096}
+    content: {type: string, maxLength: 262144}
+WorkflowProblem:
+  type: object
+  required: [line, column, severity, rule, message]
+  properties:
+    line: {type: integer, minimum: 0, description: 'From 1; 0 for the whole file.'}
+    column: {type: integer, minimum: 0, description: 'From 1; 0 for the whole file.'}
+    severity:
+      type: string
+      enum: [error, warning]
+      description: An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+    rule: {type: string, description: 'The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md).'}
+    message: {type: string}
+WorkflowLint:
+  type: object
+  required: [problems]
+  properties:
+    problems:
+      type: array
+      description: By line, then column.
+      items: {$ref: '#/WorkflowProblem'}
 JobLog:
   type: object
   required: [lines, next_cursor, complete]

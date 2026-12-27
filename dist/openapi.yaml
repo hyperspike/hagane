@@ -12165,6 +12165,47 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/lint:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: lintWorkflow
+      summary: Check a workflow before it's pushed
+      description: |
+        Reads a workflow file as a run would be planned from it, with the same
+        parser, and says what's wrong, by line and column: YAML syntax, keys
+        no workflow has, events Hagane never fires and filters they don't
+        take, needs on jobs that aren't there, expressions that don't parse
+        or name no context, calls whose inputs or secrets don't match the
+        workflow called (read at ref), and what a run's trust wouldn't give
+        it. Nothing is stored or run; only the check is audited.
+      tags:
+        - actions
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.linted
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LintWorkflow'
+      responses:
+        '200':
+          description: The problems, none when it's fine.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowLint'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/workflows/{workflow}/enable:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -29136,6 +29177,82 @@ components:
         complete:
           type: boolean
           description: 'The runner sent the last line: there will be no more.'
+    LintWorkflow:
+      type: object
+      required:
+        - path
+        - content
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.
+        content:
+          type: string
+          maxLength: 262144
+          description: The workflow's YAML.
+        ref:
+          type: string
+          maxLength: 255
+          description: The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.
+        workflows:
+          type: array
+          maxItems: 100
+          description: All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in.
+          items:
+            $ref: '#/components/schemas/LintWorkflowFile'
+    LintWorkflowFile:
+      type: object
+      required:
+        - path
+        - content
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        content:
+          type: string
+          maxLength: 262144
+    WorkflowProblem:
+      type: object
+      required:
+        - line
+        - column
+        - severity
+        - rule
+        - message
+      properties:
+        line:
+          type: integer
+          minimum: 0
+          description: From 1; 0 for the whole file.
+        column:
+          type: integer
+          minimum: 0
+          description: From 1; 0 for the whole file.
+        severity:
+          type: string
+          enum:
+            - error
+            - warning
+          description: An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+        rule:
+          type: string
+          description: The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md).
+        message:
+          type: string
+    WorkflowLint:
+      type: object
+      required:
+        - problems
+      properties:
+        problems:
+          type: array
+          description: By line, then column.
+          items:
+            $ref: '#/components/schemas/WorkflowProblem'
     JobLogLine:
       type: object
       required:

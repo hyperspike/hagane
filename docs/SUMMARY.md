@@ -11,6 +11,7 @@
 - [Actions: artifacts](guides/actions-artifacts.md)
 - [Actions: the cache](guides/actions-cache.md)
 - [Actions: autoscaling runners](guides/runner-autoscaling.md)
+- [Actions: checking a workflow](guides/actions-lint.md)
 - [Git LFS storage](guides/lfs.md)
 - [The OCI registry](guides/registry.md)
 - [Backups and restore](guides/backup-restore.md)
