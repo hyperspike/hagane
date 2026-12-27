@@ -1785,3 +1785,39 @@ func (b Backup) Archive(ctx context.Context) (backup.Archive, error) {
 	}
 	return a, nil
 }
+
+// ErrNoGetVersion: gitdb is older than its read-only switch (schema 46).
+var ErrNoGetVersion = errors.New("gitdb: no GetVersion (older than schema 46)")
+
+// GitdbSource is what Hagane records as the source of gitdb's read-only:
+// it clears only what it turned on.
+const GitdbSource = "hagane"
+
+// GitdbState implements server.GitdbSwitch: gitdb's read-only, its build
+// and its schema, from AdminService.GetVersion.
+func (g *Git) GitdbState(ctx context.Context) (server.GitdbState, error) {
+	r, err := g.c.Admin.GetVersion(ctx, &adminv1.GetVersionRequest{})
+	if status.Code(err) == codes.Unimplemented {
+		return server.GitdbState{}, ErrNoGetVersion
+	}
+	if err != nil {
+		return server.GitdbState{}, statusError(err)
+	}
+	m := r.GetMode()
+	st := server.GitdbState{Version: r.GetVersion(), Revision: r.GetRevision(), Schema: int64(r.GetSchemaVersion()),
+		BinarySchema: int64(r.GetBinarySchemaVersion()), MinBinary: int64(r.GetMinBinary()),
+		ReadOnly: m.GetReadOnly(), Source: m.GetSource(), Reason: m.GetReason()}
+	if m.GetSince() != nil {
+		st.Since = m.GetSince().AsTime()
+	}
+	return st, nil
+}
+
+// SetGitdbReadOnly implements server.GitdbSwitch, as the forge's service
+// account (a site admin), with GitdbSource as the source.
+func (g *Git) SetGitdbReadOnly(ctx context.Context, on bool, reason string) error {
+	if _, err := g.c.Admin.SetReadOnly(ctx, &adminv1.SetReadOnlyRequest{ReadOnly: on, Reason: reason, Source: GitdbSource}); err != nil {
+		return statusError(err)
+	}
+	return nil
+}

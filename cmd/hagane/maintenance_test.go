@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/maintenance"
+	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 	"github.com/hyperspike/hagane/internal/upgrade"
 )
@@ -127,5 +129,29 @@ func TestUpgradeCommand(t *testing.T) {
 	}
 	if err := upgradeCmd(ctx, []string{"frob"}, &out); err == nil {
 		t.Error("an unknown subcommand")
+	}
+}
+
+// TestGitdbLine: what the operator is told of gitdb's read-only.
+func TestGitdbLine(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	on := func() (server.GitdbState, error) {
+		return server.GitdbState{ReadOnly: true, Source: "hagane", Reason: "upgrade", Since: at}, nil
+	}
+	for _, c := range []struct {
+		sub   string
+		state func() (server.GitdbState, error)
+		want  string
+	}{
+		{"status", on, "gitdb: read-only (hagane: upgrade) since 2026-12-27T12:00:00Z"},
+		{"on", func() (server.GitdbState, error) { return server.GitdbState{}, nil }, "gitdb: writable; serve turns its read-only on"},
+		{"off", on, "only what Hagane turned on"},
+		{"status", func() (server.GitdbState, error) { return server.GitdbState{}, gitdb.ErrNoGetVersion }, "too old"},
+		{"status", func() (server.GitdbState, error) { return server.GitdbState{}, errors.New("refused") }, "couldn't ask: refused"},
+	} {
+		if got := gitdbLine(c.sub, c.state); !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.sub, got, c.want)
+		}
 	}
 }

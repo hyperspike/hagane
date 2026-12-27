@@ -93,8 +93,23 @@ Everything else pauses, and its metrics count passes as `paused`.
 fires when `--until` has passed. `/readyz` stays ready, while
 `/readyz?write=1` isn't.
 
-## Not covered yet
+## gitdb
 
-- gitdb's own read-only, for gitdb-native tokens and SVIDs, which don't
-  ask Hagane (M3).
-- gitdb's version in `hagane upgrade check` ([upgrading](upgrades.md)), which waits for M3.
+Pushes made with gitdb's own credentials (its tokens and SPIFFE SVIDs)
+never ask Hagane, so gitdb has a read-only switch of its own. While the
+window is read-only, one replica of `serve` turns gitdb's on, with the same
+reason, within a few seconds; when the window ends, it turns it off. It
+isn't turned on while draining, nor when Hagane is read-only by itself
+(Postgres can't be written, `HAGANE_READ_ONLY`, an expired licence).
+
+While gitdb is read-only, clones and fetches go on; pushes, gitdb's API
+writes and its admin writes are refused with the reason; and gitdb's
+reconciler pauses its loops that change repos, but keeps healing and
+backing up. See gitdb's operations guide (Nodes, routers and the
+reconciler › Read-only).
+
+Hagane clears only what it turned on. An operator's
+`gitdb-admin readonly on`, for an upgrade of gitdb itself, stays on when
+the window ends. `hagane maintenance on`, `off` and `status` end with a
+`gitdb:` line saying where gitdb's switch is. A gitdb older than schema 46
+has no switch: the line says so, and pushes with gitdb's credentials go on.

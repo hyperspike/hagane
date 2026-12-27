@@ -18,6 +18,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/codeboard/migrations"
+	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/restore"
 	"github.com/hyperspike/hagane/internal/signals"
@@ -80,6 +81,9 @@ func gatherUpgrade(ctx context.Context, allowNoBackup bool) upgrade.Facts {
 		}
 	}
 
+	if f.GitdbConfigured {
+		f.Gitdb = gatherGitdb(ctx)
+	}
 	hagane := upgrade.Database{Name: "hagane", Configured: true}
 	migrateDSN := os.Getenv("HAGANE_MIGRATE_DATABASE_URL")
 	var pool *pgxpool.Pool
@@ -240,4 +244,25 @@ func printPlan(out io.Writer, r upgrade.Report) {
 	for i, s := range r.Steps {
 		fmt.Fprintf(out, "%d. %s\n", i+1, s)
 	}
+}
+
+// gatherGitdb asks gitdb's AdminService.GetVersion, as the forge's service
+// account.
+func gatherGitdb(ctx context.Context) upgrade.Gitdb {
+	g, err := dialGitdb(nil)
+	if err != nil {
+		return upgrade.Gitdb{Err: err}
+	}
+	defer g.Close()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	st, err := g.GitdbState(ctx)
+	switch {
+	case errors.Is(err, gitdb.ErrNoGetVersion):
+		return upgrade.Gitdb{TooOld: true}
+	case err != nil:
+		return upgrade.Gitdb{Err: err}
+	}
+	return upgrade.Gitdb{Version: st.Version, Schema: st.Schema, BinarySchema: st.BinarySchema, MinBinary: st.MinBinary,
+		ReadOnly: st.ReadOnly, Source: st.Source, Reason: st.Reason}
 }

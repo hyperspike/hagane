@@ -155,6 +155,34 @@ func TestPostgres(t *testing.T) {
 	}
 }
 
+// TestGitdb: GetVersion's answer against the release's oldest gitdb schema.
+func TestGitdb(t *testing.T) {
+	t.Parallel()
+	ok := Gitdb{Version: "v1.4.0", Schema: 46, BinarySchema: 46, MinBinary: 44}
+	for _, c := range []struct {
+		g    Gitdb
+		want Status
+		in   string
+	}{
+		{ok, Pass, "v1.4.0, schema 46"},
+		{Gitdb{TooOld: true}, Block, "predates GetVersion"},
+		{Gitdb{Err: errors.New("connection refused")}, Block, "connection refused"},
+		{Gitdb{Version: "v1.3.0", Schema: 45, BinarySchema: 45}, Block, "needs 46"},
+		{Gitdb{Version: "v1.4.0", Schema: 47, BinarySchema: 46}, Warn, "rollout is unfinished"},
+		{Gitdb{Version: "v1.4.0", Schema: 46, BinarySchema: 46, ReadOnly: true, Source: "gitdb-admin", Reason: "disk"}, Warn, "gitdb-admin: disk"},
+		{Gitdb{Version: "v1.4.0", Schema: 46, BinarySchema: 46, ReadOnly: true, Source: "hagane"}, Pass, "schema 46"},
+	} {
+		f := healthy()
+		f.GitdbConfigured, f.Gitdb = true, c.g
+		if got := result(t, Check(f, This), "gitdb"); got.Status != c.want || !strings.Contains(got.Detail, c.in) {
+			t.Errorf("%+v: %+v, want %s with %q", c.g, got, c.want, c.in)
+		}
+	}
+	if got := result(t, Check(healthy(), This), "gitdb"); got.Status != Pass {
+		t.Errorf("no gitdb: %+v", got)
+	}
+}
+
 func TestBackups(t *testing.T) {
 	t.Parallel()
 	f := healthy()

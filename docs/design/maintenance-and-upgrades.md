@@ -235,6 +235,28 @@ Where M2 differs:
 Each rule is as in the table above. The schema check reads goose's version table for each of the three Hagane databases. Only Hagane's migrations are annotated; the signals' and the graph's are taken as online. `--allow-no-backup` turns the backups block into a warning, for cells that keep none. A test migrates a database a few migrations down and checks it, which also runs those migrations' Down.
 
 Where U2 differs:
-- **gitdb is a warning, not a check,** until gitdb's `GetVersion` (M3).
+- **gitdb is a warning, not a check,** until gitdb's `GetVersion` (M3). M3 made it a check.
 - **Search nodes' versions aren't checked:** they don't record a `processes` row.
 - **The blob store and SMTP aren't asked;** Valkey, Bao and the registry door are.
+
+**M3.** gitdb's migration 0046 adds the switch: one `instance_mode` row with its reason, source, who and since. Where it's enforced:
+- every ref CAS (`Commit`, `SetHead`) reads it under the repo row's lock;
+- the router refuses pushes and API writes early, from a 2-second cache, before objects reach the nodes;
+- the admin API refuses writes over REST (503) and gRPC (`UNAVAILABLE`), but keeps revoking access and making restore points;
+- the reconciler pauses the loops marked as changing repos, and keeps heal, replace, mark-dead, backups and key rotation.
+
+It's set three ways:
+- `gitdb-admin readonly on|off|status`, as the migrator;
+- AdminService `SetReadOnly`, for site admins;
+- AdminService `GetVersion` reads it, with the router's build and the schema's version.
+
+On the Hagane side:
+- `serve`'s leader runs `maintenance_gitdb`, a worker that runs in every mode. It turns gitdb's switch on while the operator's window is read-only, and off after.
+- `hagane maintenance` prints gitdb's state.
+- U2's gitdb row is a check against `MinGitdbSchema` 46.
+
+Where M3 differs:
+- **The window, not the CLI, drives gitdb.** The design had `hagane maintenance` call the RPC. A drain ends on a timer, with no command running, so serve's leader follows the window instead. A crashed CLI can't leave gitdb read-only either.
+- **The switch has a source.** Off clears only what that source turned on, unless forced. Hagane's window ending doesn't end a gitdb upgrade, and gitdb-admin can't end Hagane's window by mistake.
+- **No NOTIFY.** Routers poll every 2 seconds and the reconciler every 5. The CAS check makes the cache's lag harmless.
+- **Only the operator's window sets gitdb's switch.** Hagane being read-only by itself doesn't: Postgres can't be written, `HAGANE_READ_ONLY` is set, or the licence has expired.

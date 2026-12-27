@@ -123,9 +123,10 @@ type Facts struct {
 	Release, Revision, UpgradesFrom string
 	Processes                       []store.Process
 	Databases                       []Database
-	// Gitdb is what's known of gitdb: until its GetVersion RPC (M3),
-	// nothing but whether it's configured.
+	// GitdbConfigured says the cell uses gitdb; Gitdb is what its
+	// GetVersion said.
 	GitdbConfigured bool
+	Gitdb           Gitdb
 	Backups         Backups
 	// AllowNoBackup makes missing backups a warning (a cell without them).
 	AllowNoBackup bool
@@ -154,7 +155,7 @@ func Check(f Facts, c Compat) Report {
 			r.Results = append(r.Results, postgres(d, c))
 		}
 	}
-	r.Results = append(r.Results, gitdb(f), backups(f), restoreGate(f), config(f, c), services(f), inFlight(f),
+	r.Results = append(r.Results, gitdb(f, c), backups(f), restoreGate(f), config(f, c), services(f), inFlight(f),
 		maintenanceState(f, maint, why))
 	r.Plan = Online
 	if maint {
@@ -355,12 +356,47 @@ func pgVersion(n int) string {
 	return fmt.Sprintf("%d.%d", n/10000, n%10000)
 }
 
-func gitdb(f Facts) Result {
-	if !f.GitdbConfigured {
-		return Result{Check: "gitdb", Status: Pass, Detail: "not used by this cell (HAGANE_GITDB_ADDR is unset)"}
+// Gitdb is gitdb's answer to AdminService.GetVersion.
+type Gitdb struct {
+	Version string `json:"version,omitempty"`
+	// Schema is gitdb's database's, BinarySchema the answering router's
+	// build's, MinBinary the oldest build's that may run against it.
+	Schema       int64  `json:"schema"`
+	BinarySchema int64  `json:"binary_schema"`
+	MinBinary    int64  `json:"min_binary"`
+	ReadOnly     bool   `json:"read_only"`
+	Source       string `json:"source,omitempty"`
+	Reason       string `json:"reason,omitempty"`
+	// TooOld: gitdb has no GetVersion, so it predates its read-only switch.
+	TooOld bool  `json:"too_old,omitempty"`
+	Err    error `json:"-"`
+}
+
+func gitdb(f Facts, c Compat) Result {
+	g := f.Gitdb
+	res := Result{Check: "gitdb", Status: Pass}
+	switch {
+	case !f.GitdbConfigured:
+		res.Detail = "not used by this cell (HAGANE_GITDB_ADDR is unset)"
+	case g.TooOld:
+		res.Status = Block
+		res.Detail = fmt.Sprintf("gitdb predates GetVersion: upgrade gitdb to a release with schema %d or newer first", c.MinGitdbSchema)
+	case g.Err != nil:
+		res.Status = Block
+		res.Detail = "gitdb didn't answer GetVersion: " + g.Err.Error()
+	case g.Schema < c.MinGitdbSchema:
+		res.Status = Block
+		res.Detail = fmt.Sprintf("gitdb's schema is %d; this release needs %d or newer: upgrade gitdb first", g.Schema, c.MinGitdbSchema)
+	case g.BinarySchema < g.Schema:
+		res.Status = Warn
+		res.Detail = fmt.Sprintf("gitdb %s, schema %d: its routers are older than its schema (%d), so a rollout is unfinished", g.Version, g.Schema, g.BinarySchema)
+	case g.ReadOnly && g.Source != "hagane":
+		res.Status = Warn
+		res.Detail = fmt.Sprintf("gitdb %s, schema %d, is read-only (%s: %s)", g.Version, g.Schema, g.Source, g.Reason)
+	default:
+		res.Detail = fmt.Sprintf("gitdb %s, schema %d", g.Version, g.Schema)
 	}
-	return Result{Check: "gitdb", Status: Warn,
-		Detail: "not checked: gitdb doesn't say its version yet (GetVersion, M3). Upgrade gitdb first when its release changes."}
+	return res
 }
 
 func backups(f Facts) Result {

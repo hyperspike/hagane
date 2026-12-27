@@ -39,8 +39,11 @@ It only reads. It ends with a plan, also given by the exit code:
   migrator's right to create. Transactions open for over a minute, standby
   lag over 10 seconds, and the size of every table a pending migration
   rewrites are warnings.
-- **gitdb:** not checked yet, as gitdb doesn't report its version.
-  Upgrade gitdb first when its release changes.
+- **gitdb:** its schema, from gitdb's `GetVersion`, must be at least the
+  oldest this release works with (46 now). A gitdb that's older, or doesn't
+  answer, blocks: upgrade gitdb first. Routers older than gitdb's schema (an
+  unfinished rollout) and a read-only that gitdb-admin turned on are
+  warnings.
 - **Backups:** every database can be restored to within the last hour
   (`hagane backup status`), and the newest cut is under 15 minutes old.
   `--allow-no-backup` turns a cell without backups from blocked into a

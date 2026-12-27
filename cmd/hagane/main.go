@@ -1280,6 +1280,8 @@ func serve(ctx context.Context, args []string) error {
 	// Email: those notifications, to who wants them mailed.
 	go srv.RunEmails(ctx, 10*time.Second)
 	go srv.RunWindow(ctx, 5*time.Second)
+	// gitdb's own read-only, in step with the window (gitdb M3).
+	go srv.RunGitdbMaintenance(ctx, 5*time.Second)
 	// Actions: workflows run for pushes and pull requests.
 	go srv.RunActions(ctx, runs, 2*time.Second)
 	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,

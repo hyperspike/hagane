@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/cache"
+	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // maintenanceWatcher is the process's maintenance mode, read-only from
@@ -80,7 +82,52 @@ func maintenanceCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
-	return runMaintenance(ctx, pool, args, os.Stdout, time.Now)
+	if err := runMaintenance(ctx, pool, args, os.Stdout, time.Now); err != nil {
+		return err
+	}
+	if os.Getenv("HAGANE_GITDB_ADDR") != "" {
+		fmt.Println(gitdbLine(args[0], gitdbState(ctx)))
+	}
+	return nil
+}
+
+// gitdbState asks gitdb for its read-only, as the forge's service account.
+func gitdbState(ctx context.Context) func() (server.GitdbState, error) {
+	return func() (server.GitdbState, error) {
+		g, err := dialGitdb(nil)
+		if err != nil {
+			return server.GitdbState{}, err
+		}
+		defer g.Close()
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return g.GitdbState(ctx)
+	}
+}
+
+// gitdbLine says what gitdb's read-only is, after the subcommand. serve's
+// leader turns it on and off with the window (RunGitdbMaintenance), so on
+// and off say it follows.
+func gitdbLine(sub string, state func() (server.GitdbState, error)) string {
+	st, err := state()
+	var now string
+	switch {
+	case errors.Is(err, gitdb.ErrNoGetVersion):
+		return "gitdb: too old for a read-only of its own; pushes with gitdb's own credentials go on (upgrade gitdb)"
+	case err != nil:
+		return "gitdb: couldn't ask: " + err.Error()
+	case st.ReadOnly:
+		now = fmt.Sprintf("read-only (%s: %s) since %s", st.Source, st.Reason, st.Since.UTC().Format(time.RFC3339))
+	default:
+		now = "writable"
+	}
+	switch sub {
+	case "on":
+		return "gitdb: " + now + "; serve turns its read-only on within seconds of the window becoming read-only"
+	case "off":
+		return "gitdb: " + now + "; serve turns its read-only off within seconds (only what Hagane turned on)"
+	}
+	return "gitdb: " + now
 }
 
 func runMaintenance(ctx context.Context, pool *pgxpool.Pool, args []string, out io.Writer, now func() time.Time) error {

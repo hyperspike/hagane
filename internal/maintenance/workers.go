@@ -29,11 +29,15 @@ var licenceWorkers = map[string]bool{
 	"maintenance_flush": true,
 }
 
+// alwaysWorkers run in every mode: they don't write Hagane's databases.
+// maintenance_gitdb turns gitdb's own read-only on and off with the window.
+var alwaysWorkers = map[string]bool{"maintenance_gitdb": true}
+
 // WorkerMay says whether the worker name (as metrics.Run knows it) may run
 // a pass in state st.
 func WorkerMay(name string, st State) bool {
 	switch {
-	case st.Mode == Off:
+	case st.Mode == Off, alwaysWorkers[name]:
 		return true
 	case st.Mode == Draining:
 		return drainingWorkers[name]
