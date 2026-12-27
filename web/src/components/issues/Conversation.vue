@@ -30,7 +30,8 @@ import { agentTaskLink, commitLink, issueLink, issuesLink, pullLink, type RepoRe
 import { referrer, referrerLink, shortRef, splitName } from "@/lib/refs";
 import { RELATION_KINDS, relationText } from "@/lib/relations";
 import { session } from "@/lib/session";
-import { str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
+import { formatMinutes } from "@/lib/duration";
+import { num, str, type CloseReason, type LockReason, type Thread } from "@/lib/thread";
 import CommentBox from "./CommentBox.vue";
 import Confidentiality from "./Confidentiality.vue";
 import IssuePlanning from "./IssuePlanning.vue";
@@ -122,7 +123,7 @@ const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
 // An agent task about this issue (00161): asked (or held), its pull request, and its end.
 const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_pull_opened", "agent_task_finished"];
-const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
+const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "estimated", "time_spent", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
 
 const draft = ref("");
 // A confidential comment (00193): set when it is written, and it stays.
@@ -171,6 +172,8 @@ const ICONS: Record<string, IconName> = {
   reopened: "issue-reopened",
   renamed: "pencil",
   transferred: "arrow-right",
+  estimated: "clock",
+  time_spent: "clock",
   labeled: "tag",
   unlabeled: "tag",
   assigned: "person",
@@ -290,6 +293,13 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           <template v-else-if="item.kind === 'field_changed'">
             <template v-if="!fieldTo(item)">cleared <strong>{{ str(item, "field") }}</strong></template>
             <template v-else>set <strong>{{ str(item, "field") }}</strong> to <strong>{{ fieldTo(item) }}</strong></template>
+          </template>
+          <template v-else-if="item.kind === 'estimated'">
+            <template v-if="num(item, 'minutes')">estimated this at {{ formatMinutes(num(item, "minutes")) }}</template>
+            <template v-else>removed the estimate</template>
+          </template>
+          <template v-else-if="item.kind === 'time_spent'">
+            {{ num(item, "minutes") < 0 ? "took back" : "spent" }} {{ formatMinutes(Math.abs(num(item, "minutes"))) }} on this, on {{ str(item, "spent_on") }}
           </template>
           <template v-else-if="item.kind === 'transferred'">moved this here from another repository, where it was #{{ str(item, "from_number") }}</template>
           <template v-else-if="item.kind === 'renamed'">changed the title from <del>{{ str(item, "from") }}</del> to <ins>{{ str(item, "to") }}</ins></template>

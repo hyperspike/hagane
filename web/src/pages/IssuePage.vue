@@ -11,6 +11,7 @@ import ClosingLinks from "@/components/issues/ClosingLinks.vue";
 import Conversation from "@/components/issues/Conversation.vue";
 import IssueHeader from "@/components/issues/IssueHeader.vue";
 import IssueProjects from "@/components/issues/IssueProjects.vue";
+import IssueTime from "@/components/issues/IssueTime.vue";
 import Relationships from "@/components/issues/Relationships.vue";
 import SimilarIssues from "@/components/issues/SimilarIssues.vue";
 import SubIssues from "@/components/issues/SubIssues.vue";
@@ -53,6 +54,7 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
           <ClosingLinks :repo="repoRef" :items="i.closing_pulls" pulls />
           <Relationships :t="t" :repo="repoRef" />
           <IssueProjects :t="t" :repo="repoRef" />
+          <IssueTime :t="t" />
         </template>
         <template v-if="!i.pull_request" #sidebar-bottom><SimilarIssues :repo="repoRef" :number="i.number" /></template>
       </Conversation>

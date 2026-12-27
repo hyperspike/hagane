@@ -8277,6 +8277,130 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/time:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getIssueTime
+      summary: Read an issue's estimate and time spent
+      description: The entries, oldest first, up to 500; spent_minutes sums them all.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: Its time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTime'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/time/estimate:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    put:
+      operationId: setIssueEstimate
+      summary: Set an issue's estimate
+      description: In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.estimate.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetIssueEstimate'
+      responses:
+        '200':
+          description: Its time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTime'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/time/entries:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: addIssueTime
+      summary: Record time spent on an issue
+      description: Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.time.added
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddIssueTime'
+      responses:
+        '201':
+          description: Its time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTime'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/time/entries/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteIssueTime
+      summary: Remove a time entry
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.time.removed
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/pin:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -13865,6 +13989,140 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WebhookDelivery'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/cadences:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgCadences
+      summary: List the org's iteration cadences
+      description: By title. A project's iteration field that follows one has its iterations.
+      tags:
+        - projects
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The cadences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CadenceList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgCadence
+      summary: Make an iteration cadence
+      description: Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+      tags:
+        - projects
+      x-permission: org.iterations.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: org.cadence.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCadence'
+      responses:
+        '201':
+          description: The cadence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cadence'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/cadences/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getOrgCadence
+      summary: Read a cadence and its iterations
+      description: Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.
+      tags:
+        - projects
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The cadence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cadence'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateOrgCadence
+      summary: Change a cadence
+      description: Its fields take the change at once; an iteration that no longer fits takes its values with it.
+      tags:
+        - projects
+      x-permission: org.iterations.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: org.cadence.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCadence'
+      responses:
+        '200':
+          description: The cadence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cadence'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgCadence
+      summary: Delete a cadence
+      description: The fields that followed it keep their iterations, and are their own again.
+      tags:
+        - projects
+      x-permission: org.iterations.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.cadence.deleted
+      responses:
+        '204':
+          description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -29801,6 +30059,200 @@ components:
             type: string
             maxLength: 4096
           x-go-type-skip-optional-pointer: false
+    IssueTime:
+      type: object
+      required:
+        - spent_minutes
+        - entries
+      properties:
+        estimate_minutes:
+          type: integer
+          description: None when it has no estimate.
+        spent_minutes:
+          type: integer
+          format: int64
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueTimeEntry'
+    IssueTimeEntry:
+      type: object
+      required:
+        - id
+        - minutes
+        - spent_on
+        - note
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user:
+          $ref: '#/components/schemas/PrincipalRef'
+        minutes:
+          type: integer
+        spent_on:
+          type: string
+          format: date
+        note:
+          type: string
+        comment_id:
+          type: string
+          format: uuid
+          description: The comment whose /spend made it.
+        created_at:
+          type: string
+          format: date-time
+    SetIssueEstimate:
+      type: object
+      required:
+        - minutes
+      properties:
+        minutes:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+    AddIssueTime:
+      type: object
+      required:
+        - minutes
+      properties:
+        minutes:
+          type: integer
+          minimum: -1000000
+          maximum: 1000000
+        spent_on:
+          type: string
+          format: date
+        note:
+          type: string
+          maxLength: 500
+    Cadence:
+      type: object
+      required:
+        - id
+        - title
+        - start_date
+        - weeks
+        - ahead
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        start_date:
+          type: string
+          format: date
+        weeks:
+          type: integer
+        ahead:
+          type: integer
+          description: Iterations made ahead of the current one.
+        current:
+          type: integer
+          description: The current iteration's number; none before the start.
+        iterations:
+          type: array
+          description: Only when read alone, newest first.
+          items:
+            $ref: '#/components/schemas/CadenceIteration'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CadenceIteration:
+      type: object
+      required:
+        - id
+        - number
+        - title
+        - start_date
+        - end_date
+        - issues
+        - estimate_minutes
+        - spent_minutes
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The iteration's id in every field that follows the cadence.
+        number:
+          type: integer
+        title:
+          type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          description: Its last day.
+        issues:
+          type: integer
+        estimate_minutes:
+          type: integer
+          format: int64
+        spent_minutes:
+          type: integer
+          format: int64
+    CadenceList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cadence'
+    CreateCadence:
+      type: object
+      required:
+        - title
+        - start_date
+        - weeks
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        start_date:
+          type: string
+          format: date
+        weeks:
+          type: integer
+          minimum: 1
+          maximum: 8
+        ahead:
+          type: integer
+          minimum: 1
+          maximum: 12
+    UpdateCadence:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        start_date:
+          type: string
+          format: date
+          x-go-type-skip-optional-pointer: false
+        weeks:
+          type: integer
+          minimum: 1
+          maximum: 8
+          x-go-type-skip-optional-pointer: false
+        ahead:
+          type: integer
+          minimum: 1
+          maximum: 12
+          x-go-type-skip-optional-pointer: false
     PinnedIssueList:
       type: object
       required:
@@ -30701,6 +31153,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        estimate_minutes:
+          type: integer
+          format: int64
+          description: Its issues' estimates summed.
+        spent_minutes:
+          type: integer
+          format: int64
+          description: The time spent on its issues summed.
     MilestonePage:
       type: object
       required:
@@ -31022,6 +31482,10 @@ components:
           description: A single_select's, in order.
         configuration:
           $ref: '#/components/schemas/ProjectIterationConfig'
+        cadence_id:
+          type: string
+          format: uuid
+          description: 'The org''s cadence it follows: its iterations are the cadence''s, and aren''t changed here.'
         position:
           type: integer
         created_at:
@@ -31059,6 +31523,11 @@ components:
           description: A single_select's, at least one.
         configuration:
           $ref: '#/components/schemas/ProjectIterationConfigInput'
+        cadence_id:
+          type: string
+          format: uuid
+          x-go-type-skip-optional-pointer: false
+          description: 'An iteration field: follow the project''s org''s cadence (listOrgCadences), whose iterations it takes.'
         position:
           type: integer
           x-go-type-skip-optional-pointer: false
@@ -31081,6 +31550,15 @@ components:
           allOf:
             - $ref: '#/components/schemas/ProjectIterationConfigInput'
           x-go-type-skip-optional-pointer: false
+        cadence_id:
+          type: string
+          format: uuid
+          x-go-type-skip-optional-pointer: false
+          description: Follow this cadence of the project's org.
+        unfollow_cadence:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+          description: Stop following its cadence, keeping the iterations it has.
         position:
           type: integer
           x-go-type-skip-optional-pointer: false
@@ -33172,7 +33650,7 @@ components:
         only while you can read the project. override_started is an emergency
         override that names the thread (startEmergencyOverride): data
         override (its id), reason and ends_at, with its holder as actor;
-        override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
+        override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
@@ -33248,6 +33726,8 @@ components:
             - override_started
             - override_ended
             - transferred
+            - estimated
+            - time_spent
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -33302,6 +33782,9 @@ components:
             - TimelineAgentTaskHeld
             - TimelineOverrideStarted
             - TimelineOverrideEnded
+            - TimelineTransferred
+            - TimelineEstimated
+            - TimelineTimeSpent
         at:
           type: string
           format: date-time

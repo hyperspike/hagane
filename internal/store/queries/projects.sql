@@ -102,13 +102,14 @@ SELECT * FROM project_fields WHERE project_id = sqlc.arg(project_id) AND id = sq
 SELECT * FROM project_fields WHERE project_id = sqlc.arg(project_id) AND id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY id FOR SHARE;
 
 -- name: CreateProjectField :one
-INSERT INTO project_fields (project_id, name, kind, options, iteration, position, created_at, updated_at)
-VALUES (sqlc.arg(project_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(options), sqlc.narg(iteration), sqlc.arg(position), sqlc.arg(at), sqlc.arg(at))
+INSERT INTO project_fields (project_id, name, kind, options, iteration, position, cadence_id, created_at, updated_at)
+VALUES (sqlc.arg(project_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(options), sqlc.narg(iteration), sqlc.arg(position), sqlc.narg(cadence_id),
+  sqlc.arg(at), sqlc.arg(at))
 RETURNING *;
 
 -- name: UpdateProjectField :one
 UPDATE project_fields SET name = sqlc.arg(name), options = sqlc.arg(options), iteration = sqlc.narg(iteration),
-  position = sqlc.arg(position), updated_at = sqlc.arg(at)
+  position = sqlc.arg(position), cadence_id = sqlc.narg(cadence_id), updated_at = sqlc.arg(at)
 WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id)
 RETURNING *;
 

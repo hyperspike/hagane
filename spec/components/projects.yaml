@@ -108,6 +108,7 @@ ProjectField:
     data_type: {$ref: '#/ProjectFieldKind'}
     options: {type: array, items: {$ref: 'planning.yaml#/IssueFieldOption'}, description: "A single_select's, in order."}
     configuration: {$ref: '#/ProjectIterationConfig'}
+    cadence_id: {type: string, format: uuid, description: "The org's cadence it follows: its iterations are the cadence's, and aren't changed here."}
     position: {type: integer}
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
@@ -124,6 +125,7 @@ CreateProjectField:
     data_type: {$ref: '#/ProjectFieldKind'}
     options: {type: array, maxItems: 50, items: {$ref: 'planning.yaml#/IssueFieldOptionInput'}, description: 'A single_select''s, at least one.'}
     configuration: {$ref: '#/ProjectIterationConfigInput'}
+    cadence_id: {type: string, format: uuid, x-go-type-skip-optional-pointer: false, description: "An iteration field: follow the project's org's cadence (listOrgCadences), whose iterations it takes."}
     position: {type: integer, x-go-type-skip-optional-pointer: false}
 UpdateProjectField:
   type: object
@@ -134,6 +136,8 @@ UpdateProjectField:
     configuration:
       allOf: [{$ref: '#/ProjectIterationConfigInput'}]
       x-go-type-skip-optional-pointer: false
+    cadence_id: {type: string, format: uuid, x-go-type-skip-optional-pointer: false, description: "Follow this cadence of the project's org."}
+    unfollow_cadence: {type: boolean, x-go-type-skip-optional-pointer: false, description: 'Stop following its cadence, keeping the iterations it has.'}
     position: {type: integer, x-go-type-skip-optional-pointer: false}
     expected_version:
       type: integer

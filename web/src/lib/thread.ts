@@ -177,6 +177,11 @@ export function useThread(repo: Ref<RepoRef>, number: Ref<number>, archived: () 
 }
 
 /** A timeline item's data field as a string ("" when absent). */
+export function num(t: TimelineItem, k: string): number {
+  const v = (t.data as Record<string, unknown> | undefined)?.[k];
+  return typeof v === "number" ? v : 0;
+}
+
 export function str(t: TimelineItem, k: string): string {
   const v = (t.data as Record<string, unknown> | undefined)?.[k];
   return typeof v === "string" ? v : "";

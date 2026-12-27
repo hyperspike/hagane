@@ -1,0 +1,17 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+delete:
+  operationId: deleteIssueTime
+  summary: Remove a time entry
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.time.removed}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

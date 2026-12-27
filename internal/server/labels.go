@@ -181,8 +181,12 @@ func (s *Server) milestone(ctx context.Context, sc scope, id uuid.UUID) (api.Mil
 	if err != nil {
 		return api.Milestone{}, err
 	}
-	return milestoneAPI(m.ID, m.Title, m.Description, m.DueOn, m.State, m.ClosedAt, m.CreatedAt, m.UpdatedAt,
-		m.OpenIssues, m.ClosedIssues), nil
+	out := []api.Milestone{milestoneAPI(m.ID, m.Title, m.Description, m.DueOn, m.State, m.ClosedAt, m.CreatedAt, m.UpdatedAt,
+		m.OpenIssues, m.ClosedIssues)}
+	if err := milestonesTime(ctx, out); err != nil {
+		return api.Milestone{}, err
+	}
+	return out[0], nil
 }
 
 func milestoneEvent(ctx context.Context, typ string, m api.Milestone) {
@@ -211,6 +215,9 @@ func (s *Server) ListMilestones(ctx context.Context, req api.ListMilestonesReque
 	for _, m := range rows {
 		page.Items = append(page.Items, milestoneAPI(m.ID, m.Title, m.Description, m.DueOn, m.State, m.ClosedAt, m.CreatedAt,
 			m.UpdatedAt, m.OpenIssues, m.ClosedIssues))
+	}
+	if err := milestonesTime(ctx, page.Items); err != nil {
+		return nil, err
 	}
 	return api.ListMilestones200JSONResponse(page), nil
 }

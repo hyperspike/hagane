@@ -229,3 +229,81 @@ UpdateRepoMirror:
     username: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
     secret: {type: string, maxLength: 16384, writeOnly: true, x-go-type-skip-optional-pointer: false, description: 'A new secret; empty removes it.'}
     known_hosts: {type: array, maxItems: 20, items: {type: string, maxLength: 4096}, x-go-type-skip-optional-pointer: false}
+IssueTime:
+  type: object
+  required: [spent_minutes, entries]
+  properties:
+    estimate_minutes: {type: integer, description: None when it has no estimate.}
+    spent_minutes: {type: integer, format: int64}
+    entries: {type: array, items: {$ref: '#/IssueTimeEntry'}}
+IssueTimeEntry:
+  type: object
+  required: [id, minutes, spent_on, note, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    user: {$ref: 'issues.yaml#/PrincipalRef'}
+    minutes: {type: integer}
+    spent_on: {type: string, format: date}
+    note: {type: string}
+    comment_id: {type: string, format: uuid, description: The comment whose /spend made it.}
+    created_at: {type: string, format: date-time}
+SetIssueEstimate:
+  type: object
+  required: [minutes]
+  properties:
+    minutes: {type: integer, minimum: 0, maximum: 10000000}
+AddIssueTime:
+  type: object
+  required: [minutes]
+  properties:
+    minutes: {type: integer, minimum: -1000000, maximum: 1000000}
+    spent_on: {type: string, format: date}
+    note: {type: string, maxLength: 500}
+Cadence:
+  type: object
+  required: [id, title, start_date, weeks, ahead, created_at, updated_at]
+  properties:
+    id: {type: string, format: uuid}
+    title: {type: string}
+    start_date: {type: string, format: date}
+    weeks: {type: integer}
+    ahead: {type: integer, description: Iterations made ahead of the current one.}
+    current: {type: integer, description: The current iteration's number; none before the start.}
+    iterations:
+      type: array
+      description: Only when read alone, newest first.
+      items: {$ref: '#/CadenceIteration'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+CadenceIteration:
+  type: object
+  required: [id, number, title, start_date, end_date, issues, estimate_minutes, spent_minutes]
+  properties:
+    id: {type: string, format: uuid, description: The iteration's id in every field that follows the cadence.}
+    number: {type: integer}
+    title: {type: string}
+    start_date: {type: string, format: date}
+    end_date: {type: string, format: date, description: Its last day.}
+    issues: {type: integer}
+    estimate_minutes: {type: integer, format: int64}
+    spent_minutes: {type: integer, format: int64}
+CadenceList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Cadence'}}
+CreateCadence:
+  type: object
+  required: [title, start_date, weeks]
+  properties:
+    title: {type: string, minLength: 1, maxLength: 100}
+    start_date: {type: string, format: date}
+    weeks: {type: integer, minimum: 1, maximum: 8}
+    ahead: {type: integer, minimum: 1, maximum: 12}
+UpdateCadence:
+  type: object
+  properties:
+    title: {type: string, minLength: 1, maxLength: 100, x-go-type-skip-optional-pointer: false}
+    start_date: {type: string, format: date, x-go-type-skip-optional-pointer: false}
+    weeks: {type: integer, minimum: 1, maximum: 8, x-go-type-skip-optional-pointer: false}
+    ahead: {type: integer, minimum: 1, maximum: 12, x-go-type-skip-optional-pointer: false}

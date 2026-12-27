@@ -207,9 +207,10 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) er
 }
 
 const createProjectField = `-- name: CreateProjectField :one
-INSERT INTO project_fields (project_id, name, kind, options, iteration, position, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at, version
+INSERT INTO project_fields (project_id, name, kind, options, iteration, position, cadence_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8, $8)
+RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id
 `
 
 type CreateProjectFieldParams struct {
@@ -219,6 +220,7 @@ type CreateProjectFieldParams struct {
 	Options   []byte
 	Iteration []byte
 	Position  int32
+	CadenceID *uuid.UUID
 	At        time.Time
 }
 
@@ -230,6 +232,7 @@ func (q *Queries) CreateProjectField(ctx context.Context, arg CreateProjectField
 		arg.Options,
 		arg.Iteration,
 		arg.Position,
+		arg.CadenceID,
 		arg.At,
 	)
 	var i ProjectField
@@ -244,6 +247,7 @@ func (q *Queries) CreateProjectField(ctx context.Context, arg CreateProjectField
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CadenceID,
 	)
 	return i, err
 }
@@ -448,7 +452,7 @@ func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (GetProjectRow, 
 }
 
 const getProjectField = `-- name: GetProjectField :one
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = $2
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id FROM project_fields WHERE project_id = $1 AND id = $2
 `
 
 type GetProjectFieldParams struct {
@@ -470,12 +474,13 @@ func (q *Queries) GetProjectField(ctx context.Context, arg GetProjectFieldParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CadenceID,
 	)
 	return i, err
 }
 
 const getProjectFieldForUpdate = `-- name: GetProjectFieldForUpdate :one
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = $2 FOR UPDATE
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id FROM project_fields WHERE project_id = $1 AND id = $2 FOR UPDATE
 `
 
 type GetProjectFieldForUpdateParams struct {
@@ -499,6 +504,7 @@ func (q *Queries) GetProjectFieldForUpdate(ctx context.Context, arg GetProjectFi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CadenceID,
 	)
 	return i, err
 }
@@ -890,7 +896,7 @@ func (q *Queries) ListProjectCollaborators(ctx context.Context, projectID uuid.U
 
 const listProjectFields = `-- name: ListProjectFields :many
 
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 ORDER BY position, lower(name)
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id FROM project_fields WHERE project_id = $1 ORDER BY position, lower(name)
 `
 
 // ---- fields ----
@@ -914,6 +920,7 @@ func (q *Queries) ListProjectFields(ctx context.Context, projectID uuid.UUID) ([
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.CadenceID,
 		); err != nil {
 			return nil, err
 		}
@@ -1213,7 +1220,7 @@ func (q *Queries) ListProjectWorkflows(ctx context.Context, projectID uuid.UUID)
 }
 
 const listProjectsFields = `-- name: ListProjectsFields :many
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = ANY($1::uuid[]) ORDER BY project_id, position, lower(name)
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id FROM project_fields WHERE project_id = ANY($1::uuid[]) ORDER BY project_id, position, lower(name)
 `
 
 // The fields of many projects.
@@ -1237,6 +1244,7 @@ func (q *Queries) ListProjectsFields(ctx context.Context, projectIds []uuid.UUID
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.CadenceID,
 		); err != nil {
 			return nil, err
 		}
@@ -1366,7 +1374,7 @@ func (q *Queries) LockIssue(ctx context.Context, id uuid.UUID) (Issue, error) {
 }
 
 const lockProjectField = `-- name: LockProjectField :one
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = $2 FOR SHARE
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id FROM project_fields WHERE project_id = $1 AND id = $2 FOR SHARE
 `
 
 type LockProjectFieldParams struct {
@@ -1390,12 +1398,13 @@ func (q *Queries) LockProjectField(ctx context.Context, arg LockProjectFieldPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CadenceID,
 	)
 	return i, err
 }
 
 const lockProjectFields = `-- name: LockProjectFields :many
-SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version FROM project_fields WHERE project_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR SHARE
+SELECT id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id FROM project_fields WHERE project_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR SHARE
 `
 
 type LockProjectFieldsParams struct {
@@ -1423,6 +1432,7 @@ func (q *Queries) LockProjectFields(ctx context.Context, arg LockProjectFieldsPa
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.CadenceID,
 		); err != nil {
 			return nil, err
 		}
@@ -2071,9 +2081,9 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (i
 
 const updateProjectField = `-- name: UpdateProjectField :one
 UPDATE project_fields SET name = $1, options = $2, iteration = $3,
-  position = $4, updated_at = $5
-WHERE project_id = $6 AND id = $7
-RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at, version
+  position = $4, cadence_id = $5, updated_at = $6
+WHERE project_id = $7 AND id = $8
+RETURNING id, project_id, name, kind, options, iteration, position, created_at, updated_at, version, cadence_id
 `
 
 type UpdateProjectFieldParams struct {
@@ -2081,6 +2091,7 @@ type UpdateProjectFieldParams struct {
 	Options   []byte
 	Iteration []byte
 	Position  int32
+	CadenceID *uuid.UUID
 	At        time.Time
 	ProjectID uuid.UUID
 	ID        uuid.UUID
@@ -2092,6 +2103,7 @@ func (q *Queries) UpdateProjectField(ctx context.Context, arg UpdateProjectField
 		arg.Options,
 		arg.Iteration,
 		arg.Position,
+		arg.CadenceID,
 		arg.At,
 		arg.ProjectID,
 		arg.ID,
@@ -2108,6 +2120,7 @@ func (q *Queries) UpdateProjectField(ctx context.Context, arg UpdateProjectField
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CadenceID,
 	)
 	return i, err
 }

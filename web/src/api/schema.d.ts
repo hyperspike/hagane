@@ -4405,6 +4405,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/issues/{number}/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an issue's estimate and time spent
+         * @description The entries, oldest first, up to 500; spent_minutes sums them all.
+         */
+        get: operations["getIssueTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/time/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an issue's estimate
+         * @description In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+         */
+        put: operations["setIssueEstimate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/time/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record time spent on an issue
+         * @description Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+         */
+        post: operations["addIssueTime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/time/entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a time entry */
+        delete: operations["deleteIssueTime"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/pin": {
         parameters: {
             query?: never;
@@ -7935,6 +8033,63 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/cadences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's iteration cadences
+         * @description By title. A project's iteration field that follows one has its iterations.
+         */
+        get: operations["listOrgCadences"];
+        put?: never;
+        /**
+         * Make an iteration cadence
+         * @description Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+         */
+        post: operations["createOrgCadence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/cadences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a cadence and its iterations
+         * @description Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.
+         */
+        get: operations["getOrgCadence"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a cadence
+         * @description The fields that followed it keep their iterations, and are their own again.
+         */
+        delete: operations["deleteOrgCadence"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a cadence
+         * @description Its fields take the change at once; an iteration that no longer fits takes its values with it.
+         */
+        patch: operations["updateOrgCadence"];
         trace?: never;
     };
     "/orgs/{org}/labels": {
@@ -15769,6 +15924,94 @@ export interface components {
             secret?: string;
             known_hosts?: string[];
         };
+        IssueTime: {
+            /** @description None when it has no estimate. */
+            estimate_minutes?: number;
+            /** Format: int64 */
+            spent_minutes: number;
+            entries: components["schemas"]["IssueTimeEntry"][];
+        };
+        IssueTimeEntry: {
+            /** Format: uuid */
+            id: string;
+            user?: components["schemas"]["PrincipalRef"];
+            minutes: number;
+            /** Format: date */
+            spent_on: string;
+            note: string;
+            /**
+             * Format: uuid
+             * @description The comment whose /spend made it.
+             */
+            comment_id?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SetIssueEstimate: {
+            minutes: number;
+        };
+        AddIssueTime: {
+            minutes: number;
+            /** Format: date */
+            spent_on?: string;
+            note?: string;
+        };
+        Cadence: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date */
+            start_date: string;
+            weeks: number;
+            /** @description Iterations made ahead of the current one. */
+            ahead: number;
+            /** @description The current iteration's number; none before the start. */
+            current?: number;
+            /** @description Only when read alone, newest first. */
+            iterations?: components["schemas"]["CadenceIteration"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CadenceIteration: {
+            /**
+             * Format: uuid
+             * @description The iteration's id in every field that follows the cadence.
+             */
+            id: string;
+            number: number;
+            title: string;
+            /** Format: date */
+            start_date: string;
+            /**
+             * Format: date
+             * @description Its last day.
+             */
+            end_date: string;
+            issues: number;
+            /** Format: int64 */
+            estimate_minutes: number;
+            /** Format: int64 */
+            spent_minutes: number;
+        };
+        CadenceList: {
+            items: components["schemas"]["Cadence"][];
+        };
+        CreateCadence: {
+            title: string;
+            /** Format: date */
+            start_date: string;
+            weeks: number;
+            ahead?: number;
+        };
+        UpdateCadence: {
+            title?: string;
+            /** Format: date */
+            start_date?: string;
+            weeks?: number;
+            ahead?: number;
+        };
         PinnedIssueList: {
             /** @description In their order on the list. */
             items: components["schemas"]["Issue"][];
@@ -16167,6 +16410,16 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             closed_at?: string | null;
+            /**
+             * Format: int64
+             * @description Its issues' estimates summed.
+             */
+            estimate_minutes?: number;
+            /**
+             * Format: int64
+             * @description The time spent on its issues summed.
+             */
+            spent_minutes?: number;
         };
         MilestonePage: {
             items: components["schemas"]["Milestone"][];
@@ -16303,6 +16556,11 @@ export interface components {
             /** @description A single_select's, in order. */
             options: components["schemas"]["IssueFieldOption"][];
             configuration?: components["schemas"]["ProjectIterationConfig"];
+            /**
+             * Format: uuid
+             * @description The org's cadence it follows: its iterations are the cadence's, and aren't changed here.
+             */
+            cadence_id?: string;
             position: number;
             /** Format: date-time */
             created_at: string;
@@ -16318,6 +16576,11 @@ export interface components {
             /** @description A single_select's, at least one. */
             options?: components["schemas"]["IssueFieldOptionInput"][];
             configuration?: components["schemas"]["ProjectIterationConfigInput"];
+            /**
+             * Format: uuid
+             * @description An iteration field: follow the project's org's cadence (listOrgCadences), whose iterations it takes.
+             */
+            cadence_id?: string;
             position?: number;
         };
         /** @description Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it. */
@@ -16325,6 +16588,13 @@ export interface components {
             name?: string;
             options?: components["schemas"]["IssueFieldOptionInput"][];
             configuration?: components["schemas"]["ProjectIterationConfigInput"];
+            /**
+             * Format: uuid
+             * @description Follow this cadence of the project's org.
+             */
+            cadence_id?: string;
+            /** @description Stop following its cadence, keeping the iterations it has. */
+            unfollow_cadence?: boolean;
             position?: number;
             /**
              * Format: int64
@@ -17278,7 +17548,7 @@ export interface components {
          *     only while you can read the project. override_started is an emergency
          *     override that names the thread (startEmergencyOverride): data
          *     override (its id), reason and ends_at, with its holder as actor;
-         *     override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
+         *     override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
@@ -17294,7 +17564,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended" | "transferred";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended" | "transferred" | "estimated" | "time_spent";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -30025,6 +30295,123 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getIssueTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTime"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setIssueEstimate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetIssueEstimate"];
+            };
+        };
+        responses: {
+            /** @description Its time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTime"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addIssueTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddIssueTime"];
+            };
+        };
+        responses: {
+            /** @description Its time. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTime"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteIssueTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     pinIssue: {
         parameters: {
             query?: never;
@@ -35526,6 +35913,139 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgCadences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cadences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadenceList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgCadence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCadence"];
+            };
+        };
+        responses: {
+            /** @description The cadence. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cadence"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgCadence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cadence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cadence"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgCadence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgCadence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCadence"];
+            };
+        };
+        responses: {
+            /** @description The cadence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cadence"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

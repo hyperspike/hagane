@@ -140,6 +140,10 @@ func (s *Server) CreateIssueComment(ctx context.Context, req api.CreateIssueComm
 	if err := s.setRefs(ctx, i.ID, refPart{comment: &c.ID}, c.Body); err != nil {
 		return nil, err
 	}
+	// /estimate and /spend (D10).
+	if err := s.commentTime(ctx, sc, i, c.ID, c.Body); err != nil {
+		return nil, err
+	}
 	out, err := s.commentAPI(ctx, sc, i, c)
 	if err != nil {
 		return nil, err

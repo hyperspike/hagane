@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+put:
+  operationId: setIssueEstimate
+  summary: Set an issue's estimate
+  description: In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.estimate.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetIssueEstimate'}
+  responses:
+    '200':
+      description: Its time.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueTime'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

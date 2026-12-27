@@ -21,6 +21,9 @@ func (s *Server) RunProjectArchives(ctx context.Context, every time.Duration) {
 		if err := metrics.Run(ctx, "project_archives", s.ArchiveProjectItems); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "projects: archiving items", "err", err)
 		}
+		if err := metrics.Run(ctx, "cadences", s.AdvanceCadences); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "projects: advancing cadences", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

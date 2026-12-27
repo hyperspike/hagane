@@ -4176,6 +4176,7 @@ const (
 	TimelineConvertedFromDraft    TimelineItemKind = "converted_from_draft"
 	TimelineConvertedToDraft      TimelineItemKind = "converted_to_draft"
 	TimelineDemilestoned          TimelineItemKind = "demilestoned"
+	TimelineEstimated             TimelineItemKind = "estimated"
 	TimelineFieldChanged          TimelineItemKind = "field_changed"
 	TimelineHeadUpdated           TimelineItemKind = "head_updated"
 	TimelineLabeled               TimelineItemKind = "labeled"
@@ -4205,12 +4206,13 @@ const (
 	TimelineReviewed              TimelineItemKind = "reviewed"
 	TimelineSubIssueAdded         TimelineItemKind = "sub_issue_added"
 	TimelineSubIssueRemoved       TimelineItemKind = "sub_issue_removed"
+	TimelineTimeSpent             TimelineItemKind = "time_spent"
+	TimelineTransferred           TimelineItemKind = "transferred"
 	TimelineTyped                 TimelineItemKind = "typed"
 	TimelineUnassigned            TimelineItemKind = "unassigned"
 	TimelineUnlabeled             TimelineItemKind = "unlabeled"
 	TimelineUnlocked              TimelineItemKind = "unlocked"
 	TimelineUntyped               TimelineItemKind = "untyped"
-	Transferred                   TimelineItemKind = "transferred"
 )
 
 // Valid indicates whether the value is a known member of the TimelineItemKind enum.
@@ -4253,6 +4255,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineConvertedToDraft:
 		return true
 	case TimelineDemilestoned:
+		return true
+	case TimelineEstimated:
 		return true
 	case TimelineFieldChanged:
 		return true
@@ -4312,6 +4316,10 @@ func (e TimelineItemKind) Valid() bool {
 		return true
 	case TimelineSubIssueRemoved:
 		return true
+	case TimelineTimeSpent:
+		return true
+	case TimelineTransferred:
+		return true
 	case TimelineTyped:
 		return true
 	case TimelineUnassigned:
@@ -4321,8 +4329,6 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineUnlocked:
 		return true
 	case TimelineUntyped:
-		return true
-	case Transferred:
 		return true
 	default:
 		return false
@@ -6369,6 +6375,13 @@ type AddDirectPerson struct {
 	Login string `json:"login"`
 }
 
+// AddIssueTime defines model for AddIssueTime.
+type AddIssueTime struct {
+	Minutes int                 `json:"minutes"`
+	Note    *string             `json:"note,omitempty"`
+	SpentOn *openapi_types.Date `json:"spent_on,omitempty"`
+}
+
 // AddProjectItem An issue or pull request (repository and number), from any repo you can read, or a draft (title and body).
 type AddProjectItem struct {
 	// Body A draft's.
@@ -7118,6 +7131,44 @@ type BypassApproval struct {
 
 	// PushOption What the pusher adds, besides a reason: git push -o gitdb.secret-bypass=<reason> -o <push_option>.
 	PushOption string `json:"push_option"`
+}
+
+// Cadence defines model for Cadence.
+type Cadence struct {
+	// Ahead Iterations made ahead of the current one.
+	Ahead     int       `json:"ahead"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Current The current iteration's number; none before the start.
+	Current *int               `json:"current,omitempty"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Iterations Only when read alone, newest first.
+	Iterations *[]CadenceIteration `json:"iterations,omitempty"`
+	StartDate  openapi_types.Date  `json:"start_date"`
+	Title      string              `json:"title"`
+	UpdatedAt  time.Time           `json:"updated_at"`
+	Weeks      int                 `json:"weeks"`
+}
+
+// CadenceIteration defines model for CadenceIteration.
+type CadenceIteration struct {
+	// EndDate Its last day.
+	EndDate         openapi_types.Date `json:"end_date"`
+	EstimateMinutes int64              `json:"estimate_minutes"`
+
+	// Id The iteration's id in every field that follows the cadence.
+	Id           openapi_types.UUID `json:"id"`
+	Issues       int                `json:"issues"`
+	Number       int                `json:"number"`
+	SpentMinutes int64              `json:"spent_minutes"`
+	StartDate    openapi_types.Date `json:"start_date"`
+	Title        string             `json:"title"`
+}
+
+// CadenceList defines model for CadenceList.
+type CadenceList struct {
+	Items []Cadence `json:"items"`
 }
 
 // ChatBlock defines model for ChatBlock.
@@ -8040,6 +8091,14 @@ type CreateBypassApproval struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// CreateCadence defines model for CreateCadence.
+type CreateCadence struct {
+	Ahead     *int               `json:"ahead,omitempty"`
+	StartDate openapi_types.Date `json:"start_date"`
+	Title     string             `json:"title"`
+	Weeks     int                `json:"weeks"`
+}
+
 // CreateChannel defines model for CreateChannel.
 type CreateChannel struct {
 	// Name Lower-case letters, digits, - and _; one live channel of the org has it.
@@ -8368,6 +8427,9 @@ type CreateProject struct {
 
 // CreateProjectField defines model for CreateProjectField.
 type CreateProjectField struct {
+	// CadenceId An iteration field: follow the project's org's cadence (listOrgCadences), whose iterations it takes.
+	CadenceId *openapi_types.UUID `json:"cadence_id,omitempty"`
+
 	// Configuration A new field without iterations gets three, from start_date, each duration days long. iterations, when given, is the whole list: one left out goes, and its values with it.
 	Configuration *ProjectIterationConfigInput `json:"configuration,omitempty"`
 	DataType      ProjectFieldKind             `json:"data_type"`
@@ -11593,6 +11655,29 @@ type IssueTemplate struct {
 	Type *string `json:"type,omitempty"`
 }
 
+// IssueTime defines model for IssueTime.
+type IssueTime struct {
+	Entries []IssueTimeEntry `json:"entries"`
+
+	// EstimateMinutes None when it has no estimate.
+	EstimateMinutes *int  `json:"estimate_minutes,omitempty"`
+	SpentMinutes    int64 `json:"spent_minutes"`
+}
+
+// IssueTimeEntry defines model for IssueTimeEntry.
+type IssueTimeEntry struct {
+	// CommentId The comment whose /spend made it.
+	CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
+	CreatedAt time.Time           `json:"created_at"`
+	Id        openapi_types.UUID  `json:"id"`
+	Minutes   int                 `json:"minutes"`
+	Note      string              `json:"note"`
+	SpentOn   openapi_types.Date  `json:"spent_on"`
+
+	// User Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	User *PrincipalRef `json:"user,omitempty"`
+}
+
 // IssueType A type an issue of the owner's repos may have: one at most. An owner has at most 25.
 type IssueType struct {
 	// Color One of GitHub's colours for types and options.
@@ -12031,11 +12116,17 @@ type Milestone struct {
 	CreatedAt    time.Time           `json:"created_at"`
 	Description  string              `json:"description"`
 	DueOn        *openapi_types.Date `json:"due_on"`
-	Id           openapi_types.UUID  `json:"id"`
-	OpenIssues   int                 `json:"open_issues"`
-	State        IssueState          `json:"state"`
-	Title        string              `json:"title"`
-	UpdatedAt    time.Time           `json:"updated_at"`
+
+	// EstimateMinutes Its issues' estimates summed.
+	EstimateMinutes *int64             `json:"estimate_minutes,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+	OpenIssues      int                `json:"open_issues"`
+
+	// SpentMinutes The time spent on its issues summed.
+	SpentMinutes *int64     `json:"spent_minutes,omitempty"`
+	State        IssueState `json:"state"`
+	Title        string     `json:"title"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 // MilestonePage defines model for MilestonePage.
@@ -12753,6 +12844,9 @@ type ProjectDraft struct {
 
 // ProjectField defines model for ProjectField.
 type ProjectField struct {
+	// CadenceId The org's cadence it follows: its iterations are the cadence's, and aren't changed here.
+	CadenceId *openapi_types.UUID `json:"cadence_id,omitempty"`
+
 	// Configuration An iteration field's iterations. Those that have ended are completed_iterations. A gap between two is a break.
 	Configuration *ProjectIterationConfig `json:"configuration,omitempty"`
 	CreatedAt     time.Time               `json:"created_at"`
@@ -14797,6 +14891,11 @@ type SetEnterpriseRepoProperties struct {
 	Repositories []string `json:"repositories"`
 }
 
+// SetIssueEstimate defines model for SetIssueEstimate.
+type SetIssueEstimate struct {
+	Minutes int `json:"minutes"`
+}
+
 // SetIssueFieldValue One field's value to set, or with value null, to clear.
 type SetIssueFieldValue struct {
 	// Field The field's id or name.
@@ -15570,7 +15669,7 @@ type TierThresholdsFrom struct {
 // only while you can read the project. override_started is an emergency
 // override that names the thread (startEmergencyOverride): data
 // override (its id), reason and ends_at, with its holder as actor;
-// override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
+// override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
@@ -15857,6 +15956,14 @@ type UpdateBot struct {
 	SpiffeId *string `json:"spiffe_id,omitempty"`
 }
 
+// UpdateCadence defines model for UpdateCadence.
+type UpdateCadence struct {
+	Ahead     *int                `json:"ahead,omitempty"`
+	StartDate *openapi_types.Date `json:"start_date,omitempty"`
+	Title     *string             `json:"title,omitempty"`
+	Weeks     *int                `json:"weeks,omitempty"`
+}
+
 // UpdateCheckRun What is given changes; output's annotations are added to the run's.
 type UpdateCheckRun struct {
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
@@ -16019,6 +16126,8 @@ type UpdateProject struct {
 
 // UpdateProjectField Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it.
 type UpdateProjectField struct {
+	// CadenceId Follow this cadence of the project's org.
+	CadenceId     *openapi_types.UUID          `json:"cadence_id,omitempty"`
 	Configuration *ProjectIterationConfigInput `json:"configuration,omitempty"`
 
 	// ExpectedVersion The field's version as you last read it. When given and the field has changed since, nothing changes and the answer is 409 field_changed: read it again, so a whole options list doesn't undo another's change.
@@ -16026,6 +16135,9 @@ type UpdateProjectField struct {
 	Name            *string                  `json:"name,omitempty"`
 	Options         *[]IssueFieldOptionInput `json:"options,omitempty"`
 	Position        *int                     `json:"position,omitempty"`
+
+	// UnfollowCadence Stop following its cadence, keeping the iterations it has.
+	UnfollowCadence *bool `json:"unfollow_cadence,omitempty"`
 }
 
 // UpdateProjectItem defines model for UpdateProjectItem.
@@ -19692,6 +19804,12 @@ type CreateBotTokenJSONRequestBody = CreateWorkloadToken
 // SetBotWagJSONRequestBody defines body for SetBotWag for application/json ContentType.
 type SetBotWagJSONRequestBody = SetWagBinding
 
+// CreateOrgCadenceJSONRequestBody defines body for CreateOrgCadence for application/json ContentType.
+type CreateOrgCadenceJSONRequestBody = CreateCadence
+
+// UpdateOrgCadenceJSONRequestBody defines body for UpdateOrgCadence for application/json ContentType.
+type UpdateOrgCadenceJSONRequestBody = UpdateCadence
+
 // CreateOrgChannelJSONRequestBody defines body for CreateOrgChannel for application/json ContentType.
 type CreateOrgChannelJSONRequestBody = CreateChannel
 
@@ -20012,6 +20130,12 @@ type ReprioritizeSubIssueJSONRequestBody = ReprioritizeSubIssue
 
 // SetIssueSubscriptionJSONRequestBody defines body for SetIssueSubscription for application/json ContentType.
 type SetIssueSubscriptionJSONRequestBody = IssueSubscription
+
+// AddIssueTimeJSONRequestBody defines body for AddIssueTime for application/json ContentType.
+type AddIssueTimeJSONRequestBody = AddIssueTime
+
+// SetIssueEstimateJSONRequestBody defines body for SetIssueEstimate for application/json ContentType.
+type SetIssueEstimateJSONRequestBody = SetIssueEstimate
 
 // TransferIssueJSONRequestBody defines body for TransferIssue for application/json ContentType.
 type TransferIssueJSONRequestBody = TransferIssue
@@ -22857,6 +22981,63 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
 	ClearBotWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgCadences List the org's iteration cadences
+	//
+	// By title. A project's iteration field that follows one has its iterations.
+	//
+	// Corresponds with GET /orgs/{org}/cadences (the `ListOrgCadences` operationId).
+	ListOrgCadences(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgCadenceWithBody Make an iteration cadence
+	//
+	// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+	CreateOrgCadenceWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgCadence Make an iteration cadence
+	//
+	// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+	CreateOrgCadence(ctx context.Context, org OrgParam, body CreateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgCadence Delete a cadence
+	//
+	// The fields that followed it keep their iterations, and are their own again.
+	//
+	// Corresponds with DELETE /orgs/{org}/cadences/{id} (the `DeleteOrgCadence` operationId).
+	DeleteOrgCadence(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgCadence Read a cadence and its iterations
+	//
+	// Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.
+	//
+	// Corresponds with GET /orgs/{org}/cadences/{id} (the `GetOrgCadence` operationId).
+	GetOrgCadence(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgCadenceWithBody Change a cadence
+	//
+	// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+	UpdateOrgCadenceWithBody(ctx context.Context, org OrgParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgCadence Change a cadence
+	//
+	// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+	UpdateOrgCadence(ctx context.Context, org OrgParam, id openapi_types.UUID, body UpdateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgChannels List an org's channels
 	//
@@ -26768,6 +26949,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
 	SetIssueSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIssueTime Read an issue's estimate and time spent
+	//
+	// The entries, oldest first, up to 500; spent_minutes sums them all.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/time (the `GetIssueTime` operationId).
+	GetIssueTime(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueTimeWithBody Record time spent on an issue
+	//
+	// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+	AddIssueTimeWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddIssueTime Record time spent on an issue
+	//
+	// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+	AddIssueTime(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueTimeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteIssueTime Remove a time entry
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/time/entries/{id} (the `DeleteIssueTime` operationId).
+	DeleteIssueTime(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetIssueEstimateWithBody Set an issue's estimate
+	//
+	// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+	SetIssueEstimateWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetIssueEstimate Set an issue's estimate
+	//
+	// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+	SetIssueEstimate(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueEstimateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListIssueTimeline An issue's timeline
 	//
@@ -34236,6 +34465,133 @@ func (c *Client) SetBotWag(ctx context.Context, org OrgParam, login LoginParam, 
 // Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
 func (c *Client) ClearBotWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewClearBotWagTaintRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgCadences List the org's iteration cadences
+//
+// By title. A project's iteration field that follows one has its iterations.
+//
+// Corresponds with GET /orgs/{org}/cadences (the `ListOrgCadences` operationId).
+func (c *Client) ListOrgCadences(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgCadencesRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgCadenceWithBody Make an iteration cadence
+//
+// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+func (c *Client) CreateOrgCadenceWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgCadenceRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgCadence Make an iteration cadence
+//
+// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+func (c *Client) CreateOrgCadence(ctx context.Context, org OrgParam, body CreateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgCadenceRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgCadence Delete a cadence
+//
+// The fields that followed it keep their iterations, and are their own again.
+//
+// Corresponds with DELETE /orgs/{org}/cadences/{id} (the `DeleteOrgCadence` operationId).
+func (c *Client) DeleteOrgCadence(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgCadenceRequest(c.Server, org, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgCadence Read a cadence and its iterations
+//
+// Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.
+//
+// Corresponds with GET /orgs/{org}/cadences/{id} (the `GetOrgCadence` operationId).
+func (c *Client) GetOrgCadence(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgCadenceRequest(c.Server, org, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgCadenceWithBody Change a cadence
+//
+// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+func (c *Client) UpdateOrgCadenceWithBody(ctx context.Context, org OrgParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgCadenceRequestWithBody(c.Server, org, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgCadence Change a cadence
+//
+// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+func (c *Client) UpdateOrgCadence(ctx context.Context, org OrgParam, id openapi_types.UUID, body UpdateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgCadenceRequest(c.Server, org, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -42497,6 +42853,114 @@ func (c *Client) SetIssueSubscriptionWithBody(ctx context.Context, owner OwnerPa
 // Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
 func (c *Client) SetIssueSubscription(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetIssueSubscriptionRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIssueTime Read an issue's estimate and time spent
+//
+// The entries, oldest first, up to 500; spent_minutes sums them all.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/time (the `GetIssueTime` operationId).
+func (c *Client) GetIssueTime(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueTimeRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueTimeWithBody Record time spent on an issue
+//
+// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+func (c *Client) AddIssueTimeWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueTimeRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddIssueTime Record time spent on an issue
+//
+// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+func (c *Client) AddIssueTime(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueTimeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddIssueTimeRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteIssueTime Remove a time entry
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/time/entries/{id} (the `DeleteIssueTime` operationId).
+func (c *Client) DeleteIssueTime(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteIssueTimeRequest(c.Server, owner, repo, number, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetIssueEstimateWithBody Set an issue's estimate
+//
+// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+func (c *Client) SetIssueEstimateWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetIssueEstimateRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetIssueEstimate Set an issue's estimate
+//
+// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+func (c *Client) SetIssueEstimate(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueEstimateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetIssueEstimateRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -57436,6 +57900,223 @@ func NewClearBotWagTaintRequest(server string, org OrgParam, login LoginParam) (
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListOrgCadencesRequest constructs an http.Request for the ListOrgCadences method
+func NewListOrgCadencesRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/cadences"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgCadenceRequest calls the generic CreateOrgCadence builder with application/json body
+func NewCreateOrgCadenceRequest(server string, org OrgParam, body CreateOrgCadenceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgCadenceRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgCadenceRequestWithBody constructs an http.Request for the CreateOrgCadence method, with any body, and a specified content type
+func NewCreateOrgCadenceRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/cadences"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgCadenceRequest constructs an http.Request for the DeleteOrgCadence method
+func NewDeleteOrgCadenceRequest(server string, org OrgParam, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/cadences/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgCadenceRequest constructs an http.Request for the GetOrgCadence method
+func NewGetOrgCadenceRequest(server string, org OrgParam, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/cadences/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgCadenceRequest calls the generic UpdateOrgCadence builder with application/json body
+func NewUpdateOrgCadenceRequest(server string, org OrgParam, id openapi_types.UUID, body UpdateOrgCadenceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgCadenceRequestWithBody(server, org, id, "application/json", bodyReader)
+}
+
+// NewUpdateOrgCadenceRequestWithBody constructs an http.Request for the UpdateOrgCadence method, with any body, and a specified content type
+func NewUpdateOrgCadenceRequestWithBody(server string, org OrgParam, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/cadences/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -78470,6 +79151,231 @@ func NewSetIssueSubscriptionRequestWithBody(server string, owner OwnerParam, rep
 	return req, nil
 }
 
+// NewGetIssueTimeRequest constructs an http.Request for the GetIssueTime method
+func NewGetIssueTimeRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/time"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddIssueTimeRequest calls the generic AddIssueTime builder with application/json body
+func NewAddIssueTimeRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueTimeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddIssueTimeRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewAddIssueTimeRequestWithBody constructs an http.Request for the AddIssueTime method, with any body, and a specified content type
+func NewAddIssueTimeRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/time/entries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteIssueTimeRequest constructs an http.Request for the DeleteIssueTime method
+func NewDeleteIssueTimeRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/time/entries/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetIssueEstimateRequest calls the generic SetIssueEstimate builder with application/json body
+func NewSetIssueEstimateRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueEstimateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetIssueEstimateRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewSetIssueEstimateRequestWithBody constructs an http.Request for the SetIssueEstimate method, with any body, and a specified content type
+func NewSetIssueEstimateRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/time/estimate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListIssueTimelineRequest constructs an http.Request for the ListIssueTimeline method
 func NewListIssueTimelineRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueTimelineParams) (*http.Request, error) {
 	var err error
@@ -92375,6 +93281,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/bots/{login}/wag/taint (the `ClearBotWagTaint` operationId).
 	ClearBotWagTaintWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ClearBotWagTaintResponse, error)
 
+	// ListOrgCadencesWithResponse List the org's iteration cadences
+	//
+	// By title. A project's iteration field that follows one has its iterations.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/cadences (the `ListOrgCadences` operationId).
+	ListOrgCadencesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgCadencesResponse, error)
+
+	// CreateOrgCadenceWithBodyWithResponse Make an iteration cadence
+	//
+	// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+	CreateOrgCadenceWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgCadenceResponse, error)
+
+	// CreateOrgCadenceWithResponse Make an iteration cadence
+	//
+	// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+	CreateOrgCadenceWithResponse(ctx context.Context, org OrgParam, body CreateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgCadenceResponse, error)
+
+	// DeleteOrgCadenceWithResponse Delete a cadence
+	//
+	// The fields that followed it keep their iterations, and are their own again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/cadences/{id} (the `DeleteOrgCadence` operationId).
+	DeleteOrgCadenceWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrgCadenceResponse, error)
+
+	// GetOrgCadenceWithResponse Read a cadence and its iterations
+	//
+	// Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/cadences/{id} (the `GetOrgCadence` operationId).
+	GetOrgCadenceWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrgCadenceResponse, error)
+
+	// UpdateOrgCadenceWithBodyWithResponse Change a cadence
+	//
+	// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+	UpdateOrgCadenceWithBodyWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgCadenceResponse, error)
+
+	// UpdateOrgCadenceWithResponse Change a cadence
+	//
+	// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+	UpdateOrgCadenceWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, body UpdateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgCadenceResponse, error)
+
 	// ListOrgChannelsWithResponse List an org's channels
 	//
 	// The channels of the org you read: its open ones, your teams', and the
@@ -96721,6 +97690,58 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/subscription (the `SetIssueSubscription` operationId).
 	SetIssueSubscriptionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueSubscriptionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIssueSubscriptionResponse, error)
+
+	// GetIssueTimeWithResponse Read an issue's estimate and time spent
+	//
+	// The entries, oldest first, up to 500; spent_minutes sums them all.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/time (the `GetIssueTime` operationId).
+	GetIssueTimeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueTimeResponse, error)
+
+	// AddIssueTimeWithBodyWithResponse Record time spent on an issue
+	//
+	// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+	AddIssueTimeWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueTimeResponse, error)
+
+	// AddIssueTimeWithResponse Record time spent on an issue
+	//
+	// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+	AddIssueTimeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueTimeJSONRequestBody, reqEditors ...RequestEditorFn) (*AddIssueTimeResponse, error)
+
+	// DeleteIssueTimeWithResponse Remove a time entry
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/time/entries/{id} (the `DeleteIssueTime` operationId).
+	DeleteIssueTimeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIssueTimeResponse, error)
+
+	// SetIssueEstimateWithBodyWithResponse Set an issue's estimate
+	//
+	// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+	SetIssueEstimateWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetIssueEstimateResponse, error)
+
+	// SetIssueEstimateWithResponse Set an issue's estimate
+	//
+	// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+	SetIssueEstimateWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueEstimateJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIssueEstimateResponse, error)
 
 	// ListIssueTimelineWithResponse An issue's timeline
 	//
@@ -111171,6 +112192,302 @@ func (r ClearBotWagTaintResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ClearBotWagTaintResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgCadencesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CadenceList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgCadencesResponse) GetJSON200() *CadenceList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgCadencesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgCadencesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgCadencesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgCadencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgCadencesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgCadencesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgCadenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Cadence
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgCadenceResponse) GetJSON201() *Cadence {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgCadenceResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgCadenceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgCadenceResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgCadenceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgCadenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgCadenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgCadenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgCadenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgCadenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgCadenceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgCadenceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgCadenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgCadenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgCadenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgCadenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgCadenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Cadence
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgCadenceResponse) GetJSON200() *Cadence {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgCadenceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgCadenceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgCadenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgCadenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgCadenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgCadenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgCadenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Cadence
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgCadenceResponse) GetJSON200() *Cadence {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgCadenceResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgCadenceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateOrgCadenceResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgCadenceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgCadenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgCadenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgCadenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgCadenceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -131556,6 +132873,233 @@ func (r SetIssueSubscriptionResponse) ContentType() string {
 	return ""
 }
 
+type GetIssueTimeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueTime
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueTimeResponse) GetJSON200() *IssueTime {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueTimeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueTimeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueTimeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueTimeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueTimeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueTimeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddIssueTimeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueTime
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddIssueTimeResponse) GetJSON201() *IssueTime {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddIssueTimeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddIssueTimeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddIssueTimeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddIssueTimeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddIssueTimeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddIssueTimeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddIssueTimeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteIssueTimeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteIssueTimeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteIssueTimeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteIssueTimeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteIssueTimeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteIssueTimeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteIssueTimeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetIssueEstimateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueTime
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetIssueEstimateResponse) GetJSON200() *IssueTime {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetIssueEstimateResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetIssueEstimateResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetIssueEstimateResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetIssueEstimateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetIssueEstimateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetIssueEstimateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetIssueEstimateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListIssueTimelineResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -147883,6 +149427,111 @@ func (c *ClientWithResponses) ClearBotWagTaintWithResponse(ctx context.Context, 
 	return ParseClearBotWagTaintResponse(rsp)
 }
 
+// ListOrgCadencesWithResponse List the org's iteration cadences
+//
+// By title. A project's iteration field that follows one has its iterations.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/cadences (the `ListOrgCadences` operationId).
+func (c *ClientWithResponses) ListOrgCadencesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgCadencesResponse, error) {
+	rsp, err := c.ListOrgCadences(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgCadencesResponse(rsp)
+}
+
+// CreateOrgCadenceWithBodyWithResponse Make an iteration cadence
+//
+// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+func (c *ClientWithResponses) CreateOrgCadenceWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgCadenceResponse, error) {
+	rsp, err := c.CreateOrgCadenceWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgCadenceResponse(rsp)
+}
+
+// CreateOrgCadenceWithResponse Make an iteration cadence
+//
+// Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/cadences (the `CreateOrgCadence` operationId).
+func (c *ClientWithResponses) CreateOrgCadenceWithResponse(ctx context.Context, org OrgParam, body CreateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgCadenceResponse, error) {
+	rsp, err := c.CreateOrgCadence(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgCadenceResponse(rsp)
+}
+
+// DeleteOrgCadenceWithResponse Delete a cadence
+//
+// The fields that followed it keep their iterations, and are their own again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/cadences/{id} (the `DeleteOrgCadence` operationId).
+func (c *ClientWithResponses) DeleteOrgCadenceWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrgCadenceResponse, error) {
+	rsp, err := c.DeleteOrgCadence(ctx, org, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgCadenceResponse(rsp)
+}
+
+// GetOrgCadenceWithResponse Read a cadence and its iterations
+//
+// Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/cadences/{id} (the `GetOrgCadence` operationId).
+func (c *ClientWithResponses) GetOrgCadenceWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrgCadenceResponse, error) {
+	rsp, err := c.GetOrgCadence(ctx, org, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgCadenceResponse(rsp)
+}
+
+// UpdateOrgCadenceWithBodyWithResponse Change a cadence
+//
+// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+func (c *ClientWithResponses) UpdateOrgCadenceWithBodyWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgCadenceResponse, error) {
+	rsp, err := c.UpdateOrgCadenceWithBody(ctx, org, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgCadenceResponse(rsp)
+}
+
+// UpdateOrgCadenceWithResponse Change a cadence
+//
+// Its fields take the change at once; an iteration that no longer fits takes its values with it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/cadences/{id} (the `UpdateOrgCadence` operationId).
+func (c *ClientWithResponses) UpdateOrgCadenceWithResponse(ctx context.Context, org OrgParam, id openapi_types.UUID, body UpdateOrgCadenceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgCadenceResponse, error) {
+	rsp, err := c.UpdateOrgCadence(ctx, org, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgCadenceResponse(rsp)
+}
+
 // ListOrgChannelsWithResponse List an org's channels
 //
 // The channels of the org you read: its open ones, your teams', and the
@@ -154838,6 +156487,94 @@ func (c *ClientWithResponses) SetIssueSubscriptionWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseSetIssueSubscriptionResponse(rsp)
+}
+
+// GetIssueTimeWithResponse Read an issue's estimate and time spent
+//
+// The entries, oldest first, up to 500; spent_minutes sums them all.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/time (the `GetIssueTime` operationId).
+func (c *ClientWithResponses) GetIssueTimeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetIssueTimeResponse, error) {
+	rsp, err := c.GetIssueTime(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueTimeResponse(rsp)
+}
+
+// AddIssueTimeWithBodyWithResponse Record time spent on an issue
+//
+// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+func (c *ClientWithResponses) AddIssueTimeWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddIssueTimeResponse, error) {
+	rsp, err := c.AddIssueTimeWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueTimeResponse(rsp)
+}
+
+// AddIssueTimeWithResponse Record time spent on an issue
+//
+// Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/time/entries (the `AddIssueTime` operationId).
+func (c *ClientWithResponses) AddIssueTimeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueTimeJSONRequestBody, reqEditors ...RequestEditorFn) (*AddIssueTimeResponse, error) {
+	rsp, err := c.AddIssueTime(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddIssueTimeResponse(rsp)
+}
+
+// DeleteIssueTimeWithResponse Remove a time entry
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/time/entries/{id} (the `DeleteIssueTime` operationId).
+func (c *ClientWithResponses) DeleteIssueTimeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIssueTimeResponse, error) {
+	rsp, err := c.DeleteIssueTime(ctx, owner, repo, number, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteIssueTimeResponse(rsp)
+}
+
+// SetIssueEstimateWithBodyWithResponse Set an issue's estimate
+//
+// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+func (c *ClientWithResponses) SetIssueEstimateWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetIssueEstimateResponse, error) {
+	rsp, err := c.SetIssueEstimateWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetIssueEstimateResponse(rsp)
+}
+
+// SetIssueEstimateWithResponse Set an issue's estimate
+//
+// In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/time/estimate (the `SetIssueEstimate` operationId).
+func (c *ClientWithResponses) SetIssueEstimateWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body SetIssueEstimateJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIssueEstimateResponse, error) {
+	rsp, err := c.SetIssueEstimate(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetIssueEstimateResponse(rsp)
 }
 
 // ListIssueTimelineWithResponse An issue's timeline
@@ -168057,6 +169794,230 @@ func ParseClearBotWagTaintResponse(rsp *http.Response) (*ClearBotWagTaintRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgCadencesResponse parses an HTTP response from a ListOrgCadencesWithResponse call
+func ParseListOrgCadencesResponse(rsp *http.Response) (*ListOrgCadencesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgCadencesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CadenceList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgCadenceResponse parses an HTTP response from a CreateOrgCadenceWithResponse call
+func ParseCreateOrgCadenceResponse(rsp *http.Response) (*CreateOrgCadenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgCadenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Cadence
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgCadenceResponse parses an HTTP response from a DeleteOrgCadenceWithResponse call
+func ParseDeleteOrgCadenceResponse(rsp *http.Response) (*DeleteOrgCadenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgCadenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgCadenceResponse parses an HTTP response from a GetOrgCadenceWithResponse call
+func ParseGetOrgCadenceResponse(rsp *http.Response) (*GetOrgCadenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgCadenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Cadence
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgCadenceResponse parses an HTTP response from a UpdateOrgCadenceWithResponse call
+func ParseUpdateOrgCadenceResponse(rsp *http.Response) (*UpdateOrgCadenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgCadenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Cadence
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -184421,6 +186382,176 @@ func ParseSetIssueSubscriptionResponse(rsp *http.Response) (*SetIssueSubscriptio
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIssueTimeResponse parses an HTTP response from a GetIssueTimeWithResponse call
+func ParseGetIssueTimeResponse(rsp *http.Response) (*GetIssueTimeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueTimeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueTime
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddIssueTimeResponse parses an HTTP response from a AddIssueTimeWithResponse call
+func ParseAddIssueTimeResponse(rsp *http.Response) (*AddIssueTimeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddIssueTimeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueTime
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteIssueTimeResponse parses an HTTP response from a DeleteIssueTimeWithResponse call
+func ParseDeleteIssueTimeResponse(rsp *http.Response) (*DeleteIssueTimeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteIssueTimeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetIssueEstimateResponse parses an HTTP response from a SetIssueEstimateWithResponse call
+func ParseSetIssueEstimateResponse(rsp *http.Response) (*SetIssueEstimateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetIssueEstimateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueTime
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

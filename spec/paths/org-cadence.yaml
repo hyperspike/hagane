@@ -1,0 +1,58 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+get:
+  operationId: getOrgCadence
+  summary: Read a cadence and its iterations
+  description: >-
+    Its iterations, with the estimates and time spent summed over the issues
+    you can read that have each, in any project that follows it.
+  tags: [projects]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The cadence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Cadence'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateOrgCadence
+  summary: Change a cadence
+  description: Its fields take the change at once; an iteration that no longer fits takes its values with it.
+  tags: [projects]
+  x-permission: org.iterations.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: org.cadence.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateCadence'}
+  responses:
+    '200':
+      description: The cadence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Cadence'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteOrgCadence
+  summary: Delete a cadence
+  description: The fields that followed it keep their iterations, and are their own again.
+  tags: [projects]
+  x-permission: org.iterations.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.cadence.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

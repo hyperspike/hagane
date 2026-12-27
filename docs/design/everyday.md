@@ -52,7 +52,7 @@ Chosen here, open to change:
 | D7 | Notebooks, contributor and commit graphs | 00252 |
 | D8 | Wiki | 00253 |
 | D9 | Pull and push mirrors | 00255 |
-| D10 | Iterations, time tracking | 00257–00258 |
+| D10 | Iterations, time tracking | 00257–00258 (built) |
 | D11 | Autolinks, Slack incoming webhooks | 00259 |
 | D12 | Slack app, Jira development panel | 00260–00261 |
 | D13 | `hags` and `hagsd` | – |
@@ -172,3 +172,23 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Readers aren't yet shown "mirrored from" (`hagane_mirrored_from` exists but isn't served).
   - Mirrors were tried only against the fake git and a real gitdb's refusal, never against a real remote.
   - Wikis aren't mirrored.
+
+## As built (D10, 00257–00258)
+
+- **Cadences** (`org_cadences`, 00257). An org's cadence has a title, a start date, 1–8 weeks per iteration, and 1–12 iterations made ahead.
+  - Managed with `org.iterations.write`, a new permission in the `org:issues` scope that owners hold. Anyone who reads the org's planning can read them.
+  - A project's iteration field may follow one (`cadence_id`). `hagane_cadence_sync` then writes the cadence's iterations into the field as of the server's date: numbered "Sprint 1", "Sprint 2" and so on, the last 100.
+  - Each iteration's id is `md5(cadence, n)`, so it's the same in every project that follows the cadence.
+  - The sync runs when a field follows the cadence, when the cadence changes, and hourly with the project workers (`hagane_cadences_advance`).
+  - A following field refuses iterations changed by hand (409 `follows_cadence`). `unfollow_cadence` or deleting the cadence makes the field its own again, keeping its iterations.
+  - `getOrgCadence` lists the iterations, each with the issues, estimates and time spent summed over the projects that follow the cadence. It counts only what the caller can read.
+- **Time tracking** (`issue_estimates`, `issue_time_entries`, 00258).
+  - Triagers set an issue's estimate and log time spent, negative to take time back, with an optional day and note. This works through the API or through `/estimate 1d` and `/spend 1h 30m [YYYY-MM-DD]` lines in their comments. Lines inside code fences don't count, and a non-triager's lines are only text.
+  - Units follow GitLab: w = 5 d, d = 8 h, mo = 4 w, and a bare number means hours.
+  - Both go on the timeline (`estimated`, `time_spent`) and move with an issue when it's transferred.
+  - Milestones show `estimate_minutes` and `spent_minutes`.
+- **SPA.**
+  - An issue's sidebar has a Time box with a meter, Estimate and Log time.
+  - Org settings has an Iterations page with each cadence's table of sums.
+  - A new iteration field can pick a cadence.
+- **Left out.** Burndown charts, per-user timesheets, and importing GitLab's cadences and time onto these. The importers still make the fields' own iterations.

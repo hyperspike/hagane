@@ -538,6 +538,83 @@
     }
   },
   {
+    "name": "add_issue_time",
+    "title": "Record time spent on an issue",
+    "description": "Record time spent on an issue. Minutes, negative to take time back, on a day (today by default). As /spend 1h 30m in a comment does. On the timeline as time_spent.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "minutes": {
+              "maximum": 1000000,
+              "minimum": -1000000,
+              "type": "integer"
+            },
+            "note": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "spent_on": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "minutes"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "addIssueTime",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/time/entries"
+    }
+  },
+  {
     "name": "add_project_item",
     "title": "Add an item",
     "description": "Add an item. An issue or pull request from any repo you can read, or a draft. Adding\none already there is 200 with it. 409 when the project has 50000 items.",
@@ -3115,6 +3192,71 @@
       "id": "createMilestone",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/milestones"
+    }
+  },
+  {
+    "name": "create_org_cadence",
+    "title": "Make an iteration cadence",
+    "description": "Make an iteration cadence. Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "ahead": {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "start_date": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "weeks": {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "title",
+            "start_date",
+            "weeks"
+          ],
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "createOrgCadence",
+      "method": "POST",
+      "path": "/orgs/{org}/cadences"
     }
   },
   {
@@ -8991,6 +9133,61 @@
     }
   },
   {
+    "name": "get_issue_time",
+    "title": "Read an issue's estimate and time spent",
+    "description": "Read an issue's estimate and time spent. The entries, oldest first, up to 500; spent_minutes sums them all.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getIssueTime",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/time"
+    }
+  },
+  {
     "name": "get_job_logs",
     "title": "Get a job's log",
     "description": "Get a job's log. The log of its latest attempt (or attempt), from the cursor, as its runner sends it. Poll with next_cursor until complete.",
@@ -9309,6 +9506,50 @@
       "id": "getOrgActionsPolicy",
       "method": "GET",
       "path": "/orgs/{org}/actions/policy"
+    }
+  },
+  {
+    "name": "get_org_cadence",
+    "title": "Read a cadence and its iterations",
+    "description": "Read a cadence and its iterations. Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "id": {
+          "in": "path",
+          "name": "id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgCadence",
+      "method": "GET",
+      "path": "/orgs/{org}/cadences/{id}"
     }
   },
   {
@@ -15453,6 +15694,41 @@
       "id": "listOrgActivity",
       "method": "GET",
       "path": "/orgs/{org}/activity"
+    }
+  },
+  {
+    "name": "list_org_cadences",
+    "title": "List the org's iteration cadences",
+    "description": "List the org's iteration cadences. By title. A project's iteration field that follows one has its iterations.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgCadences",
+      "method": "GET",
+      "path": "/orgs/{org}/cadences"
     }
   },
   {
@@ -22297,6 +22573,75 @@
     }
   },
   {
+    "name": "set_issue_estimate",
+    "title": "Set an issue's estimate",
+    "description": "Set an issue's estimate. In minutes; 0 removes it. As /estimate 1d 4h in a comment does. On the timeline as estimated.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "minutes": {
+              "maximum": 10000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "minutes"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "setIssueEstimate",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/issues/{number}/time/estimate"
+    }
+  },
+  {
     "name": "set_issue_labels",
     "title": "Replace an issue's labels",
     "description": "Replace an issue's labels. At most one label per exclusive scope (400 otherwise).",
@@ -23973,6 +24318,75 @@
       "id": "updateMilestone",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "update_org_cadence",
+    "title": "Change a cadence",
+    "description": "Change a cadence. Its fields take the change at once; an iteration that no longer fits takes its values with it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "ahead": {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "start_date": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "weeks": {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "id": {
+          "in": "path",
+          "name": "id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "updateOrgCadence",
+      "method": "PATCH",
+      "path": "/orgs/{org}/cadences/{id}"
     }
   },
   {

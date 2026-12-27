@@ -497,6 +497,14 @@ paths:
     $ref: paths/repo-issues-bulk.yaml
   /repos/{owner}/{repo}/issues/{number}/transfer:
     $ref: paths/repo-issue-transfer.yaml
+  /repos/{owner}/{repo}/issues/{number}/time:
+    $ref: paths/repo-issue-time.yaml
+  /repos/{owner}/{repo}/issues/{number}/time/estimate:
+    $ref: paths/repo-issue-time-estimate.yaml
+  /repos/{owner}/{repo}/issues/{number}/time/entries:
+    $ref: paths/repo-issue-time-entries.yaml
+  /repos/{owner}/{repo}/issues/{number}/time/entries/{id}:
+    $ref: paths/repo-issue-time-entry.yaml
   /repos/{owner}/{repo}/issues/{number}/pin:
     $ref: paths/repo-issue-pin.yaml
   /repos/{owner}/{repo}/issues/{number}/edits:
@@ -765,6 +773,10 @@ paths:
     $ref: paths/org-hook-deliveries.yaml
   /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/org-hook-redeliver.yaml
+  /orgs/{org}/cadences:
+    $ref: paths/org-cadences.yaml
+  /orgs/{org}/cadences/{id}:
+    $ref: paths/org-cadence.yaml
   /orgs/{org}/labels:
     $ref: paths/org-labels.yaml
   /orgs/{org}/labels/{label_id}:
@@ -2308,6 +2320,24 @@ components:
       $ref: components/everyday.yaml#/CreateRepoMirror
     UpdateRepoMirror:
       $ref: components/everyday.yaml#/UpdateRepoMirror
+    IssueTime:
+      $ref: components/everyday.yaml#/IssueTime
+    IssueTimeEntry:
+      $ref: components/everyday.yaml#/IssueTimeEntry
+    SetIssueEstimate:
+      $ref: components/everyday.yaml#/SetIssueEstimate
+    AddIssueTime:
+      $ref: components/everyday.yaml#/AddIssueTime
+    Cadence:
+      $ref: components/everyday.yaml#/Cadence
+    CadenceIteration:
+      $ref: components/everyday.yaml#/CadenceIteration
+    CadenceList:
+      $ref: components/everyday.yaml#/CadenceList
+    CreateCadence:
+      $ref: components/everyday.yaml#/CreateCadence
+    UpdateCadence:
+      $ref: components/everyday.yaml#/UpdateCadence
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

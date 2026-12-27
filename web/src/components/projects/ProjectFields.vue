@@ -3,7 +3,10 @@
 // colours, which a board's columns show), an iteration field's iterations,
 // and new ones. A field's kind doesn't change. An option taken away takes
 // its values with it, as a deleted field does all of its own.
-import { reactive, ref } from "vue";
+import { reactive, ref, watch } from "vue";
+import { api } from "@/api/client";
+import type { components } from "@/api/schema";
+import { call } from "@/lib/load";
 import type { IssueTypeColor, ProjectField, ProjectFieldKind } from "@/api/types";
 import Icon from "@/components/Icon.vue";
 import { COLOR_NAMES, COLORS } from "@/lib/planning";
@@ -66,14 +69,26 @@ const remove = (f: ProjectField) =>
   }, `Deleted ${f.name}.`);
 
 // A new field.
-const fresh = reactive({ open: false, name: "", kind: "single_select" as ProjectFieldKind, options: [{ name: "", color: "gray", description: "" }] as Opt[], days: 14, start: "" });
+const fresh = reactive({ open: false, name: "", kind: "single_select" as ProjectFieldKind, options: [{ name: "", color: "gray", description: "" }] as Opt[], days: 14, start: "", cadence: "" });
+// The owner's cadences (D10), which a new iteration field may follow.
+const cadences = ref<components["schemas"]["Cadence"][]>([]);
+watch(
+  () => fresh.open && fresh.kind === "iteration",
+  async (on) => {
+    if (!on || cadences.value.length) return;
+    cadences.value = await call(api.GET("/orgs/{org}/cadences", { params: { path: { org: props.at.owner } } }))
+      .then((r) => r.items)
+      .catch(() => []);
+  },
+);
 const create = () =>
   act(async () => {
     const f = await createField(props.at, {
       name: fresh.name.trim(),
       data_type: fresh.kind,
       ...(fresh.kind === "single_select" ? { options: fresh.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() })) } : {}),
-      ...(fresh.kind === "iteration" ? { configuration: { duration: fresh.days, ...(fresh.start ? { start_date: fresh.start } : {}) } } : {}),
+      ...(fresh.kind === "iteration" && fresh.cadence ? { cadence_id: fresh.cadence } : {}),
+      ...(fresh.kind === "iteration" && !fresh.cadence ? { configuration: { duration: fresh.days, ...(fresh.start ? { start_date: fresh.start } : {}) } } : {}),
     });
     emit("changed", [...props.fields, f]);
     Object.assign(fresh, { open: false, name: "", options: [{ name: "", color: "gray", description: "" }] });
@@ -117,7 +132,14 @@ const create = () =>
         </div>
         <button type="button" class="btn btn-small add-opt" :disabled="fresh.options.length >= 50" @click="fresh.options.push({ name: '', color: 'gray', description: '' })"><Icon name="plus" />Add an option</button>
       </fieldset>
-      <div v-if="fresh.kind === 'iteration'" class="field-row">
+      <div v-if="fresh.kind === 'iteration' && cadences.length" class="field-row">
+        <label for="pf-new-cadence">Iterations</label>
+        <select id="pf-new-cadence" v-model="fresh.cadence" class="input input-small">
+          <option value="">Its own</option>
+          <option v-for="c in cadences" :key="c.id" :value="c.id">The organization's {{ c.title }} ({{ c.weeks }} weeks)</option>
+        </select>
+      </div>
+      <div v-if="fresh.kind === 'iteration' && !fresh.cadence" class="field-row">
         <label for="pf-new-days">Each iteration lasts</label>
         <input id="pf-new-days" v-model.number="fresh.days" class="input input-small num" type="number" min="1" max="365" />
         <span>days, from</span>
@@ -173,7 +195,8 @@ const create = () =>
               <button type="button" class="btn btn-small" @click="edit.id = ''">Cancel</button>
             </div>
           </form>
-          <IterationSettings v-if="f.data_type === 'iteration'" :at="at" :field="f" :can-write="canWrite" @changed="put" />
+          <p v-if="f.data_type === 'iteration' && f.cadence_id" class="small muted">Its iterations are the organization's cadence's, and change there.</p>
+          <IterationSettings v-if="f.data_type === 'iteration'" :at="at" :field="f" :can-write="canWrite && !f.cadence_id" @changed="put" />
           <div class="danger">
             <button v-if="!edit.sure" type="button" class="btn btn-small text-danger" @click="edit.sure = true"><Icon name="trash" />Delete {{ f.name }}</button>
             <span v-else class="field-row small">

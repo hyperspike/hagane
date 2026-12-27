@@ -110,6 +110,9 @@ func projectFieldAPI(f db.ProjectField, today time.Time) api.ProjectField {
 	for _, o := range projectOptions(f) {
 		out.Options = append(out.Options, optionAPI(o))
 	}
+	if f.CadenceID != nil {
+		out.CadenceId = *f.CadenceID
+	}
 	if f.Kind == string(api.ProjectFieldIteration) {
 		c := iterationConfigOf(f)
 		start, _ := time.Parse(time.DateOnly, c.StartDate)
@@ -253,10 +256,21 @@ func (s *Server) CreateProjectField(ctx context.Context, req api.CreateProjectFi
 		}
 		pos = int(n)
 	}
+	if b.CadenceId != nil && kind != string(api.ProjectFieldIteration) {
+		return nil, invalid("cadence_id", "only an iteration field follows a cadence")
+	}
 	f, err := q(ctx).CreateProjectField(ctx, db.CreateProjectFieldParams{ProjectID: j.ID, Name: name, Kind: kind, Options: opts,
-		Iteration: iter, Position: int32(pos), At: s.now()})
+		Iteration: iter, Position: int32(pos), CadenceID: b.CadenceId, At: s.now()})
+	if store.IsConstraint(err, "project_fields_cadence") || store.IsCode(err, "23503") {
+		return nil, invalid("cadence_id", "a cadence of the project's owner")
+	}
 	if err != nil {
 		return nil, projectFieldError(err, name)
+	}
+	if f.CadenceID != nil {
+		if f, err = s.followCadence(ctx, j, f); err != nil {
+			return nil, err
+		}
 	}
 	fieldAudited(ctx, j, f)
 	return api.CreateProjectField201JSONResponse(projectFieldAPI(f, s.today())), nil
@@ -293,7 +307,16 @@ func (s *Server) UpdateProjectField(ctx context.Context, req api.UpdateProjectFi
 		return nil, problem(http.StatusConflict, "field_changed", "The field "+f.Name+" has changed since you read it: read it again.")
 	}
 	arg := db.UpdateProjectFieldParams{ProjectID: j.ID, ID: f.ID, Name: f.Name, Options: f.Options, Iteration: f.Iteration,
-		Position: f.Position, At: s.now()}
+		Position: f.Position, CadenceID: f.CadenceID, At: s.now()}
+	switch {
+	case b.UnfollowCadence != nil && *b.UnfollowCadence:
+		arg.CadenceID = nil
+	case b.CadenceId != nil:
+		if f.Kind != string(api.ProjectFieldIteration) {
+			return nil, invalid("cadence_id", "only an iteration field follows a cadence")
+		}
+		arg.CadenceID = b.CadenceId
+	}
 	if b.Name != nil {
 		if arg.Name, err = blankName(*b.Name); err != nil {
 			return nil, err
@@ -311,6 +334,9 @@ func (s *Server) UpdateProjectField(ctx context.Context, req api.UpdateProjectFi
 		if f.Kind != string(api.ProjectFieldIteration) {
 			return nil, problem(http.StatusBadRequest, "invalid_iterations", "Only an iteration field has iterations.")
 		}
+		if arg.CadenceID != nil {
+			return nil, problem(http.StatusConflict, "follows_cadence", "The field follows its org's cadence, whose iterations it has: change the cadence, or stop following it.")
+		}
 		if arg.Iteration, err = iterations(iterationConfigOf(f), *b.Configuration, s.today(), false); err != nil {
 			return nil, err
 		}
@@ -318,8 +344,17 @@ func (s *Server) UpdateProjectField(ctx context.Context, req api.UpdateProjectFi
 	if b.Position != nil {
 		arg.Position = int32(*b.Position)
 	}
-	if f, err = q(ctx).UpdateProjectField(ctx, arg); err != nil {
+	f, err = q(ctx).UpdateProjectField(ctx, arg)
+	if store.IsConstraint(err, "project_fields_cadence") || store.IsCode(err, "23503") {
+		return nil, invalid("cadence_id", "a cadence of the project's owner")
+	}
+	if err != nil {
 		return nil, projectFieldError(err, arg.Name)
+	}
+	if f.CadenceID != nil && b.CadenceId != nil {
+		if f, err = s.followCadence(ctx, j, f); err != nil {
+			return nil, err
+		}
 	}
 	fieldAudited(ctx, j, f)
 	return api.UpdateProjectField200JSONResponse(projectFieldAPI(f, s.today())), nil
@@ -699,4 +734,12 @@ func (s *Server) DeleteProjectView(ctx context.Context, req api.DeleteProjectVie
 	}
 	viewAudited(ctx, j, v)
 	return api.DeleteProjectView204Response{}, nil
+}
+
+// followCadence gives f, which has just taken a cadence, its iterations.
+func (s *Server) followCadence(ctx context.Context, j project, f db.ProjectField) (db.ProjectField, error) {
+	if err := s.syncCadence(ctx, *f.CadenceID); err != nil {
+		return f, err
+	}
+	return fieldOf(ctx, j, f.ID)
 }

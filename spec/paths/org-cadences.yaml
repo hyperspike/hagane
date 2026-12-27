@@ -1,0 +1,42 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgCadences
+  summary: List the org's iteration cadences
+  description: By title. A project's iteration field that follows one has its iterations.
+  tags: [projects]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The cadences.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CadenceList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgCadence
+  summary: Make an iteration cadence
+  description: Iterations from start_date, each weeks long, numbered from 1, made ahead of the current one. 409 when the org has one of its title.
+  tags: [projects]
+  x-permission: org.iterations.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: org.cadence.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateCadence'}
+  responses:
+    '201':
+      description: The cadence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Cadence'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

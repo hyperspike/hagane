@@ -1134,6 +1134,14 @@ type IssueEdit struct {
 	DeletedBy *uuid.UUID
 }
 
+type IssueEstimate struct {
+	IssueID uuid.UUID
+	RepoID  uuid.UUID
+	Minutes int32
+	SetBy   *uuid.UUID
+	At      time.Time
+}
+
 type IssueEvent struct {
 	ID            uuid.UUID
 	IssueID       uuid.UUID
@@ -1225,6 +1233,19 @@ type IssueSubscription struct {
 	IssueID     uuid.UUID
 	Level       string
 	At          time.Time
+}
+
+type IssueTimeEntry struct {
+	ID          uuid.UUID
+	IssueID     uuid.UUID
+	RepoID      uuid.UUID
+	PrincipalID *uuid.UUID
+	Minutes     int32
+	SpentOn     pgtype.Date
+	Note        string
+	CommentID   *uuid.UUID
+	CreatedAt   time.Time
+	Seq         *int64
 }
 
 type IssueType struct {
@@ -1473,6 +1494,17 @@ type Org struct {
 	ChatRetentionChannelDays *int32
 	ChatRetentionThreadDays  *int32
 	ChatPrivateChannelTasks  bool
+}
+
+type OrgCadence struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Title     string
+	StartDate pgtype.Date
+	Weeks     int32
+	Ahead     int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type OrgExport struct {
@@ -1780,6 +1812,7 @@ type ProjectField struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Version   int64
+	CadenceID *uuid.UUID
 }
 
 type ProjectItem struct {

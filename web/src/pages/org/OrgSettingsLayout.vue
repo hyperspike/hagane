@@ -29,6 +29,7 @@ const sections = computed(() =>
     // Restoring needs repo.restore on each repo, which org admins hold.
     { key: "deleted", label: "Deleted repositories", icon: "trash", show: can("org.delete") },
     { key: "labels", label: "Labels", icon: "tag", show: can("org.labels.write") },
+    { key: "iterations", label: "Iterations", icon: "clock", show: can("org.iterations.write") },
     { key: "issue-types", label: "Issue types and fields", icon: "issue-opened", show: can("org.issues.types.write") || can("org.issues.fields.write") },
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },

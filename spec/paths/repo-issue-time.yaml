@@ -1,0 +1,21 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getIssueTime
+  summary: Read an issue's estimate and time spent
+  description: The entries, oldest first, up to 500; spent_minutes sums them all.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: none
+  responses:
+    '200':
+      description: Its time.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueTime'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

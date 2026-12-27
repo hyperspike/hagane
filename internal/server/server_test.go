@@ -81,8 +81,8 @@ var ctx = context.Background()
 func TestEveryOperationHasMetadata(t *testing.T) {
 	t.Parallel()
 	// specgen fails the build without it; this guards the generated table.
-	if got := len(specmeta.Operations); got != 720 {
-		t.Fatalf("specmeta has %d operations, want 720", got)
+	if got := len(specmeta.Operations); got != 729 {
+		t.Fatalf("specmeta has %d operations, want 729", got)
 	}
 	for id, op := range specmeta.Operations {
 		if op.Permission == "" || op.Surface == "" || op.Agent == "" {
@@ -372,13 +372,13 @@ func TestUIMountSessionAndCrossOriginProtection(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if got := do("GET", "/repos/acme/widgets", "cross-site"); got != 720 {
+	if got := do("GET", "/repos/acme/widgets", "cross-site"); got != 729 {
 		t.Errorf("cross-site GET: %d (safe methods are allowed)", got)
 	}
-	if got := do("POST", "/repos/acme/widgets/branches", "cross-site"); got != 720 {
+	if got := do("POST", "/repos/acme/widgets/branches", "cross-site"); got != 729 {
 		t.Errorf("cross-site POST: %d, want 403", got)
 	}
-	if got := do("POST", "/repos/acme/widgets/branches", "same-origin"); got != 720 {
+	if got := do("POST", "/repos/acme/widgets/branches", "same-origin"); got != 729 {
 		t.Errorf("same-origin POST: %d, want 201", got)
 	}
 	// The cookie does nothing on the token mount.
