@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/i18n"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -92,51 +93,36 @@ func (s *Server) sendTaken(ctx context.Context, qs *db.Queries, msg mail.Message
 	return qs.EmailDone(context.WithoutCancel(ctx), ids)
 }
 
-// emailDid is what happened, after the login of who did it.
-func emailDid(r db.EmailTakeRow) string {
-	switch api.NotificationReason(r.Reason) {
-	case api.ReasonMention:
-		return "mentioned you"
-	case api.ReasonTeamMention:
-		return "mentioned a team of yours"
-	case api.ReasonReviewRequested:
-		return "asked for your review"
-	case api.ReasonAssigned:
-		return "assigned you"
+// emailDid is what happened, said with who did it.
+func emailDid(loc string, r db.EmailTakeRow) string {
+	who := r.Actor
+	if who == "" {
+		who = i18n.T(loc, "email.someone", nil)
 	}
+	key := "updated"
 	_, verb, _ := strings.Cut(r.Event, ".")
-	switch {
-	case r.Part == "review":
-		return "reviewed"
-	case r.Part == "chat":
-		return "wrote in its chat"
+	switch reason := api.NotificationReason(r.Reason); {
+	case reason == api.ReasonMention, reason == api.ReasonTeamMention, reason == api.ReasonReviewRequested, reason == api.ReasonAssigned:
+		key = string(reason)
+	case r.Part == "review", r.Part == "chat":
+		key = r.Part
 	case r.Part != "":
-		return "commented"
+		key = "comment"
 	case verb == "opened", verb == "closed", verb == "reopened", verb == "merged", verb == "edited":
-		return verb + " it"
+		key = verb
 	}
-	return "updated it"
-}
-
-var emailWhy = map[api.NotificationReason]string{
-	api.ReasonMention:         "you were mentioned",
-	api.ReasonTeamMention:     "a team of yours was mentioned",
-	api.ReasonReviewRequested: "your review was asked for",
-	api.ReasonAssigned:        "you were assigned",
-	api.ReasonAuthor:          "you opened it",
-	api.ReasonParticipating:   "you take part in it",
-	api.ReasonSubscribed:      "you subscribed to it",
-	api.ReasonWatching:        "you watch the repository",
+	return i18n.T(loc, "email.did."+key, i18n.Args{"who": who})
 }
 
 // emailMessage is one message for rows, which are one person's of one
 // thread, oldest first. Its title and texts are empty unless they may be
 // sent.
 func (s *Server) emailMessage(rows []db.EmailTakeRow) mail.Message {
+	loc := s.mailLocale
 	r := rows[0]
-	what, tab := "issue", "issues"
+	kind, tab := "issue", "issues"
 	if r.Kind == "pull" {
-		what, tab = "pull request", "pulls"
+		kind, tab = "pull", "pulls"
 	}
 	where := r.Owner + "/" + r.Repo
 	link := fmt.Sprintf("%s/%s/%s/%s/%d", s.baseURL, url.PathEscape(r.Owner), url.PathEscape(r.Repo), tab, r.Number)
@@ -144,10 +130,10 @@ func (s *Server) emailMessage(rows []db.EmailTakeRow) mail.Message {
 
 	// The subject is the same for all of a thread's messages: some clients
 	// group by it.
-	subject := fmt.Sprintf("[%s] %s #%d", where, strings.ToUpper(what[:1])+what[1:], r.Number)
+	subject := i18n.T(loc, "email."+kind+".subject", i18n.Args{"where": where, "number": r.Number})
 	var b strings.Builder
 	if r.Title != "" {
-		subject = fmt.Sprintf("[%s] %s (#%d)", where, r.Title, r.Number)
+		subject = i18n.T(loc, "email.thread.subject", i18n.Args{"where": where, "title": r.Title, "number": r.Number})
 		fmt.Fprintf(&b, "%s\n\n", r.Title)
 	}
 	why := rows[0].Reason
@@ -156,22 +142,17 @@ func (s *Server) emailMessage(rows []db.EmailTakeRow) mail.Message {
 		if rank(x.Reason) < rank(why) {
 			why = x.Reason
 		}
-		who := x.Actor
-		if who == "" {
-			who = "Someone"
-		}
-		did := who + " " + emailDid(x)
+		did := emailDid(loc, x)
 		if x.Body != "" {
-			fmt.Fprintf(&b, "%s:\n\n%s\n\n", did, clip(strings.TrimSpace(x.Body), maxEmailText))
+			fmt.Fprintf(&b, "%s\n\n%s\n\n", i18n.T(loc, "email.said", i18n.Args{"did": did}), clip(strings.TrimSpace(x.Body), maxEmailText))
 			last = ""
 		} else if did != last {
-			fmt.Fprintf(&b, "%s.\n", did)
+			fmt.Fprintf(&b, "%s\n", i18n.T(loc, "email.done", i18n.Args{"did": did}))
 			last = did
 		}
 	}
-	fmt.Fprintf(&b, "\n%s %s #%d:\n%s\n", where, what, r.Number, link)
-	fmt.Fprintf(&b, "\n-- \nYou get this because %s.\nMute this conversation: %s\nChoose what is mailed: %s/settings/notifications\n",
-		emailWhy[api.NotificationReason(why)], unsubscribe, s.baseURL)
+	fmt.Fprintf(&b, "\n%s\n%s\n", i18n.T(loc, "email."+kind+".link", i18n.Args{"where": where, "number": r.Number}), link)
+	b.WriteString(s.emailFooter(loc, why, unsubscribe))
 
 	host := "hagane.invalid"
 	if u, err := url.Parse(s.baseURL); err == nil && u.Hostname() != "" {
@@ -189,6 +170,13 @@ func (s *Server) emailMessage(rows []db.EmailTakeRow) mail.Message {
 		{"Auto-Submitted", "auto-generated"},
 		{"X-Hagane-Reason", why},
 	}}
+}
+
+// emailFooter is a notification's signature: why it was sent, and how to
+// mute the thread or choose what is mailed.
+func (s *Server) emailFooter(loc, why, unsubscribe string) string {
+	return "\n-- \n" + i18n.T(loc, "email.footer", i18n.Args{"why": i18n.T(loc, "email.why."+why, nil), "mute": unsubscribe,
+		"settings": s.baseURL + "/settings/notifications"}) + "\n"
 }
 
 // emailReasons are all the reasons, the most personal first.
@@ -395,27 +383,20 @@ func (s *Server) securityEmails(ctx context.Context, qs *db.Queries) error {
 }
 
 func (s *Server) securityMessage(r db.SecurityNoticesDueRow) mail.Message {
+	loc := s.mailLocale
 	link := s.baseURL + "/settings/security"
-	var subject, what string
+	key := "other"
 	switch r.Reason {
-	case "appeal":
-		subject = "[Hagane] " + r.AppealLogin + " appealed a freeze"
-		what = r.AppealLogin + " is frozen, and has appealed. Their message and the findings are on the forge."
-	case "subject":
-		subject = "[Hagane] Security: a " + r.Severity + " finding about you"
-		what = "Hagane's detector raised a " + r.Severity + " finding (" + r.RuleID + ") about your account. If it wasn't you, revoke what you don't recognise."
-	case "human":
-		subject = "[Hagane] Security: a " + r.Severity + " finding about your agent"
-		what = "Hagane's detector raised a " + r.Severity + " finding (" + r.RuleID + ") about an agent acting for you."
-	default:
-		subject = "[Hagane] Security: a " + r.Severity + " finding"
-		what = "Hagane's detector raised a " + r.Severity + " finding (" + r.RuleID + ") where you're responsible for security."
+	case "appeal", "subject", "human":
+		key = r.Reason
 	}
+	args := i18n.Args{"login": r.AppealLogin, "severity": r.Severity, "rule": r.RuleID}
+	subject, what := i18n.T(loc, "email.security."+key+".subject", args), i18n.T(loc, "email.security."+key, args)
 	host := "hagane.invalid"
 	if u, err := url.Parse(s.baseURL); err == nil && u.Hostname() != "" {
 		host = u.Hostname()
 	}
-	text := fmt.Sprintf("%s\n\nSee it: %s\n\n-- \nSecurity notices are always mailed when they're high or critical.\n", what, link)
+	text := fmt.Sprintf("%s\n\n%s\n\n-- \n%s\n", what, i18n.T(loc, "email.security.see", i18n.Args{"link": link}), i18n.T(loc, "email.security.footer", nil))
 	return mail.Message{To: r.Address, Subject: subject, Date: s.now(), Text: text, Header: [][2]string{
 		{"Message-ID", fmt.Sprintf("<security.%s@%s>", r.ID, host)},
 		{"Auto-Submitted", "auto-generated"},

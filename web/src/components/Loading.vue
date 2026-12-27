@@ -1,5 +1,9 @@
+<script setup lang="ts">
+import { t } from "@/lib/i18n";
+</script>
+
 <template>
-  <div class="loading" role="status" aria-live="polite"><span class="sr-only">Loading</span><span class="bar" /></div>
+  <div class="loading" role="status" aria-live="polite"><span class="sr-only">{{ t("app.loading") }}</span><span class="bar" /></div>
 </template>
 
 <style scoped>

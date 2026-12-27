@@ -1,20 +1,21 @@
 <script setup lang="ts">
+import { t } from "@/lib/i18n";
 import { CVDS, CVD_LABELS, THEMES, cvd, theme } from "@/lib/theme";
 </script>
 
 <template>
   <footer class="app-footer">
     <div class="inner">
-      <span>Hagane</span>
+      <span>{{ t("app.name") }}</span>
       <span class="spacer" />
       <label class="pick">
-        <span class="sr-only">Theme</span>
+        <span class="sr-only">{{ t("app.theme") }}</span>
         <select v-model="theme" class="select">
-          <option v-for="t in THEMES" :key="t" :value="t">{{ t === "auto" ? "Auto theme" : t === "light" ? "Light" : "Dark" }}</option>
+          <option v-for="th in THEMES" :key="th" :value="th">{{ t(`app.theme.${th}`) }}</option>
         </select>
       </label>
       <label class="pick">
-        <span class="sr-only">Colour vision</span>
+        <span class="sr-only">{{ t("app.cvd") }}</span>
         <select v-model="cvd" class="select">
           <option v-for="c in CVDS" :key="c" :value="c">{{ CVD_LABELS[c] }}</option>
         </select>

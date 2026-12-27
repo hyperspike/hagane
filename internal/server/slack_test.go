@@ -135,7 +135,7 @@ func TestSlackApp(t *testing.T) {
 		}
 		return m.Text
 	}
-	if s := command("U1", "acme/widgets#" + strconv.FormatInt(priv.JSON201.Number, 10)); !strings.Contains(s, "/hagane login") {
+	if s := command("U1", "acme/widgets#"+strconv.FormatInt(priv.JSON201.Number, 10)); !strings.Contains(s, "/hagane login") {
 		t.Errorf("not linked: %q", s)
 	}
 	login := command("U1", "login")

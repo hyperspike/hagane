@@ -204,8 +204,8 @@ type NewRepo struct {
 // reads from its secret store (SecretRef) as Username.
 type MirrorRemote struct {
 	URL, Username, SecretRef string
-	KnownHosts                []string
-	Prune                     bool
+	KnownHosts               []string
+	Prune                    bool
 }
 
 // Ref is a branch and its commit.

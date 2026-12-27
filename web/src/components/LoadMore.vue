@@ -1,11 +1,13 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ loading: boolean; label?: string }>(), { label: "Show more" });
+import { t } from "@/lib/i18n";
+
+withDefaults(defineProps<{ loading: boolean; label?: string }>(), { label: () => t("app.more") });
 defineEmits<{ more: [] }>();
 </script>
 
 <template>
   <div class="load-more">
-    <button type="button" class="btn" :disabled="loading" @click="$emit('more')">{{ loading ? "Loading…" : label }}</button>
+    <button type="button" class="btn" :disabled="loading" @click="$emit('more')">{{ loading ? t("app.loading.more") : label }}</button>
   </div>
 </template>
 

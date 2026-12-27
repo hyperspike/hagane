@@ -270,3 +270,21 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Browser login (OAuth device flow).
   - Commands for projects, chat and the wiki.
   - `codeboard-shim` stays for Codeboard's own installs.
+
+## As built (D14, translations' plumbing)
+
+- **One catalogue**, `internal/i18n/messages/en.json`: flat keys, `{name}` placeholders, and plurals split by ` | ` and picked by `count`, as vue-i18n does.
+  - Go embeds it (`i18n.T(locale, key, args)`).
+  - The SPA imports the same file (`web/src/lib/i18n.ts`, `t(key, args)`). Its keys are a TypeScript type, so vue-tsc refuses a key that isn't there.
+- **No vue-i18n**, a change from the plan. Its message compiler and its dependencies bring little to a 60-line formatter that has to agree with Go's anyway, and a new runtime would need checking against the SPA's CSP.
+- **The pseudo-locale `en-XA`** is accented, 40% longer and bracketed, in both formatters. In the SPA, `?locale=en-XA` turns it on and `?locale=default` turns it off; it is kept in localStorage. Otherwise the browser's languages pick a locale, and English is the only one there is.
+- **Converted.**
+  - Every email: notifications, chat and security notices. `TestMailPseudo` writes each kind in the pseudo-locale and finds no English outside the catalogue and the values put in.
+  - The SPA's shell: header, footer, user menu, the loading and error states, and the colour-vision names.
+  - `i18n.test.ts` keeps a list of converted templates that may have no text of their own. A component joins the list once it is converted.
+  - `TestKeysUsed` fails on a key nothing uses, and on a key the Go code names that the catalogue lacks.
+- **Left out.**
+  - The rest of the SPA's text. It moves into the catalogue page by page, before a second language.
+  - A stored locale for mail. There is nothing else to choose yet, so no migration (00262 unused). The first language adds `email_preferences.locale` and has `hagane_email_take` return it.
+  - CLDR plural rules for languages English's two forms don't fit.
+  - The pseudo-locale hasn't been looked at in a browser.

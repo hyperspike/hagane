@@ -31,16 +31,17 @@ import (
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/geoip"
-	"github.com/hyperspike/hagane/internal/licence"
+	"github.com/hyperspike/hagane/internal/i18n"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/jira"
+	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
-	"github.com/hyperspike/hagane/internal/slack"
 	"github.com/hyperspike/hagane/internal/signals"
+	"github.com/hyperspike/hagane/internal/slack"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
@@ -106,9 +107,12 @@ type Server struct {
 	imports  ImportOptions
 	slack    slack.App
 	jira     jira.Client
-	jiraTok  jiraTokens
-	registry *registry
-	lic      licenceCache
+	// mailLocale is the language mail is written in (D14): i18n.Default
+	// until there are others to choose from.
+	mailLocale string
+	jiraTok    jiraTokens
+	registry   *registry
+	lic        licenceCache
 
 	// limiter is the rate limits (RateLimit); nil for none.
 	limiter *ratelimit.Limiter
@@ -223,7 +227,7 @@ type Options struct {
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
-		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import, slack: opts.Slack, jira: opts.Jira,
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import, slack: opts.Slack, jira: opts.Jira, mailLocale: i18n.Default,
 		planWake: make(chan struct{}, graphPlanningWorkers)}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota

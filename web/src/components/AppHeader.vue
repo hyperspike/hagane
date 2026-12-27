@@ -10,6 +10,7 @@ import { queryParam } from "@/lib/graphref";
 import { refreshUnread, unread } from "@/lib/notifications";
 import { searchLink, type SearchType } from "@/lib/links";
 import { session } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -58,27 +59,27 @@ onBeforeUnmount(() => window.removeEventListener("keydown", slash));
 
 <template>
   <header class="app-header">
-    <nav class="inner" aria-label="Main">
-      <RouterLink to="/" class="brand" aria-label="Hagane home">
+    <nav class="inner" :aria-label="t('app.nav')">
+      <RouterLink to="/" class="brand" :aria-label="t('app.home')">
         <img src="/favicon.svg" alt="" width="26" height="26" />
-        <span class="name">Hagane</span>
+        <span class="name">{{ t("app.name") }}</span>
       </RouterLink>
       <span class="spacer" />
       <form class="search" role="search" @submit.prevent="search">
-        <label for="header-q" class="sr-only">Search Hagane</label>
+        <label for="header-q" class="sr-only">{{ t("app.search.label") }}</label>
         <Icon name="search" class="glass" />
-        <input id="header-q" ref="box" v-model="text" class="input" type="search" placeholder="Search" autocomplete="off" maxlength="256" aria-keyshortcuts="/" />
+        <input id="header-q" ref="box" v-model="text" class="input" type="search" :placeholder="t('app.search')" autocomplete="off" maxlength="256" aria-keyshortcuts="/" />
       </form>
-      <RouterLink :to="searchLink('')" class="search-link" aria-label="Search"><Icon name="search" /></RouterLink>
-      <RouterLink v-if="session.user" :to="{ name: 'chat' }" class="waiting" aria-label="Chat"><Icon name="comment-discussion" /></RouterLink>
-      <RouterLink v-if="session.user" :to="{ name: 'inbox' }" class="waiting" :aria-label="unread.count ? `Notifications: ${unread.count}${unread.more ? '+' : ''} unread` : 'Notifications'">
+      <RouterLink :to="searchLink('')" class="search-link" :aria-label="t('app.search')"><Icon name="search" /></RouterLink>
+      <RouterLink v-if="session.user" :to="{ name: 'chat' }" class="waiting" :aria-label="t('app.chat')"><Icon name="comment-discussion" /></RouterLink>
+      <RouterLink v-if="session.user" :to="{ name: 'inbox' }" class="waiting" :aria-label="unread.count ? t('app.notifications.unread', { count: `${unread.count}${unread.more ? '+' : ''}` }) : t('app.notifications')">
         <Icon name="bell" /><span v-if="unread.count" class="count">{{ unread.count }}{{ unread.more ? "+" : "" }}</span>
       </RouterLink>
       <RouterLink
         v-if="session.user?.kind === 'user' && pending.count"
         :to="{ name: 'approvals' }"
         class="waiting"
-        :aria-label="`${pending.count}${pending.more ? '+' : ''} agent request${pending.count === 1 ? '' : 's'} waiting for you`"
+        :aria-label="t('app.approvals.waiting', { count: pending.more ? `${pending.count}+` : pending.count })"
       >
         <Icon name="inbox" /><span class="count">{{ pending.count }}{{ pending.more ? "+" : "" }}</span>
       </RouterLink>

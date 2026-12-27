@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/i18n"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -179,23 +180,19 @@ func (s *Server) chatEmails(ctx context.Context, qs *db.Queries) error {
 	return ctx.Err()
 }
 
-var chatEmailWhy = map[string]string{
-	"mention":      "you were mentioned",
-	"team_mention": "a team of yours was mentioned",
-	"direct":       "you're in this conversation",
-	"channel":      "the channel was paged with @channel",
-}
-
 // chatEmailMessage is one message for rows, one person's of one channel or
 // direct conversation, oldest first. Texts are empty unless they may be
 // sent.
 func (s *Server) chatEmailMessage(rows []db.EmailTakeChatRow) mail.Message {
+	loc := s.mailLocale
 	r := rows[0]
 	link := s.baseURL + "/chat/" + r.ConversationID.String()
 	unsubscribe := s.baseURL + "/unsubscribe/" + r.Token.String()
-	where, subject := "a direct conversation", "Direct message"
+	where, subject := i18n.T(loc, "email.chat.direct.where", nil), i18n.T(loc, "email.chat.direct", nil)
+	here := i18n.T(loc, "email.chat.direct.link", nil)
 	if r.Kind == "channel" {
-		where = "#" + r.Name + " in " + r.Owner
+		args := i18n.Args{"name": r.Name, "org": r.Owner}
+		where, here = i18n.T(loc, "email.chat.channel.where", args), i18n.T(loc, "email.chat.channel.link", args)
 		subject = fmt.Sprintf("[%s] #%s", r.Owner, r.Name)
 	}
 	var b strings.Builder
@@ -206,23 +203,22 @@ func (s *Server) chatEmailMessage(rows []db.EmailTakeChatRow) mail.Message {
 		}
 		who := x.Actor
 		if who == "" {
-			who = "Someone"
+			who = i18n.T(loc, "email.someone", nil)
 		}
-		did := who + " wrote"
+		did := i18n.T(loc, "email.chat.wrote", i18n.Args{"who": who})
 		if x.Reason == "mention" {
-			did = who + " mentioned you"
+			did = i18n.T(loc, "email.chat.mentioned", i18n.Args{"who": who})
 		}
 		if x.Body != "" {
-			fmt.Fprintf(&b, "%s:\n\n%s\n\n", did, clip(strings.TrimSpace(x.Body), maxEmailText))
+			fmt.Fprintf(&b, "%s\n\n%s\n\n", i18n.T(loc, "email.said", i18n.Args{"did": did}), clip(strings.TrimSpace(x.Body), maxEmailText))
 			last = ""
 		} else if did != last {
-			fmt.Fprintf(&b, "%s in %s.\n", did, where)
+			fmt.Fprintf(&b, "%s\n", i18n.T(loc, "email.chat.done", i18n.Args{"did": did, "where": where}))
 			last = did
 		}
 	}
-	fmt.Fprintf(&b, "\n%s:\n%s\n", strings.ToUpper(where[:1])+where[1:], link)
-	fmt.Fprintf(&b, "\n-- \nYou get this because %s.\nMute this conversation: %s\nChoose what is mailed: %s/settings/notifications\n",
-		chatEmailWhy[why], unsubscribe, s.baseURL)
+	fmt.Fprintf(&b, "\n%s\n%s\n", here, link)
+	b.WriteString(s.emailFooter(loc, why, unsubscribe))
 
 	host := "hagane.invalid"
 	if u, err := url.Parse(s.baseURL); err == nil && u.Hostname() != "" {

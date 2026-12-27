@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { myEnterprise } from "@/lib/enterprise";
 import { session, signOut } from "@/lib/session";
+import { t } from "@/lib/i18n";
 import Avatar from "./Avatar.vue";
 import Icon from "./Icon.vue";
 
@@ -41,26 +42,26 @@ async function out() {
 
 <template>
   <div v-if="session.user" ref="root" class="user-menu">
-    <button type="button" class="trigger" :aria-expanded="open" aria-haspopup="true" :aria-label="`Account: ${session.user.login}`" @click="open = !open">
+    <button type="button" class="trigger" :aria-expanded="open" aria-haspopup="true" :aria-label="t('menu.account', { login: session.user.login })" @click="open = !open">
       <Avatar :name="session.user.login" :src="session.user.avatar_url" :size="24" />
       <Icon name="chevron-down" :size="12" />
     </button>
     <div v-if="open" class="menu" role="menu">
       <div class="who">
-        Signed in as <span class="strong">{{ session.user.login }}</span>
+        {{ t("menu.signed-in-as") }} <span class="strong">{{ session.user.login }}</span>
         <div v-if="session.user.display_name" class="muted ellipsis">{{ session.user.display_name }}</div>
       </div>
-      <RouterLink :to="`/${session.user.login}`" role="menuitem" class="item">Your profile</RouterLink>
-      <RouterLink :to="{ name: 'stars' }" role="menuitem" class="item">Your stars</RouterLink>
-      <RouterLink :to="{ name: 'approvals' }" role="menuitem" class="item">Approvals</RouterLink>
-      <RouterLink :to="{ name: 'user-settings' }" role="menuitem" class="item">Settings</RouterLink>
-      <RouterLink v-if="myEnterprise" :to="{ name: 'enterprise', params: { enterprise: myEnterprise } }" role="menuitem" class="item">Enterprise settings</RouterLink>
+      <RouterLink :to="`/${session.user.login}`" role="menuitem" class="item">{{ t("menu.profile") }}</RouterLink>
+      <RouterLink :to="{ name: 'stars' }" role="menuitem" class="item">{{ t("menu.stars") }}</RouterLink>
+      <RouterLink :to="{ name: 'approvals' }" role="menuitem" class="item">{{ t("menu.approvals") }}</RouterLink>
+      <RouterLink :to="{ name: 'user-settings' }" role="menuitem" class="item">{{ t("menu.settings") }}</RouterLink>
+      <RouterLink v-if="myEnterprise" :to="{ name: 'enterprise', params: { enterprise: myEnterprise } }" role="menuitem" class="item">{{ t("menu.enterprise") }}</RouterLink>
       <button type="button" role="menuitem" class="item" :disabled="signingOut" @click="out">
-        {{ signingOut ? "Signing out…" : "Sign out" }}
+        {{ signingOut ? t("menu.signing-out") : t("menu.sign-out") }}
       </button>
     </div>
   </div>
-  <RouterLink v-else-if="session.user === null && route.name !== 'login'" :to="loginLink" class="btn btn-small">Sign in</RouterLink>
+  <RouterLink v-else-if="session.user === null && route.name !== 'login'" :to="loginLink" class="btn btn-small">{{ t("app.sign-in") }}</RouterLink>
 </template>
 
 <style scoped>
