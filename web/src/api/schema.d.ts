@@ -11317,6 +11317,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/wiki": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the repository's wiki settings
+         * @description Whether it has a wiki, and whether anyone has written to it yet. A
+         *     wiki is a git repo of Markdown files, cloned at the repo's URL with
+         *     .wiki.git in place of .git; pages are made on the first edit.
+         */
+        get: operations["getWiki"];
+        /**
+         * Turn the repository's wiki on or off
+         * @description Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+         */
+        put: operations["updateWiki"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/wiki/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the wiki's pages
+         * @description Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+         */
+        get: operations["listWikiPages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/wiki/page": {
+        parameters: {
+            query: {
+                /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+                name: components["parameters"]["WikiPageParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a wiki page
+         * @description Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+         */
+        get: operations["getWikiPage"];
+        /**
+         * Write a wiki page
+         * @description One commit to the wiki's main branch, by you, making the page or
+         *     changing it; the first makes the wiki. With expected_commit_id, 409 if
+         *     the wiki has moved since.
+         */
+        put: operations["saveWikiPage"];
+        post?: never;
+        /**
+         * Delete a wiki page
+         * @description One commit removing its file; its history stays in the wiki's git history.
+         */
+        delete: operations["deleteWikiPage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/wiki/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a wiki file's bytes
+         * @description A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+         */
+        get: operations["getWikiRaw"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/wiki/history": {
+        parameters: {
+            query: {
+                /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+                name: components["parameters"]["WikiPageParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a wiki page's versions
+         * @description The wiki's commits that changed the page, newest first.
+         */
+        get: operations["listWikiPageHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/rendered": {
         parameters: {
             query?: never;
@@ -15447,6 +15592,42 @@ export interface components {
             commits: number;
             /** @description Their commits in each of the 53 weeks, as weeks has them. */
             weeks: number[];
+        };
+        Wiki: {
+            enabled: boolean;
+            /** @description Somebody has written to it. */
+            exists: boolean;
+        };
+        SetWiki: {
+            enabled: boolean;
+        };
+        WikiPageRef: {
+            /** @description The page's name: its file's path without .md, such as Home or guides/Setup. */
+            name: string;
+            /** @description The name's last part, dashes as spaces. */
+            title: string;
+            /** @description Its file in the wiki's repo. */
+            path: string;
+        };
+        WikiPageList: {
+            items: components["schemas"]["WikiPageRef"][];
+            /** @description There are more than 1000. */
+            truncated: boolean;
+        };
+        WikiPage: components["schemas"]["WikiPageRef"] & {
+            /** @description Markdown. */
+            body: string;
+            /** @description The body as sanitized HTML: insert it only through a sanitizer again. */
+            html: string;
+            /** @description The wiki's commit it was read at. */
+            commit_id: string;
+        };
+        SaveWikiPage: {
+            body: string;
+            /** @description The commit's message; "Update <name>" or "Create <name>" by default. */
+            message?: string;
+            /** @description The wiki's commit the edit started from. */
+            expected_commit_id?: string;
         };
         PinnedIssueList: {
             /** @description In their order on the list. */
@@ -21915,6 +22096,8 @@ export interface components {
         SecurityRuleFilterParam: string;
         /** @description Only those about this login. */
         SecurityActorParam: string;
+        /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+        WikiPageParam: string;
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         CursorParam: string;
         LimitParam: number;
@@ -40733,6 +40916,246 @@ export interface operations {
                     "application/json": components["schemas"]["ContributorStats"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getWiki: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wiki. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wiki"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateWiki: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWiki"];
+            };
+        };
+        responses: {
+            /** @description The wiki. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wiki"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listWikiPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiPageList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getWikiPage: {
+        parameters: {
+            query: {
+                /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+                name: components["parameters"]["WikiPageParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    saveWikiPage: {
+        parameters: {
+            query: {
+                /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+                name: components["parameters"]["WikiPageParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWikiPage"];
+            };
+        };
+        responses: {
+            /** @description The page as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteWikiPage: {
+        parameters: {
+            query: {
+                /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+                name: components["parameters"]["WikiPageParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getWikiRaw: {
+        parameters: {
+            query: {
+                /** @description A branch or tag name, a full ref name or a full commit id; empty is the default branch. */
+                ref?: components["parameters"]["RefParam"];
+                /** @description A file, relative to the root, without leading or trailing `/`. */
+                path: components["parameters"]["FilePathParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file's bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listWikiPageHistory: {
+        parameters: {
+            query: {
+                /** @description The page's name: its file's path in the wiki without .md, such as Home or guides/Setup. */
+                name: components["parameters"]["WikiPageParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of commits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

@@ -38,6 +38,10 @@ tags:
     description: |
       The caller, and what the sign-in page needs before anyone is signed
       in. Sign-in itself (OIDC, at /login) and SCIM are outside this API.
+  - name: wiki
+    description: |
+      A repository's wiki: a git repo of Markdown pages beside it, read and
+      written by those who read and push to the repository.
   - name: code
     description: |
       Code pages: a directory, a file, a commit, a comparison and blame,
@@ -1021,6 +1025,16 @@ paths:
     $ref: paths/code-blob.yaml
   /repos/{owner}/{repo}/stats/contributors:
     $ref: paths/repo-stats-contributors.yaml
+  /repos/{owner}/{repo}/wiki:
+    $ref: paths/repo-wiki.yaml
+  /repos/{owner}/{repo}/wiki/pages:
+    $ref: paths/repo-wiki-pages.yaml
+  /repos/{owner}/{repo}/wiki/page:
+    $ref: paths/repo-wiki-page.yaml
+  /repos/{owner}/{repo}/wiki/raw:
+    $ref: paths/repo-wiki-raw.yaml
+  /repos/{owner}/{repo}/wiki/history:
+    $ref: paths/repo-wiki-history.yaml
   /repos/{owner}/{repo}/rendered:
     $ref: paths/code-rendered.yaml
   /repos/{owner}/{repo}/archive:
@@ -1409,6 +1423,12 @@ components:
       in: query
       description: Only those about this login.
       schema: {type: string, maxLength: 100}
+    WikiPageParam:
+      name: name
+      in: query
+      required: true
+      description: 'The page''s name: its file''s path in the wiki without .md, such as Home or guides/Setup.'
+      schema: {type: string, minLength: 1, maxLength: 255}
     CursorParam:
       name: cursor
       in: query
@@ -2262,6 +2282,18 @@ components:
       $ref: components/everyday.yaml#/WeekCount
     ContributorAuthor:
       $ref: components/everyday.yaml#/ContributorAuthor
+    Wiki:
+      $ref: components/everyday.yaml#/Wiki
+    SetWiki:
+      $ref: components/everyday.yaml#/SetWiki
+    WikiPageRef:
+      $ref: components/everyday.yaml#/WikiPageRef
+    WikiPageList:
+      $ref: components/everyday.yaml#/WikiPageList
+    WikiPage:
+      $ref: components/everyday.yaml#/WikiPage
+    SaveWikiPage:
+      $ref: components/everyday.yaml#/SaveWikiPage
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

@@ -32,6 +32,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/hyperspike/hagane/internal/rules"
@@ -125,11 +126,28 @@ func (p *Provider) Register(s *grpc.Server) { authzv1.RegisterAuthzProviderServi
 
 const heads = "refs/heads/"
 
+// WikiBranch is a wiki's one branch.
+const WikiBranch = "main"
+
 // Check decides one operation.
 func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
 	if p.opt.Refusing != nil && req.GetOp() != authzv1.Op_OP_READ {
 		if why, refused := p.opt.Refusing(); refused {
 			return p.deny(why), nil
+		}
+	}
+	// A repo's wiki (00253) is decided as the repo is, but for its rules:
+	// no ruleset or agent branch is the wiki's, and its branch is main.
+	wiki := false
+	if id := req.GetRepositoryId(); id != 0 && req.GetOp() != authzv1.Op_OP_IMPORT {
+		parent, err := p.q.WikiParent(ctx, id)
+		if err != nil {
+			slog.Error("authz: a wiki", "err", err)
+			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		}
+		if parent != 0 {
+			req = proto.CloneOf(req)
+			req.RepositoryId, wiki = parent, true
 		}
 	}
 	who := req.GetPrincipalId()
@@ -183,7 +201,7 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 	// Hagane has checked them. Over git, an agent (with a task's git
 	// token, 00155) writes only under its own, and nobody else writes a
 	// task's.
-	if op, ok := p.ruleOp(req.GetOp()); ok && !viaHagane && req.GetRef() != "" {
+	if op, ok := p.ruleOp(req.GetOp()); ok && !viaHagane && !wiki && req.GetRef() != "" {
 		why := ""
 		if from.Kind == "agent" {
 			login, err := p.q.GitdbAgentLogin(ctx, who)
@@ -213,11 +231,14 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 			Ttl: durationpb.New(p.opt.TTL)}, nil
 	}
 	row := db.GitdbCheckRow{Known: from.Known, Kind: from.Kind, DefaultBranch: from.DefaultBranch, RepoFound: from.RepoFound, Perms: from.Perms}
+	if wiki {
+		row.DefaultBranch = WikiBranch
+	}
 	allow, reason := Decide(req.GetOp(), req.GetRef(), row)
 	if !allow && from.IpRefused {
 		reason = ipRefused(ip)
 	}
-	if allow {
+	if allow && !wiki {
 		allow, reason, err = p.rules(ctx, who, req, row)
 		if err != nil {
 			slog.Error("authz: rulesets", "err", err)

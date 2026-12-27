@@ -38,6 +38,10 @@ tags:
     description: |
       The caller, and what the sign-in page needs before anyone is signed
       in. Sign-in itself (OIDC, at /login) and SCIM are outside this API.
+  - name: wiki
+    description: |
+      A repository's wiki: a git repo of Markdown pages beside it, read and
+      written by those who read and push to the repository.
   - name: code
     description: |
       Code pages: a directory, a file, a commit, a comparison and blame,
@@ -19846,6 +19850,231 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/wiki:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getWiki
+      summary: Get the repository's wiki settings
+      description: |
+        Whether it has a wiki, and whether anyone has written to it yet. A
+        wiki is a git repo of Markdown files, cloned at the repo's URL with
+        .wiki.git in place of .git; pages are made on the first edit.
+      tags:
+        - wiki
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The wiki.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wiki'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateWiki
+      summary: Turn the repository's wiki on or off
+      description: Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+      tags:
+        - wiki
+      x-permission: repo.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.wiki.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetWiki'
+      responses:
+        '200':
+          description: The wiki.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wiki'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/wiki/pages:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listWikiPages
+      summary: List the wiki's pages
+      description: Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+      tags:
+        - wiki
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The pages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiPageList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/wiki/page:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WikiPageParam'
+    get:
+      operationId: getWikiPage
+      summary: Read a wiki page
+      description: Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+      tags:
+        - wiki
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: saveWikiPage
+      summary: Write a wiki page
+      description: |
+        One commit to the wiki's main branch, by you, making the page or
+        changing it; the first makes the wiki. With expected_commit_id, 409 if
+        the wiki has moved since.
+      tags:
+        - wiki
+      x-permission: repo.branches.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: wiki.page.saved
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveWikiPage'
+      responses:
+        '200':
+          description: The page as saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteWikiPage
+      summary: Delete a wiki page
+      description: One commit removing its file; its history stays in the wiki's git history.
+      tags:
+        - wiki
+      x-permission: repo.branches.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: wiki.page.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/wiki/raw:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getWikiRaw
+      summary: Get a wiki file's bytes
+      description: A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+      tags:
+        - wiki
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/RefParam'
+        - $ref: '#/components/parameters/FilePathParam'
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/wiki/history:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/WikiPageParam'
+      - $ref: '#/components/parameters/CursorParam'
+      - $ref: '#/components/parameters/LimitParam'
+    get:
+      operationId: listWikiPageHistory
+      summary: List a wiki page's versions
+      description: The wiki's commits that changed the page, newest first.
+      tags:
+        - wiki
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: A page of commits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/rendered:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -23732,6 +23961,15 @@ components:
       schema:
         type: string
         maxLength: 100
+    WikiPageParam:
+      name: name
+      in: query
+      required: true
+      description: 'The page''s name: its file''s path in the wiki without .md, such as Home or guides/Setup.'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
     CursorParam:
       name: cursor
       in: query
@@ -29181,6 +29419,86 @@ components:
           items:
             type: integer
             format: int64
+    Wiki:
+      type: object
+      required:
+        - enabled
+        - exists
+      properties:
+        enabled:
+          type: boolean
+        exists:
+          type: boolean
+          description: Somebody has written to it.
+    SetWiki:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+    WikiPageRef:
+      type: object
+      required:
+        - name
+        - title
+        - path
+      properties:
+        name:
+          type: string
+          description: 'The page''s name: its file''s path without .md, such as Home or guides/Setup.'
+        title:
+          type: string
+          description: The name's last part, dashes as spaces.
+        path:
+          type: string
+          description: Its file in the wiki's repo.
+    WikiPageList:
+      type: object
+      required:
+        - items
+        - truncated
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiPageRef'
+        truncated:
+          type: boolean
+          description: There are more than 1000.
+    WikiPage:
+      allOf:
+        - $ref: '#/components/schemas/WikiPageRef'
+        - type: object
+          required:
+            - body
+            - html
+            - commit_id
+          properties:
+            body:
+              type: string
+              description: Markdown.
+            html:
+              type: string
+              description: 'The body as sanitized HTML: insert it only through a sanitizer again.'
+            commit_id:
+              type: string
+              description: The wiki's commit it was read at.
+    SaveWikiPage:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          maxLength: 524288
+        message:
+          type: string
+          maxLength: 1000
+          description: The commit's message; "Update <name>" or "Create <name>" by default.
+        expected_commit_id:
+          type: string
+          description: The wiki's commit the edit started from.
     PinnedIssueList:
       type: object
       required:

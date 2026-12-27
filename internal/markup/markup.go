@@ -39,6 +39,9 @@ type Base struct {
 	// Attachments, when set, is where a comment's /attachments/{id} is, such
 	// as /api/ui/repos/acme/widgets/attachments/.
 	Attachments string
+	// Pages, when set, is a wiki's page path, such as /acme/widgets/wiki/:
+	// relative links go to its pages, by file name without .md.
+	Pages string
 	// Links are links to put on stretches of the source's plain text, in
 	// order and not overlapping: what a comment refers to and mentions.
 	Links []Link
@@ -142,6 +145,19 @@ func (r rewriter) link(dest string, image bool) string {
 	p = strings.TrimPrefix(path.Clean(p), "/")
 	if image {
 		return r.b.Raw + "?" + url.Values{"ref": {r.b.Ref}, "path": {p}}.Encode()
+	}
+	if r.b.Pages != "" {
+		out := r.b.Pages
+		for i, seg := range strings.Split(strings.TrimSuffix(p, ".md"), "/") {
+			if i > 0 {
+				out += "/"
+			}
+			out += url.PathEscape(seg)
+		}
+		if u.Fragment != "" {
+			out += "#" + IDPrefix + u.Fragment
+		}
+		return out
 	}
 	kind := "blob"
 	if dir || p == "" {

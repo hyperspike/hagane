@@ -1,0 +1,63 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/WikiPageParam'
+get:
+  operationId: getWikiPage
+  summary: Read a wiki page
+  description: Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+  tags: [wiki]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The page.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WikiPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: saveWikiPage
+  summary: Write a wiki page
+  description: |
+    One commit to the wiki's main branch, by you, making the page or
+    changing it; the first makes the wiki. With expected_commit_id, 409 if
+    the wiki has moved since.
+  tags: [wiki]
+  x-permission: repo.branches.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: wiki.page.saved}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SaveWikiPage'}
+  responses:
+    '200':
+      description: The page as saved.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WikiPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteWikiPage
+  summary: Delete a wiki page
+  description: One commit removing its file; its history stays in the wiki's git history.
+  tags: [wiki]
+  x-permission: repo.branches.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: wiki.page.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

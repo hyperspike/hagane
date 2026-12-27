@@ -364,6 +364,9 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 		if err := s.git.RenameRepo(ctx, r.key(), GitdbName(*b.Name), renameRedirect); err != nil {
 			return nil, gitError(err)
 		}
+		if err := s.wikiFollow(ctx, r, GitdbName(*b.Name), true); err != nil {
+			return nil, err
+		}
 	}
 	if b.DefaultBranch != nil && *b.DefaultBranch != r.DefaultBranch {
 		if err := s.git.SetHead(ctx, r.key(), *b.DefaultBranch); err != nil {
@@ -406,6 +409,9 @@ func (s *Server) DeleteRepository(ctx context.Context, _ api.DeleteRepositoryReq
 	if err := s.git.RenameRepo(ctx, r.key(), tombstone(r.ID), 0); err != nil {
 		return nil, gitError(err)
 	}
+	if err := s.wikiFollow(ctx, r, tombstone(r.ID), false); err != nil {
+		return nil, err
+	}
 	return api.DeleteRepository204Response{}, nil
 }
 
@@ -425,6 +431,9 @@ func (s *Server) RestoreRepository(ctx context.Context, _ api.RestoreRepositoryR
 	}
 	if err := s.git.RenameRepo(ctx, r.key(), GitdbName(r.Name), 0); err != nil {
 		return nil, gitError(err)
+	}
+	if err := s.wikiFollow(ctx, r, GitdbName(r.Name), false); err != nil {
+		return nil, err
 	}
 	// Its issues may be named again by the repos whose issues link to
 	// them, and its own planning is written again.
@@ -684,9 +693,9 @@ func notImplemented() error {
 // checkRepoName refuses what gitdb would, beyond the spec's pattern.
 func checkRepoName(n string) error {
 	l := strings.ToLower(n)
-	if strings.Contains(n, "..") || strings.HasSuffix(n, ".") || strings.HasSuffix(l, ".git") {
+	if strings.Contains(n, "..") || strings.HasSuffix(n, ".") || strings.HasSuffix(l, ".git") || strings.HasSuffix(l, ".wiki") {
 		return &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request", Detail: "Invalid repository name.",
-			Errors: []FieldError{{Field: "name", Message: "no \"..\", and not ending in \".\" or \".git\""}}}
+			Errors: []FieldError{{Field: "name", Message: "no \"..\", and not ending in \".\", \".git\" or \".wiki\" (a wiki's)"}}}
 	}
 	return nil
 }

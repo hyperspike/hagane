@@ -1,0 +1,46 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getWiki
+  summary: Get the repository's wiki settings
+  description: |
+    Whether it has a wiki, and whether anyone has written to it yet. A
+    wiki is a git repo of Markdown files, cloned at the repo's URL with
+    .wiki.git in place of .git; pages are made on the first edit.
+  tags: [wiki]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: none
+  responses:
+    '200':
+      description: The wiki.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Wiki'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateWiki
+  summary: Turn the repository's wiki on or off
+  description: Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+  tags: [wiki]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.wiki.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetWiki'}
+  responses:
+    '200':
+      description: The wiki.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Wiki'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

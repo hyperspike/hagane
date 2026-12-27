@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listWikiPages
+  summary: List the wiki's pages
+  description: Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+  tags: [wiki]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The pages.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WikiPageList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

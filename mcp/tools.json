@@ -11495,6 +11495,173 @@
     }
   },
   {
+    "name": "get_wiki",
+    "title": "Get the repository's wiki settings",
+    "description": "Get the repository's wiki settings. Whether it has a wiki, and whether anyone has written to it yet. A\nwiki is a git repo of Markdown files, cloned at the repo's URL with\n.wiki.git in place of .git; pages are made on the first edit.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getWiki",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/wiki"
+    }
+  },
+  {
+    "name": "get_wiki_page",
+    "title": "Read a wiki page",
+    "description": "Read a wiki page. Its Markdown, and the HTML it renders to, which links to the wiki's own pages.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "name": {
+          "in": "query",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getWikiPage",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/wiki/page"
+    }
+  },
+  {
+    "name": "get_wiki_raw",
+    "title": "Get a wiki file's bytes",
+    "description": "Get a wiki file's bytes. A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "path": {
+          "description": "A file, relative to the root, without leading or trailing `/`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^/](.*[^/])?$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch or tag name, a full ref name or a full commit id; empty is the default branch.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "path",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "path": {
+          "in": "query",
+          "name": "path"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getWikiRaw",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/wiki/raw"
+    }
+  },
+  {
     "name": "get_workflow_run",
     "title": "Get a workflow run",
     "description": "Get a workflow run.",
@@ -18920,6 +19087,126 @@
     }
   },
   {
+    "name": "list_wiki_page_history",
+    "title": "List a wiki page's versions",
+    "description": "List a wiki page's versions. The wiki's commits that changed the page, newest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "description": "The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "name": {
+          "in": "query",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listWikiPageHistory",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/wiki/history"
+    }
+  },
+  {
+    "name": "list_wiki_pages",
+    "title": "List the wiki's pages",
+    "description": "List the wiki's pages. Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listWikiPages",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/wiki/pages"
+    }
+  },
+  {
     "name": "list_workflow_runs",
     "title": "List the repo's workflow runs",
     "description": "List the repo's workflow runs. Newest first.",
@@ -21420,6 +21707,84 @@
       "id": "restoreBranch",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/branches/{branch}/restore"
+    }
+  },
+  {
+    "name": "save_wiki_page",
+    "title": "Write a wiki page",
+    "description": "Write a wiki page. One commit to the wiki's main branch, by you, making the page or\nchanging it; the first makes the wiki. With expected_commit_id, 409 if\nthe wiki has moved since.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "maxLength": 524288,
+              "type": "string"
+            },
+            "expected_commit_id": {
+              "description": "The wiki's commit the edit started from.",
+              "type": "string"
+            },
+            "message": {
+              "description": "The commit's message; \"Update \u003cname\u003e\" or \"Create \u003cname\u003e\" by default.",
+              "maxLength": 1000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "description": "The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "name",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "name": {
+          "in": "query",
+          "name": "name"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "saveWikiPage",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/wiki/page"
     }
   },
   {

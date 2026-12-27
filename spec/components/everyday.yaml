@@ -144,3 +144,43 @@ ContributorAuthor:
       type: array
       description: Their commits in each of the 53 weeks, as weeks has them.
       items: {type: integer, format: int64}
+Wiki:
+  type: object
+  required: [enabled, exists]
+  properties:
+    enabled: {type: boolean}
+    exists: {type: boolean, description: Somebody has written to it.}
+SetWiki:
+  type: object
+  required: [enabled]
+  properties:
+    enabled: {type: boolean}
+WikiPageRef:
+  type: object
+  required: [name, title, path]
+  properties:
+    name: {type: string, description: 'The page''s name: its file''s path without .md, such as Home or guides/Setup.'}
+    title: {type: string, description: 'The name''s last part, dashes as spaces.'}
+    path: {type: string, description: Its file in the wiki's repo.}
+WikiPageList:
+  type: object
+  required: [items, truncated]
+  properties:
+    items: {type: array, items: {$ref: '#/WikiPageRef'}}
+    truncated: {type: boolean, description: There are more than 1000.}
+WikiPage:
+  allOf:
+    - $ref: '#/WikiPageRef'
+    - type: object
+      required: [body, html, commit_id]
+      properties:
+        body: {type: string, description: Markdown.}
+        html: {type: string, description: 'The body as sanitized HTML: insert it only through a sanitizer again.'}
+        commit_id: {type: string, description: The wiki's commit it was read at.}
+SaveWikiPage:
+  type: object
+  required: [body]
+  properties:
+    body: {type: string, maxLength: 524288}
+    message: {type: string, maxLength: 1000, description: 'The commit''s message; "Update <name>" or "Create <name>" by default.'}
+    expected_commit_id: {type: string, description: The wiki's commit the edit started from.}

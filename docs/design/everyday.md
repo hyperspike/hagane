@@ -48,7 +48,7 @@ Chosen here, open to change:
 |---|---|---|
 | D4 | Pinned issues, saved replies, edit history, bulk edit | 00247–00248 |
 | D5 | Org labels, issue transfer | 00249–00250 |
-| D6 | Follows, release notifications, download counts | 00251–00252 |
+| D6 | Follows, release notifications, download counts | 00251 |
 | D7 | Notebooks, contributor and commit graphs | 00252 |
 | D8 | Wiki | 00253–00254 |
 | D9 | Pull and push mirrors | 00255–00256 |
@@ -129,3 +129,26 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - At each request, addresses are matched to people by `hagane_people_by_email` (00252). It uses only addresses an enabled identity provider vouches for (SCIM, or the last OIDC sign-in) in the caller's enterprise, and an address that two people share matches nobody.
   - Each author's name is the one on their newest commit.
 - **Not yet seen in a browser:** the notebook styling and the bar charts.
+
+## As built (D8, 00253)
+
+- **The repo.** The wiki is `<repo>.wiki` in the repo's gitdb org, with one branch, `main`. It is made on the first save.
+  - gitdb keeps it even if the request's transaction rolls back, so its id is recorded beside the transaction by `hagane_wiki_created`.
+  - `repos.wiki_enabled` turns it on and off (`getWiki`, `updateWiki`, `repo.settings.write`). Off, it is neither served nor cloned, and its pages are kept.
+  - A repo can't be named `*.wiki` (checked in `checkRepoName`, and a NOT VALID constraint).
+- **Who.** Readers and writers are the repo's.
+  - The API reads with `repo.contents.read` and writes with `repo.branches.write`.
+  - Over git, authz maps the wiki's gitdb id to the repo's (`hagane_wiki_parent`) and decides as for the repo, but with no rulesets or agent-branch rules, and with `main` as its default branch, which can't be deleted or force-pushed.
+  - Over HTTPS, `/{owner}/{repo}.wiki.git` exchanges an API token for one scoped to the wiki's gitdb repo. A job's token doesn't reach a wiki.
+  - The authz answers' TTL (a minute) bounds how long turning a wiki off takes to reach git.
+- **Pages** are `.md` files up to four directories deep, at most 1,000 listed.
+  - A page's name is its path without `.md`, and its title is the last part with dashes as spaces.
+  - `getWikiPage` renders a page with `markup.Base.Pages`, so relative links go to wiki pages. Images load through `getWikiRaw`.
+  - `saveWikiPage` makes one commit, with `expected_commit_id` checked against the wiki's tip. `deleteWikiPage` removes the file, and `listWikiPageHistory` lists the commits that touched it.
+- **Lifecycle.** The wiki follows its repo's rename (with the redirect), soft delete (to the tombstone name), restore, and transfer (offered and taken at once, after the repo's).
+- **Left out.**
+  - Pushes to a wiki make no events or activity (the push consumer ignores repos it doesn't know).
+  - There are no `[[Wiki links]]`.
+  - Importers don't carry wikis yet.
+  - Forks get no wiki.
+  - A repo's deploy keys reach its wiki too.

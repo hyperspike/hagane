@@ -13,7 +13,7 @@ import (
 )
 
 const myStarredRepos = `-- name: MyStarredRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user, s.at AS starred_at
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user, s.at AS starred_at
 FROM repo_stars s JOIN repos r ON r.id = s.repo_id JOIN orgs o ON o.id = r.org_id
 WHERE s.principal_id = hagane_current_principal() AND r.deleted_at IS NULL
   AND ($1::timestamptz IS NULL OR (s.at, s.repo_id) < ($1::timestamptz, $2::uuid))
@@ -52,6 +52,8 @@ type MyStarredReposRow struct {
 	ImportGeneration    *int64
 	IsTemplate          bool
 	RestoreIncompleteAt *time.Time
+	WikiEnabled         bool
+	WikiGitdbID         *int64
 	OwnerLogin          string
 	GitdbOrg            string
 	OwnerUser           *uuid.UUID
@@ -92,6 +94,8 @@ func (q *Queries) MyStarredRepos(ctx context.Context, arg MyStarredReposParams) 
 			&i.ImportGeneration,
 			&i.IsTemplate,
 			&i.RestoreIncompleteAt,
+			&i.WikiEnabled,
+			&i.WikiGitdbID,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,

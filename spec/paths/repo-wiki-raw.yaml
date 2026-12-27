@@ -1,0 +1,23 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getWikiRaw
+  summary: Get a wiki file's bytes
+  description: A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+  tags: [wiki]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/RefParam'
+    - $ref: '../openapi.yaml#/components/parameters/FilePathParam'
+  responses:
+    '200':
+      description: The file's bytes.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

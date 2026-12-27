@@ -5228,31 +5228,31 @@ func (e ListGraphAdvisoriesParamsMinLevel) Valid() bool {
 
 // Defines values for ExportGraphParamsFormat.
 const (
-	Canvas   ExportGraphParamsFormat = "canvas"
-	Cypher   ExportGraphParamsFormat = "cypher"
-	Graphml  ExportGraphParamsFormat = "graphml"
-	Json     ExportGraphParamsFormat = "json"
-	Obsidian ExportGraphParamsFormat = "obsidian"
-	Svg      ExportGraphParamsFormat = "svg"
-	Wiki     ExportGraphParamsFormat = "wiki"
+	ExportGraphParamsFormatCanvas   ExportGraphParamsFormat = "canvas"
+	ExportGraphParamsFormatCypher   ExportGraphParamsFormat = "cypher"
+	ExportGraphParamsFormatGraphml  ExportGraphParamsFormat = "graphml"
+	ExportGraphParamsFormatJson     ExportGraphParamsFormat = "json"
+	ExportGraphParamsFormatObsidian ExportGraphParamsFormat = "obsidian"
+	ExportGraphParamsFormatSvg      ExportGraphParamsFormat = "svg"
+	ExportGraphParamsFormatWiki     ExportGraphParamsFormat = "wiki"
 )
 
 // Valid indicates whether the value is a known member of the ExportGraphParamsFormat enum.
 func (e ExportGraphParamsFormat) Valid() bool {
 	switch e {
-	case Canvas:
+	case ExportGraphParamsFormatCanvas:
 		return true
-	case Cypher:
+	case ExportGraphParamsFormatCypher:
 		return true
-	case Graphml:
+	case ExportGraphParamsFormatGraphml:
 		return true
-	case Json:
+	case ExportGraphParamsFormatJson:
 		return true
-	case Obsidian:
+	case ExportGraphParamsFormatObsidian:
 		return true
-	case Svg:
+	case ExportGraphParamsFormatSvg:
 		return true
-	case Wiki:
+	case ExportGraphParamsFormatWiki:
 		return true
 	default:
 		return false
@@ -14262,6 +14262,17 @@ type SSHKeyList struct {
 	Items []SSHKey `json:"items"`
 }
 
+// SaveWikiPage defines model for SaveWikiPage.
+type SaveWikiPage struct {
+	Body string `json:"body"`
+
+	// ExpectedCommitId The wiki's commit the edit started from.
+	ExpectedCommitId *string `json:"expected_commit_id,omitempty"`
+
+	// Message The commit's message; "Update <name>" or "Create <name>" by default.
+	Message *string `json:"message,omitempty"`
+}
+
 // SavedReply defines model for SavedReply.
 type SavedReply struct {
 	Body      string             `json:"body"`
@@ -14773,6 +14784,11 @@ type SetWagBinding struct {
 	// Repositories Repositories of its org, by name.
 	Repositories *[]string `json:"repositories,omitempty"`
 	Scopes       *[]string `json:"scopes,omitempty"`
+}
+
+// SetWiki defines model for SetWiki.
+type SetWiki struct {
+	Enabled bool `json:"enabled"`
 }
 
 // Sighting defines model for Sighting.
@@ -16298,6 +16314,55 @@ type WeekCount struct {
 	Week openapi_types.Date `json:"week"`
 }
 
+// Wiki defines model for Wiki.
+type Wiki struct {
+	Enabled bool `json:"enabled"`
+
+	// Exists Somebody has written to it.
+	Exists bool `json:"exists"`
+}
+
+// WikiPage defines model for WikiPage.
+type WikiPage struct {
+	// Body Markdown.
+	Body string `json:"body"`
+
+	// CommitId The wiki's commit it was read at.
+	CommitId string `json:"commit_id"`
+
+	// Html The body as sanitized HTML: insert it only through a sanitizer again.
+	Html string `json:"html"`
+
+	// Name The page's name: its file's path without .md, such as Home or guides/Setup.
+	Name string `json:"name"`
+
+	// Path Its file in the wiki's repo.
+	Path string `json:"path"`
+
+	// Title The name's last part, dashes as spaces.
+	Title string `json:"title"`
+}
+
+// WikiPageList defines model for WikiPageList.
+type WikiPageList struct {
+	Items []WikiPageRef `json:"items"`
+
+	// Truncated There are more than 1000.
+	Truncated bool `json:"truncated"`
+}
+
+// WikiPageRef defines model for WikiPageRef.
+type WikiPageRef struct {
+	// Name The page's name: its file's path without .md, such as Home or guides/Setup.
+	Name string `json:"name"`
+
+	// Path Its file in the wiki's repo.
+	Path string `json:"path"`
+
+	// Title The name's last part, dashes as spaces.
+	Title string `json:"title"`
+}
+
 // Workflow A workflow file of the default branch.
 type Workflow struct {
 	// Dispatch Its on.workflow_dispatch, when it has one.
@@ -16849,6 +16914,9 @@ type WagWorkspaceParam = openapi_types.UUID
 
 // WebhookIDParam defines model for WebhookIDParam.
 type WebhookIDParam = openapi_types.UUID
+
+// WikiPageParam defines model for WikiPageParam.
+type WikiPageParam = string
 
 // WorkflowParam defines model for WorkflowParam.
 type WorkflowParam = string
@@ -19006,6 +19074,43 @@ type GetTreeParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// ListWikiPageHistoryParams defines parameters for ListWikiPageHistory.
+type ListWikiPageHistoryParams struct {
+	// Name The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.
+	Name WikiPageParam `form:"name" json:"name"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DeleteWikiPageParams defines parameters for DeleteWikiPage.
+type DeleteWikiPageParams struct {
+	// Name The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.
+	Name WikiPageParam `form:"name" json:"name"`
+}
+
+// GetWikiPageParams defines parameters for GetWikiPage.
+type GetWikiPageParams struct {
+	// Name The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.
+	Name WikiPageParam `form:"name" json:"name"`
+}
+
+// SaveWikiPageParams defines parameters for SaveWikiPage.
+type SaveWikiPageParams struct {
+	// Name The page's name: its file's path in the wiki without .md, such as Home or guides/Setup.
+	Name WikiPageParam `form:"name" json:"name"`
+}
+
+// GetWikiRawParams defines parameters for GetWikiRaw.
+type GetWikiRawParams struct {
+	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
+	Ref *RefParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// Path A file, relative to the root, without leading or trailing `/`.
+	Path FilePathParam `form:"path" json:"path"`
+}
+
 // SearchCodeParams defines parameters for SearchCode.
 type SearchCodeParams struct {
 	// Q Words and qualifiers, as the operation describes: `crash is:open label:bug repo:acme/widgets`.
@@ -19877,6 +19982,12 @@ type ReplaceTopicsJSONRequestBody = Topics
 
 // TransferRepositoryJSONRequestBody defines body for TransferRepository for application/json ContentType.
 type TransferRepositoryJSONRequestBody = CreateTransfer
+
+// UpdateWikiJSONRequestBody defines body for UpdateWiki for application/json ContentType.
+type UpdateWikiJSONRequestBody = SetWiki
+
+// SaveWikiPageJSONRequestBody defines body for SaveWikiPage for application/json ContentType.
+type SaveWikiPageJSONRequestBody = SaveWikiPage
 
 // AnswerDirectInvitationJSONRequestBody defines body for AnswerDirectInvitation for application/json ContentType.
 type AnswerDirectInvitationJSONRequestBody = AnswerDirectInvitation
@@ -27734,6 +27845,90 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
 	GetTree(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWiki Get the repository's wiki settings
+	//
+	// Whether it has a wiki, and whether anyone has written to it yet. A
+	// wiki is a git repo of Markdown files, cloned at the repo's URL with
+	// .wiki.git in place of .git; pages are made on the first edit.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki (the `GetWiki` operationId).
+	GetWiki(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWikiWithBody Turn the repository's wiki on or off
+	//
+	// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+	UpdateWikiWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWiki Turn the repository's wiki on or off
+	//
+	// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+	UpdateWiki(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateWikiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWikiPageHistory List a wiki page's versions
+	//
+	// The wiki's commits that changed the page, newest first.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/history (the `ListWikiPageHistory` operationId).
+	ListWikiPageHistory(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWikiPageHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWikiPage Delete a wiki page
+	//
+	// One commit removing its file; its history stays in the wiki's git history.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/wiki/page (the `DeleteWikiPage` operationId).
+	DeleteWikiPage(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteWikiPageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWikiPage Read a wiki page
+	//
+	// Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/page (the `GetWikiPage` operationId).
+	GetWikiPage(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiPageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveWikiPageWithBody Write a wiki page
+	//
+	// One commit to the wiki's main branch, by you, making the page or
+	// changing it; the first makes the wiki. With expected_commit_id, 409 if
+	// the wiki has moved since.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+	SaveWikiPageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveWikiPage Write a wiki page
+	//
+	// One commit to the wiki's main branch, by you, making the page or
+	// changing it; the first makes the wiki. With expected_commit_id, 409 if
+	// the wiki has moved since.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+	SaveWikiPage(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, body SaveWikiPageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWikiPages List the wiki's pages
+	//
+	// Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/pages (the `ListWikiPages` operationId).
+	ListWikiPages(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWikiRaw Get a wiki file's bytes
+	//
+	// A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/raw (the `GetWikiRaw` operationId).
+	GetWikiRaw(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiRawParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRepositoryById Get a repository by id
 	//
@@ -44674,6 +44869,190 @@ func (c *Client) TransferRepository(ctx context.Context, owner OwnerParam, repo 
 // Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
 func (c *Client) GetTree(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetTreeRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWiki Get the repository's wiki settings
+//
+// Whether it has a wiki, and whether anyone has written to it yet. A
+// wiki is a git repo of Markdown files, cloned at the repo's URL with
+// .wiki.git in place of .git; pages are made on the first edit.
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki (the `GetWiki` operationId).
+func (c *Client) GetWiki(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWikiRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWikiWithBody Turn the repository's wiki on or off
+//
+// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+func (c *Client) UpdateWikiWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWikiRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWiki Turn the repository's wiki on or off
+//
+// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+func (c *Client) UpdateWiki(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateWikiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWikiRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWikiPageHistory List a wiki page's versions
+//
+// The wiki's commits that changed the page, newest first.
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/history (the `ListWikiPageHistory` operationId).
+func (c *Client) ListWikiPageHistory(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWikiPageHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWikiPageHistoryRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWikiPage Delete a wiki page
+//
+// One commit removing its file; its history stays in the wiki's git history.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/wiki/page (the `DeleteWikiPage` operationId).
+func (c *Client) DeleteWikiPage(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteWikiPageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWikiPageRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWikiPage Read a wiki page
+//
+// Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/page (the `GetWikiPage` operationId).
+func (c *Client) GetWikiPage(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiPageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWikiPageRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveWikiPageWithBody Write a wiki page
+//
+// One commit to the wiki's main branch, by you, making the page or
+// changing it; the first makes the wiki. With expected_commit_id, 409 if
+// the wiki has moved since.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+func (c *Client) SaveWikiPageWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveWikiPageRequestWithBody(c.Server, owner, repo, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveWikiPage Write a wiki page
+//
+// One commit to the wiki's main branch, by you, making the page or
+// changing it; the first makes the wiki. With expected_commit_id, 409 if
+// the wiki has moved since.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+func (c *Client) SaveWikiPage(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, body SaveWikiPageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveWikiPageRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWikiPages List the wiki's pages
+//
+// Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/pages (the `ListWikiPages` operationId).
+func (c *Client) ListWikiPages(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWikiPagesRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWikiRaw Get a wiki file's bytes
+//
+// A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/raw (the `GetWikiRaw` operationId).
+func (c *Client) GetWikiRaw(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiRawParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWikiRawRequest(c.Server, owner, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -84521,6 +84900,511 @@ func NewGetTreeRequest(server string, owner OwnerParam, repo RepoParam, params *
 	return req, nil
 }
 
+// NewGetWikiRequest constructs an http.Request for the GetWiki method
+func NewGetWikiRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateWikiRequest calls the generic UpdateWiki builder with application/json body
+func NewUpdateWikiRequest(server string, owner OwnerParam, repo RepoParam, body UpdateWikiJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWikiRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewUpdateWikiRequestWithBody constructs an http.Request for the UpdateWiki method, with any body, and a specified content type
+func NewUpdateWikiRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListWikiPageHistoryRequest constructs an http.Request for the ListWikiPageHistory method
+func NewListWikiPageHistoryRequest(server string, owner OwnerParam, repo RepoParam, params *ListWikiPageHistoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki/history"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteWikiPageRequest constructs an http.Request for the DeleteWikiPage method
+func NewDeleteWikiPageRequest(server string, owner OwnerParam, repo RepoParam, params *DeleteWikiPageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki/page"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWikiPageRequest constructs an http.Request for the GetWikiPage method
+func NewGetWikiPageRequest(server string, owner OwnerParam, repo RepoParam, params *GetWikiPageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki/page"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSaveWikiPageRequest calls the generic SaveWikiPage builder with application/json body
+func NewSaveWikiPageRequest(server string, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, body SaveWikiPageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSaveWikiPageRequestWithBody(server, owner, repo, params, "application/json", bodyReader)
+}
+
+// NewSaveWikiPageRequestWithBody constructs an http.Request for the SaveWikiPage method, with any body, and a specified content type
+func NewSaveWikiPageRequestWithBody(server string, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki/page"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListWikiPagesRequest constructs an http.Request for the ListWikiPages method
+func NewListWikiPagesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki/pages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWikiRawRequest constructs an http.Request for the GetWikiRaw method
+func NewGetWikiRawRequest(server string, owner OwnerParam, repo RepoParam, params *GetWikiRawParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/wiki/raw"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetRepositoryByIdRequest constructs an http.Request for the GetRepositoryById method
 func NewGetRepositoryByIdRequest(server string, repoId RepoIDParam) (*http.Request, error) {
 	var err error
@@ -96600,6 +97484,102 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/tree (the `GetTree` operationId).
 	GetTreeWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetTreeParams, reqEditors ...RequestEditorFn) (*GetTreeResponse, error)
+
+	// GetWikiWithResponse Get the repository's wiki settings
+	//
+	// Whether it has a wiki, and whether anyone has written to it yet. A
+	// wiki is a git repo of Markdown files, cloned at the repo's URL with
+	// .wiki.git in place of .git; pages are made on the first edit.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki (the `GetWiki` operationId).
+	GetWikiWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetWikiResponse, error)
+
+	// UpdateWikiWithBodyWithResponse Turn the repository's wiki on or off
+	//
+	// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+	UpdateWikiWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWikiResponse, error)
+
+	// UpdateWikiWithResponse Turn the repository's wiki on or off
+	//
+	// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+	UpdateWikiWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateWikiJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWikiResponse, error)
+
+	// ListWikiPageHistoryWithResponse List a wiki page's versions
+	//
+	// The wiki's commits that changed the page, newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/history (the `ListWikiPageHistory` operationId).
+	ListWikiPageHistoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWikiPageHistoryParams, reqEditors ...RequestEditorFn) (*ListWikiPageHistoryResponse, error)
+
+	// DeleteWikiPageWithResponse Delete a wiki page
+	//
+	// One commit removing its file; its history stays in the wiki's git history.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/wiki/page (the `DeleteWikiPage` operationId).
+	DeleteWikiPageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteWikiPageParams, reqEditors ...RequestEditorFn) (*DeleteWikiPageResponse, error)
+
+	// GetWikiPageWithResponse Read a wiki page
+	//
+	// Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/page (the `GetWikiPage` operationId).
+	GetWikiPageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiPageParams, reqEditors ...RequestEditorFn) (*GetWikiPageResponse, error)
+
+	// SaveWikiPageWithBodyWithResponse Write a wiki page
+	//
+	// One commit to the wiki's main branch, by you, making the page or
+	// changing it; the first makes the wiki. With expected_commit_id, 409 if
+	// the wiki has moved since.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+	SaveWikiPageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveWikiPageResponse, error)
+
+	// SaveWikiPageWithResponse Write a wiki page
+	//
+	// One commit to the wiki's main branch, by you, making the page or
+	// changing it; the first makes the wiki. With expected_commit_id, 409 if
+	// the wiki has moved since.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+	SaveWikiPageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, body SaveWikiPageJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveWikiPageResponse, error)
+
+	// ListWikiPagesWithResponse List the wiki's pages
+	//
+	// Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/pages (the `ListWikiPages` operationId).
+	ListWikiPagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListWikiPagesResponse, error)
+
+	// GetWikiRawWithResponse Get a wiki file's bytes
+	//
+	// A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/wiki/raw (the `GetWikiRaw` operationId).
+	GetWikiRawWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiRawParams, reqEditors ...RequestEditorFn) (*GetWikiRawResponse, error)
 
 	// GetRepositoryByIdWithResponse Get a repository by id
 	//
@@ -136421,6 +137401,474 @@ func (r GetTreeResponse) ContentType() string {
 	return ""
 }
 
+type GetWikiResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Wiki
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWikiResponse) GetJSON200() *Wiki {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWikiResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWikiResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWikiResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWikiResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWikiResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWikiResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateWikiResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Wiki
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateWikiResponse) GetJSON200() *Wiki {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateWikiResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateWikiResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateWikiResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateWikiResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateWikiResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateWikiResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateWikiResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWikiPageHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommitPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWikiPageHistoryResponse) GetJSON200() *CommitPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListWikiPageHistoryResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWikiPageHistoryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWikiPageHistoryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWikiPageHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWikiPageHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWikiPageHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWikiPageHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWikiPageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteWikiPageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteWikiPageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteWikiPageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWikiPageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWikiPageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWikiPageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWikiPageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWikiPageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WikiPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWikiPageResponse) GetJSON200() *WikiPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetWikiPageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWikiPageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWikiPageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWikiPageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWikiPageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWikiPageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWikiPageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SaveWikiPageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WikiPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SaveWikiPageResponse) GetJSON200() *WikiPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SaveWikiPageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SaveWikiPageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SaveWikiPageResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SaveWikiPageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SaveWikiPageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SaveWikiPageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SaveWikiPageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SaveWikiPageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWikiPagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WikiPageList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWikiPagesResponse) GetJSON200() *WikiPageList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWikiPagesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWikiPagesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWikiPagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWikiPagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWikiPagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWikiPagesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWikiRawResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWikiRawResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWikiRawResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWikiRawResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWikiRawResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWikiRawResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWikiRawResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetRepositoryByIdResponse200Headers the declared response headers of an HTTP 200 response for GetRepositoryById
 type GetRepositoryByIdResponse200Headers struct {
 	ETag *string
@@ -154616,6 +156064,162 @@ func (c *ClientWithResponses) GetTreeWithResponse(ctx context.Context, owner Own
 		return nil, err
 	}
 	return ParseGetTreeResponse(rsp)
+}
+
+// GetWikiWithResponse Get the repository's wiki settings
+//
+// Whether it has a wiki, and whether anyone has written to it yet. A
+// wiki is a git repo of Markdown files, cloned at the repo's URL with
+// .wiki.git in place of .git; pages are made on the first edit.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki (the `GetWiki` operationId).
+func (c *ClientWithResponses) GetWikiWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetWikiResponse, error) {
+	rsp, err := c.GetWiki(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWikiResponse(rsp)
+}
+
+// UpdateWikiWithBodyWithResponse Turn the repository's wiki on or off
+//
+// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+func (c *ClientWithResponses) UpdateWikiWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWikiResponse, error) {
+	rsp, err := c.UpdateWikiWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWikiResponse(rsp)
+}
+
+// UpdateWikiWithResponse Turn the repository's wiki on or off
+//
+// Off, its pages aren't shown, edited, cloned or pushed, and are kept.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki (the `UpdateWiki` operationId).
+func (c *ClientWithResponses) UpdateWikiWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body UpdateWikiJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWikiResponse, error) {
+	rsp, err := c.UpdateWiki(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWikiResponse(rsp)
+}
+
+// ListWikiPageHistoryWithResponse List a wiki page's versions
+//
+// The wiki's commits that changed the page, newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/history (the `ListWikiPageHistory` operationId).
+func (c *ClientWithResponses) ListWikiPageHistoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListWikiPageHistoryParams, reqEditors ...RequestEditorFn) (*ListWikiPageHistoryResponse, error) {
+	rsp, err := c.ListWikiPageHistory(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWikiPageHistoryResponse(rsp)
+}
+
+// DeleteWikiPageWithResponse Delete a wiki page
+//
+// One commit removing its file; its history stays in the wiki's git history.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/wiki/page (the `DeleteWikiPage` operationId).
+func (c *ClientWithResponses) DeleteWikiPageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *DeleteWikiPageParams, reqEditors ...RequestEditorFn) (*DeleteWikiPageResponse, error) {
+	rsp, err := c.DeleteWikiPage(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWikiPageResponse(rsp)
+}
+
+// GetWikiPageWithResponse Read a wiki page
+//
+// Its Markdown, and the HTML it renders to, which links to the wiki's own pages.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/page (the `GetWikiPage` operationId).
+func (c *ClientWithResponses) GetWikiPageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiPageParams, reqEditors ...RequestEditorFn) (*GetWikiPageResponse, error) {
+	rsp, err := c.GetWikiPage(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWikiPageResponse(rsp)
+}
+
+// SaveWikiPageWithBodyWithResponse Write a wiki page
+//
+// One commit to the wiki's main branch, by you, making the page or
+// changing it; the first makes the wiki. With expected_commit_id, 409 if
+// the wiki has moved since.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+func (c *ClientWithResponses) SaveWikiPageWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveWikiPageResponse, error) {
+	rsp, err := c.SaveWikiPageWithBody(ctx, owner, repo, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveWikiPageResponse(rsp)
+}
+
+// SaveWikiPageWithResponse Write a wiki page
+//
+// One commit to the wiki's main branch, by you, making the page or
+// changing it; the first makes the wiki. With expected_commit_id, 409 if
+// the wiki has moved since.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/wiki/page (the `SaveWikiPage` operationId).
+func (c *ClientWithResponses) SaveWikiPageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *SaveWikiPageParams, body SaveWikiPageJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveWikiPageResponse, error) {
+	rsp, err := c.SaveWikiPage(ctx, owner, repo, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveWikiPageResponse(rsp)
+}
+
+// ListWikiPagesWithResponse List the wiki's pages
+//
+// Every Markdown file of the wiki, by name, up to 1,000. Empty for a wiki nobody has written to.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/pages (the `ListWikiPages` operationId).
+func (c *ClientWithResponses) ListWikiPagesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListWikiPagesResponse, error) {
+	rsp, err := c.ListWikiPages(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWikiPagesResponse(rsp)
+}
+
+// GetWikiRawWithResponse Get a wiki file's bytes
+//
+// A file of the wiki's repo, such as an image a page shows, served as getRawBlob serves a repository's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/wiki/raw (the `GetWikiRaw` operationId).
+func (c *ClientWithResponses) GetWikiRawWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetWikiRawParams, reqEditors ...RequestEditorFn) (*GetWikiRawResponse, error) {
+	rsp, err := c.GetWikiRaw(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWikiRawResponse(rsp)
 }
 
 // GetRepositoryByIdWithResponse Get a repository by id
@@ -186950,6 +188554,357 @@ func ParseGetTreeResponse(rsp *http.Response) (*GetTreeResponse, error) {
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetWikiResponse parses an HTTP response from a GetWikiWithResponse call
+func ParseGetWikiResponse(rsp *http.Response) (*GetWikiResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWikiResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Wiki
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateWikiResponse parses an HTTP response from a UpdateWikiWithResponse call
+func ParseUpdateWikiResponse(rsp *http.Response) (*UpdateWikiResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateWikiResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Wiki
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWikiPageHistoryResponse parses an HTTP response from a ListWikiPageHistoryWithResponse call
+func ParseListWikiPageHistoryResponse(rsp *http.Response) (*ListWikiPageHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWikiPageHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommitPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWikiPageResponse parses an HTTP response from a DeleteWikiPageWithResponse call
+func ParseDeleteWikiPageResponse(rsp *http.Response) (*DeleteWikiPageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWikiPageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWikiPageResponse parses an HTTP response from a GetWikiPageWithResponse call
+func ParseGetWikiPageResponse(rsp *http.Response) (*GetWikiPageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWikiPageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WikiPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSaveWikiPageResponse parses an HTTP response from a SaveWikiPageWithResponse call
+func ParseSaveWikiPageResponse(rsp *http.Response) (*SaveWikiPageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SaveWikiPageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WikiPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWikiPagesResponse parses an HTTP response from a ListWikiPagesWithResponse call
+func ParseListWikiPagesResponse(rsp *http.Response) (*ListWikiPagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWikiPagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WikiPageList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWikiRawResponse parses an HTTP response from a GetWikiRawWithResponse call
+func ParseGetWikiRawResponse(rsp *http.Response) (*GetWikiRawResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWikiRawResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

@@ -2081,6 +2081,8 @@ type Repo struct {
 	ImportGeneration    *int64
 	IsTemplate          bool
 	RestoreIncompleteAt *time.Time
+	WikiEnabled         bool
+	WikiGitdbID         *int64
 }
 
 type RepoGrant struct {

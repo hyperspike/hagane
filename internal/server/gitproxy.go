@@ -195,6 +195,11 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 	}
 	const read, write = "repo.contents.read", "repo.branches.write"
 	hidden := problem(http.StatusNotFound, "not_found", "Repository not found.")
+	// <repo>.wiki is the repo's wiki (00253), read and pushed as the repo is.
+	wiki := strings.HasSuffix(strings.ToLower(name), ".wiki")
+	if wiki {
+		name = name[:len(name)-len(".wiki")]
+	}
 	a, err := qs.AuthorizeRepo(ctx, db.AuthorizeRepoParams{Owner: owner, Name: name})
 	if store.NotFound(err) || err == nil && a.Deleted {
 		return "", hidden
@@ -226,7 +231,18 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 	if row.GitdbID == 0 {
 		return "", hidden
 	}
-	scope := map[string]any{"repos": []int64{row.GitdbID}}
+	gitdbRepo := row.GitdbID
+	if wiki {
+		w, err := qs.RepoWiki(ctx, a.RepoID)
+		if err != nil {
+			return "", err
+		}
+		if !w.WikiEnabled || w.WikiGitdbID == 0 {
+			return "", hidden
+		}
+		gitdbRepo = w.WikiGitdbID
+	}
+	scope := map[string]any{"repos": []int64{gitdbRepo}}
 	if !slices.Contains(a.Effective, write) {
 		scope["max_role"] = "read"
 	}

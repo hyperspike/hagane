@@ -49,6 +49,7 @@ const visibility = { private: "Private", internal: "Internal", limited: "Limited
 const canCode = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
 const graphActive = computed(() => String(route.name).startsWith("graph"));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
+const wikiActive = computed(() => route.name === "wiki");
 const activityActive = computed(() => route.name === "repo-activity" || route.name === "repo-contributors");
 </script>
 
@@ -116,6 +117,9 @@ const activityActive = computed(() => route.name === "repo-activity" || route.na
           </RouterLink>
           <RouterLink v-if="canPackages" :to="packagesLink(ref)" class="tab" :class="{ active: packagesActive }" :aria-current="packagesActive ? 'page' : undefined">
             <Icon name="package" />Packages
+          </RouterLink>
+          <RouterLink v-if="canCode" :to="{ name: 'wiki', params: { owner: ref.owner, repo: ref.repo } }" class="tab" :class="{ active: wikiActive }" :aria-current="wikiActive ? 'page' : undefined">
+            <Icon name="book" />Wiki
           </RouterLink>
           <RouterLink :to="branchesLink(ref)" class="tab" :class="{ active: branchesActive }" :aria-current="branchesActive ? 'page' : undefined">
             <Icon name="git-branch" />Branches
