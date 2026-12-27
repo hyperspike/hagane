@@ -6,12 +6,14 @@ import RelTime from "./RelTime.vue";
 import { shortSha } from "@/lib/format";
 import { commitLink, runLink, type RepoRef } from "@/lib/links";
 
-defineProps<{ repo: RepoRef; version: Pick<PackageVersion, "pushed_by" | "on_behalf_of" | "run" | "created_at"> }>();
+withDefaults(defineProps<{ repo: RepoRef; version: Pick<PackageVersion, "pushed_by" | "on_behalf_of" | "run" | "created_at">; verb?: string }>(), {
+  verb: "Pushed",
+});
 </script>
 
 <template>
   <p class="origin">
-    Pushed <RelTime :at="version.created_at" /> by <strong>{{ version.pushed_by?.login ?? "someone who's gone" }}</strong
+    {{ verb }} <RelTime :at="version.created_at" /> by <strong>{{ version.pushed_by?.login ?? "someone who's gone" }}</strong
     ><template v-if="version.on_behalf_of"> for <strong>{{ version.on_behalf_of.login }}</strong></template
     ><template v-if="version.run">
       in <RouterLink :to="runLink(repo, version.run.number)">run #{{ version.run.number }}</RouterLink> of <span class="mono">{{ version.run.workflow }}</span

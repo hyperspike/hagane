@@ -147,6 +147,7 @@ export const router = createRouter({
         { path: "packages", name: "packages", component: () => import("@/pages/PackagesPage.vue") },
         { path: "packages/versions", name: "package", component: () => import("@/pages/PackagePage.vue") },
         { path: "packages/versions/:digest", name: "package-version", component: () => import("@/pages/PackageVersionPage.vue") },
+        { path: "packages/:format(npm|pypi|maven)/:name", name: "library", component: () => import("@/pages/LibraryPage.vue") },
         { path: "releases", name: "releases", component: () => import("@/pages/ReleasesPage.vue") },
         { path: "releases/new", name: "new-release", component: () => import("@/pages/EditReleasePage.vue") },
         { path: "releases/tag/:tag", name: "release", component: () => import("@/pages/ReleasePage.vue") },

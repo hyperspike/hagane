@@ -63,6 +63,11 @@ export const packageVersionLink = (r: RepoRef, image: string, digest: string): R
   params: { owner: r.owner, repo: r.repo, digest },
   query: image ? { image } : {},
 });
+/** A package of npm's (later PyPI's, Maven's), by its name within the org. */
+export const libraryLink = (r: RepoRef, format: string, name: string): RouteLocationRaw => ({
+  name: "library",
+  params: { owner: r.owner, repo: r.repo, format, name },
+});
 export const activityLink = (r: RepoRef): RouteLocationRaw => ({ name: "repo-activity", params: { owner: r.owner, repo: r.repo } });
 
 export const compareLink = (r: RepoRef, base: string, head: string): RouteLocationRaw => ({

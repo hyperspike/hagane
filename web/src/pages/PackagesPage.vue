@@ -4,6 +4,7 @@
 import { computed } from "vue";
 import { api } from "@/api/client";
 import CopyLine from "@/components/CopyLine.vue";
+import LibraryList from "@/components/LibraryList.vue";
 import PackageList from "@/components/PackageList.vue";
 import { call } from "@/lib/load";
 import { usePaged } from "@/lib/paged";
@@ -14,14 +15,23 @@ const list = usePaged(
   () => JSON.stringify(repoRef.value),
   (cursor) => call(api.GET("/repos/{owner}/{repo}/packages", { params: { path: repoRef.value, query: { limit: 30, ...(cursor ? { cursor } : {}) } } })),
 );
+const npm = usePaged(
+  () => JSON.stringify(repoRef.value),
+  (cursor) =>
+    call(api.GET("/repos/{owner}/{repo}/packages/{format}", { params: { path: { ...repoRef.value, format: "npm" }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } })),
+);
+const registry = computed(() => `${location.origin}/api/packages/${repoRef.value.owner}/npm/`);
 const name = computed(() => repo.data?.package_name ?? "");
-const canPush = computed(() => !!name.value && !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.packages.write"));
+const canWrite = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.packages.write"));
+const canPush = computed(() => !!name.value && canWrite.value);
 </script>
 
 <template>
   <div class="container page stack">
     <h1 class="h1">Packages</h1>
-    <PackageList :packages="list" empty="No packages yet. Container images, Helm charts and other OCI artifacts pushed to this repository are listed here." />
+    <PackageList :packages="list" empty="No images yet. Container images, Helm charts and other OCI artifacts pushed to this repository are listed here." />
+    <h2 class="h2">npm</h2>
+    <LibraryList :libraries="npm" :empty="`No npm packages yet. Packages of the @${repoRef.owner.toLowerCase()} scope that name this repository are listed here.`" />
     <section v-if="canPush" class="box" aria-labelledby="push-h">
       <h2 id="push-h" class="box-header h">Push an image</h2>
       <div class="pad">
@@ -34,6 +44,19 @@ const canPush = computed(() => !!name.value && !repo.data?.archived && !!repo.da
         <p class="small secondary">For more than one image, add a name: <span class="mono">{{ name }}/NAME:TAG</span>.</p>
       </div>
     </section>
+    <section v-if="canWrite" class="box" aria-labelledby="publish-h">
+      <h2 id="publish-h" class="box-header h">Publish to npm</h2>
+      <div class="pad">
+        <p class="small secondary">
+          Name the package <span class="mono">@{{ repoRef.owner.toLowerCase() }}/NAME</span>, and set its <span class="mono">repository</span> to this repository: the
+          package's permissions and visibility are this repository's. Publish with an <RouterLink :to="{ name: 'user-tokens' }">API token</RouterLink> that has
+          packages:write, or from a workflow with <span class="mono">permissions: {packages: write}</span> and <span class="mono">NODE_AUTH_TOKEN</span> set to its token.
+        </p>
+        <CopyLine label="The scope's registry, in .npmrc" :text="`@${repoRef.owner.toLowerCase()}:registry=${registry}`" />
+        <CopyLine label="The token, in .npmrc" :text="`${registry.replace(/^https?:/, '')}:_authToken=\${NODE_AUTH_TOKEN}`" />
+        <CopyLine label="Publish" text="npm publish" />
+      </div>
+    </section>
   </div>
 </template>
 
@@ -41,6 +64,11 @@ const canPush = computed(() => !!name.value && !repo.data?.archived && !!repo.da
 .h1 {
   margin: 0;
   font-size: var(--font-size-h2);
+}
+
+.h2 {
+  margin: 0;
+  font-size: var(--font-size-h3);
 }
 
 .h {
