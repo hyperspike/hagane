@@ -372,13 +372,13 @@ func TestUIMountSessionAndCrossOriginProtection(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if got := do("GET", "/repos/acme/widgets", "cross-site"); got != 744 {
+	if got := do("GET", "/repos/acme/widgets", "cross-site"); got != 200 {
 		t.Errorf("cross-site GET: %d (safe methods are allowed)", got)
 	}
-	if got := do("POST", "/repos/acme/widgets/branches", "cross-site"); got != 744 {
+	if got := do("POST", "/repos/acme/widgets/branches", "cross-site"); got != 403 {
 		t.Errorf("cross-site POST: %d, want 403", got)
 	}
-	if got := do("POST", "/repos/acme/widgets/branches", "same-origin"); got != 744 {
+	if got := do("POST", "/repos/acme/widgets/branches", "same-origin"); got != 201 {
 		t.Errorf("same-origin POST: %d, want 201", got)
 	}
 	// The cookie does nothing on the token mount.

@@ -13,7 +13,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Follows (docs/design/everyday.md, D6, 00251): people follow people of
+// Follows (docs/design/everyday.md, D6, 00268): people follow people of
 // their enterprise; the followed's activity is a dashboard feed.
 
 func follower(ctx context.Context) error {

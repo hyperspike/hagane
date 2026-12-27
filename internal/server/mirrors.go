@@ -21,7 +21,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Mirrors (docs/design/everyday.md, D9, 00255): gitdb fetches a pull
+// Mirrors (docs/design/everyday.md, D9, 00271): gitdb fetches a pull
 // mirror and pushes a push mirror; Hagane keeps the schedule and the
 // sealed secret, lending it to gitdb's secret store for one run.
 

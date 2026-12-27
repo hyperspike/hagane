@@ -84,7 +84,7 @@ func (s *Server) complete(ctx context.Context, row db.GetTransferRow, teams []ap
 	if err := s.git.AcceptTransfer(AsService(ctx), RepoKey{ID: row.RepoID.String(), GitdbID: row.GitdbID}, row.ToGitdbOrg); err != nil {
 		return gitError(err)
 	}
-	// The wiki (00253) goes with it, offered and taken at once.
+	// The wiki (00270) goes with it, offered and taken at once.
 	if w, err := q(ctx).RepoWiki(ctx, row.RepoID); err != nil {
 		return internalError(err)
 	} else if w.WikiGitdbID != 0 {

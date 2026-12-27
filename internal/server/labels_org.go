@@ -16,8 +16,8 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Org labels and issue transfer (docs/design/everyday.md, D5, 00249,
-// 00250).
+// Org labels and issue transfer (docs/design/everyday.md, D5, 00266,
+// 00267).
 
 func orgLabelAPI(l db.OrgLabel) api.OrgLabel {
 	return api.OrgLabel{Id: l.ID, Name: l.Name, Color: l.Color, Description: l.Description, Exclusive: l.Exclusive}

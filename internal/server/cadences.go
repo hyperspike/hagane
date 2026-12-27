@@ -17,10 +17,10 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// An org's iteration cadences (docs/design/everyday.md, D10, 00257):
+// An org's iteration cadences (docs/design/everyday.md, D10, 00272):
 // numbered iterations from a start date, which a project's iteration
 // field may follow. The iterations themselves live in the fields that
-// follow (00257's triggers write them); here they are worked out again
+// follow (00272's triggers write them); here they are worked out again
 // from the cadence, the same way, to sum the time spent in each.
 
 // cadenceIterationID is hagane_cadence_iteration_id: md5 of the

@@ -309,7 +309,7 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 			// Access you were given (00231).
 			n.Subject, n.AccessKind, n.AccessName = api.SubjectAccess, api.NotificationAccessKind(r.AccessKind), r.AccessName
 		case r.ReleaseTag != "":
-			// A release of a repo you watch (00251).
+			// A release of a repo you watch (00268).
 			n.Subject, n.ReleaseTag, n.Repository, n.Title = api.SubjectRelease, r.ReleaseTag, r.ReleaseRepo, r.ReleaseTitle
 		default:
 			n.Repository, n.Number, n.Title = r.Owner+"/"+r.Repo, r.Number, r.Title

@@ -27,7 +27,7 @@ SELECT n.subject::uuid AS subject, n.conversation_id, n.reason, n.state, n.event
         WHEN n.access_token_approval_id IS NOT NULL THEN 'token' ELSE '' END)::text AS access_kind,
   coalesce(ao.login, tao.login || '/' || at.slug, aro.login || '/' || ar.name, aao.login || '/' || aa.login, aa.login,
            hagane_token_approval_label(n.access_token_approval_id), '')::text AS access_name,
-  -- A release (00251): its tag and title, and its repo.
+  -- A release (00268): its tag and title, and its repo.
   coalesce(rl.tag, '')::text AS release_tag, coalesce(nullif(rl.title, ''), rl.tag, '')::text AS release_title,
   coalesce(rlo.login || '/' || rlr.name, '')::text AS release_repo
 FROM notifications n

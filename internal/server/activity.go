@@ -46,7 +46,7 @@ const excerptLength = 280
 type activityFilter struct {
 	orgs                       []uuid.UUID
 	repo, actor, inOrg, inRepo *uuid.UUID
-	followed                   bool // the people the caller follows (00251)
+	followed                   bool // the people the caller follows (00268)
 }
 
 func activityTypesParam(p api.ActivityTypesParam) ([]string, error) {

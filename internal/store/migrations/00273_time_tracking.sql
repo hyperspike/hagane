@@ -43,7 +43,7 @@ CREATE POLICY issue_time_entries_write ON issue_time_entries FOR ALL TO hagane_a
 GRANT SELECT, INSERT, UPDATE, DELETE ON issue_estimates, issue_time_entries TO hagane_app;
 
 -- +goose StatementBegin
--- A transferred issue (00250) takes its time with it.
+-- A transferred issue (00267) takes its time with it.
 CREATE FUNCTION hagane_issue_time_moved() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN

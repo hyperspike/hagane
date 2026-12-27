@@ -17,7 +17,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Autolinks (docs/design/everyday.md, D11, 00259): PROJ-123 in a body
+// Autolinks (docs/design/everyday.md, D11, 00274): PROJ-123 in a body
 // links to an outside tracker, as GitHub's autolinks do. A repo's own and
 // its org's apply, the repo's first for one prefix.
 

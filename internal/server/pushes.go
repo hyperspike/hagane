@@ -96,7 +96,7 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 	}
 	repo := repos[0]
 	key := RepoKey{ID: repo.ID.String(), GitdbID: repo.GitdbID}
-	// Its push mirrors are due now (00255).
+	// Its push mirrors are due now (00271).
 	if err := qs.MirrorPushed(ctx, db.MirrorPushedParams{RepoID: repo.ID, Now: s.now()}); err != nil {
 		return err
 	}

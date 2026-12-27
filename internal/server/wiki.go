@@ -15,7 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// The wiki (docs/design/everyday.md, D8, 00253): <repo>.wiki in the repo's
+// The wiki (docs/design/everyday.md, D8, 00270): <repo>.wiki in the repo's
 // gitdb org, a git repo of Markdown files on one branch, main. It's made on
 // the first edit; its readers and writers are the repo's, over git too
 // (authz maps its gitdb id to the repo's).

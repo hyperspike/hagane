@@ -507,10 +507,10 @@ var checkedFunctions = map[string]string{
 	"hagane_chat_mention_task":       "reads its thread's issue only after hagane_chat_reads, which checks a confidential one, admits the caller",
 	"hagane_project_issue_notify":    "a trigger's: sends only the ids of the projects an issue is on, nothing of the issue",
 	"hagane_agent_task_conversation": "a trigger's, not granted: makes the row of its own task's issue's thread, read nothing out",
-	// Edit history (00247): a trigger's, keeping the body an edit replaces;
+	// Edit history (00265): a trigger's, keeping the body an edit replaces;
 	// the versions are read through issue_edits' row security.
 	"hagane_issue_body_edited": "a trigger's, not granted: copies the edited row's old body into issue_edits, read nothing out",
-	// Issue transfer (00250): it refuses an issue the caller can't see.
+	// Issue transfer (00267): it refuses an issue the caller can't see.
 	"hagane_issue_transfer": "checks",
 }
 

@@ -21,7 +21,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Jira's development panel (docs/design/everyday.md, D12, 00261): the
+// Jira's development panel (docs/design/everyday.md, D12, 00276): the
 // commits, branches and pull requests of an org's repos that name Jira
 // issues go to its Jira Cloud site, from the event outbox, by a worker
 // that keeps its place per connection.

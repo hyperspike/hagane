@@ -26,7 +26,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// The Slack app (docs/design/everyday.md, D12, 00260). Its operator
+// The Slack app (docs/design/everyday.md, D12, 00275). Its operator
 // registers one Slack app for this server and gives its id and secrets
 // (HAGANE_SLACK_*); an org's admins install it in their workspace. In
 // Slack it unfurls links to what anyone may read, and answers /hagane

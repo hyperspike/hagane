@@ -195,7 +195,7 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 	}
 	const read, write = "repo.contents.read", "repo.branches.write"
 	hidden := problem(http.StatusNotFound, "not_found", "Repository not found.")
-	// <repo>.wiki is the repo's wiki (00253), read and pushed as the repo is.
+	// <repo>.wiki is the repo's wiki (00270), read and pushed as the repo is.
 	wiki := strings.HasSuffix(strings.ToLower(name), ".wiki")
 	if wiki {
 		name = name[:len(name)-len(".wiki")]

@@ -1,6 +1,6 @@
 # Everyday gaps: issues, rendering, the wiki, mirrors, planning and reach
 
-*Design, 2026-12-27. The roadmap's "Daily use" gaps that are left, apart from editing together (on hold, Dan 2026-12-25), AGit (it needs gitdb), and snippets, Pages, discussions and the service desk (when a customer asks). Migrations 00247–00262.*
+*Design, 2026-12-27. The roadmap's "Daily use" gaps that are left, apart from editing together (on hold, Dan 2026-12-25), AGit (it needs gitdb), and snippets, Pages, discussions and the service desk (when a customer asks). Migrations 00265–00276, renumbered above main's 00263 (and the export session's 00264) when the branch was rebased.*
 
 ## Decisions
 
@@ -46,21 +46,21 @@ Chosen here, open to change:
 
 | Slice | What | Migrations |
 |---|---|---|
-| D4 | Pinned issues, saved replies, edit history, bulk edit | 00247–00248 |
-| D5 | Org labels, issue transfer | 00249–00250 |
-| D6 | Follows, release notifications, download counts | 00251 |
-| D7 | Notebooks, contributor and commit graphs | 00252 |
-| D8 | Wiki | 00253 |
-| D9 | Pull and push mirrors | 00255 |
-| D10 | Iterations, time tracking | 00257–00258 |
-| D11 | Autolinks, Slack incoming webhooks | 00259 |
-| D12 | Slack app, Jira development panel | 00260–00261 |
+| D4 | Pinned issues, saved replies, edit history, bulk edit | 00265 |
+| D5 | Org labels, issue transfer | 00266–00267 |
+| D6 | Follows, release notifications, download counts | 00268 |
+| D7 | Notebooks, contributor and commit graphs | 00269 |
+| D8 | Wiki | 00270 |
+| D9 | Pull and push mirrors | 00271 |
+| D10 | Iterations, time tracking | 00272–00273 |
+| D11 | Autolinks, Slack incoming webhooks | 00274 |
+| D12 | Slack app, Jira development panel | 00275–00276 |
 | D13 | `hags` and `hagsd` | – |
-| D14 | Translations' plumbing | 00262 if emails need it |
+| D14 | Translations' plumbing | – |
 
 Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
 
-## As built (D4, 00247)
+## As built (D4, 00265)
 
 - Pinned issues, saved replies, edit history and bulk edit are built: 11 operations, 686 in all.
 - Edit history is kept by triggers on `issues.body` and `issue_comments.body`, so every path that edits a body keeps a version, imports' syncs included. A version's author is the one who replaced the version before it.
@@ -71,7 +71,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - "edited" on a description or comment, which opens its versions;
   - a Saved replies menu in every composer, and Your settings › Saved replies.
 
-## As built (D5, 00249–00250)
+## As built (D5, 00266–00267)
 
 - **Org labels.**
   - Each repo of the org holds a copy (`labels.org_label_id`). Issues, filters, search and webhooks therefore treat it as any other label, and triggers keep the copies in step.
@@ -91,7 +91,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - The old number answers `getIssue` with 301 and Location.
   - The timeline gets a `transferred` entry, and a webhook `issue.transferred` goes to the old repo.
 
-## As built (D6, 00251)
+## As built (D6, 00268)
 
 - **Follows.**
   - People follow people of their own enterprise (`followUser`, `unfollowUser`, `checkFollowing`).
@@ -111,7 +111,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - `ReleaseAsset.download_count` and `Release.source_downloads` are totals over all time.
   - A branch with a release tag's name counts against the release when its archive is fetched by bare name.
 
-## As built (D7, 00252)
+## As built (D7, 00269)
 
 - **Notebooks** are `getRenderedFile` for `.ipynb`, rendered by `markup.Notebook`.
   - Files up to 10 MiB in nbformat 4 are read whole. The blob view's 1 MiB cut doesn't apply.
@@ -126,11 +126,11 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - A new gitdb read, `Git.CommitsSince`, uses `ListCommits` with `after` and `no_merges`. It walks a year of the default branch, at most 20,000 commits (`truncated` says when it stopped).
   - The walk covers 53 Monday weeks in UTC, by author date. The top 100 authors are kept by address.
   - It is kept in the results cache by repo, head and current week.
-  - At each request, addresses are matched to people by `hagane_people_by_email` (00252). It uses only addresses an enabled identity provider vouches for (SCIM, or the last OIDC sign-in) in the caller's enterprise, and an address that two people share matches nobody.
+  - At each request, addresses are matched to people by `hagane_people_by_email` (00269). It uses only addresses an enabled identity provider vouches for (SCIM, or the last OIDC sign-in) in the caller's enterprise, and an address that two people share matches nobody.
   - Each author's name is the one on their newest commit.
 - **Not yet seen in a browser:** the notebook styling and the bar charts.
 
-## As built (D8, 00253)
+## As built (D8, 00270)
 
 - **The repo.** The wiki is `<repo>.wiki` in the repo's gitdb org, with one branch, `main`. It is made on the first save.
   - gitdb keeps it even if the request's transaction rolls back, so its id is recorded beside the transaction by `hagane_wiki_created`.
@@ -153,7 +153,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Forks get no wiki.
   - A repo's deploy keys reach its wiki too.
 
-## As built (D9, 00255)
+## As built (D9, 00271)
 
 - **`repo_mirrors`** has one row per mirror: at most one pull mirror and up to ten push mirrors per repo.
   - The repo's admins (`repo.settings.write`) list, add, change, run and remove them.
@@ -173,16 +173,16 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Mirrors were tried only against the fake git and a real gitdb's refusal, never against a real remote.
   - Wikis aren't mirrored.
 
-## As built (D10, 00257–00258)
+## As built (D10, 00272–00273)
 
-- **Cadences** (`org_cadences`, 00257). An org's cadence has a title, a start date, 1–8 weeks per iteration, and 1–12 iterations made ahead.
+- **Cadences** (`org_cadences`, 00272). An org's cadence has a title, a start date, 1–8 weeks per iteration, and 1–12 iterations made ahead.
   - Managed with `org.iterations.write`, a new permission in the `org:issues` scope that owners hold. Anyone who reads the org's planning can read them.
   - A project's iteration field may follow one (`cadence_id`). `hagane_cadence_sync` then writes the cadence's iterations into the field as of the server's date: numbered "Sprint 1", "Sprint 2" and so on, the last 100.
   - Each iteration's id is `md5(cadence, n)`, so it's the same in every project that follows the cadence.
   - The sync runs when a field follows the cadence, when the cadence changes, and hourly with the project workers (`hagane_cadences_advance`).
   - A following field refuses iterations changed by hand (409 `follows_cadence`). `unfollow_cadence` or deleting the cadence makes the field its own again, keeping its iterations.
   - `getOrgCadence` lists the iterations, each with the issues, estimates and time spent summed over the projects that follow the cadence. It counts only what the caller can read.
-- **Time tracking** (`issue_estimates`, `issue_time_entries`, 00258).
+- **Time tracking** (`issue_estimates`, `issue_time_entries`, 00273).
   - Triagers set an issue's estimate and log time spent, negative to take time back, with an optional day and note. This works through the API or through `/estimate 1d` and `/spend 1h 30m [YYYY-MM-DD]` lines in their comments. Lines inside code fences don't count, and a non-triager's lines are only text.
   - Units follow GitLab: w = 5 d, d = 8 h, mo = 4 w, and a bare number means hours.
   - Both go on the timeline (`estimated`, `time_spent`) and move with an issue when it's transferred.
@@ -193,7 +193,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - A new iteration field can pick a cadence.
 - **Left out.** Burndown charts, per-user timesheets, and importing GitLab's cadences and time onto these. The importers still make the fields' own iterations.
 
-## As built (D11, 00259)
+## As built (D11, 00274)
 
 - **Autolinks** (`autolinks`). A repo's (`repo.settings.write`) and an org's (`org.autolinks.write`, a new permission for owners and the `org:issues` scope) apply together. For the same prefix, the repo's wins.
   - The shape is GitHub's: `key_prefix`, `url_template` with `<num>`, `is_alphanumeric`. There are at most 100 per repo and per org.
@@ -206,7 +206,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - The URL is the secret, so Slack messages carry none of GitHub's or Gitea's headers.
   - Only tried against a local receiver, never Slack itself.
 
-## As built (D12a, the Slack app, 00260)
+## As built (D12a, the Slack app, 00275)
 
 - **One Slack app per Hagane**, registered by its operator, who sets `HAGANE_SLACK_CLIENT_ID`, `_CLIENT_SECRET` and `_SIGNING_SECRET`.
   - Its URLs are the redirect `<base>/settings/slack/installed`, events at `/integrations/slack/events` (`link_shared` for the base's domain), and the `/hagane` command at `/integrations/slack/commands`.
@@ -228,7 +228,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Opening issues from Slack, and interactive buttons.
   - Tried only against a fake Slack, never the real one.
 
-## As built (D12b, Jira's development panel, 00261)
+## As built (D12b, Jira's development panel, 00276)
 
 - **A connection** (`jira_connections`) is an org's Jira Cloud site, plus an OAuth client-credentials pair made in Jira for development information. The secret is sealed and bound to the org. Managed with `org.integrations.write`.
   - `setOrgJira` tries both at once: the site's cloud id (`/_edge/tenant_info`) and a token from `api.atlassian.com/oauth/token`.
@@ -285,6 +285,6 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - `TestKeysUsed` fails on a key nothing uses, and on a key the Go code names that the catalogue lacks.
 - **Left out.**
   - The rest of the SPA's text. It moves into the catalogue page by page, before a second language.
-  - A stored locale for mail. There is nothing else to choose yet, so no migration (00262 unused). The first language adds `email_preferences.locale` and has `hagane_email_take` return it.
+  - A stored locale for mail. There is nothing else to choose yet, so no migration. The first language adds `email_preferences.locale` and has `hagane_email_take` return it.
   - CLDR plural rules for languages English's two forms don't fit.
   - The pseudo-locale hasn't been looked at in a browser.

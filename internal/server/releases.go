@@ -75,7 +75,7 @@ func (s *Server) releasesAPI(ctx context.Context, sc scope, rs []db.Release) ([]
 	if err != nil {
 		return nil, internalError(err)
 	}
-	// Download counts (00251): a file's by its name, the source's together.
+	// Download counts (00268): a file's by its name, the source's together.
 	counts, err := q(ctx).ReleaseDownloads(ctx, ids)
 	if err != nil {
 		return nil, internalError(err)

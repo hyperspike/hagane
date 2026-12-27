@@ -136,7 +136,7 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 			return p.deny(why), nil
 		}
 	}
-	// A repo's wiki (00253) is decided as the repo is, but for its rules:
+	// A repo's wiki (00270) is decided as the repo is, but for its rules:
 	// no ruleset or agent branch is the wiki's, and its branch is main.
 	wiki := false
 	if id := req.GetRepositoryId(); id != 0 && req.GetOp() != authzv1.Op_OP_IMPORT {
@@ -230,7 +230,7 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 		return &authzv1.CheckResponse{Allow: false, Reason: "your account is frozen here: see your security page",
 			Ttl: durationpb.New(p.opt.TTL)}, nil
 	}
-	// A pull mirror (00255) takes refs only from its remote, which Hagane
+	// A pull mirror (00271) takes refs only from its remote, which Hagane
 	// fetches as itself (allowed above): nobody writes it, through
 	// Hagane's API or over git.
 	if op := req.GetOp(); op != authzv1.Op_OP_READ && !wiki && from.RepoFound {

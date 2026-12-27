@@ -49,29 +49,29 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Follows | S | Later; templates (00133) and stars (00134) are done |
-| Notebook rendering | S | Later; Mermaid, maths and CSV are done |
-| Contributor and commit graphs | S | Later; language stats are done |
+| Follows | S | Done (D6, 00268): people follow people; a followed person's public activity in your feed, no counts on profiles ([everyday](design/everyday.md)) |
+| Notebook rendering | S | Done (D7, 00269) ([everyday](design/everyday.md)) |
+| Contributor and commit graphs | S | Done (D7, 00269) ([everyday](design/everyday.md)) |
 | Issue dependencies and sub-issues | M | Done (#6) |
 | Issue types and custom fields | M | Done (#6) |
 | Project boards | M | Done (#6); agents could use them as work queues |
-| Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Later; chat keeps its messages' edit history (#19) |
-| Iterations, roadmaps, time tracking | M | Later |
-| Wiki | M | Later; a repo plus Markdown, which live documents could edit together once they resume |
-| Pull and push mirrors | M | Later; imports already fetch through gitdb |
+| Pinned issues, org-wide labels, saved replies, bulk edit, issue transfer, body edit history | S each | Done (D4, D5: 00265–00267); org labels are shared and live ([everyday](design/everyday.md)) |
+| Iterations, roadmaps, time tracking | M | Done (D10, 00272–00273): org cadences that iteration fields follow, /estimate and /spend, milestone totals ([everyday](design/everyday.md)) |
+| Wiki | M | Done (D8, 00270): `<repo>.wiki` in gitdb, cloned and pushed, edited in the browser as commits ([everyday](design/everyday.md)) |
+| Pull and push mirrors | M | Done (D9, 00271); tried against a real gitdb, the remotes only as fakes ([everyday](design/everyday.md)) |
 | Push rules | S | Done (#9); GitLab's "author is a known user" and branch name patterns aren't, though creation rules cover names |
 | AGit (`refs/for/`) | M | Later; needs gitdb |
 | Snippets, Pages, discussions, service desk | M each | When a customer asks |
 | Confidential comments (P3) | S | Done (00193) |
-| Release notifications, download counts | S | Later |
-| Translations | M | Later; the SPA has no i18n plumbing, though the architecture called for it from day one |
+| Release notifications, download counts | S | Done (D6, 00268) ([everyday](design/everyday.md)) |
+| Translations | M | Plumbing done (D14): one catalogue for Go and the SPA, a pseudo-locale, every email and the SPA's shell through it; the rest of the SPA moves page by page, languages when a customer asks ([everyday](design/everyday.md)) |
 | OAuth apps, for Woodpecker (T3) | M | When someone asks |
-| A CLI for users | M | Later; `tea` is not agreed (T4) |
+| A CLI for users | M | Done (D13): `hags`, with `hagsd` the Codeboard client daemon renamed (Dan, 2026-12-27) [guide](guides/hags.md) |
 | GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
 | In-app chat, with attachments | L | Threads, channels, direct messages and retention done (#19); attachments everywhere (00201) done; agents in chat (CH5) and the inbox for chat (CH4) left |
 | Planning updated live: boards, tables and roadmaps, with no CRDT (LD1) | S | Done (00238): a project's views reload when it, or an issue on it, changes, over the sync hub; not while you type in the page ([live documents](design/live-documents.md)) |
 | Editing together (CRDTs): descriptions first, then repo files and the wiki | L | On hold (Dan, 2026-12-25). Yjs in the browser; on the server, our own Go code weighed against Yrs in wazero ([live documents](design/live-documents.md)) |
-| Slack and chat notifications; Jira links | S each | Later |
+| Slack and chat notifications; Jira links | S each | Done (D11, D12: 00274–00276): autolinks, Slack incoming webhooks, a Slack app (unfurls, `/hagane`), Jira's development panel; Slack and Jira tried only against fakes ([everyday](design/everyday.md)) |
 
 ### Pull requests and Actions
 

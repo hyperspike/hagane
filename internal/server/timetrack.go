@@ -16,7 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Time tracking (docs/design/everyday.md, D10, 00258): an issue's estimate
+// Time tracking (docs/design/everyday.md, D10, 00273): an issue's estimate
 // and the time spent on it, the triagers' to set, by the API or by
 // /estimate and /spend lines in a comment.
 

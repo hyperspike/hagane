@@ -7,7 +7,7 @@ import (
 	"github.com/hyperspike/hagane/internal/api"
 )
 
-// The slack format (docs/design/everyday.md, D11, 00259): an event as a
+// The slack format (docs/design/everyday.md, D11, 00274): an event as a
 // Slack incoming webhook's message, {"text": ...} in Slack's mrkdwn, which
 // Mattermost and Rocket.Chat take too. Only the events people read in a
 // channel are sent; hagane_webhook_translates has the same list.
