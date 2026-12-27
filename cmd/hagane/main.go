@@ -257,7 +257,7 @@
 //	                             no registry (docs/guides/registry.md). With it:
 //	HAGANE_REGISTRY_URL          where clients find the registry, when it has a
 //	                             host of its own (default HAGANE_BASE_URL)
-//	HAGANE_PACKAGE_QUOTA         a repo's package bytes (default 50 GiB)
+//	HAGANE_PACKAGE_QUOTA         a repo's package bytes, images and npm's together (default 50 GiB)
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
