@@ -1305,6 +1305,25 @@ type LfsUpload struct {
 	Result       *string
 }
 
+type Licence struct {
+	One         bool
+	Raw         string
+	ID          uuid.UUID
+	Customer    string
+	Issued      time.Time
+	Starts      time.Time
+	Expires     time.Time
+	Seats       int32
+	InstalledAt time.Time
+	InstalledBy string
+}
+
+type LicenceState struct {
+	One          bool
+	TrialStarted time.Time
+	SeenUntil    time.Time
+}
+
 type LoginState struct {
 	StateHash  []byte
 	ProviderID uuid.UUID

@@ -1800,6 +1800,33 @@ func (e LegalHoldScope) Valid() bool {
 	}
 }
 
+// Defines values for LicenceState.
+const (
+	LicenceStateExpired  LicenceState = "expired"
+	LicenceStateExpiring LicenceState = "expiring"
+	LicenceStateGrace    LicenceState = "grace"
+	LicenceStateTrial    LicenceState = "trial"
+	LicenceStateValid    LicenceState = "valid"
+)
+
+// Valid indicates whether the value is a known member of the LicenceState enum.
+func (e LicenceState) Valid() bool {
+	switch e {
+	case LicenceStateExpired:
+		return true
+	case LicenceStateExpiring:
+		return true
+	case LicenceStateGrace:
+		return true
+	case LicenceStateTrial:
+		return true
+	case LicenceStateValid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LockReason.
 const (
 	OffTopic  LockReason = "off_topic"
@@ -11302,6 +11329,45 @@ type LfsObject struct {
 	Size int64  `json:"size"`
 }
 
+// Licence The cell's licence, as Hagane judges it now (docs/design/shipping.md,
+// §3). With no licence installed, the cell is in its 30-day trial;
+// owners are told from 30 days before the licence expires; for 30 days
+// after it, everything still works; then the cell is read-only until a
+// new licence is installed with `hagane licence install`. Reads, clones,
+// sign-in and org export always work.
+type Licence struct {
+	Customer *string `json:"customer,omitempty"`
+
+	// Ends When this state ends (the trial's end, the expiry, or the grace's end). Absent once read-only.
+	Ends        *time.Time `json:"ends,omitempty"`
+	Expires     *time.Time `json:"expires,omitempty"`
+	InstalledAt *time.Time `json:"installed_at,omitempty"`
+
+	// InstalledBy Who installed it with `hagane licence install`, or HAGANE_LICENCE_FILE.
+	InstalledBy *string `json:"installed_by,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+
+	// ReadOnly The cell refuses writes for its licence.
+	ReadOnly bool `json:"read_only"`
+
+	// Reason What owners should know, or empty when nothing is wrong.
+	Reason string `json:"reason"`
+
+	// Seats The licence's seats, 0 for no limit (a trial with no licence ever).
+	Seats int `json:"seats"`
+
+	// SeatsUsed Active people. Bots and agents take no seat.
+	SeatsUsed int          `json:"seats_used"`
+	Starts    *time.Time   `json:"starts,omitempty"`
+	State     LicenceState `json:"state"`
+
+	// Tampered A licence is installed that doesn't verify here (its row was changed, or its key retired), so it counts as none.
+	Tampered bool `json:"tampered"`
+}
+
+// LicenceState defines model for Licence.State.
+type LicenceState string
+
 // LineCoverage defines model for LineCoverage.
 type LineCoverage struct {
 	Covered int `json:"covered"`
@@ -20516,6 +20582,15 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetLicence Get the licence
+	//
+	// The licence of the cell the enterprise is in: its state, seats and
+	// expiry. A cell's operator installs licences, with `hagane licence
+	// install` or HAGANE_LICENCE_FILE; nothing here changes one.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
+	GetLicence(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListEnterpriseMemberCredentials List a member's credentials
 	//
 	// Their sessions, tokens and SSH keys, and whether they or any is frozen.
@@ -29723,6 +29798,25 @@ func (c *Client) GetLegalHold(ctx context.Context, enterprise EnterpriseParam, h
 // Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 func (c *Client) ReleaseLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReleaseLegalHoldRequest(c.Server, enterprise, holdId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLicence Get the licence
+//
+// The licence of the cell the enterprise is in: its state, seats and
+// expiry. A cell's operator installs licences, with `hagane licence
+// install` or HAGANE_LICENCE_FILE; nothing here changes one.
+//
+// Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
+func (c *Client) GetLicence(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLicenceRequest(c.Server, enterprise)
 	if err != nil {
 		return nil, err
 	}
@@ -48700,6 +48794,40 @@ func NewReleaseLegalHoldRequest(server string, enterprise EnterpriseParam, holdI
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetLicenceRequest constructs an http.Request for the GetLicence method
+func NewGetLicenceRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/licence"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -85930,6 +86058,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/release (the `ReleaseLegalHold` operationId).
 	ReleaseLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*ReleaseLegalHoldResponse, error)
 
+	// GetLicenceWithResponse Get the licence
+	//
+	// The licence of the cell the enterprise is in: its state, seats and
+	// expiry. A cell's operator installs licences, with `hagane licence
+	// install` or HAGANE_LICENCE_FILE; nothing here changes one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
+	GetLicenceWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetLicenceResponse, error)
+
 	// ListEnterpriseMemberCredentialsWithResponse List a member's credentials
 	//
 	// Their sessions, tokens and SSH keys, and whether they or any is frozen.
@@ -98614,6 +98753,61 @@ func (r ReleaseLegalHoldResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReleaseLegalHoldResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetLicenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Licence
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLicenceResponse) GetJSON200() *Licence {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLicenceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLicenceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLicenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLicenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLicenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLicenceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -137144,6 +137338,23 @@ func (c *ClientWithResponses) ReleaseLegalHoldWithResponse(ctx context.Context, 
 	return ParseReleaseLegalHoldResponse(rsp)
 }
 
+// GetLicenceWithResponse Get the licence
+//
+// The licence of the cell the enterprise is in: its state, seats and
+// expiry. A cell's operator installs licences, with `hagane licence
+// install` or HAGANE_LICENCE_FILE; nothing here changes one.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
+func (c *ClientWithResponses) GetLicenceWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetLicenceResponse, error) {
+	rsp, err := c.GetLicence(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLicenceResponse(rsp)
+}
+
 // ListEnterpriseMemberCredentialsWithResponse List a member's credentials
 //
 // Their sessions, tokens and SSH keys, and whether they or any is frozen.
@@ -153522,6 +153733,46 @@ func ParseReleaseLegalHoldResponse(rsp *http.Response) (*ReleaseLegalHoldRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLicenceResponse parses an HTTP response from a GetLicenceWithResponse call
+func ParseGetLicenceResponse(rsp *http.Response) (*GetLicenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLicenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Licence
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

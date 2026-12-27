@@ -373,6 +373,8 @@ paths:
     $ref: paths/enterprise-override-end.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
+  /enterprises/{enterprise}/licence:
+    $ref: paths/enterprise-licence.yaml
   /enterprises/{enterprise}/chat-retention:
     $ref: paths/enterprise-chat-retention.yaml
   /enterprises/{enterprise}/identity-providers:
@@ -3089,6 +3091,8 @@ components:
       $ref: components/legal.yaml#/CreateLegalHold
     Retention:
       $ref: components/legal.yaml#/Retention
+    Licence:
+      $ref: components/licence.yaml#/Licence
     DeletedOrg:
       $ref: components/legal.yaml#/DeletedOrg
     IdpKind:

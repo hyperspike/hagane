@@ -368,7 +368,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -378,6 +378,8 @@ func main() {
 	case "notices":
 		fmt.Print(notices.Text)
 		return
+	case "licence":
+		err = licenceCmd(ctx, os.Args[2:], os.Stdout)
 	case "migrate":
 		err = migrate(ctx)
 	case "serve":
@@ -1057,7 +1059,7 @@ func serve(ctx context.Context, args []string) error {
 	defer geo.Close()
 	// One listener wakes this process's pollers (NOTIFY hagane_wake).
 	wakes := wake.New()
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes})
 	if lfsDirect {
@@ -1218,6 +1220,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
 	go srv.RunPackageRetention(ctx, time.Hour)
+	go srv.RunLicence(ctx, time.Hour)
 	go srv.RunPackageCollect(ctx, 6*time.Hour)
 	go srv.RunProjectArchives(ctx, time.Hour)
 

@@ -170,3 +170,40 @@ groups:
         annotations:
           summary: "The {{ $labels.database }} database's newest base backup is {{ $value | humanizeDuration }} old"
           description: "Base backups are expected at least nightly. A restore replays all the WAL since the newest, so the RTO grows with its age. WAL-G's or pgBackRest's own schedule and log say why."
+
+  - name: hagane.licence
+    rules:
+      # docs/design/shipping.md, §3: hagane_licence_ends_timestamp_seconds is
+      # when the current period ends (the trial, the licence, or its grace).
+      - alert: HaganeLicenceEnding
+        expr: |
+          min(hagane_licence_ends_timestamp_seconds > 0) - time() < 30 * 86400
+            and on() max(hagane_licence_state{state=~"trial|expiring|grace"}) == 1
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "Hagane's licence period ends in {{ $value | humanizeDuration }}"
+          description: "`hagane licence status` says which: the trial, the licence, or its grace. When the grace ends Hagane turns read-only. Install a licence with `hagane licence install`."
+      - alert: HaganeLicenceEndingSoon
+        expr: |
+          min(hagane_licence_ends_timestamp_seconds > 0) - time() < 7 * 86400
+            and on() max(hagane_licence_state{state=~"trial|grace"}) == 1
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: "Hagane turns read-only in {{ $value | humanizeDuration }}"
+          description: "The trial or the licence's grace period is nearly over. Install a licence with `hagane licence install`."
+      - alert: HaganeLicenceReadOnly
+        expr: max(hagane_licence_state{state="expired"}) == 1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Hagane is read-only: its licence has expired"
+          description: "Reads, clones, sign-in and org export work; nothing else writes. Install a licence with `hagane licence install`."
+      - alert: HaganeLicenceSeats
+        expr: max(hagane_licence_seats_used) / max(hagane_licence_seats > 0) > 0.9
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the licence's seats are taken"
+          description: "At the count, new people are refused: SCIM gets 403 and a first sign-in is turned away. Deactivate people, or get a licence with more seats."

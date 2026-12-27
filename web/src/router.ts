@@ -68,6 +68,7 @@ export const router = createRouter({
         { path: "security", name: "enterprise-security", meta: { section: "security" }, component: () => import("@/pages/enterprise/EnterpriseSecurity.vue") },
         { path: "audit", name: "enterprise-audit", meta: { section: "audit" }, component: () => import("@/pages/enterprise/EnterpriseAudit.vue") },
         { path: "audit/storage", name: "enterprise-audit-storage", meta: { section: "audit-storage" }, component: () => import("@/pages/enterprise/EnterpriseAuditStorage.vue") },
+        { path: "licence", name: "enterprise-licence", meta: { section: "licence" }, component: () => import("@/pages/enterprise/EnterpriseLicence.vue") },
       ],
     },
     {

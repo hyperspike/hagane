@@ -2846,6 +2846,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/licence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the licence
+         * @description The licence of the cell the enterprise is in: its state, seats and
+         *     expiry. A cell's operator installs licences, with `hagane licence
+         *     install` or HAGANE_LICENCE_FILE; nothing here changes one.
+         */
+        get: operations["getLicence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/chat-retention": {
         parameters: {
             query?: never;
@@ -19912,6 +19937,43 @@ export interface components {
             /** @description How long a deleted repo, or a deleted branch, stays restorable before it is purged, unless a legal hold covers it. */
             deleted_retention_days: number;
         };
+        /**
+         * @description The cell's licence, as Hagane judges it now (docs/design/shipping.md,
+         *     §3). With no licence installed, the cell is in its 30-day trial;
+         *     owners are told from 30 days before the licence expires; for 30 days
+         *     after it, everything still works; then the cell is read-only until a
+         *     new licence is installed with `hagane licence install`. Reads, clones,
+         *     sign-in and org export always work.
+         */
+        Licence: {
+            /** @enum {string} */
+            state: "trial" | "valid" | "expiring" | "grace" | "expired";
+            /** @description The cell refuses writes for its licence. */
+            read_only: boolean;
+            /** @description What owners should know, or empty when nothing is wrong. */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When this state ends (the trial's end, the expiry, or the grace's end). Absent once read-only.
+             */
+            ends?: string;
+            /** @description The licence's seats, 0 for no limit (a trial with no licence ever). */
+            seats: number;
+            /** @description Active people. Bots and agents take no seat. */
+            seats_used: number;
+            /** @description A licence is installed that doesn't verify here (its row was changed, or its key retired), so it counts as none. */
+            tampered: boolean;
+            customer?: string;
+            notes?: string;
+            /** Format: date-time */
+            starts?: string;
+            /** Format: date-time */
+            expires?: string;
+            /** Format: date-time */
+            installed_at?: string;
+            /** @description Who installed it with `hagane licence install`, or HAGANE_LICENCE_FILE. */
+            installed_by?: string;
+        };
         DeletedOrg: {
             login: string;
             name: string;
@@ -25938,6 +26000,31 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The licence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Licence"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

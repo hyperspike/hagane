@@ -351,6 +351,9 @@ permissions:
     description: >-
       Start an emergency override, which bypasses every ruleset on a repo for up to four hours, or end one. Only a person may;
       it is always audited and the repo's org owners are told.
+  enterprise.licence.read:
+    resource: enterprise
+    description: See the cell's licence, its seats and when it expires.
   enterprise.retention.read:
     resource: enterprise
     description: See how long deleted repos and branches stay restorable.
@@ -586,7 +589,7 @@ scopes:
     permissions: [org.teams.write, team.members.write, team.settings.write]
   enterprise:read:
     permissions: [enterprise.roles.read, enterprise.rulesets.read, enterprise.spiffe.read, enterprise.agentissuers.read, enterprise.retention.read,
-                  enterprise.properties.read, enterprise.bots.read, enterprise.idps.read]
+                  enterprise.properties.read, enterprise.bots.read, enterprise.idps.read, enterprise.licence.read]
   enterprise:admin:
     extends: enterprise:read
     permissions: [enterprise.roles.write, enterprise.rulesets.write, enterprise.audit.write, enterprise.spiffe.write, enterprise.agentissuers.write,
@@ -703,4 +706,5 @@ roles:
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
-                    enterprise.security.read, enterprise.security.write, enterprise.overrides.read, enterprise.overrides.write]
+                    enterprise.security.read, enterprise.security.write, enterprise.overrides.read, enterprise.overrides.write,
+                    enterprise.licence.read]

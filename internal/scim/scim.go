@@ -45,6 +45,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -182,6 +183,21 @@ func writeError(w http.ResponseWriter, code int, scimType, detail string) {
 		body["scimType"] = scimType
 	}
 	writeJSON(w, code, body)
+}
+
+// fail answers a failed write to user: the licence refusing them a seat
+// is the IdP admin's to see (403, audited), anything else internal.
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, p idp, user string, err error) {
+	msg, ok := licence.SeatRefused(err)
+	if !ok {
+		internal(w, err)
+		return
+	}
+	if err := h.q.LicenceSeatRefused(r.Context(), db.LicenceSeatRefusedParams{EnterpriseID: p.enterprise, Login: user,
+		Via: "scim", Now: h.now()}); err != nil {
+		slog.Error("scim: audit a refused seat", "err", err)
+	}
+	writeError(w, http.StatusForbidden, "", "Hagane can't add this person: "+msg+". Deactivate someone, or install a licence with more seats.")
 }
 
 func internal(w http.ResponseWriter, err error) {

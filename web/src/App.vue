@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import AppFooter from "@/components/AppFooter.vue";
 import AppHeader from "@/components/AppHeader.vue";
+import LicenceBanner from "@/components/licence/LicenceBanner.vue";
 </script>
 
 <template>
   <a class="sr-only skip" href="#main">Skip to content</a>
   <AppHeader />
+  <LicenceBanner />
   <main id="main" class="main">
     <RouterView />
   </main>

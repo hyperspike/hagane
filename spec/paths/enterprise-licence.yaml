@@ -1,0 +1,21 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getLicence
+  summary: Get the licence
+  description: |
+    The licence of the cell the enterprise is in: its state, seats and
+    expiry. A cell's operator installs licences, with `hagane licence
+    install` or HAGANE_LICENCE_FILE; nothing here changes one.
+  tags: [enterprise]
+  x-permission: enterprise.licence.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The licence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Licence'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

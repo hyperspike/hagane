@@ -76,7 +76,7 @@ The "knockout" search is done; a clearance search isn't (§6, K0).
 
    The payload is signed as the exact bytes in the file, so its JSON is never re-encoded before checking.
 7. **Keys.** The public keys are compiled into the binary as a keyring by id, so a key can be retired and a new one added in a release.
-   - The private key never enters the repo. `tools/licence` (`go run ./tools/licence keygen | sign`) signs with a key from a file or OpenBao.
+   - The private key never enters the repo. `cmd/hagane-licence` (`keygen`, `sign`, `verify`; not shipped) signs with a key from a file.
    - Tests sign with a keyring of their own, passed to `licence.Verify`. No build flag or environment variable makes a binary accept any other key.
 8. **No development bypass.** The demo and the tests start from a new database each time, so each is within its trial. The cell's first migration is stored as `licence_state.trial_started`; a cell that already exists when 00239 runs starts its trial then. There's no flag that skips the check, because a flag would be one for every customer too.
 9. **Installing:**
@@ -188,7 +188,16 @@ No phone-home is already a rule. These are the outbound connections Hagane makes
 | Slice | What | Migrations |
 |---|---|---|
 | K0 | `LICENSE` in Hagane and gitdb's server; third-party notices, `docs/licences.csv`, `make notices` and `check-notices`, `/licences.txt`, `hagane notices`; this design and the trademark knockout | none |
-| K1 | Licence keys: `internal/licence`, `tools/licence`, the row, trial and clock (00239), `hagane licence install|status`, `HAGANE_LICENCE_FILE`, the seat trigger and its mapping, `getLicence`, banners, metrics, alerts, audit | 00239 |
+| K1 | Licence keys: `internal/licence`, `cmd/hagane-licence`, the row, trial and clock (00239), `hagane licence install|status`, `HAGANE_LICENCE_FILE`, the seat trigger and its mapping, `getLicence`, banners, metrics, alerts, audit | 00239 |
 | K2 | Read-only on expiry through M1's `AddSource`, once M1 lands | 00240 if needed |
 | K3 | `hagane support bundle` | none |
 | K4 | Air-gapped: `HAGANE_AIRGAPPED`, `HAGANE_ACTIONS_DEFAULT_URL`, advisories from files, `airgap check`, the image list and bundle, the guide | none |
+
+## As built (K1, 00239)
+
+- `internal/licence` parses, verifies and judges; `Install` and `Load` read and write the row. `cmd/hagane-licence` makes keys and signs.
+- **Hyperspike's first key** is `hs-2026-1`. Its private half was made on 2026-12-27, kept outside the repo (mode 0600). It should move to offline storage or OpenBao. If it's lost or exposed, a new key goes into `licence.Keys` in a release and the old one comes out; licences it signed then need reissuing.
+- The seat trigger is `principals_licence_seats`. It reads `licence.seats` as written. Hagane re-verifies the row hourly, and a row whose seats don't match its signature makes the licence count as none.
+- Read-only on expiry (K2) isn't wired yet: `Status.ReadOnly` is computed and shown, and the maintenance session's `AddSource(maintenance.FromLicence, …)` takes it once M1 lands.
+- The SPA has a banner across every page for owners when the licence isn't plainly valid, and Enterprise settings › Licence. Neither has been tried in a browser.
+- The operators' guide is [guides/licence.md](../guides/licence.md).

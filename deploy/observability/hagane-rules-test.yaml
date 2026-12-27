@@ -160,3 +160,33 @@ tests:
             exp_annotations:
               summary: "The hagane database's newest base backup is 1d 14h 53m 20s old"
               description: "Base backups are expected at least nightly. A restore replays all the WAL since the newest, so the RTO grows with its age. WAL-G's or pgBackRest's own schedule and log say why."
+  - interval: 1m
+    input_series:
+      - series: 'hagane_licence_ends_timestamp_seconds{instance="h1"}'
+        values: '432000x200'
+      - series: 'hagane_licence_state{state="grace",instance="h1"}'
+        values: '1x200'
+      - series: 'hagane_licence_state{state="expired",instance="h1"}'
+        values: '0x200'
+      - series: 'hagane_licence_seats{instance="h1"}'
+        values: '50x200'
+      - series: 'hagane_licence_seats_used{instance="h1"}'
+        values: '48x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: HaganeLicenceEndingSoon
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Hagane turns read-only in 4d 21h 0m 0s"
+              description: "The trial or the licence's grace period is nearly over. Install a licence with `hagane licence install`."
+      - eval_time: 3h
+        alertname: HaganeLicenceReadOnly
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: HaganeLicenceSeats
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "96% of the licence's seats are taken"
+              description: "At the count, new people are refused: SCIM gets 403 and a first sign-in is turned away. Deactivate people, or get a licence with more seats."

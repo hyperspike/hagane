@@ -31,6 +31,7 @@ import (
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/geoip"
+	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/ratelimit"
@@ -95,6 +96,7 @@ type Server struct {
 	issueSem IssueSemantic
 	imports  ImportOptions
 	registry *registry
+	lic      licenceCache
 
 	// limiter is the rate limits (RateLimit); nil for none.
 	limiter *ratelimit.Limiter
@@ -192,6 +194,8 @@ type Options struct {
 	Signals *signals.Store
 	// Geo resolves signals' addresses to networks and places; nil for none.
 	Geo *geoip.Resolver
+	// Licence is how the cell's licence is checked (docs/design/shipping.md, §3).
+	Licence LicenceOptions
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -224,6 +228,10 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s.policies, _ = lru.New[string, policyState](maxPolicies)
 	s.auth = newAuthCache()
 	s.geo = opts.Geo
+	s.lic.opt = opts.Licence
+	if s.lic.opt.Keys == nil {
+		s.lic.opt.Keys = licence.Keys
+	}
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {
 		s.sigStore, s.signals = opts.Signals, signals.NewWriter(opts.Signals, 10000)

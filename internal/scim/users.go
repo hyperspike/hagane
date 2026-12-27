@@ -197,7 +197,7 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request, p idp) {
 		UserName: a.userName, ExternalID: a.externalID, DisplayName: a.display(), Name: name, Emails: emails,
 		Active: a.active, At: h.now()})
 	if err != nil {
-		internal(w, err)
+		h.fail(w, r, p, login, err)
 		return
 	}
 	switch res.Outcome {
@@ -290,7 +290,7 @@ func (h *Handler) writeUser(w http.ResponseWriter, r *http.Request, p idp, uid u
 		UserName: a.userName, ExternalID: a.externalID, DisplayName: a.display(), Name: name, Emails: emails,
 		Active: a.active, At: h.now()})
 	if err != nil {
-		internal(w, err)
+		h.fail(w, r, p, a.userName, err)
 		return true
 	}
 	switch res.Outcome {

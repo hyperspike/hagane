@@ -39,6 +39,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
+	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -311,6 +312,11 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 	secret := random()
 	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: p.subject,
 		Login: p.login, DisplayName: p.name, SecretHash: hash(secret), Amr: nonNil(p.amr), Acr: p.acr, At: h.now()})
+	if msg, ok := licence.SeatRefused(err); ok {
+		// A first sign-in would take a seat the licence hasn't got.
+		ev.failed(w, "no_seat", p.login, "Hagane can't add you: "+msg+". Ask an administrator.")
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
