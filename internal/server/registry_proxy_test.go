@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,12 +13,19 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/actions"
+	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
+	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/store"
 )
 
 // fakeUpstream is a registry the proxy pulls through: the OCI distribution
@@ -37,11 +45,11 @@ type fakeUpstream struct {
 
 	mu        sync.Mutex
 	down      bool
-	tags      map[string]string            // image:tag → digest
-	manifests map[string]string            // digest → body
-	blobs     map[string]string            // digest → bytes
-	hits      map[string]int               // "GET manifest image:ref", "HEAD blob digest", "token", "cdn digest"
-	auth      map[string]map[string]bool   // where → the Authorization headers it saw
+	tags      map[string]string          // image:tag → digest
+	manifests map[string]string          // digest → body
+	blobs     map[string]string          // digest → bytes
+	hits      map[string]int             // "GET manifest image:ref", "HEAD blob digest", "token", "cdn digest"
+	auth      map[string]map[string]bool // where → the Authorization headers it saw
 }
 
 func newFakeUpstream(t *testing.T) *fakeUpstream {
@@ -572,5 +580,62 @@ func TestProxyName(t *testing.T) {
 	want(t, "deleted", del, err, 204)
 	if n := o.n(`SELECT count(*) FROM audit_log WHERE event = 'org.package.upstream.deleted'`); n != 1 {
 		t.Errorf("%d deletions audited", n)
+	}
+}
+
+// TestProxyJobs: a job of one of the org's repos pulls through with its
+// own token while it runs, as its packages: read lets it.
+func TestProxyJobs(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	up := newFakeUpstream(t)
+	m := up.image("team/app", "v1", "a layer")
+	o := newProxyRig(t, h, nil, 0, "")
+	o.upstream("fake", client.SetPackageUpstream{Url: ptr(up.ts.URL), Enabled: true})
+	o.exec(`UPDATE principals SET gitdb_id = 42 WHERE id = $1`, fixture.Bob)
+	h.srv.Git.UserIDs = map[string]int64{"bob": 42}
+	svc := actions.NewService(&store.Store{Pool: h.srv.DB.App}, actions.Options{URL: h.ts.URL, Now: func() time.Time { return fixture.Now }})
+	drain := func() {
+		t.Helper()
+		if err := errors.Join(h.srv.Pushes(ctx), h.srv.TriggerActions(ctx, svc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
+	h.srv.Git.PushAs(fixture.RepoWidgets, "main", "CI", map[string]string{".github/workflows/build.yml": `on: push
+jobs:
+  build:
+    runs-on: linux
+    steps: [{run: echo}]
+`}, 42)
+	drain()
+	rt, err := h.as(fixture.TokenAlice).CreateRepoRunnerTokenWithResponse(ctx, "acme", "widgets", client.CreateRunnerToken{})
+	want(t, "a runner token", rt, err, 201)
+	mux := http.NewServeMux()
+	mux.Handle(actions.Prefix+"/", svc.Handler())
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	rc := runnerv1connect.NewRunnerServiceClient(ts.Client(), ts.URL+actions.Prefix)
+	reg, err := rc.Register(ctx, connect.NewRequest(&runnerv1.RegisterRequest{Name: "r", Token: rt.JSON201.Token, Labels: []string{"linux:host"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := connect.NewRequest(&runnerv1.FetchTaskRequest{})
+	req.Header().Set("x-runner-uuid", reg.Msg.Runner.Uuid)
+	req.Header().Set("x-runner-token", reg.Msg.Runner.Token)
+	res, err := rc.FetchTask(ctx, req)
+	if err != nil || res.Msg.Task == nil {
+		t.Fatalf("fetch: %v %v", res, err)
+	}
+	job := res.Msg.Task.Context.Fields["token"].GetStringValue()
+	if a := o.want("a job's pull", o.pull(job, "acme/proxy/fake/team/app", "/manifests/v1"), 200); a.body != m {
+		t.Fatal("other bytes")
+	}
+	o.exec(`UPDATE job_tasks SET status = 'success'`)
+	if _, code := o.login(job, "repository:acme/proxy/fake/team/app:pull"); code != 401 {
+		tok, _ := o.login(job, "repository:acme/proxy/fake/team/app:pull")
+		if a := o.send(tok, "GET", "/v2/acme/proxy/fake/team/app/manifests/v1", "", ""); a.code == 200 {
+			t.Error("a finished job pulled through")
+		}
 	}
 }

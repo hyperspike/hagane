@@ -35,7 +35,7 @@ A pull through the proxy can cost the org Docker Hub's rate limit and its cache 
 |---|---|
 | An org member, or an agent acting for one, whose credential carries `repo.packages.read` (the `packages:read` scope) and meets the org's SSO and IP allowlist | Yes |
 | A job token of a running task of one of the org's repos, with `packages: read` (the default) | Yes |
-| A token restricted to repos (`repo_ids`) none of which is in the org | No |
+| A token restricted to repos (`repo_ids`) none of which is in the org | No (a 403) |
 | Anyone else, signed in or not | No: the name doesn't exist (404), or for nobody signed in, a 401 to sign in |
 
 - **Anonymous pulls never trigger an upstream fetch.** A public repo's images are pullable by anyone, but the proxy isn't a repo and isn't public, even when it has cached something.
@@ -110,7 +110,7 @@ A pull of a tag that was never cached needs the upstream. If the upstream can't 
 ## 6. Audit and metrics
 
 - **Pulls are log lines**, as repo pulls are (`registry: proxy pull`, with the org, upstream, image, ref and digest). They aren't audit records, for the reason in registry.md §7.
-- **Upstream requests are counted:** `hagane_upstream_requests_total{format, kind, result}`, where `kind` is `manifest`, `manifest_head`, `blob`, `blob_head` or `token`, and `result` is `ok`, `not_found`, `refused` (egress or a redirect rule), `error` or `digest` (bytes that didn't match). Also `hagane_proxy_cache_total{result}`: `hit`, `miss`, `stale` (served from cache because the upstream failed) and `passthrough`.
+- **Upstream requests are counted:** `hagane_upstream_requests_total{format, kind, result}`, where `kind` is `manifest`, `manifest_head`, `blob`, `blob_head` or `token`, and `result` is `ok`, `not_found`, `refused` (egress or a redirect rule), `error` or `digest` (bytes that didn't match). Also `hagane_proxy_cache_total{format, kind, result}`, where `kind` is `manifest` or `blob` and `result` is `hit`, `miss` (fetched and cached), `stale` (served from the cache because the upstream failed) or `passthrough` (fetched and not cached).
 - **Changes to upstreams are audited:** `org.package.upstream.updated` (`setPackageUpstream`) and `org.package.upstream.deleted` (`deletePackageUpstream`). The detail has the alias, URL, whether it's enabled, the patterns, the TTLs, and whether a password was set, kept or removed. It never has the password.
 
 ## 7. Security
@@ -132,11 +132,11 @@ A pull of a tag that was never cached needs the upstream. If the upstream can't 
 
 These parts are meant to be reused by npm, PyPI and Maven upstreams:
 
-- **`package_upstreams`**, with `format`: configuration, the alias, the allowlist, and the two TTLs. The settings API takes `format`. P1 accepts only `oci`.
-- **Sealing** (`sealUpstreamPassword`): AAD on the row, the rule that a host change forgets the password, and the audit detail that never names it.
+- **`package_upstreams`**, with `format`: configuration, the alias, the allowlist, and the two TTLs. Its SQL functions take the format already. The settings API is the OCI one for now; npm's would be the same three operations for another format.
+- **Sealing** (`SetPackageUpstream` in `internal/server/package_upstreams.go`): AAD on the row, the rule that a host change forgets the password, and the audit detail that never names it (`hagane_package_upstream_json`).
 - **`internal/upstream`**: the upstream client. It does egress on each hop, the redirect rules, Basic and Docker-style bearer auth with an in-process token cache, size limits, and the metrics. Only the bearer challenge is OCI's; npm and PyPI would use Basic or a bearer token as configured.
 - **The cache policy:** immutable content kept until unpulled for `cache_days`, mutable names (tags here, dist-tags and simple-index pages there) re-checked after a TTL with the cheapest request the upstream has, served stale when the upstream fails, and passed through when the quota is used up.
-- **`hagane_proxy_may`:** who may pull through an org's upstream.
+- **`hagane_proxy_caller` and `hagane_proxy_may`:** who may pull through an org's upstreams.
 
 ## 10. Slices
 
