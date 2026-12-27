@@ -35,6 +35,7 @@
 - [Check runs, annotations, test and coverage reports](design/check-runs.md)
 - [Emergency override](design/emergency-override.md)
 - [Backup and restore](design/backup-restore.md)
+- [Maintenance mode and upgrade pre-flight](design/maintenance-and-upgrades.md)
 - [The rest of SAML, and SSH certificates](design/saml-and-ssh-certificates.md)
 
 # Research
