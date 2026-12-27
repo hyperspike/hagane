@@ -170,7 +170,7 @@ Slice 4, 2026-12-26: `make restore-drill` (`deploy/compose/restore-drill.sh`, wi
   - gitdb refuses reads without Hagane's authz, so reconcile serves it while it runs.
   - `pg_basebackup` can't back up a pgGraph cluster.
   - gitdb-admin's `check --full` and `pitr-resync` never worked: they gave gitexec no git home. `check --full` also checked I1 against a quorum of 2 whatever `write_quorum` was. Both are fixed in gitdb.
-  - Its first run: RPO 74 s, RTO 27 s.
+  - Its first run: RPO 74 s, RTO 27 s. With the probes of 2026-12-27, counting git as served too: RPO 77 s, RTO 14 s.
 
 Base backups, 2026-12-26 (no migration). The slice-1 gap: Hagane couldn't see base backups. It now reads each database's catalog (`HAGANE_BACKUP_BASE_*`): WAL-G's stop sentinels, pgBackRest's `backup.info`, or, for a plain WAL archive, the backup history files Postgres archives. A cut is then restorable only once a base backup ended before its point (stop LSN at or before it, on its timeline or an earlier one). A database whose catalog lists none counts as not restorable at all. A catalog that can't be read holds up the marking until it can. Catalogs are read every 10 minutes and their files cached, since sentinels and history files don't change. Two new metrics, `base_age` and `base_reach`, and an alert at 36 hours. Without a catalog, a database is "unchecked", as before, and `serve` warns about it. The drill uses the history-file catalog.
 

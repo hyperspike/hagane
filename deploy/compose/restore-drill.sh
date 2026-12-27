@@ -20,7 +20,7 @@
 #      through the restore record, and that gitdb-admin check --full is
 #      clean;
 # and prints the RPO (the cut to the kill) and the RTO (the kill to the
-# first request served). KEEP=1 leaves the stack up; it's dropped otherwise.
+# first API and git requests served). KEEP=1 leaves the stack up; it's dropped otherwise.
 set -euo pipefail
 shopt -s inherit_errexit # a failure inside $(...) stops the drill too
 cd "$(dirname "$0")"
@@ -201,6 +201,10 @@ SQL"
 		hagane restore reconcile --cut '"$cut"' --tail /drill/tail.json'
 	dc exec -T hagane rm /drill/hold
 	until [ "$(status GET /repos/acme/widgets)" = 200 ]; do sleep 0.5; done
+	# Served means git too: gitdb's router reaches the new server's authz.
+	gt=$(api POST /user/git-tokens tok-alice '{}')
+	git_url="http://$(echo "$gt" | jq -r .username):$(echo "$gt" | jq -r .token)@127.0.0.1:$HAGANE_DEMO_PORT/acme/widgets.git"
+	until git ls-remote "$git_url" refs/heads/main >/dev/null 2>&1; do sleep 0.5; done
 	rto=$(($(now) - killed))
 
 	say "5. checks"
@@ -226,13 +230,11 @@ SQL"
 	v=$(api GET /enterprises/acme/audit-log/verify)
 	[ "$(echo "$v" | jq -r .verified)" = true ] || fail "the audit chain is broken: $v"
 	[ "$(sql hagane "SELECT count(*) FROM audit_log WHERE event = 'system.restore'")" -ge 1 ] || fail "no system.restore record"
-	gt=$(api POST /user/git-tokens tok-alice '{}')
-	git_url="http://$(echo "$gt" | jq -r .username):$(echo "$gt" | jq -r .token)@127.0.0.1:$HAGANE_DEMO_PORT/acme/widgets.git"
 	[ "$(git ls-remote "$git_url" refs/heads/main | cut -f1)" = "$main_before" ] || fail "main isn't where it was at the cut"
 	[ -z "$(git ls-remote "$git_url" refs/heads/drill)" ] || fail "the branch pushed after the cut is back"
 	dc exec -T -e GITDB_ADMIN_DSN="$GITDB_DSN" gitdb-node gitdb-admin check --full || fail "gitdb-admin check --full isn't clean"
 
 	say "the drill passed"
-	printf 'RPO %ds (the cut to the loss)\nRTO %ds (the loss to the first request served)\n' "$rpo" "$rto"
+	printf 'RPO %ds (the cut to the loss)\nRTO %ds (the loss to the first API and git requests served)\n' "$rpo" "$rto"
 }
 main "$@"

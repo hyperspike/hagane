@@ -142,7 +142,7 @@ It brings up a demo stack of its own, writes to it, waits for a cut, writes more
 - the audit chain verifies through the restore record;
 - `gitdb-admin check --full` is clean.
 
-It prints the RPO (the cut to the loss) and the RTO (the loss to the first request served). On a laptop, 2026-12-26, with the demo's data: **RPO 74 s, RTO 27 s**. The RPO here is the cut's age at the loss: a restore to the newest WAL instead of to a cut (`recovery_target_time`) loses at most `archive_timeout`. The RTO grows with the data: replaying WAL from the base backup, and the reconcile steps that read every repo and blob. Run the drill on a copy of your own data to know yours.
+It prints the RPO (the cut to the loss) and the RTO (the loss to the first API and git requests served). On a laptop, 2026-12-27, with the demo's data: **RPO 77 s, RTO 14 s**. The RPO here is the cut's age at the loss: a restore to the newest WAL instead of to a cut (`recovery_target_time`) loses at most `archive_timeout`. The RTO grows with the data: replaying WAL from the base backup, and the reconcile steps that read every repo and blob. Run the drill on a copy of your own data to know yours.
 
 ## Not yet
 
