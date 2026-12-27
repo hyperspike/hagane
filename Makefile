@@ -121,6 +121,10 @@ graph-db: ## Start the code graph's PostgreSQL (pgvector, pgGraph) in Docker on 
 graph-db-reset: ## Remove the code graph's PostgreSQL.
 	-docker rm -f $(GRAPH_PG)
 
+.PHONY: airgap-bundle
+airgap-bundle: ## Save the images, OSV's advisories and the notices an air-gapped cell needs into OUT (default dist/airgap-<date>), on a connected machine.
+	scripts/airgap-bundle.sh
+
 .PHONY: notices check-notices
 notices: ## Regenerate docs/licences.csv and the third-party notices the binary embeds (after reviewing a licence change).
 	UPDATE=1 scripts/notices.sh

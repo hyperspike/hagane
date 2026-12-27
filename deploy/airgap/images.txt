@@ -1,0 +1,11 @@
+# The images an air-gapped cell needs (docs/design/shipping.md, decision 23),
+# one per line: make airgap-bundle saves each, with its digest, into the bundle.
+# Hagane's own images are built here first (make airgap-bundle builds them).
+# Until the forge-operator driver (#3) exists, this is the compose layout's set
+# plus the registry; job containers' images (what workflows run in) are the
+# customer's to mirror.
+hagane-demo:dev                     # Hagane, gitdb and the Forgejo runner (deploy/compose/Dockerfile)
+hagane-graph-postgres:18            # the graph's PostgreSQL with pgvector and pgGraph (deploy/graph-postgres)
+valkey/valkey:8.1-alpine
+registry:3.1.5                      # CNCF distribution, for the OCI registry
+nginx:1.29-alpine                   # the door in front of the registry (deploy/compose/door.conf.template)

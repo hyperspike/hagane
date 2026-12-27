@@ -6,3 +6,4 @@ node_modules/
 
 # Written by codeboard client report
 /GRAPH_REPORT.md
+dist/airgap-*/

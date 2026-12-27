@@ -26,9 +26,12 @@ import (
 //	hagane graph add-model --name NAME [--dimensions N]
 //	                          register an embedding model, building its index
 func graphCmd(ctx context.Context, args []string) error {
-	usage := errors.New("usage: hagane graph create-login --role app|worker|graph|reference --user NAME | graph add-model --name NAME [--dimensions N]")
+	usage := errors.New("usage: hagane graph create-login --role app|worker|graph|reference --user NAME | graph add-model --name NAME [--dimensions N] | graph advisories fetch|import ...")
 	if len(args) == 0 {
 		return usage
+	}
+	if args[0] == "advisories" {
+		return graphAdvisories(ctx, args[1:], os.Stdout)
 	}
 	dsn := os.Getenv("HAGANE_GRAPH_MIGRATE_DATABASE_URL")
 	if dsn == "" {

@@ -208,3 +208,11 @@ No phone-home is already a rule. These are the outbound connections Hagane makes
 - Names are hidden by token. Each word in the text is looked up among the cell's logins, org names and repo names, at least four characters long. A name can still show where it's joined into a longer word.
 - `services.json` dials the host of every `HAGANE_*_URL` and `_ADDR`. It doesn't speak their protocols, so "reachable" means the port answers, not that the service works.
 - Tried by hand against a migrated scratch database; unit tests cover the redactor, the settings and the archive.
+
+## As built (K4)
+
+- `HAGANE_AIRGAPPED=1` and `HAGANE_ACTIONS_DEFAULT_URL` are done ([guide](../guides/air-gapped.md)).
+- A Go mirror without `HAGANE_GRAPH_REFERENCE_GOSUMDB` is refused at start rather than quietly unverified.
+- `hagane graph advisories fetch|import`, `hagane airgap check [--probe]`, `deploy/airgap/images.txt` and `make airgap-bundle` are built.
+- Importers still offer github.com and gitlab.com in the SPA; a person can type an inside host instead.
+- `make airgap-bundle` hasn't been run end to end: it builds both images and downloads every OSV archive. Its parts have run separately: the image list parse, and the advisory import, which is `reference.ImportAdvisories`, as the daily import uses.

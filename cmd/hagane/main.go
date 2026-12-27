@@ -368,7 +368,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | check | migrate | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -382,6 +382,8 @@ func main() {
 		err = licenceCmd(ctx, os.Args[2:], os.Stdout)
 	case "support":
 		err = supportCmd(ctx, os.Args[2:])
+	case "airgap":
+		err = airgapCmd(ctx, os.Args[2:], os.Stdout)
 	case "migrate":
 		err = migrate(ctx)
 	case "serve":
@@ -710,7 +712,24 @@ var referenceRegistries = []struct{ eco, url string }{
 // repos).
 func referenceWorker(ctx context.Context, pool *pgxpool.Pool) (*reference.Worker, error) {
 	lookup := func(k string) (string, bool) {
-		return os.LookupEnv("HAGANE_GRAPH_" + strings.TrimPrefix(k, "CODEBOARD_"))
+		v, ok := os.LookupEnv("HAGANE_GRAPH_" + strings.TrimPrefix(k, "CODEBOARD_"))
+		if !ok && airgapped() {
+			// Nothing public by default (docs/design/shipping.md, decision
+			// 20): no registries, and no advisories but from a mirror.
+			switch k {
+			case "CODEBOARD_REFERENCE_REGISTRIES":
+				return "", true
+			case "CODEBOARD_ADVISORIES":
+				if u := os.Getenv("HAGANE_GRAPH_ADVISORIES_URL"); u == "" {
+					return "off", true
+				}
+			}
+		}
+		return v, ok
+	}
+	if airgapped() && os.Getenv("HAGANE_GRAPH_REFERENCE_REGISTRIES") != "" && os.Getenv("HAGANE_GRAPH_REFERENCE_GOSUMDB") == "" &&
+		strings.Contains(os.Getenv("HAGANE_GRAPH_REFERENCE_REGISTRIES"), "go=") {
+		return nil, errors.New("HAGANE_AIRGAPPED: set HAGANE_GRAPH_REFERENCE_GOSUMDB to a checksum database mirror, or off to trust the Go mirror")
 	}
 	cfg, err := reference.ConfigFrom(func(k string) (string, bool) {
 		v, ok := lookup(k)
@@ -1080,7 +1099,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
-	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, Secrets: seal, OIDC: oidc, Blobs: blobs,
+	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, DefaultActionsURL: defaultActionsURL(base), Secrets: seal, OIDC: oidc, Blobs: blobs,
 		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
@@ -1737,4 +1756,21 @@ func lfsDirect(v string, blobs blobstore.Store) (bool, error) {
 		return ok && !s3.MaybePrivate(), nil
 	}
 	return false, fmt.Errorf("HAGANE_LFS_DIRECT %q is neither on nor off", v)
+}
+
+// airgapped is HAGANE_AIRGAPPED=1: every public default is off
+// (docs/design/shipping.md, §5).
+func airgapped() bool { return os.Getenv("HAGANE_AIRGAPPED") == "1" }
+
+// defaultActionsURL is where a step's uses: without a host is fetched:
+// HAGANE_ACTIONS_DEFAULT_URL, else the cell itself when air-gapped, else
+// GitHub.
+func defaultActionsURL(base string) string {
+	if u := os.Getenv("HAGANE_ACTIONS_DEFAULT_URL"); u != "" {
+		return u
+	}
+	if airgapped() {
+		return base
+	}
+	return "https://github.com"
 }

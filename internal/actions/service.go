@@ -45,7 +45,10 @@ const (
 type Service struct {
 	store *store.Store
 	// URL is Hagane's public URL, the runners' server_url.
-	url  string
+	url string
+	// actionsURL is where a step's uses: is fetched from when it names no
+	// host: https://github.com, or a mirror (an air-gapped cell's own URL).
+	actionsURL string
 	now  func() time.Time
 	seal secrets.Sealer
 	oidc *issuer.Issuer
@@ -67,6 +70,9 @@ type Service struct {
 type Options struct {
 	// URL is Hagane's public URL.
 	URL string
+	// DefaultActionsURL is where uses: without a host is fetched from;
+	// https://github.com when empty (docs/design/shipping.md, §5).
+	DefaultActionsURL string
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
 	// Secrets opens Actions secrets; without one, tasks get none.
@@ -104,7 +110,10 @@ func NewService(st *store.Store, o Options) *Service {
 	if o.CacheQuota <= 0 {
 		o.CacheQuota = DefaultCacheQuota
 	}
-	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
+	if o.DefaultActionsURL == "" {
+		o.DefaultActionsURL = "https://github.com"
+	}
+	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), actionsURL: strings.TrimSuffix(o.DefaultActionsURL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
 		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, blobWindow: o.BlobWindow, masks: map[int64][]string{}}
 }
 
@@ -358,8 +367,8 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 		"api_url":                     s.url + "/api/v1",
 		"token":                       token,
 		"retention_days":              "90",
-		"gitea_default_actions_url":   "https://github.com",
-		"forgejo_default_actions_url": "https://github.com",
+		"gitea_default_actions_url":   s.actionsURL,
+		"forgejo_default_actions_url": s.actionsURL,
 		"gitea_runtime_token":         runtime,
 		"forgejo_runtime_token":       runtime,
 		"secret_source":               "None",
