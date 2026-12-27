@@ -1,0 +1,31 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ExportImportParam'}
+  - name: n
+    in: path
+    required: true
+    schema: {type: integer, minimum: 1}
+put:
+  operationId: uploadOrgExportImportPart
+  summary: Upload a part of an export to import
+  description: |
+    One of the export's tar files, as downloadOrgExportPart gave it; sent again, it replaces the one before. When every
+    part is here the import starts, and the worker checks each file against the manifest before it writes anything.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.export.uploaded}
+  requestBody:
+    required: true
+    content:
+      application/x-tar:
+        schema: {type: string, format: binary}
+  responses:
+    '204': {description: The part is here.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '413': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

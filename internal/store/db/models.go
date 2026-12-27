@@ -1431,7 +1431,7 @@ type Org struct {
 type OrgExport struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
-	OrgID        uuid.UUID
+	OrgID        *uuid.UUID
 	RequestedBy  uuid.UUID
 	Include      []string
 	State        string
@@ -1449,6 +1449,10 @@ type OrgExport struct {
 	DeletedBy    *uuid.UUID
 	SweptAt      *time.Time
 	AuditSeq     *int64
+	Kind         string
+	HoldID       *uuid.UUID
+	Reason       string
+	Custodians   []uuid.UUID
 }
 
 type OrgExportBlob struct {
@@ -1479,6 +1483,83 @@ type OrgFreeze struct {
 	FrozenBy     *uuid.UUID
 	FindingID    *uuid.UUID
 	Reason       string
+}
+
+type OrgImport struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RequestedBy  *uuid.UUID
+	FromExport   *uuid.UUID
+	State        string
+	Parts        int32
+	Manifest     []byte
+	Same         bool
+	Units        []byte
+	UnitsDone    int32
+	Counts       []byte
+	LeftOut      []byte
+	Error        string
+	Lease        *uuid.UUID
+	LeasedUntil  *time.Time
+	Attempts     int32
+	NotBefore    *time.Time
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
+}
+
+type OrgImportID struct {
+	ImportID uuid.UUID
+	Kind     string
+	Old      string
+	New      uuid.UUID
+}
+
+type OrgImportPart struct {
+	ImportID  uuid.UUID
+	N         int32
+	Key       string
+	Size      int64
+	Sha256    string
+	CreatedAt time.Time
+}
+
+type OrgImportPending struct {
+	ImportID uuid.UUID
+	Seq      int64
+	Kind     string
+	J        []byte
+}
+
+type OrgImportPerson struct {
+	ImportID    uuid.UUID
+	Login       string
+	PrincipalID *uuid.UUID
+	IdentityID  *uuid.UUID
+	How         string
+}
+
+type OrgImportRepo struct {
+	ImportID   uuid.UUID
+	Name       string
+	RepoID     uuid.UUID
+	GitdbID    *int64
+	GitDone    bool
+	Generation int64
+}
+
+type OrgImportedAudit struct {
+	ImportID uuid.UUID
+	OrgID    uuid.UUID
+	Seq      int64
+	Record   []byte
+}
+
+type OrgImportedAuditChain struct {
+	ImportID uuid.UUID
+	OrgID    uuid.UUID
+	Chain    []byte
 }
 
 type OrgMember struct {

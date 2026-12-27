@@ -1,0 +1,30 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LegalHoldParam'
+  - $ref: '../openapi.yaml#/components/parameters/ExportParam'
+  - name: n
+    in: path
+    required: true
+    schema: {type: integer, minimum: 1}
+get:
+  operationId: downloadHoldExportPart
+  summary: Download a part of a legal hold's export
+  description: |
+    A tar file of other people's direct conversations: only those who place holds may, and each download is audited.
+  tags: [compliance]
+  x-permission: enterprise.holds.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: legal.hold.export.downloaded}
+  responses:
+    '200':
+      description: The part.
+      headers:
+        Content-Disposition: {schema: {type: string}}
+        Digest: {schema: {type: string}, description: 'sha-256=, in base64, as RFC 3230 has it.'}
+      content:
+        application/x-tar:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

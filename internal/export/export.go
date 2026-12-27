@@ -70,6 +70,8 @@ type Options struct {
 	Pool    *pgxpool.Pool
 	Blobs   blobstore.Store
 	Bundles Bundles
+	// Host is this Hagane's address, for the manifest (HAGANE_BASE_URL).
+	Host string
 	// Packages is nil without a registry: the opt-in then lists packages
 	// without their bytes, each in the manifest's missing.
 	Packages Packages
@@ -125,9 +127,9 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 		return swept, err
 	}
 	var j job
-	err = w.o.Pool.QueryRow(ctx, `SELECT id, lease, org_id, org, enterprise_id, include, units, attempts, created_at
+	err = w.o.Pool.QueryRow(ctx, `SELECT id, lease, org_id, org, enterprise_id, include, units, attempts, created_at, kind
 		FROM hagane_export_claim($1, $2)`, w.o.Now(), lease).
-		Scan(&j.id, &j.lease, &j.oid, &j.org, &j.eid, &j.include, &j.units, &j.attempts, &j.created)
+		Scan(&j.id, &j.lease, &j.oid, &j.org, &j.eid, &j.include, &j.units, &j.attempts, &j.created, &j.kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -173,6 +175,7 @@ type job struct {
 	id, lease, oid uuid.UUID
 	eid            uuid.UUID
 	org            string
+	kind           string // org, or direct
 	include        []string
 	units          []string
 	attempts       int
@@ -213,7 +216,7 @@ type fatal struct{ error }
 
 // errLost ends the work of a worker whose lease went to another, or whose
 // export was deleted.
-var errLost = errors.New("the export's lease is lost")
+var errLost = errors.New("the lease is lost")
 
 func (j *job) run(ctx context.Context) error {
 	wctx, stop := context.WithCancelCause(ctx)
@@ -309,10 +312,31 @@ func (j *job) work(ctx context.Context) error {
 	return nil
 }
 
+// KindDirect is a legal hold's export of direct conversations (E4).
+const KindDirect = "direct"
+
+// fix records the units planned, or takes those an earlier try fixed.
+func (j *job) fix(ctx context.Context) error {
+	b, _ := json.Marshal(j.units)
+	var fixed []byte
+	if err := j.w.o.Pool.QueryRow(ctx, `SELECT hagane_export_units($1, $2, $3)`, j.id, j.lease, b).Scan(&fixed); err != nil {
+		return err
+	}
+	if fixed == nil {
+		return errLost
+	}
+	return json.Unmarshal(fixed, &j.units)
+}
+
 // plan fixes the units on the first try, and reads the parts done before.
 func (j *job) plan(ctx context.Context) error {
 	j.counts = map[string]int64{}
-	if j.units == nil {
+	if j.units == nil && j.kind == KindDirect {
+		j.units = []string{"hold", "direct"}
+		if err := j.fix(ctx); err != nil {
+			return err
+		}
+	} else if j.units == nil {
 		rows, err := j.w.o.Pool.Query(ctx, `SELECT id FROM hagane_export_repos($1)`, j.oid)
 		if err != nil {
 			return err
@@ -325,16 +349,8 @@ func (j *job) plan(ctx context.Context) error {
 		for _, id := range ids {
 			units = append(units, "repo:"+id.String())
 		}
-		units = append(units, "projects", "chat", "security", "audit")
-		b, _ := json.Marshal(units)
-		var fixed []byte
-		if err := j.w.o.Pool.QueryRow(ctx, `SELECT hagane_export_units($1, $2, $3)`, j.id, j.lease, b).Scan(&fixed); err != nil {
-			return err
-		}
-		if fixed == nil {
-			return errLost
-		}
-		if err := json.Unmarshal(fixed, &j.units); err != nil {
+		j.units = append(units, "projects", "chat", "security", "audit")
+		if err := j.fix(ctx); err != nil {
 			return err
 		}
 	}
@@ -379,6 +395,10 @@ func (j *job) unit(ctx context.Context, u string) error {
 		return j.securityUnit(ctx, tx)
 	case "audit":
 		return j.auditUnit(ctx, tx)
+	case "hold":
+		return j.holdUnit(ctx, tx)
+	case "direct":
+		return j.directUnit(ctx, tx)
 	}
 	id, ok := strings.CutPrefix(u, "repo:")
 	if !ok {
@@ -699,21 +719,28 @@ func decode(b []byte, v any) error {
 
 // Manifest is manifest.json.
 type Manifest struct {
-	Format   string           `json:"format"`
-	Version  int              `json:"version"`
-	ID       uuid.UUID        `json:"id"`
-	Org      string           `json:"org"`
-	Created  time.Time        `json:"created_at"`
-	Finished time.Time        `json:"finished_at"`
-	Include  []string         `json:"include"`
-	Parts    int              `json:"parts"`
-	Counts   map[string]int64 `json:"counts"`
-	Missing  []Missing        `json:"missing"`
-	Files    []File           `json:"files"`
+	Format  string    `json:"format"`
+	Version int       `json:"version"`
+	ID      uuid.UUID `json:"id"`
+	// Kind is "org", or "direct" for a legal hold's export of direct
+	// conversations, which has no org and isn't imported.
+	Kind string `json:"kind"`
+	Org  string `json:"org"`
+	// Host is the Hagane it came from, as HAGANE_BASE_URL says, and
+	// Enterprise its enterprise's id there: who its logins are.
+	Host       string           `json:"host"`
+	Enterprise uuid.UUID        `json:"enterprise"`
+	Created    time.Time        `json:"created_at"`
+	Finished   time.Time        `json:"finished_at"`
+	Include    []string         `json:"include"`
+	Parts      int              `json:"parts"`
+	Counts     map[string]int64 `json:"counts"`
+	Missing    []Missing        `json:"missing"`
+	Files      []File           `json:"files"`
 }
 
 func (j *job) manifest() error {
-	m := Manifest{Format: Format, Version: Version, ID: j.id, Org: j.org, Created: j.created.UTC(), Finished: j.w.o.Now().UTC(),
+	m := Manifest{Format: Format, Version: Version, ID: j.id, Kind: j.kind, Org: j.org, Host: j.w.o.Host, Enterprise: j.eid, Created: j.created.UTC(), Finished: j.w.o.Now().UTC(),
 		Include: j.include, Parts: j.n, Counts: j.counts, Missing: j.missing, Files: append(slices.Clone(j.files), j.part.files...)}
 	if m.Include == nil {
 		m.Include = []string{}
@@ -943,8 +970,32 @@ func (j *job) projectsUnit(ctx context.Context, tx pgx.Tx) error {
 }
 
 // chatUnit writes the org's channels and threads, and their files.
+// holdUnit writes hold.json: the hold, and who asked for its export, and why.
+func (j *job) holdUnit(ctx context.Context, tx pgx.Tx) error {
+	var b []byte
+	if err := tx.QueryRow(ctx, `SELECT hagane_export_hold($1)`, j.id).Scan(&b); err != nil {
+		return err
+	}
+	if b == nil {
+		return fatal{errors.New("export: the hold is gone")}
+	}
+	return j.json("hold.json", b)
+}
+
+// directUnit writes the direct conversations a hold keeps, as chatUnit
+// writes an org's channels, with deleted messages and files too.
+func (j *job) directUnit(ctx context.Context, tx pgx.Tx) error {
+	return j.conversations(ctx, tx, `hagane_export_direct_conversations($1)`, "direct_messages", `hagane_export_direct_files($1)`, j.id)
+}
+
 func (j *job) chatUnit(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT id, j FROM hagane_export_conversations($1)`, j.oid)
+	return j.conversations(ctx, tx, `hagane_export_conversations($1)`, "messages", `hagane_export_chat_files($1)`, j.oid)
+}
+
+// conversations writes chat/: each conversation from list, its messages
+// from the reader named, and its files.
+func (j *job) conversations(ctx context.Context, tx pgx.Tx, list, messages, files string, arg uuid.UUID) error {
+	rows, err := tx.Query(ctx, `SELECT id, j FROM `+list, arg)
 	if err != nil {
 		return err
 	}
@@ -959,24 +1010,24 @@ func (j *job) chatUnit(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	list, err := j.w.newSpool()
+	out, err := j.w.newSpool()
 	if err != nil {
 		return err
 	}
-	defer list.remove()
+	defer out.remove()
 	for _, c := range all {
-		if err := list.line(c.j); err != nil {
+		if err := out.line(c.j); err != nil {
 			return err
 		}
 		j.counts["conversations"]++
-		if err := j.lines(ctx, tx, "chat/"+c.id.String()+"/messages.jsonl", "messages", "messages", c.id); err != nil {
+		if err := j.lines(ctx, tx, "chat/"+c.id.String()+"/messages.jsonl", messages, "messages", c.id); err != nil {
 			return err
 		}
 	}
-	if err := j.add("chat/conversations.jsonl", list); err != nil {
+	if err := j.add("chat/conversations.jsonl", out); err != nil {
 		return err
 	}
-	return j.blobFiles(ctx, tx, "chat/", `hagane_export_chat_files($1)`, []string{"attachments"}, j.oid)
+	return j.blobFiles(ctx, tx, "chat/", files, []string{"attachments"}, arg)
 }
 
 func (j *job) securityUnit(ctx context.Context, tx pgx.Tx) error {
@@ -1206,3 +1257,6 @@ func (j *job) content(ctx context.Context, repo string, rid uuid.UUID, image, di
 	_, err = j.put(ctx, image+"@"+digest, rc, size, want)
 	return err
 }
+
+// Fatal marks err as one that trying again won't mend.
+func Fatal(err error) error { return fatal{err} }

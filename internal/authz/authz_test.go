@@ -96,6 +96,8 @@ type stack struct {
 	prov *authz.Provider
 	db   *pgtest.DB
 	ts   *httptest.Server
+	// blobs is the forge's file store.
+	blobs blobstore.Store
 }
 
 func newStack(t *testing.T) *stack { t.Helper(); return newStackOpts(t, stackOptions{}) }
@@ -213,7 +215,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		}
 		gitp.ServeHTTP(w, r)
 	})
-	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs, srv: srv}
+	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs, srv: srv, blobs: blobs}
 }
 
 func (s *stack) client(t *testing.T, token string) *client.ClientWithResponses {

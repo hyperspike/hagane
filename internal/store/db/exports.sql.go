@@ -32,6 +32,63 @@ func (q *Queries) CreateExport(ctx context.Context, arg CreateExportParams) (uui
 	return id, err
 }
 
+const createHoldExport = `-- name: CreateHoldExport :one
+SELECT coalesce(x.export_id, '00000000-0000-0000-0000-000000000000')::uuid AS id, x.problem::text AS problem
+FROM hagane_create_hold_export($1::uuid, $2::uuid, $3::text,
+  $4::text[], $5::timestamptz) AS x
+`
+
+type CreateHoldExportParams struct {
+	EnterpriseID uuid.UUID
+	HoldID       uuid.UUID
+	Reason       string
+	Custodians   []string
+	Now          time.Time
+}
+
+type CreateHoldExportRow struct {
+	ID      uuid.UUID
+	Problem string
+}
+
+// E4 (00242): problem is ” or what refused it.
+func (q *Queries) CreateHoldExport(ctx context.Context, arg CreateHoldExportParams) (CreateHoldExportRow, error) {
+	row := q.db.QueryRow(ctx, createHoldExport,
+		arg.EnterpriseID,
+		arg.HoldID,
+		arg.Reason,
+		arg.Custodians,
+		arg.Now,
+	)
+	var i CreateHoldExportRow
+	err := row.Scan(&i.ID, &i.Problem)
+	return i, err
+}
+
+const createOrgImport = `-- name: CreateOrgImport :one
+SELECT coalesce(hagane_org_import_create($1::uuid, $2::uuid, $3::int, $4::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id
+`
+
+type CreateOrgImportParams struct {
+	OrgID      uuid.UUID
+	FromExport *uuid.UUID
+	Parts      int32
+	Now        time.Time
+}
+
+func (q *Queries) CreateOrgImport(ctx context.Context, arg CreateOrgImportParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createOrgImport,
+		arg.OrgID,
+		arg.FromExport,
+		arg.Parts,
+		arg.Now,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteExport = `-- name: DeleteExport :one
 SELECT hagane_delete_export($1::uuid, $2::uuid, $3::timestamptz)::boolean AS deleted
 `
@@ -44,6 +101,30 @@ type DeleteExportParams struct {
 
 func (q *Queries) DeleteExport(ctx context.Context, arg DeleteExportParams) (bool, error) {
 	row := q.db.QueryRow(ctx, deleteExport, arg.OrgID, arg.ID, arg.Now)
+	var deleted bool
+	err := row.Scan(&deleted)
+	return deleted, err
+}
+
+const deleteHoldExport = `-- name: DeleteHoldExport :one
+SELECT hagane_delete_hold_export($1::uuid, $2::uuid, $3::uuid,
+  $4::timestamptz)::boolean AS deleted
+`
+
+type DeleteHoldExportParams struct {
+	EnterpriseID uuid.UUID
+	HoldID       uuid.UUID
+	ID           uuid.UUID
+	Now          time.Time
+}
+
+func (q *Queries) DeleteHoldExport(ctx context.Context, arg DeleteHoldExportParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteHoldExport,
+		arg.EnterpriseID,
+		arg.HoldID,
+		arg.ID,
+		arg.Now,
+	)
 	var deleted bool
 	err := row.Scan(&deleted)
 	return deleted, err
@@ -189,6 +270,263 @@ func (q *Queries) Exports(ctx context.Context, arg ExportsParams) ([]ExportsRow,
 			&i.Parts,
 			&i.Bytes,
 			&i.Counts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const holdExportPart = `-- name: HoldExportPart :many
+SELECT p.key::text AS key, p.size::bigint AS size, p.sha256::text AS sha256
+FROM hagane_hold_export_part($1::uuid, $2::uuid, $3::uuid, $4::int) AS p
+`
+
+type HoldExportPartParams struct {
+	EnterpriseID uuid.UUID
+	HoldID       uuid.UUID
+	ID           uuid.UUID
+	N            int32
+}
+
+type HoldExportPartRow struct {
+	Key    string
+	Size   int64
+	Sha256 string
+}
+
+func (q *Queries) HoldExportPart(ctx context.Context, arg HoldExportPartParams) ([]HoldExportPartRow, error) {
+	rows, err := q.db.Query(ctx, holdExportPart,
+		arg.EnterpriseID,
+		arg.HoldID,
+		arg.ID,
+		arg.N,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HoldExportPartRow{}
+	for rows.Next() {
+		var i HoldExportPartRow
+		if err := rows.Scan(&i.Key, &i.Size, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const holdExportParts = `-- name: HoldExportParts :many
+SELECT p.n::int AS n, p.size::bigint AS size, p.sha256::text AS sha256
+FROM hagane_hold_export_parts($1::uuid, $2::uuid, $3::uuid) AS p
+`
+
+type HoldExportPartsParams struct {
+	EnterpriseID uuid.UUID
+	HoldID       uuid.UUID
+	ID           uuid.UUID
+}
+
+type HoldExportPartsRow struct {
+	N      int32
+	Size   int64
+	Sha256 string
+}
+
+func (q *Queries) HoldExportParts(ctx context.Context, arg HoldExportPartsParams) ([]HoldExportPartsRow, error) {
+	rows, err := q.db.Query(ctx, holdExportParts, arg.EnterpriseID, arg.HoldID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HoldExportPartsRow{}
+	for rows.Next() {
+		var i HoldExportPartsRow
+		if err := rows.Scan(&i.N, &i.Size, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const holdExports = `-- name: HoldExports :many
+SELECT x.id::uuid AS id, x.state::text AS state, x.reason::text AS reason, coalesce(x.custodians, '{}')::text[] AS custodians,
+  x.requested_by::uuid AS requested_by, x.created_at::timestamptz AS created_at, coalesce(x.started_at, 'epoch')::timestamptz AS started_at,
+  coalesce(x.finished_at, 'epoch')::timestamptz AS finished_at, coalesce(x.expires_at, 'epoch')::timestamptz AS expires_at,
+  coalesce(x.deleted_at, 'epoch')::timestamptz AS deleted_at, x.error::text AS error,
+  x.units::int AS units, x.units_done::int AS units_done, x.parts::int AS parts, x.bytes::bigint AS bytes, x.counts::jsonb AS counts
+FROM hagane_hold_exports($1::uuid, $2::uuid, $3::uuid, $4::int) AS x
+`
+
+type HoldExportsParams struct {
+	EnterpriseID uuid.UUID
+	HoldID       uuid.UUID
+	ID           *uuid.UUID
+	Lim          int32
+}
+
+type HoldExportsRow struct {
+	ID          uuid.UUID
+	State       string
+	Reason      string
+	Custodians  []string
+	RequestedBy uuid.UUID
+	CreatedAt   time.Time
+	StartedAt   time.Time
+	FinishedAt  time.Time
+	ExpiresAt   time.Time
+	DeletedAt   time.Time
+	Error       string
+	Units       int32
+	UnitsDone   int32
+	Parts       int32
+	Bytes       int64
+	Counts      []byte
+}
+
+func (q *Queries) HoldExports(ctx context.Context, arg HoldExportsParams) ([]HoldExportsRow, error) {
+	rows, err := q.db.Query(ctx, holdExports,
+		arg.EnterpriseID,
+		arg.HoldID,
+		arg.ID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HoldExportsRow{}
+	for rows.Next() {
+		var i HoldExportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Reason,
+			&i.Custodians,
+			&i.RequestedBy,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.ExpiresAt,
+			&i.DeletedAt,
+			&i.Error,
+			&i.Units,
+			&i.UnitsDone,
+			&i.Parts,
+			&i.Bytes,
+			&i.Counts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgImportPart = `-- name: OrgImportPart :one
+SELECT hagane_org_import_part($1::uuid, $2::uuid, $3::int, $4::text, $5::bigint,
+  $6::text, $7::timestamptz)::text AS replaced
+`
+
+type OrgImportPartParams struct {
+	OrgID  uuid.UUID
+	ID     uuid.UUID
+	N      int32
+	Key    string
+	Size   int64
+	Sha256 string
+	Now    time.Time
+}
+
+func (q *Queries) OrgImportPart(ctx context.Context, arg OrgImportPartParams) (string, error) {
+	row := q.db.QueryRow(ctx, orgImportPart,
+		arg.OrgID,
+		arg.ID,
+		arg.N,
+		arg.Key,
+		arg.Size,
+		arg.Sha256,
+		arg.Now,
+	)
+	var replaced string
+	err := row.Scan(&replaced)
+	return replaced, err
+}
+
+const orgImports = `-- name: OrgImports :many
+SELECT x.id::uuid AS id, x.state::text AS state, coalesce(x.from_export, '00000000-0000-0000-0000-000000000000')::uuid AS from_export,
+  x.parts::int AS parts, x.parts_here::int AS parts_here,
+  coalesce(x.requested_by, '00000000-0000-0000-0000-000000000000')::uuid AS requested_by, x.units::int AS units,
+  x.units_done::int AS units_done, x.counts::jsonb AS counts, x.left_out::jsonb AS left_out, x.people::jsonb AS people, x.error::text AS error,
+  x.created_at::timestamptz AS created_at, coalesce(x.started_at, 'epoch')::timestamptz AS started_at,
+  coalesce(x.finished_at, 'epoch')::timestamptz AS finished_at
+FROM hagane_org_imports($1::uuid, $2::uuid, $3::int) AS x
+`
+
+type OrgImportsParams struct {
+	OrgID uuid.UUID
+	ID    *uuid.UUID
+	Lim   int32
+}
+
+type OrgImportsRow struct {
+	ID          uuid.UUID
+	State       string
+	FromExport  uuid.UUID
+	Parts       int32
+	PartsHere   int32
+	RequestedBy uuid.UUID
+	Units       int32
+	UnitsDone   int32
+	Counts      []byte
+	LeftOut     []byte
+	People      []byte
+	Error       string
+	CreatedAt   time.Time
+	StartedAt   time.Time
+	FinishedAt  time.Time
+}
+
+func (q *Queries) OrgImports(ctx context.Context, arg OrgImportsParams) ([]OrgImportsRow, error) {
+	rows, err := q.db.Query(ctx, orgImports, arg.OrgID, arg.ID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrgImportsRow{}
+	for rows.Next() {
+		var i OrgImportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.FromExport,
+			&i.Parts,
+			&i.PartsHere,
+			&i.RequestedBy,
+			&i.Units,
+			&i.UnitsDone,
+			&i.Counts,
+			&i.LeftOut,
+			&i.People,
+			&i.Error,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
 		); err != nil {
 			return nil, err
 		}

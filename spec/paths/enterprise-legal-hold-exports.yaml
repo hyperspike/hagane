@@ -1,0 +1,51 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LegalHoldParam'
+get:
+  operationId: listHoldExports
+  summary: List a legal hold's exports of direct conversations
+  tags: [compliance]
+  x-permission: enterprise.holds.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: Newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/HoldExportPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createHoldExport
+  summary: Export the direct conversations a legal hold keeps
+  description: |
+    Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+    message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+    export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+    Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+    reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+    conversation.
+  tags: [compliance]
+  x-permission: enterprise.holds.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: legal.hold.exported}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateHoldExport'}
+  responses:
+    '202':
+      description: Queued.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/HoldExport'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

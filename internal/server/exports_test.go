@@ -103,7 +103,12 @@ func (h exportHarness) run() {
 
 func (h exportHarness) get(c *client.ClientWithResponses, id uuid.UUID) client.OrgExport {
 	h.t.Helper()
-	r, err := c.GetOrgExportWithResponse(ctx, "acme", id)
+	return h.get2(c, "acme", id)
+}
+
+func (h exportHarness) get2(c *client.ClientWithResponses, org string, id uuid.UUID) client.OrgExport {
+	h.t.Helper()
+	r, err := c.GetOrgExportWithResponse(ctx, org, id)
 	want(h.t, "get the export", r, err, 200)
 	return *r.JSON200
 }
@@ -112,9 +117,14 @@ func (h exportHarness) get(c *client.ClientWithResponses, id uuid.UUID) client.O
 // part's hash against the one listed.
 func (h exportHarness) download(token string, x client.OrgExport) unpacked {
 	h.t.Helper()
+	return h.download2(token, "acme", x)
+}
+
+func (h exportHarness) download2(token, org string, x client.OrgExport) unpacked {
+	h.t.Helper()
 	out := unpacked{}
 	for _, p := range x.Parts {
-		req, _ := http.NewRequestWithContext(ctx, "GET", h.ts.URL+"/api/v1/orgs/acme/exports/"+x.Id.String()+"/parts/"+strconv.Itoa(p.N), nil)
+		req, _ := http.NewRequestWithContext(ctx, "GET", h.ts.URL+"/api/v1/orgs/"+org+"/exports/"+x.Id.String()+"/parts/"+strconv.Itoa(p.N), nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -637,5 +647,481 @@ func described(t *testing.T, u unpacked) {
 				}
 			}
 		}
+	}
+}
+
+// TestOrgExportRoundTrip exports an org, brings the export into an empty
+// org, and exports that: the two are the same but for ids, the org's name
+// and what E3 doesn't bring yet (docs/design/org-export.md).
+func TestOrgExportRoundTrip(t *testing.T) {
+	t.Parallel()
+	h := newExportHarness(t, 0)
+	alice := h.as(fixture.TokenAlice)
+	secret, _ := h.seed()
+	roundTripSeed(t, h, secret)
+	first := h.exported(alice, "acme")
+
+	co, err := alice.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: "acme-copy"})
+	want(t, "new org", co, err, 201)
+	im := export.NewImporter(export.ImportOptions{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Repos: h.srv.ExportRepos(), TempDir: t.TempDir(),
+		Now: func() time.Time { return fixture.Now }})
+	r, err := alice.CreateOrgExportImportWithResponse(ctx, "acme-copy", client.CreateOrgExportImport{FromExport: &first.id})
+	want(t, "import", r, err, 202)
+	for range 10 {
+		if worked, err := im.Once(ctx); err != nil {
+			t.Fatal(err)
+		} else if !worked {
+			break
+		}
+	}
+	g, err := alice.GetOrgExportImportWithResponse(ctx, "acme-copy", r.JSON202.Id)
+	want(t, "import", g, err, 200)
+	if x := g.JSON200; x.State != client.ExportImportFinished || x.Error != "" || x.People["same"] == 0 || x.People["unmapped"] != 0 {
+		t.Fatalf("import: %+v", x)
+	}
+	second := h.exported(alice, "acme-copy")
+
+	// A conversation's messages are in a directory named by its id: the
+	// two exports list their conversations in the same order.
+	convs := func(u unpacked) []string {
+		var ids []string
+		for _, c := range u.lines(t, "chat/conversations.jsonl") {
+			ids = append(ids, fmt.Sprint(c["id"]))
+		}
+		return ids
+	}
+	there, back := map[string]string{}, map[string]string{}
+	if a, b := convs(first.u), convs(second.u); len(a) == len(b) {
+		for i := range a {
+			there["chat/"+a[i]+"/messages.jsonl"], back["chat/"+b[i]+"/messages.jsonl"] = "chat/"+b[i]+"/messages.jsonl", "chat/"+a[i]+"/messages.jsonl"
+		}
+	} else {
+		t.Errorf("conversations: %d, then %d", len(a), len(b))
+	}
+	at := func(m map[string]string, p string) string {
+		if q, ok := m[p]; ok {
+			return q
+		}
+		return p
+	}
+
+	compared := 0
+	for p, b := range first.u {
+		if !roundTrips(p) {
+			continue
+		}
+		compared++
+		a, c := normal(t, p, unsaid(t, p, b), "acme"), normal(t, p, unsaid(t, p, second.u[at(there, p)]), "acme-copy")
+		if a != c {
+			t.Errorf("%s differs after a round trip:\n%s", p, lineDiff(a, c))
+		}
+	}
+	for p := range second.u {
+		if _, ok := first.u[at(back, p)]; !ok && roundTrips(p) {
+			t.Errorf("%s is new after a round trip", p)
+		}
+	}
+	// Three repos' files, the org's settings, a project, chat and the
+	// blobs: not a vacuous comparison.
+	// A repo's own settings are exported: their org_id is NULL.
+	for f, want := range map[string]string{"repos/widgets/rulesets.jsonl": `"no force"`, "repos/widgets/webhooks.jsonl": "hooks.example.com/widgets"} {
+		if !strings.Contains(string(first.u[f]), want) || !strings.Contains(string(second.u[f]), want) {
+			t.Errorf("%s: %s, then %s", f, first.u[f], second.u[f])
+		}
+	}
+	if compared < 50 || len(first.u["repos/widgets/issues.jsonl"]) == 0 || len(first.u["repos/widgets/git.bundle"]) == 0 {
+		t.Errorf("compared %d files", compared)
+	}
+	for _, p := range []string{"variables.jsonl", "rulesets.jsonl", "avatar", "projects/1/items.jsonl", "projects/1/views.jsonl",
+		"chat/attachments.jsonl", "security/findings.jsonl", "repos/widgets/variables.jsonl", "repos/widgets/environments.jsonl",
+		"repos/widgets/statuses.jsonl", "repos/widgets/checks.jsonl", "repos/widgets/workflows.jsonl", "repos/widgets/trusted.jsonl"} {
+		if len(bytes.TrimSpace(first.u[p])) == 0 {
+			t.Errorf("%s: nothing to compare", p)
+		}
+	}
+	if n := len(first.u.lines(t, "chat/conversations.jsonl")); n < 2 {
+		t.Errorf("%d conversations", n)
+	}
+
+	// A webhook's secret didn't come, so it came inactive.
+	if w := second.u.lines(t, "webhooks.jsonl"); len(w) != 1 || w[0]["active"] != false || w[0]["url"] != "https://hooks.example.com/acme" {
+		t.Errorf("webhooks after a round trip: %v", w)
+	}
+
+	// What has no home here is said, with why.
+	left := map[string]int64{}
+	for _, l := range g.JSON200.LeftOut {
+		left[l.Kind] = l.Count
+		if l.Why == "" {
+			t.Errorf("left out without a reason: %+v", l)
+		}
+	}
+	for k, n := range map[string]int64{"secrets": 2, "runners": 1, "webhooks": 2, "deploy_keys": 1, "schedules": 1, "freezes": 1} {
+		if left[k] != n {
+			t.Errorf("left out %d %s, want %d (%v)", left[k], k, n, g.JSON200.LeftOut)
+		}
+	}
+
+	// The audit log came as evidence, each record as it was, and its chain;
+	// none of it is the new org's own log.
+	records := first.u.lines(t, "audit/records.jsonl")
+	var seqs []int64
+	var chain []byte
+	var mine int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT coalesce(array_agg(seq ORDER BY seq), '{}'),
+			(SELECT chain FROM org_imported_audit_chains WHERE import_id = $1),
+			(SELECT count(*) FROM audit_log a JOIN orgs o ON o.id = a.org_id WHERE o.login = 'acme-copy' AND a.seq IN (SELECT seq FROM org_imported_audit WHERE import_id = $1))
+		FROM org_imported_audit WHERE import_id = $1`, r.JSON202.Id).Scan(&seqs, &chain, &mine); err != nil {
+		t.Fatal(err)
+	}
+	if len(records) == 0 || len(seqs) != len(records) || mine != 0 {
+		t.Errorf("audit evidence: %d records of %d, %d in the org's own log", len(seqs), len(records), mine)
+	}
+	for i, rec := range records {
+		if i < len(seqs) && rec["seq"] != float64(seqs[i]) {
+			t.Errorf("audit evidence %d: seq %d, the export's %v", i, seqs[i], rec["seq"])
+		}
+	}
+	var c1, c2 map[string]any
+	first.u.json(t, "audit/chain.json", &c1)
+	if err := json.Unmarshal(chain, &c2); err != nil || fmt.Sprint(c1) != fmt.Sprint(c2) {
+		t.Errorf("audit chain: %s, the export's %v (%v)", chain, c1, err)
+	}
+}
+
+// roundTripSeed gives acme more of what E3 brings back than seed does:
+// a team, settings of the org's and widgets', a project's fields, items
+// and views, chat with a reply, an edit, a reaction, a file and an issue's
+// thread, a finding with a freeze, and the org's avatar.
+func roundTripSeed(t *testing.T, h exportHarness, issue int64) {
+	t.Helper()
+	at := fixture.Now
+	file := "chat file bytes"
+	key := "attachments/chat/seeded/" + uuid.NewString()
+	if err := h.srv.Blobs.Put(ctx, key, strings.NewReader(file), int64(len(file))); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`WITH t AS (INSERT INTO teams (enterprise_id, org_id, slug, name, description, created_at, updated_at)
+			VALUES ($1, $2, 'core', 'Core', 'the core team', $4, $4) RETURNING id)
+		INSERT INTO team_members (team_id, principal_id, role) SELECT id, $6, 'member' FROM t`,
+		`INSERT INTO actions_variables (enterprise_id, org_id, repo_id, name, value, created_at, updated_at, updated_by)
+		VALUES ($1, $2, $3, 'STAGE', 'prod', $4, $4, $5)`,
+		`INSERT INTO rulesets (enterprise_id, org_id, name, target, enforcement, ref_include, rules, bypass, created_by, created_at, updated_at)
+		VALUES ($1, $2, 'protect main', 'branch', 'active', '{refs/heads/main}', '[{"type": "deletion"}]', '[{"kind": "role", "name": "owner"}]', $5, $4, $4)`,
+		// A repo's own ruleset and webhook, whose org_id is NULL.
+		`INSERT INTO rulesets (enterprise_id, repo_id, name, target, enforcement, ref_include, rules, bypass, created_by, created_at, updated_at)
+		VALUES ($1, $3, 'no force', 'branch', 'evaluate', '{refs/heads/main}', '[{"type": "non_fast_forward"}]', '[]', $5, $4, $4)`,
+		`INSERT INTO webhooks (enterprise_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
+		VALUES ($1, $3, 'https://hooks.example.com/widgets', 'hgs1:', '{push}', true, 'hagane', $5, $4, $4)`,
+		`INSERT INTO environment_reviewers (environment_id, principal_id) SELECT id, $5 FROM environments WHERE repo_id = $3 AND name = 'production'`,
+		`INSERT INTO environment_reviewers (environment_id, team_id) SELECT e.id, t.id FROM environments e, teams t
+		WHERE e.repo_id = $3 AND e.name = 'production' AND t.org_id = $2 AND t.slug = 'core'`,
+		`INSERT INTO environment_inputs (environment_id, kind, name, value, created_at, updated_at, updated_by)
+		SELECT id, 'variable', 'URL', 'https://example.com', $4, $4, $5 FROM environments WHERE repo_id = $3 AND name = 'production'`,
+		`INSERT INTO deploy_keys (enterprise_id, repo_id, title, public_key, fingerprint, gitdb_id, created_by, created_at)
+		VALUES ($1, $3, 'ci', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExport', 'SHA256:export-round-trip', 990001, $5, $4)`,
+		`INSERT INTO commit_statuses (repo_id, sha, context, state, description, creator_id, created_at)
+		VALUES ($3, repeat('a', 40), 'ci/test', 'success', 'passed', $6, $4), ($3, repeat('a', 40), 'ci/lint', 'failure', '', $6, $4 + interval '1 second')`,
+		`INSERT INTO check_runs (repo_id, head_sha, name, status, conclusion, title, creator_id, started_at, completed_at, created_at, updated_at)
+		VALUES ($3, repeat('a', 40), 'build', 'completed', 'success', 'Built', $6, $4, $4, $4, $4),
+			($3, repeat('b', 40), 'deploy', 'queued', '', '', $6, NULL, NULL, $4, $4)`,
+		`INSERT INTO workflow_settings (repo_id, workflow, disabled_at, disabled_by) VALUES ($3, '.hagane/workflows/nightly.yml', $4, $5)`,
+		`INSERT INTO workflow_schedules (enterprise_id, repo_id, workflow, cron, sha, actor_id, next_at)
+		VALUES ($1, $3, '.hagane/workflows/ci.yml', '0 3 * * *', repeat('a', 40), $5, $4)`,
+		`INSERT INTO actions_trust (repo_id, principal_id, granted_by, created_at) VALUES ($3, $6, $5, $4)`,
+		// The project: a text field and an iteration's, an item of each
+		// kind of value, each with one, and a view's rank and limits.
+		`UPDATE project_workflows SET enabled = false WHERE kind = 'item_added' AND project_id = (SELECT id FROM projects WHERE org_id = $2 AND number = 1)`,
+		`INSERT INTO project_fields (project_id, name, kind, position, created_at, updated_at)
+		SELECT id, 'Notes', 'text', 1, $4, $4 FROM projects WHERE org_id = $2 AND number = 1`,
+		`INSERT INTO project_fields (project_id, name, kind, iteration, position, created_at, updated_at)
+		SELECT id, 'Sprint', 'iteration', jsonb_build_object('duration', 14, 'iterations',
+			jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'title', 'Sprint 1', 'start_date', '2026-12-14', 'duration', 14))), 2, $4, $4
+		FROM projects WHERE org_id = $2 AND number = 1`,
+		`INSERT INTO project_repos (project_id, repo_id, linked_by, linked_at) SELECT id, $3, $5, $4 FROM projects WHERE org_id = $2 AND number = 1`,
+		`INSERT INTO project_teams (project_id, team_id, role, created_at) SELECT p.id, t.id, 'write', $4 FROM projects p, teams t
+		WHERE p.org_id = $2 AND p.number = 1 AND t.org_id = $2 AND t.slug = 'core'`,
+		`WITH p AS (SELECT id FROM projects WHERE org_id = $2 AND number = 1),
+		it AS (INSERT INTO project_items (project_id, draft_title, draft_body, rank, creator_id, created_at, updated_at)
+			SELECT id, 'Plan', 'the details', 1024, $5, $4, $4 FROM p RETURNING id, project_id)
+		INSERT INTO project_item_values (item_id, field_id, project_id, option_id, updated_at)
+		SELECT it.id, f.id, it.project_id, (f.options->0->>'id')::uuid, $4 FROM it JOIN project_fields f ON f.project_id = it.project_id AND f.name = 'Status'`,
+		`WITH p AS (SELECT id FROM projects WHERE org_id = $2 AND number = 1),
+		it AS (INSERT INTO project_items (project_id, issue_id, rank, creator_id, created_at, updated_at)
+			SELECT p.id, i.id, 2048, $5, $4, $4 FROM p, issues i WHERE i.repo_id = $3 AND i.number = $7 RETURNING id, project_id)
+		INSERT INTO project_item_values (item_id, field_id, project_id, text_value, updated_at)
+		SELECT it.id, f.id, it.project_id, 'later', $4 FROM it JOIN project_fields f ON f.project_id = it.project_id AND f.name = 'Notes'`,
+		`WITH p AS (SELECT id FROM projects WHERE org_id = $2 AND number = 1),
+		it AS (INSERT INTO project_items (project_id, draft_title, rank, created_at, updated_at)
+			SELECT id, 'Sprint work', 3072, $4, $4 FROM p RETURNING id, project_id)
+		INSERT INTO project_item_values (item_id, field_id, project_id, iteration_id, updated_at)
+		SELECT it.id, f.id, it.project_id, (f.iteration->'iterations'->0->>'id')::uuid, $4 FROM it JOIN project_fields f ON f.project_id = it.project_id AND f.name = 'Sprint'`,
+		`INSERT INTO project_view_ranks (view_id, item_id, project_id, rank)
+		SELECT v.id, it.id, v.project_id, 10 FROM project_views v JOIN projects p ON p.id = v.project_id JOIN project_items it ON it.project_id = p.id
+		WHERE p.org_id = $2 AND p.number = 1 AND v.number = 1 AND it.draft_title = 'Plan'`,
+		`UPDATE project_views v SET column_limits = jsonb_build_object(f.options->0->>'id', 5), hidden_columns = ARRAY[f.options->2->>'id']
+		FROM project_fields f, projects p WHERE p.org_id = $2 AND p.number = 1 AND v.project_id = p.id AND v.number = 1 AND f.project_id = p.id AND f.name = 'Status'`,
+		// Chat: bob's reply to general's message, edited, with a file and
+		// alice's reaction; and a thread on the issue.
+		`WITH c AS (UPDATE conversations SET last_pos = last_pos + 1 WHERE org_id = $2 AND kind = 'channel' AND name = 'general' RETURNING id, last_pos),
+		m AS (INSERT INTO chat_messages (conversation_id, author_id, body, reply_to, pos, created_at, edited_at)
+			SELECT c.id, $6, 'see [it](/attachments/' || $8::uuid || ')', (SELECT x.id FROM chat_messages x WHERE x.conversation_id = c.id AND x.pos = 1),
+				c.last_pos, $4 + interval '1 minute', $4 + interval '2 minutes' FROM c RETURNING id, conversation_id),
+		e AS (INSERT INTO chat_message_edits (message_id, body, replaced_at) SELECT id, 'see it', $4 + interval '2 minutes' FROM m),
+		a AS (INSERT INTO attachments (id, conversation_id, uploader_id, name, content_type, size, blob_key, created_at)
+			SELECT $8, conversation_id, $6, 'notes.bin', 'application/octet-stream', $10, $9, $4 FROM m)
+		INSERT INTO attachment_links (attachment_id, chat_message_id) SELECT $8, id FROM m`,
+		`INSERT INTO chat_reactions (message_id, principal_id, content, created_at)
+		SELECT m.id, $5, '+1', $4 FROM chat_messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.org_id = $2 AND c.name = 'general' AND m.pos = 1`,
+		`WITH i AS (SELECT id FROM issues WHERE repo_id = $3 AND number = $7),
+		c AS (INSERT INTO conversations (id, kind, enterprise_id, org_id, repo_id, issue_id, last_pos, created_at)
+			SELECT id, 'thread', $1, $2, $3, id, 1, $4 + interval '1 hour' FROM i RETURNING id),
+		m AS (INSERT INTO conversation_members (conversation_id, principal_id, role, joined_at) SELECT id, $6, 'member', $4 + interval '1 hour' FROM c)
+		INSERT INTO chat_messages (conversation_id, author_id, body, pos, created_at) SELECT id, $6, 'on the issue', 1, $4 + interval '1 hour' FROM c`,
+		`DELETE FROM chat_notify_queue`,
+		`WITH f AS (INSERT INTO security_findings (enterprise_id, org_id, rule_id, severity, group_key, mode, principal_id, first_at, last_at, count,
+			evidence, response, state, note, raised_at)
+			VALUES ($1, $2, 'impossible_travel', 'high', 'bob', 'notify', $6, $4, $4, 2, '{"from": "Oslo", "to": "Lima"}', 'notified', 'confirmed', 'seen', $4)
+			RETURNING id)
+		INSERT INTO org_freezes (enterprise_id, org_id, principal_id, frozen_at, frozen_by, finding_id, reason) SELECT $1, $2, $6, $4, $5, id, 'travel' FROM f`,
+		`INSERT INTO avatars (org_id, enterprise_id, hash, image) VALUES ($2, $1, encode(sha256('\x89504e47'::bytea), 'hex'), '\x89504e47'::bytea)`,
+	} {
+		// Every statement is given every parameter, typed once here.
+		params := `params AS (SELECT $1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::uuid, $6::uuid, $7::bigint, $8::uuid, $9::text, $10::int)`
+		if rest, ok := strings.CutPrefix(q, "WITH "); ok {
+			q = "WITH " + params + ", " + rest
+		} else {
+			q = "WITH " + params + " " + q
+		}
+		if _, err := h.srv.DB.Super.Exec(ctx, q, fixture.EnterpriseAcme, fixture.OrgAcme, fixture.RepoWidgets, at, fixture.Alice, fixture.Bob, issue,
+			uuid.New(), key, len(file)); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+}
+
+// unsaid is an export's file without what doesn't come back, by design:
+// an environment's secrets are named, and a workflow's schedules read from
+// its file, only where they are set. Its records are written again, both
+// exports' alike.
+func unsaid(t *testing.T, p string, b []byte) []byte {
+	t.Helper()
+	if !strings.HasSuffix(p, "/environments.jsonl") && !strings.HasSuffix(p, "/workflows.jsonl") {
+		return b
+	}
+	var out bytes.Buffer
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	sc.Buffer(nil, 1<<24)
+	for sc.Scan() {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		delete(m, "secrets")
+		if _, ok := m["schedules"]; ok {
+			delete(m, "schedules")
+			if _, off := m["disabled_at"]; !off {
+				continue
+			}
+		}
+		j, _ := json.Marshal(m)
+		out.Write(append(j, '\n'))
+	}
+	return out.Bytes()
+}
+
+type exportedOrg struct {
+	id uuid.UUID
+	u  unpacked
+}
+
+// exported exports org, and unpacks it.
+func (h exportHarness) exported(c *client.ClientWithResponses, org string) exportedOrg {
+	h.t.Helper()
+	r, err := c.CreateOrgExportWithResponse(ctx, org, client.CreateOrgExport{})
+	want(h.t, "export "+org, r, err, 202)
+	h.run()
+	x := h.get2(c, org, r.JSON202.Id)
+	if x.State != client.ExportFinished {
+		h.t.Fatalf("export of %s: %+v", org, x)
+	}
+	return exportedOrg{x.Id, h.download2(fixture.TokenAlice, org, x)}
+}
+
+// roundTrips says whether E3 brings a file back as it was. Not:
+//   - org.json and manifest.json, which name the org and the export;
+//   - secrets, whose values never leave, so none come back;
+//   - runners, which register again with a token of the new Hagane's;
+//   - webhooks, each of which has a secret, so each comes back inactive;
+//   - deploy keys, registered with gitdb, and a key opens one repo;
+//   - agent tasks, which ran where they were asked for, and aren't run again;
+//   - freezes, decided here, not brought in;
+//   - the audit log and its chain, kept as evidence and not the new org's
+//     own log (TestOrgExportRoundTrip checks the evidence);
+//   - the opt-ins, runs with their logs, artifacts and packages.
+//
+// An environment's secrets and a workflow's schedules are left out of the
+// files that do come back (unsaid).
+func roundTrips(p string) bool {
+	switch p {
+	case "roles.jsonl", "members.jsonl", "teams.jsonl", "variables.jsonl", "rulesets.jsonl", "avatar",
+		"chat/conversations.jsonl", "chat/attachments.jsonl", "security/findings.jsonl":
+		return true
+	}
+	if strings.HasPrefix(p, "projects/") || (strings.HasPrefix(p, "chat/") && strings.HasSuffix(p, "/messages.jsonl")) {
+		return true
+	}
+	rest, ok := strings.CutPrefix(p, "repos/")
+	if !ok {
+		return strings.HasPrefix(p, "blobs/")
+	}
+	_, f, _ := strings.Cut(rest, "/")
+	switch f {
+	case "repo.json", "git.bundle", "labels.jsonl", "milestones.jsonl", "issues.jsonl", "comments.jsonl", "events.jsonl", "refs.jsonl",
+		"reactions.jsonl", "reviews.jsonl", "review_comments.jsonl", "releases.jsonl", "assets.jsonl", "attachments.jsonl", "lfs.jsonl",
+		"variables.jsonl", "rulesets.jsonl", "environments.jsonl", "statuses.jsonl", "checks.jsonl", "workflows.jsonl", "trusted.jsonl":
+		return true
+	}
+	return false
+}
+
+var uuidRE = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// normal is a file with its ids numbered by where they first appear, and
+// the org's login as one.
+func normal(t *testing.T, p string, b []byte, org string) string {
+	t.Helper()
+	s := strings.ReplaceAll(string(b), `"`+org+`/`, `"ORG/`)
+	s = strings.ReplaceAll(s, `/`+org+`/`, `/ORG/`)
+	seen := map[string]string{}
+	return uuidRE.ReplaceAllStringFunc(s, func(id string) string {
+		if n, ok := seen[id]; ok {
+			return n
+		}
+		seen[id] = fmt.Sprintf("ID%d", len(seen)+1)
+		return seen[id]
+	})
+}
+
+func lineDiff(a, b string) string {
+	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
+	var out []string
+	for i := 0; i < max(len(al), len(bl)); i++ {
+		var x, y string
+		if i < len(al) {
+			x = al[i]
+		}
+		if i < len(bl) {
+			y = bl[i]
+		}
+		if x != y {
+			out = append(out, "- "+x, "+ "+y)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// TestOrgExportImportUpload brings an export in by uploading its parts.
+// Its manifest names this enterprise, but nobody is matched by login: an
+// uploaded export's people are whoever its maker wrote.
+func TestOrgExportImportUpload(t *testing.T) {
+	t.Parallel()
+	h := newExportHarness(t, 1) // a part per unit
+	alice := h.as(fixture.TokenAlice)
+	h.seed()
+	r, err := alice.CreateOrgExportWithResponse(ctx, "acme", client.CreateOrgExport{})
+	want(t, "export", r, err, 202)
+	h.run()
+	x := h.get(alice, r.JSON202.Id)
+	var parts [][]byte
+	for _, p := range x.Parts {
+		req, _ := http.NewRequestWithContext(ctx, "GET", h.ts.URL+"/api/v1/orgs/acme/exports/"+x.Id.String()+"/parts/"+strconv.Itoa(p.N), nil)
+		req.Header.Set("Authorization", "Bearer "+fixture.TokenAlice)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		parts = append(parts, b)
+	}
+
+	// Into an org with repos, never; and from_export or parts, one of them.
+	busy, err := alice.CreateOrgExportImportWithResponse(ctx, "acme", client.CreateOrgExportImport{Parts: new(1)})
+	want(t, "into acme", busy, err, 409)
+	co, err := alice.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: "acme-up"})
+	want(t, "new org", co, err, 201)
+	none, err := alice.CreateOrgExportImportWithResponse(ctx, "acme-up", client.CreateOrgExportImport{})
+	want(t, "neither", none, err, 400)
+	both, err := alice.CreateOrgExportImportWithResponse(ctx, "acme-up", client.CreateOrgExportImport{Parts: new(1), FromExport: &x.Id})
+	want(t, "both", both, err, 400)
+
+	// Only those who may export an org bring its export in: bob owns an
+	// empty org of his own, but can't export acme.
+	bob := h.as(fixture.TokenBob)
+	bo, err := alice.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: "bobs"})
+	want(t, "bob's org", bo, err, 201)
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO org_members (org_id, principal_id, role_id)
+		SELECT o.id, $1, r.id FROM orgs o, roles r WHERE o.login = 'bobs' AND r.enterprise_id IS NULL AND r.level = 'org' AND r.name = 'owner'`,
+		fixture.Bob); err != nil {
+		t.Fatal(err)
+	}
+	stolen, err := bob.CreateOrgExportImportWithResponse(ctx, "bobs", client.CreateOrgExportImport{FromExport: &x.Id})
+	want(t, "acme's export into bob's org", stolen, err, 404)
+	c, err := alice.CreateOrgExportImportWithResponse(ctx, "acme-up", client.CreateOrgExportImport{Parts: new(len(parts))})
+	want(t, "import", c, err, 202)
+	id := c.JSON202.Id
+	if c.JSON202.State != client.ExportImportUploading {
+		t.Fatalf("import: %+v", c.JSON202)
+	}
+	put := func(n int, b []byte) int {
+		t.Helper()
+		u, err := alice.UploadOrgExportImportPartWithBodyWithResponse(ctx, "acme-up", id, n, "application/x-tar", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.StatusCode()
+	}
+	if got := put(len(parts)+1, parts[0]); got != 400 {
+		t.Errorf("a part past the last: %d", got)
+	}
+	if len(parts) < 3 {
+		t.Fatalf("%d parts", len(parts))
+	}
+	// A part sent twice keeps the second.
+	if got := put(1, []byte("not a tar")); got != 204 {
+		t.Errorf("part 1: %d", got)
+	}
+	for i, b := range parts {
+		if got := put(i+1, b); got != 204 {
+			t.Fatalf("part %d: %d", i+1, got)
+		}
+	}
+	if got := put(1, parts[0]); got != 409 {
+		t.Errorf("a part after the last: %d", got)
+	}
+	im := export.NewImporter(export.ImportOptions{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Repos: h.srv.ExportRepos(), TempDir: t.TempDir(),
+		Now: func() time.Time { return fixture.Now }})
+	for range 20 {
+		if worked, err := im.Once(ctx); err != nil {
+			t.Fatal(err)
+		} else if !worked {
+			break
+		}
+	}
+	g, err := alice.GetOrgExportImportWithResponse(ctx, "acme-up", id)
+	want(t, "import", g, err, 200)
+	if v := g.JSON200; v.State != client.ExportImportFinished || v.People["same"] != 0 || v.People["unmapped"] == 0 {
+		t.Fatalf("import: %+v", v)
+	}
+	// Issues' authors are import identities, not the accounts of the same logins.
+	var named, accounts int
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FILTER (WHERE i.import_author_id IS NOT NULL), count(*) FILTER (WHERE i.author_id IS NOT NULL)
+		FROM issues i JOIN repos r ON r.id = i.repo_id JOIN orgs o ON o.id = r.org_id WHERE o.login = 'acme-up'`).Scan(&named, &accounts); err != nil {
+		t.Fatal(err)
+	}
+	if named == 0 || accounts != 0 {
+		t.Errorf("issues: %d by import identities, %d by accounts", named, accounts)
 	}
 }

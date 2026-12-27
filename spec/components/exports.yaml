@@ -43,3 +43,82 @@ CreateOrgExport:
   type: object
   properties:
     include: {type: array, maxItems: 3, uniqueItems: true, items: {$ref: '../openapi.yaml#/components/schemas/ExportInclude'}}
+ExportImportState:
+  type: string
+  enum: [uploading, queued, running, finished, failed]
+  x-enum-varnames: [ExportImportUploading, ExportImportQueued, ExportImportRunning, ExportImportFinished, ExportImportFailed]
+ExportImportLeftOut:
+  type: object
+  required: [kind, count, why]
+  properties:
+    kind: {type: string}
+    count: {type: integer, format: int64}
+    why: {type: string}
+OrgExportImport:
+  type: object
+  required: [id, state, parts, parts_here, requested_by, units, units_done, counts, left_out, people, error, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    state: {$ref: '../openapi.yaml#/components/schemas/ExportImportState'}
+    from_export: {type: string, format: uuid, x-go-type-skip-optional-pointer: false, description: 'The export of this Hagane''s it was made from.'}
+    parts: {type: integer}
+    parts_here: {type: integer}
+    requested_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    units: {type: integer, description: 'People, the org, each repo, then the end. 0 until it starts.'}
+    units_done: {type: integer}
+    counts: {type: object, additionalProperties: {type: integer, format: int64}, description: 'Records written, by kind.'}
+    left_out: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ExportImportLeftOut'}, description: 'What has no home here, by kind and reason.'}
+    people: {type: object, additionalProperties: {type: integer, format: int64}, description: 'The export''s logins by how they were matched: same (this enterprise''s), identity (by identity provider), unmapped (an import identity, for the enterprise''s owners to map), ghost.'}
+    error: {type: string}
+    created_at: {type: string, format: date-time}
+    started_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    finished_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+OrgExportImportPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/OrgExportImport'}}
+CreateOrgExportImport:
+  type: object
+  properties:
+    from_export: {type: string, format: uuid, description: 'An export of this Hagane''s, finished, of an org whose exports you may make.'}
+    parts: {type: integer, minimum: 1, maximum: 100000, description: 'Without from_export: how many parts will be uploaded.'}
+HoldExport:
+  type: object
+  description: An export of the direct conversations a legal hold keeps.
+  required: [id, state, reason, custodians, requested_by, created_at, error, units, units_done, bytes, counts, parts]
+  properties:
+    id: {type: string, format: uuid}
+    state: {$ref: '../openapi.yaml#/components/schemas/ExportState'}
+    reason: {type: string, description: 'Why it was asked for, as the audit record has it.'}
+    custodians: {type: array, items: {type: string}, description: 'Logins whose direct conversations it has.'}
+    requested_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    started_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    finished_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    expires_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: 'When a finished export''s parts are deleted.'}
+    deleted_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    error: {type: string}
+    units: {type: integer}
+    units_done: {type: integer}
+    bytes: {type: integer, format: int64}
+    counts: {type: object, additionalProperties: {type: integer, format: int64}}
+    parts: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ExportPart'}}
+HoldExportPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/HoldExport'}}
+CreateHoldExport:
+  type: object
+  required: [reason]
+  properties:
+    reason: {type: string, minLength: 1, maxLength: 1000, description: 'Why, for the audit log: a matter or request number, say.'}
+    custodians:
+      type: array
+      maxItems: 100
+      uniqueItems: true
+      items: {type: string}
+      description: |
+        Logins whose direct conversations to export. A user hold's is its user, and this may be left out; an enterprise
+        hold's names them.

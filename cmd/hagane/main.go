@@ -1235,7 +1235,11 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAttachments(ctx, 10*time.Minute)
 	// Org exports (#12): written to the blob store in parts, kept 7 days.
 	if bundles, ok := git.(export.Bundles); ok && blobs != nil {
-		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, Packages: srv, TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, Packages: srv, Host: strings.TrimSuffix(os.Getenv("HAGANE_BASE_URL"), "/"), TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+	}
+	// Exports brought into an empty org (E3): gitdb must take bundles.
+	if repos := srv.ExportRepos(); repos != nil && blobs != nil {
+		go export.NewImporter(export.ImportOptions{Pool: pool, Blobs: blobs, Repos: repos, TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
 	}
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)

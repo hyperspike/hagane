@@ -1,0 +1,19 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ExportImportParam'}
+get:
+  operationId: getOrgExportImport
+  summary: Get an import of an export
+  description: How far it is, what it brought, who it couldn't match, and what has no home here.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The import.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgExportImport'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

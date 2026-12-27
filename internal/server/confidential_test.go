@@ -481,6 +481,15 @@ var checkedFunctions = map[string]string{
 	"hagane_export_agent_tasks":     "a worker's: the org export, for org.export; issue numbers of the org's own repos",
 	"hagane_export_conversations":   "a worker's: the org export, for org.export; issue numbers of the org's own repos",
 	"hagane_export_project_items":   "a worker's: the org export, for org.export; only issues in the org's own repos",
+	// The org import (00241): the worker's, writing an export brought in by
+	// an org.export holder into an empty org, confidential issues as they
+	// were marked.
+	"hagane_org_import_issues":   "a worker's, under its import: writes the export's issues, marked as they were",
+	"hagane_org_import_comments": "a worker's, under its import: writes comments on the import's own issues",
+	"hagane_org_import_events":   "a worker's, under its import: writes events on the import's own issues",
+	"hagane_org_import_issue":    "a worker's helper, granted to no one: an imported repo's issue's id by number, for the import's own records",
+	"hagane_org_import_target":   "a worker's helper, granted to no one: the id of an issue a link names, in the import's repos or, for an export of this enterprise's, its own; gives out nothing of it",
+	"hagane_org_import_finish":   "a worker's, under its lease: links the import's own issues and rewrites their attachments' links",
 	// It excludes confidential issues, at either end of a link.
 	"hagane_graph_planning": "checks",
 	// It refuses an issue the caller can't see (hagane_sees_issue).

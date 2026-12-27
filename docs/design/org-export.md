@@ -75,15 +75,16 @@ blobs/sha256/<hex>             each file once, whoever links it
 
 ## The importer
 
-`hagane` already imports from GitHub, GitLab, Gitea and Forgejo through `internal/importer`. A Hagane export becomes one more source, a local one with no API to call:
+A Hagane export is brought into an **empty org**, one with no repositories, as its own job, not as a fifth forge in `internal/importer`: that pipeline calls a forge's API repo by repo, and an export is a whole org on disk.
 
-- **Upload:** the parts are uploaded to Hagane, or read from the export bucket of the Hagane being moved to, as `POST /orgs/{org}/imports` with `kind: hagane`. The manifest is checked first, every part's size and hash, before anything is written.
-- **Git:** gitdb gets a new RPC, `ImportBundle`, that takes a bundle as a stream and commits its refs all at once, as `ImportFetch` does. The secret scan runs on it as on any import.
-- **Everything else** goes through the same steps as other imports: people mapped through `import_identities`, numbers kept, references rewritten. It also brings what other forges can't give: projects, chat channels, findings, rulesets, environments.
-- **The audit log** comes over as it was, with its chain, as records of the old org, read-only, apart from the new org's own log. It's evidence, so it isn't replayed.
-- **Secrets** come over by name, empty, and the import's summary lists them for someone to fill in.
+- **Two ways in:** `createOrgExportImport` with `from_export`, a finished export of this enterprise's that the caller may also export, whose parts are already in storage; or with `parts`, then `uploadOrgExportImportPart` for each tar. Before anything is written, every part's size and hash and every file's hash are checked against the manifest.
+- **People:** an export this Hagane wrote for the same enterprise has the same people, matched by login. Any other is matched only by sign-in, the IdP's provider and subject; the rest become import identities of the manifest's `host`, as another forge's people do, or no one where a record has no place for one. An uploaded export never matches by login, whatever its manifest says: its people would be whoever its maker named. Releases, assets and attachments must have an author: the requester stands in, counted.
+- **Git:** gitdb's `ImportBundle` takes the bundle as a stream and commits its refs at once, into a repo being imported, as `ImportFetch` does; the secret scan runs on it, and the import waits for the scan.
+- **Everything else** in the order it was written, ids mapped as they're made, so references, `/attachments/<id>` links in text, replies, project items and threads point at the new records. Links to another org's issues are kept for an export of this enterprise, never to a confidential one.
+- **What doesn't come over** is listed on the import, `left_out`, by kind with why: secrets' values, runners (they register again), deploy keys (gitdb registers them), schedules (rebuilt on the next push), agent tasks, freezes, and the opt-ins. Webhooks come over inactive, without their secrets.
+- **The audit log** comes over as evidence, records and chain, beside the new org's log and never in it.
 
-**The round-trip test:** export the demo org with everything in it, import that into an empty Hagane, export again. The two archives must be equal once ids and times are left out (the reference says which fields those are). It runs in `make test`, against the fake gitdb, with the bundle step against a real one in the e2e suite.
+**The round-trip test** exports the demo org, brings it into an empty org of the same Hagane, exports that, and compares the two file by file, with ids numbered by first appearance and the org's login replaced. What can't round-trip (above) is left out of the comparison, and each such file is named in the test with why. It runs on the fake gitdb; `TestOrgExportImportOnGitdb` runs the bundle through a real one under Hagane's authorization provider.
 
 ## Slices
 
@@ -92,8 +93,8 @@ blobs/sha256/<hex>             each file once, whoever links it
 | **E1** | The export job, the format, the parts and downloads, `org.export` with its audit events; the org, people, repos with bundles and LFS, issues and pull requests and all their parts, releases, attachments; the reference for those | 00232 |
 | | Moved from E1 to E2 when E1 was built: rulesets, commit statuses, deploy keys, avatars, and fixing the audit sequence | |
 | **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00233 |
-| **E3** | The importer for `kind: hagane`, gitdb's `ImportBundle`, the round-trip test | 00234, and gitdb's next |
-| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | in 00234 |
+| **E3** | The importer, gitdb's `ImportBundle`, the round-trip test | 00241, and gitdb's next |
+| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | 00242 |
 
 E1 is useful by itself: code and everything said about it, which is most of a customer's way out.
 
@@ -118,3 +119,18 @@ E1 is useful by itself: code and everything said about it, which is most of a cu
 - **The opt-ins:** runs with jobs, tries and each try's log as a file; artifacts not yet expired, their blocks joined into one file; packages' manifests and tags, and each manifest's and layer's bytes, fetched from the storage registry with a pull token (`Server.PackageContent`). Without a registry, or for bytes it doesn't have, they go in `missing`. Tested with a run, a two-block artifact and an image the registry lacks; fetching from a real registry is untested.
 - **The SPA:** Org settings › Export, for owners: start one with the opt-ins, watch it, download its parts with their hashes, delete it.
 
+**E3**, 2026-12-27 (00241; 4 operations; gitdb's `ImportBundle`):
+
+- **The job:** `org_imports`, with its parts, people, id maps, repos and links pending until every repo is in. Its units are people, the org, each repo, projects, chat, security, audit and the end; each is one transaction, so a worker that stops is followed by one that carries on. A repo's history is loaded before its unit's transaction, and loading it again changes nothing.
+- **The writers:** one worker-only SQL function per kind of record, `hagane_org_import_*`, each the inverse of its reader.
+- **The API:** `listOrgExportImports`, `createOrgExportImport`, `getOrgExportImport` and `uploadOrgExportImportPart`, under `org.export`, agents refused, creating and each upload audited. It needs the blob store and a gitdb that takes bundles: `503` without them.
+- **Found on the way:** E2 exported no repo's own webhooks, rulesets or runners, whose rows have no org; 00241 fixes their readers.
+- **Tests:** the round trip; an upload in parts, with a part sent again, one past the last, and an export whose manifest claims the enterprise matching nobody by login; an export brought in by someone who can't export its org, refused; the real gitdb.
+- **Left:** an SPA screen for imports; reading parts from another Hagane's bucket.
+
+**E4**, 2026-12-27 (00242; 5 operations):
+
+- **An export's kind:** `org_exports` gains `kind` (`org` or `direct`), the hold, the reason and the custodians, and the same worker writes it, with `hold.json` and `chat/`, kept 7 days and swept as any export is.
+- **What a hold keeps:** a user hold's export has its user's direct conversations; an enterprise hold's names whose, 1 to 100 logins; an org or repo hold keeps no direct conversation, so it is refused. Every direct conversation a custodian is or was in, with deleted messages and who deleted them, every edit, those who left, and unlinked files.
+- **The API:** `listHoldExports`, `createHoldExport`, `getHoldExport`, `deleteHoldExport` and `downloadHoldExportPart` under the enterprise's holds. Asking, deleting and downloading need `enterprise.holds.write`; each is audited, the request with its reason. No org lists one, and no org imports one.
+- **Left:** an SPA screen on the hold.

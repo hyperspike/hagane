@@ -367,6 +367,12 @@ paths:
     $ref: paths/enterprise-legal-hold.yaml
   /enterprises/{enterprise}/legal-holds/{hold_id}/release:
     $ref: paths/enterprise-legal-hold-release.yaml
+  /enterprises/{enterprise}/legal-holds/{hold_id}/exports:
+    $ref: paths/enterprise-legal-hold-exports.yaml
+  /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}:
+    $ref: paths/enterprise-legal-hold-export.yaml
+  /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}/parts/{n}:
+    $ref: paths/enterprise-legal-hold-export-part.yaml
   /enterprises/{enterprise}/overrides:
     $ref: paths/enterprise-overrides.yaml
   /enterprises/{enterprise}/overrides/{override_id}/end:
@@ -415,6 +421,12 @@ paths:
     $ref: paths/org-export.yaml
   /orgs/{org}/exports/{export_id}/parts/{n}:
     $ref: paths/org-export-part.yaml
+  /orgs/{org}/export-imports:
+    $ref: paths/org-export-imports.yaml
+  /orgs/{org}/export-imports/{import_id}:
+    $ref: paths/org-export-import.yaml
+  /orgs/{org}/export-imports/{import_id}/parts/{n}:
+    $ref: paths/org-export-import-part.yaml
   /orgs/{org}/imports/{import_id}/start:
     $ref: paths/org-import-start.yaml
   /orgs/{org}/imports/{import_id}/sync:
@@ -1246,6 +1258,11 @@ components:
       schema: {type: string, format: uuid}
     ExportParam:
       name: export_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ExportImportParam:
+      name: import_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3183,6 +3200,22 @@ components:
       $ref: components/exports.yaml#/OrgExportPage
     CreateOrgExport:
       $ref: components/exports.yaml#/CreateOrgExport
+    ExportImportState:
+      $ref: components/exports.yaml#/ExportImportState
+    ExportImportLeftOut:
+      $ref: components/exports.yaml#/ExportImportLeftOut
+    OrgExportImport:
+      $ref: components/exports.yaml#/OrgExportImport
+    OrgExportImportPage:
+      $ref: components/exports.yaml#/OrgExportImportPage
+    CreateOrgExportImport:
+      $ref: components/exports.yaml#/CreateOrgExportImport
+    HoldExport:
+      $ref: components/exports.yaml#/HoldExport
+    HoldExportPage:
+      $ref: components/exports.yaml#/HoldExportPage
+    CreateHoldExport:
+      $ref: components/exports.yaml#/CreateHoldExport
     ImportPage:
       $ref: components/imports.yaml#/ImportPage
     CreateImport:

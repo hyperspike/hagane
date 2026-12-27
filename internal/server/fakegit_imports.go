@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bufio"
 	"context"
+	"io"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -154,4 +157,54 @@ func (g *FakeGit) ImportFiles(_ context.Context, gid int64) ([]importer.File, bo
 	}
 	_, name, _ := strings.Cut(r.path, "/")
 	return g.Files[name], true, nil
+}
+
+var _ BundleImporter = (*FakeGit)(nil)
+
+// ImportBundle implements BundleImporter for a bundle as FakeGit.Bundle
+// writes it: its refs, whose commits are another of this fake's repos'.
+func (g *FakeGit) ImportBundle(_ context.Context, gid int64, bundle io.Reader) (importer.Fetched, error) {
+	sc := bufio.NewScanner(bundle)
+	if !sc.Scan() || sc.Text() != "# v2 git bundle" {
+		return importer.Fetched{}, problem(http.StatusBadRequest, "invalid_argument", "That isn't a v2 git bundle.")
+	}
+	refs := map[string]string{}
+	for sc.Scan() && sc.Text() != "" {
+		sha, ref, ok := strings.Cut(sc.Text(), " ")
+		if !ok || strings.HasPrefix(sha, "-") {
+			return importer.Fetched{}, problem(http.StatusBadRequest, "invalid_argument", "The bundle has prerequisites.")
+		}
+		refs[ref] = sha
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id, r, err := g.byGid(gid)
+	if err != nil {
+		return importer.Fetched{}, err
+	}
+	var us []RefUpdate
+	for ref, sha := range refs {
+		var from *fakeRepo
+		for _, o := range g.repos {
+			if o.commits[sha] != nil {
+				from = o
+				break
+			}
+		}
+		if from == nil {
+			return importer.Fetched{}, problem(http.StatusBadRequest, "invalid_argument", "The bundle lacks "+sha+".")
+		}
+		maps.Copy(r.commits, from.commits)
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			r.branches[name] = sha
+		} else if name, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+			r.tags[name] = sha
+		}
+		us = append(us, RefUpdate{Name: ref, New: sha})
+	}
+	if len(us) > 0 {
+		r.gen++
+		g.record(id, r, "api", 0, us...)
+	}
+	return importer.Fetched{Generation: r.gen, Changed: len(us)}, nil
 }

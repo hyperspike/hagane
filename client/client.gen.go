@@ -1020,6 +1020,33 @@ func (e EnvironmentReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for ExportImportState.
+const (
+	ExportImportFailed    ExportImportState = "failed"
+	ExportImportFinished  ExportImportState = "finished"
+	ExportImportQueued    ExportImportState = "queued"
+	ExportImportRunning   ExportImportState = "running"
+	ExportImportUploading ExportImportState = "uploading"
+)
+
+// Valid indicates whether the value is a known member of the ExportImportState enum.
+func (e ExportImportState) Valid() bool {
+	switch e {
+	case ExportImportFailed:
+		return true
+	case ExportImportFinished:
+		return true
+	case ExportImportQueued:
+		return true
+	case ExportImportRunning:
+		return true
+	case ExportImportUploading:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportInclude.
 const (
 	ExportIncludeArtifacts ExportInclude = "artifacts"
@@ -7955,6 +7982,16 @@ type CreateGitToken struct {
 // can do. Omitted: write if the credential asking allows it, else read.
 type CreateGitTokenAccess string
 
+// CreateHoldExport defines model for CreateHoldExport.
+type CreateHoldExport struct {
+	// Custodians Logins whose direct conversations to export. A user hold's is its user, and this may be left out; an enterprise
+	// hold's names them.
+	Custodians *[]string `json:"custodians,omitempty"`
+
+	// Reason Why, for the audit log: a matter or request number, say.
+	Reason string `json:"reason"`
+}
+
 // CreateImport defines model for CreateImport.
 type CreateImport struct {
 	ConnectionId openapi_types.UUID `json:"connection_id"`
@@ -8084,6 +8121,15 @@ type CreateMilestone struct {
 // CreateOrgExport defines model for CreateOrgExport.
 type CreateOrgExport struct {
 	Include *[]ExportInclude `json:"include,omitempty"`
+}
+
+// CreateOrgExportImport defines model for CreateOrgExportImport.
+type CreateOrgExportImport struct {
+	// FromExport An export of this Hagane's, finished, of an org whose exports you may make.
+	FromExport *openapi_types.UUID `json:"from_export,omitempty"`
+
+	// Parts Without from_export: how many parts will be uploaded.
+	Parts *int `json:"parts,omitempty"`
 }
 
 // CreateOrganization defines model for CreateOrganization.
@@ -8725,6 +8771,16 @@ type EventPage struct {
 	// NextAfter Pass as after for the next page: the last seq here, or after itself when there were none.
 	NextAfter int64 `json:"next_after"`
 }
+
+// ExportImportLeftOut defines model for ExportImportLeftOut.
+type ExportImportLeftOut struct {
+	Count int64  `json:"count"`
+	Kind  string `json:"kind"`
+	Why   string `json:"why"`
+}
+
+// ExportImportState defines model for ExportImportState.
+type ExportImportState string
 
 // ExportInclude An opt-in, the bulk of an org: runs are Actions runs, jobs and their logs; artifacts the files runs kept; packages the registry's images. Taken from E2 (docs/design/org-export.md); until then asked for and left out.
 type ExportInclude string
@@ -10320,6 +10376,39 @@ type GraphUpgradeUse struct {
 // HighlightRun [class, text]
 type HighlightRun = []string
 
+// HoldExport An export of the direct conversations a legal hold keeps.
+type HoldExport struct {
+	Bytes     int64            `json:"bytes"`
+	Counts    map[string]int64 `json:"counts"`
+	CreatedAt time.Time        `json:"created_at"`
+
+	// Custodians Logins whose direct conversations it has.
+	Custodians []string   `json:"custodians"`
+	DeletedAt  *time.Time `json:"deleted_at,omitempty"`
+	Error      string     `json:"error"`
+
+	// ExpiresAt When a finished export's parts are deleted.
+	ExpiresAt  *time.Time         `json:"expires_at,omitempty"`
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	Parts      []ExportPart       `json:"parts"`
+
+	// Reason Why it was asked for, as the audit record has it.
+	Reason string `json:"reason"`
+
+	// RequestedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	RequestedBy PrincipalRef `json:"requested_by"`
+	StartedAt   *time.Time   `json:"started_at,omitempty"`
+	State       ExportState  `json:"state"`
+	Units       int          `json:"units"`
+	UnitsDone   int          `json:"units_done"`
+}
+
+// HoldExportPage defines model for HoldExportPage.
+type HoldExportPage struct {
+	Items []HoldExport `json:"items"`
+}
+
 // IPAllowlist defines model for IPAllowlist.
 type IPAllowlist struct {
 	// Enabled On, a request from outside every entry reaches nothing of the org's
@@ -11839,6 +11928,41 @@ type OrgExport struct {
 	// Units What it's made of: the org, then each repo. 0 until it starts.
 	Units     int `json:"units"`
 	UnitsDone int `json:"units_done"`
+}
+
+// OrgExportImport defines model for OrgExportImport.
+type OrgExportImport struct {
+	// Counts Records written, by kind.
+	Counts     map[string]int64 `json:"counts"`
+	CreatedAt  time.Time        `json:"created_at"`
+	Error      string           `json:"error"`
+	FinishedAt *time.Time       `json:"finished_at,omitempty"`
+
+	// FromExport The export of this Hagane's it was made from.
+	FromExport *openapi_types.UUID `json:"from_export,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+
+	// LeftOut What has no home here, by kind and reason.
+	LeftOut   []ExportImportLeftOut `json:"left_out"`
+	Parts     int                   `json:"parts"`
+	PartsHere int                   `json:"parts_here"`
+
+	// People The export's logins by how they were matched: same (this enterprise's), identity (by identity provider), unmapped (an import identity, for the enterprise's owners to map), ghost.
+	People map[string]int64 `json:"people"`
+
+	// RequestedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	RequestedBy PrincipalRef      `json:"requested_by"`
+	StartedAt   *time.Time        `json:"started_at,omitempty"`
+	State       ExportImportState `json:"state"`
+
+	// Units People, the org, each repo, then the end. 0 until it starts.
+	Units     int `json:"units"`
+	UnitsDone int `json:"units_done"`
+}
+
+// OrgExportImportPage defines model for OrgExportImportPage.
+type OrgExportImportPage struct {
+	Items []OrgExportImport `json:"items"`
 }
 
 // OrgExportPage defines model for OrgExportPage.
@@ -16099,6 +16223,9 @@ type EnvironmentParam = string
 // EventAfterParam defines model for EventAfterParam.
 type EventAfterParam = int64
 
+// ExportImportParam defines model for ExportImportParam.
+type ExportImportParam = openapi_types.UUID
+
 // ExportParam defines model for ExportParam.
 type ExportParam = openapi_types.UUID
 
@@ -16522,6 +16649,11 @@ type ListLegalHoldsParams struct {
 // ListLegalHoldsParamsState defines parameters for ListLegalHolds.
 type ListLegalHoldsParamsState string
 
+// ListHoldExportsParams defines parameters for ListHoldExports.
+type ListHoldExportsParams struct {
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListEmergencyOverridesParams defines parameters for ListEmergencyOverrides.
 type ListEmergencyOverridesParams struct {
 	// Active Only those still active.
@@ -16730,6 +16862,11 @@ type ListBotsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgExportImportsParams defines parameters for ListOrgExportImports.
+type ListOrgExportImportsParams struct {
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListOrgExportsParams defines parameters for ListOrgExports.
@@ -18783,6 +18920,9 @@ type SetEnterpriseIPAllowlistJSONRequestBody = IPAllowlist
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
 
+// CreateHoldExportJSONRequestBody defines body for CreateHoldExport for application/json ContentType.
+type CreateHoldExportJSONRequestBody = CreateHoldExport
+
 // FreezeEnterpriseMemberCredentialJSONRequestBody defines body for FreezeEnterpriseMemberCredential for application/json ContentType.
 type FreezeEnterpriseMemberCredentialJSONRequestBody = FreezeRequest
 
@@ -18929,6 +19069,9 @@ type UpdateOrganizationChatRetentionJSONRequestBody = OrgChatRetention
 
 // UpdateOrganizationEmailJSONRequestBody defines body for UpdateOrganizationEmail for application/json ContentType.
 type UpdateOrganizationEmailJSONRequestBody = OrgEmailSettings
+
+// CreateOrgExportImportJSONRequestBody defines body for CreateOrgExportImport for application/json ContentType.
+type CreateOrgExportImportJSONRequestBody = CreateOrgExportImport
 
 // CreateOrgExportJSONRequestBody defines body for CreateOrgExport for application/json ContentType.
 type CreateOrgExportJSONRequestBody = CreateOrgExport
@@ -20575,6 +20718,58 @@ type ClientInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id} (the `GetLegalHold` operationId).
 	GetLegalHold(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListHoldExports List a legal hold's exports of direct conversations
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `ListHoldExports` operationId).
+	ListHoldExports(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, params *ListHoldExportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateHoldExportWithBody Export the direct conversations a legal hold keeps
+	//
+	// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+	// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+	// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+	// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+	// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+	// conversation.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+	CreateHoldExportWithBody(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateHoldExport Export the direct conversations a legal hold keeps
+	//
+	// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+	// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+	// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+	// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+	// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+	// conversation.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+	CreateHoldExport(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, body CreateHoldExportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteHoldExport Delete a legal hold's export
+	//
+	// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `DeleteHoldExport` operationId).
+	DeleteHoldExport(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetHoldExport Get a legal hold's export
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `GetHoldExport` operationId).
+	GetHoldExport(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DownloadHoldExportPart Download a part of a legal hold's export
+	//
+	// A tar file of other people's direct conversations: only those who place holds may, and each download is audited.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}/parts/{n} (the `DownloadHoldExportPart` operationId).
+	DownloadHoldExportPart(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReleaseLegalHold Release a legal hold
 	//
 	// What it covered is purged as usual again, if no other hold covers it.
@@ -22102,6 +22297,56 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 	UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgExportImports List the org's imports of exports
+	//
+	// Newest first.
+	//
+	// Corresponds with GET /orgs/{org}/export-imports (the `ListOrgExportImports` operationId).
+	ListOrgExportImports(ctx context.Context, org OrgParam, params *ListOrgExportImportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgExportImportWithBody Bring an export into the org
+	//
+	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+	// unless the export is of this enterprise.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+	CreateOrgExportImportWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgExportImport Bring an export into the org
+	//
+	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+	// unless the export is of this enterprise.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+	CreateOrgExportImport(ctx context.Context, org OrgParam, body CreateOrgExportImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgExportImport Get an import of an export
+	//
+	// How far it is, what it brought, who it couldn't match, and what has no home here.
+	//
+	// Corresponds with GET /orgs/{org}/export-imports/{import_id} (the `GetOrgExportImport` operationId).
+	GetOrgExportImport(ctx context.Context, org OrgParam, importId ExportImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UploadOrgExportImportPartWithBody Upload a part of an export to import
+	//
+	// One of the export's tar files, as downloadOrgExportPart gave it; sent again, it replaces the one before. When every
+	// part is here the import starts, and the worker checks each file against the manifest before it writes anything.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/export-imports/{import_id}/parts/{n} (the `UploadOrgExportImportPart` operationId).
+	UploadOrgExportImportPartWithBody(ctx context.Context, org OrgParam, importId ExportImportParam, n int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgExports List the org's exports
 	//
@@ -29791,6 +30036,118 @@ func (c *Client) GetLegalHold(ctx context.Context, enterprise EnterpriseParam, h
 	return c.Client.Do(req)
 }
 
+// ListHoldExports List a legal hold's exports of direct conversations
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `ListHoldExports` operationId).
+func (c *Client) ListHoldExports(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, params *ListHoldExportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHoldExportsRequest(c.Server, enterprise, holdId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateHoldExportWithBody Export the direct conversations a legal hold keeps
+//
+// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+// conversation.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+func (c *Client) CreateHoldExportWithBody(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateHoldExportRequestWithBody(c.Server, enterprise, holdId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateHoldExport Export the direct conversations a legal hold keeps
+//
+// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+// conversation.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+func (c *Client) CreateHoldExport(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, body CreateHoldExportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateHoldExportRequest(c.Server, enterprise, holdId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteHoldExport Delete a legal hold's export
+//
+// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `DeleteHoldExport` operationId).
+func (c *Client) DeleteHoldExport(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteHoldExportRequest(c.Server, enterprise, holdId, exportId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetHoldExport Get a legal hold's export
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `GetHoldExport` operationId).
+func (c *Client) GetHoldExport(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHoldExportRequest(c.Server, enterprise, holdId, exportId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadHoldExportPart Download a part of a legal hold's export
+//
+// A tar file of other people's direct conversations: only those who place holds may, and each download is audited.
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}/parts/{n} (the `DownloadHoldExportPart` operationId).
+func (c *Client) DownloadHoldExportPart(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadHoldExportPartRequest(c.Server, enterprise, holdId, exportId, n)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReleaseLegalHold Release a legal hold
 //
 // What it covered is purged as usual again, if no other hold covers it.
@@ -33039,6 +33396,106 @@ func (c *Client) UpdateOrganizationEmailWithBody(ctx context.Context, org OrgPar
 // Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 func (c *Client) UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrganizationEmailRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgExportImports List the org's imports of exports
+//
+// Newest first.
+//
+// Corresponds with GET /orgs/{org}/export-imports (the `ListOrgExportImports` operationId).
+func (c *Client) ListOrgExportImports(ctx context.Context, org OrgParam, params *ListOrgExportImportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgExportImportsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgExportImportWithBody Bring an export into the org
+//
+// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+// unless the export is of this enterprise.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+func (c *Client) CreateOrgExportImportWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgExportImportRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgExportImport Bring an export into the org
+//
+// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+// unless the export is of this enterprise.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+func (c *Client) CreateOrgExportImport(ctx context.Context, org OrgParam, body CreateOrgExportImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgExportImportRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgExportImport Get an import of an export
+//
+// How far it is, what it brought, who it couldn't match, and what has no home here.
+//
+// Corresponds with GET /orgs/{org}/export-imports/{import_id} (the `GetOrgExportImport` operationId).
+func (c *Client) GetOrgExportImport(ctx context.Context, org OrgParam, importId ExportImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgExportImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UploadOrgExportImportPartWithBody Upload a part of an export to import
+//
+// One of the export's tar files, as downloadOrgExportPart gave it; sent again, it replaces the one before. When every
+// part is here the import starts, and the worker checks each file against the manifest before it writes anything.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/export-imports/{import_id}/parts/{n} (the `UploadOrgExportImportPart` operationId).
+func (c *Client) UploadOrgExportImportPartWithBody(ctx context.Context, org OrgParam, importId ExportImportParam, n int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadOrgExportImportPartRequestWithBody(c.Server, org, importId, n, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -48760,6 +49217,279 @@ func NewGetLegalHoldRequest(server string, enterprise EnterpriseParam, holdId Le
 	return req, nil
 }
 
+// NewListHoldExportsRequest constructs an http.Request for the ListHoldExports method
+func NewListHoldExportsRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam, params *ListHoldExportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1 + "/exports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateHoldExportRequest calls the generic CreateHoldExport builder with application/json body
+func NewCreateHoldExportRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam, body CreateHoldExportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateHoldExportRequestWithBody(server, enterprise, holdId, "application/json", bodyReader)
+}
+
+// NewCreateHoldExportRequestWithBody constructs an http.Request for the CreateHoldExport method, with any body, and a specified content type
+func NewCreateHoldExportRequestWithBody(server string, enterprise EnterpriseParam, holdId LegalHoldParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1 + "/exports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteHoldExportRequest constructs an http.Request for the DeleteHoldExport method
+func NewDeleteHoldExportRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "export_id", exportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1 + "/exports/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetHoldExportRequest constructs an http.Request for the GetHoldExport method
+func NewGetHoldExportRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "export_id", exportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1 + "/exports/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDownloadHoldExportPartRequest constructs an http.Request for the DownloadHoldExportPart method
+func NewDownloadHoldExportPartRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, n int) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "hold_id", holdId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "export_id", exportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "n", n, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/legal-holds/" + pathParam1 + "/exports/" + pathParam2 + "/parts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewReleaseLegalHoldRequest constructs an http.Request for the ReleaseLegalHold method
 func NewReleaseLegalHoldRequest(server string, enterprise EnterpriseParam, holdId LegalHoldParam) (*http.Request, error) {
 	var err error
@@ -55071,6 +55801,205 @@ func NewUpdateOrganizationEmailRequestWithBody(server string, org OrgParam, cont
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/email"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgExportImportsRequest constructs an http.Request for the ListOrgExportImports method
+func NewListOrgExportImportsRequest(server string, org OrgParam, params *ListOrgExportImportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/export-imports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgExportImportRequest calls the generic CreateOrgExportImport builder with application/json body
+func NewCreateOrgExportImportRequest(server string, org OrgParam, body CreateOrgExportImportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgExportImportRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgExportImportRequestWithBody constructs an http.Request for the CreateOrgExportImport method, with any body, and a specified content type
+func NewCreateOrgExportImportRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/export-imports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrgExportImportRequest constructs an http.Request for the GetOrgExportImport method
+func NewGetOrgExportImportRequest(server string, org OrgParam, importId ExportImportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/export-imports/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUploadOrgExportImportPartRequestWithBody constructs an http.Request for the UploadOrgExportImportPart method, with any body, and a specified content type
+func NewUploadOrgExportImportPartRequestWithBody(server string, org OrgParam, importId ExportImportParam, n int, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "import_id", importId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "n", n, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/export-imports/" + pathParam1 + "/parts/" + pathParam2
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -86049,6 +86978,66 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id} (the `GetLegalHold` operationId).
 	GetLegalHoldWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, reqEditors ...RequestEditorFn) (*GetLegalHoldResponse, error)
 
+	// ListHoldExportsWithResponse List a legal hold's exports of direct conversations
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `ListHoldExports` operationId).
+	ListHoldExportsWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, params *ListHoldExportsParams, reqEditors ...RequestEditorFn) (*ListHoldExportsResponse, error)
+
+	// CreateHoldExportWithBodyWithResponse Export the direct conversations a legal hold keeps
+	//
+	// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+	// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+	// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+	// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+	// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+	// conversation.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+	CreateHoldExportWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHoldExportResponse, error)
+
+	// CreateHoldExportWithResponse Export the direct conversations a legal hold keeps
+	//
+	// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+	// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+	// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+	// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+	// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+	// conversation.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+	CreateHoldExportWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, body CreateHoldExportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHoldExportResponse, error)
+
+	// DeleteHoldExportWithResponse Delete a legal hold's export
+	//
+	// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `DeleteHoldExport` operationId).
+	DeleteHoldExportWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*DeleteHoldExportResponse, error)
+
+	// GetHoldExportWithResponse Get a legal hold's export
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `GetHoldExport` operationId).
+	GetHoldExportWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*GetHoldExportResponse, error)
+
+	// DownloadHoldExportPartWithResponse Download a part of a legal hold's export
+	//
+	// A tar file of other people's direct conversations: only those who place holds may, and each download is audited.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}/parts/{n} (the `DownloadHoldExportPart` operationId).
+	DownloadHoldExportPartWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*DownloadHoldExportPartResponse, error)
+
 	// ReleaseLegalHoldWithResponse Release a legal hold
 	//
 	// What it covered is purged as usual again, if no other hold covers it.
@@ -87724,6 +88713,60 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 	UpdateOrganizationEmailWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error)
+
+	// ListOrgExportImportsWithResponse List the org's imports of exports
+	//
+	// Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/export-imports (the `ListOrgExportImports` operationId).
+	ListOrgExportImportsWithResponse(ctx context.Context, org OrgParam, params *ListOrgExportImportsParams, reqEditors ...RequestEditorFn) (*ListOrgExportImportsResponse, error)
+
+	// CreateOrgExportImportWithBodyWithResponse Bring an export into the org
+	//
+	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+	// unless the export is of this enterprise.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+	CreateOrgExportImportWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgExportImportResponse, error)
+
+	// CreateOrgExportImportWithResponse Bring an export into the org
+	//
+	// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+	// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+	// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+	// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+	// unless the export is of this enterprise.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+	CreateOrgExportImportWithResponse(ctx context.Context, org OrgParam, body CreateOrgExportImportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgExportImportResponse, error)
+
+	// GetOrgExportImportWithResponse Get an import of an export
+	//
+	// How far it is, what it brought, who it couldn't match, and what has no home here.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/export-imports/{import_id} (the `GetOrgExportImport` operationId).
+	GetOrgExportImportWithResponse(ctx context.Context, org OrgParam, importId ExportImportParam, reqEditors ...RequestEditorFn) (*GetOrgExportImportResponse, error)
+
+	// UploadOrgExportImportPartWithBodyWithResponse Upload a part of an export to import
+	//
+	// One of the export's tar files, as downloadOrgExportPart gave it; sent again, it replaces the one before. When every
+	// part is here the import starts, and the worker checks each file against the manifest before it writes anything.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/export-imports/{import_id}/parts/{n} (the `UploadOrgExportImportPart` operationId).
+	UploadOrgExportImportPartWithBodyWithResponse(ctx context.Context, org OrgParam, importId ExportImportParam, n int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadOrgExportImportPartResponse, error)
 
 	// ListOrgExportsWithResponse List the org's exports
 	//
@@ -98697,6 +99740,303 @@ func (r GetLegalHoldResponse) ContentType() string {
 	return ""
 }
 
+type ListHoldExportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HoldExportPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListHoldExportsResponse) GetJSON200() *HoldExportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListHoldExportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListHoldExportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListHoldExportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHoldExportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHoldExportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHoldExportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateHoldExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *HoldExport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CreateHoldExportResponse) GetJSON202() *HoldExport {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateHoldExportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateHoldExportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateHoldExportResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateHoldExportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateHoldExportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateHoldExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateHoldExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateHoldExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateHoldExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteHoldExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteHoldExportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteHoldExportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteHoldExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteHoldExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteHoldExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteHoldExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetHoldExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HoldExport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetHoldExportResponse) GetJSON200() *HoldExport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetHoldExportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetHoldExportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetHoldExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHoldExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHoldExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHoldExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DownloadHoldExportPartResponse200Headers the declared response headers of an HTTP 200 response for DownloadHoldExportPart
+type DownloadHoldExportPartResponse200Headers struct {
+	ContentDisposition *string
+	Digest             *string
+}
+
+type DownloadHoldExportPartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *DownloadHoldExportPartResponse200Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DownloadHoldExportPartResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DownloadHoldExportPartResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DownloadHoldExportPartResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadHoldExportPartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadHoldExportPartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadHoldExportPartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadHoldExportPartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReleaseLegalHoldResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -106044,6 +107384,275 @@ func (r UpdateOrganizationEmailResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrganizationEmailResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgExportImportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgExportImportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgExportImportsResponse) GetJSON200() *OrgExportImportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListOrgExportImportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgExportImportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgExportImportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgExportImportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgExportImportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgExportImportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgExportImportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgExportImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *OrgExportImport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CreateOrgExportImportResponse) GetJSON202() *OrgExportImport {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgExportImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgExportImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgExportImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgExportImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgExportImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgExportImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgExportImport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgExportImportResponse) GetJSON200() *OrgExportImport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgExportImportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgExportImportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgExportImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgExportImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgExportImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgExportImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UploadOrgExportImportPartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *ErrorResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UploadOrgExportImportPartResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UploadOrgExportImportPartResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UploadOrgExportImportPartResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r UploadOrgExportImportPartResponse) GetApplicationproblemJSON413() *ErrorResponse {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UploadOrgExportImportPartResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UploadOrgExportImportPartResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UploadOrgExportImportPartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UploadOrgExportImportPartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UploadOrgExportImportPartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UploadOrgExportImportPartResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -137323,6 +138932,102 @@ func (c *ClientWithResponses) GetLegalHoldWithResponse(ctx context.Context, ente
 	return ParseGetLegalHoldResponse(rsp)
 }
 
+// ListHoldExportsWithResponse List a legal hold's exports of direct conversations
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `ListHoldExports` operationId).
+func (c *ClientWithResponses) ListHoldExportsWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, params *ListHoldExportsParams, reqEditors ...RequestEditorFn) (*ListHoldExportsResponse, error) {
+	rsp, err := c.ListHoldExports(ctx, enterprise, holdId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHoldExportsResponse(rsp)
+}
+
+// CreateHoldExportWithBodyWithResponse Export the direct conversations a legal hold keeps
+//
+// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+// conversation.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+func (c *ClientWithResponses) CreateHoldExportWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHoldExportResponse, error) {
+	rsp, err := c.CreateHoldExportWithBody(ctx, enterprise, holdId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateHoldExportResponse(rsp)
+}
+
+// CreateHoldExportWithResponse Export the direct conversations a legal hold keeps
+//
+// Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+// message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+// export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+// Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+// reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+// conversation.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/legal-holds/{hold_id}/exports (the `CreateHoldExport` operationId).
+func (c *ClientWithResponses) CreateHoldExportWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, body CreateHoldExportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHoldExportResponse, error) {
+	rsp, err := c.CreateHoldExport(ctx, enterprise, holdId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateHoldExportResponse(rsp)
+}
+
+// DeleteHoldExportWithResponse Delete a legal hold's export
+//
+// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `DeleteHoldExport` operationId).
+func (c *ClientWithResponses) DeleteHoldExportWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*DeleteHoldExportResponse, error) {
+	rsp, err := c.DeleteHoldExport(ctx, enterprise, holdId, exportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteHoldExportResponse(rsp)
+}
+
+// GetHoldExportWithResponse Get a legal hold's export
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id} (the `GetHoldExport` operationId).
+func (c *ClientWithResponses) GetHoldExportWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*GetHoldExportResponse, error) {
+	rsp, err := c.GetHoldExport(ctx, enterprise, holdId, exportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHoldExportResponse(rsp)
+}
+
+// DownloadHoldExportPartWithResponse Download a part of a legal hold's export
+//
+// A tar file of other people's direct conversations: only those who place holds may, and each download is audited.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}/parts/{n} (the `DownloadHoldExportPart` operationId).
+func (c *ClientWithResponses) DownloadHoldExportPartWithResponse(ctx context.Context, enterprise EnterpriseParam, holdId LegalHoldParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*DownloadHoldExportPartResponse, error) {
+	rsp, err := c.DownloadHoldExportPart(ctx, enterprise, holdId, exportId, n, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadHoldExportPartResponse(rsp)
+}
+
 // ReleaseLegalHoldWithResponse Release a legal hold
 //
 // What it covered is purged as usual again, if no other hold covers it.
@@ -140035,6 +141740,90 @@ func (c *ClientWithResponses) UpdateOrganizationEmailWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseUpdateOrganizationEmailResponse(rsp)
+}
+
+// ListOrgExportImportsWithResponse List the org's imports of exports
+//
+// Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/export-imports (the `ListOrgExportImports` operationId).
+func (c *ClientWithResponses) ListOrgExportImportsWithResponse(ctx context.Context, org OrgParam, params *ListOrgExportImportsParams, reqEditors ...RequestEditorFn) (*ListOrgExportImportsResponse, error) {
+	rsp, err := c.ListOrgExportImports(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgExportImportsResponse(rsp)
+}
+
+// CreateOrgExportImportWithBodyWithResponse Bring an export into the org
+//
+// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+// unless the export is of this enterprise.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+func (c *ClientWithResponses) CreateOrgExportImportWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgExportImportResponse, error) {
+	rsp, err := c.CreateOrgExportImportWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgExportImportResponse(rsp)
+}
+
+// CreateOrgExportImportWithResponse Bring an export into the org
+//
+// An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+// export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+// uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+// until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+// unless the export is of this enterprise.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/export-imports (the `CreateOrgExportImport` operationId).
+func (c *ClientWithResponses) CreateOrgExportImportWithResponse(ctx context.Context, org OrgParam, body CreateOrgExportImportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgExportImportResponse, error) {
+	rsp, err := c.CreateOrgExportImport(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgExportImportResponse(rsp)
+}
+
+// GetOrgExportImportWithResponse Get an import of an export
+//
+// How far it is, what it brought, who it couldn't match, and what has no home here.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/export-imports/{import_id} (the `GetOrgExportImport` operationId).
+func (c *ClientWithResponses) GetOrgExportImportWithResponse(ctx context.Context, org OrgParam, importId ExportImportParam, reqEditors ...RequestEditorFn) (*GetOrgExportImportResponse, error) {
+	rsp, err := c.GetOrgExportImport(ctx, org, importId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgExportImportResponse(rsp)
+}
+
+// UploadOrgExportImportPartWithBodyWithResponse Upload a part of an export to import
+//
+// One of the export's tar files, as downloadOrgExportPart gave it; sent again, it replaces the one before. When every
+// part is here the import starts, and the worker checks each file against the manifest before it writes anything.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/export-imports/{import_id}/parts/{n} (the `UploadOrgExportImportPart` operationId).
+func (c *ClientWithResponses) UploadOrgExportImportPartWithBodyWithResponse(ctx context.Context, org OrgParam, importId ExportImportParam, n int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadOrgExportImportPartResponse, error) {
+	rsp, err := c.UploadOrgExportImportPartWithBody(ctx, org, importId, n, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadOrgExportImportPartResponse(rsp)
 }
 
 // ListOrgExportsWithResponse List the org's exports
@@ -153699,6 +155488,243 @@ func ParseGetLegalHoldResponse(rsp *http.Response) (*GetLegalHoldResponse, error
 	return response, nil
 }
 
+// ParseListHoldExportsResponse parses an HTTP response from a ListHoldExportsWithResponse call
+func ParseListHoldExportsResponse(rsp *http.Response) (*ListHoldExportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHoldExportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HoldExportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateHoldExportResponse parses an HTTP response from a CreateHoldExportWithResponse call
+func ParseCreateHoldExportResponse(rsp *http.Response) (*CreateHoldExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateHoldExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest HoldExport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteHoldExportResponse parses an HTTP response from a DeleteHoldExportWithResponse call
+func ParseDeleteHoldExportResponse(rsp *http.Response) (*DeleteHoldExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteHoldExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetHoldExportResponse parses an HTTP response from a GetHoldExportWithResponse call
+func ParseGetHoldExportResponse(rsp *http.Response) (*GetHoldExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHoldExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HoldExport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadHoldExportPartResponse parses an HTTP response from a DownloadHoldExportPartWithResponse call
+func ParseDownloadHoldExportPartResponse(rsp *http.Response) (*DownloadHoldExportPartResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadHoldExportPartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers DownloadHoldExportPartResponse200Headers
+		if values := rsp.Header.Values("Content-Disposition"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Disposition", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentDisposition = &value
+		}
+		if values := rsp.Header.Values("Digest"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Digest", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Digest = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseReleaseLegalHoldResponse parses an HTTP response from a ReleaseLegalHoldWithResponse call
 func ParseReleaseLegalHoldResponse(rsp *http.Response) (*ReleaseLegalHoldResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -159311,6 +161337,218 @@ func ParseUpdateOrganizationEmailResponse(rsp *http.Response) (*UpdateOrganizati
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgExportImportsResponse parses an HTTP response from a ListOrgExportImportsWithResponse call
+func ParseListOrgExportImportsResponse(rsp *http.Response) (*ListOrgExportImportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgExportImportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgExportImportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgExportImportResponse parses an HTTP response from a CreateOrgExportImportWithResponse call
+func ParseCreateOrgExportImportResponse(rsp *http.Response) (*CreateOrgExportImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgExportImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest OrgExportImport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgExportImportResponse parses an HTTP response from a GetOrgExportImportWithResponse call
+func ParseGetOrgExportImportResponse(rsp *http.Response) (*GetOrgExportImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgExportImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgExportImport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUploadOrgExportImportPartResponse parses an HTTP response from a UploadOrgExportImportPartWithResponse call
+func ParseUploadOrgExportImportPartResponse(rsp *http.Response) (*UploadOrgExportImportPartResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadOrgExportImportPartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

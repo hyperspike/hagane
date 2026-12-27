@@ -2762,6 +2762,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/legal-holds/{hold_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        /** List a legal hold's exports of direct conversations */
+        get: operations["listHoldExports"];
+        put?: never;
+        /**
+         * Export the direct conversations a legal hold keeps
+         * @description Every direct conversation of the enterprise that a custodian is or was in: its members and those who left, every
+         *     message, deleted ones included with who deleted them, every edit, reactions and files. It is written in the org
+         *     export's format (docs/reference/export-format.md), with hold.json, in the background; its parts are kept 7 days.
+         *     Nobody reads direct conversations in Hagane who isn't in them: this is the one way out, for a legal hold, with a
+         *     reason, audited. A user hold exports its user's; an enterprise hold names whose; an org or repo hold keeps no direct
+         *     conversation.
+         */
+        post: operations["createHoldExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+                export_id: components["parameters"]["ExportParam"];
+            };
+            cookie?: never;
+        };
+        /** Get a legal hold's export */
+        get: operations["getHoldExport"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a legal hold's export
+         * @description Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+         */
+        delete: operations["deleteHoldExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/legal-holds/{hold_id}/exports/{export_id}/parts/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+                export_id: components["parameters"]["ExportParam"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a part of a legal hold's export
+         * @description A tar file of other people's direct conversations: only those who place holds may, and each download is audited.
+         */
+        get: operations["downloadHoldExportPart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/overrides": {
         parameters: {
             query?: never;
@@ -3395,6 +3477,84 @@ export interface paths {
          */
         get: operations["downloadOrgExportPart"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/export-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's imports of exports
+         * @description Newest first.
+         */
+        get: operations["listOrgExportImports"];
+        put?: never;
+        /**
+         * Bring an export into the org
+         * @description An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+         *     export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+         *     uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+         *     until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+         *     unless the export is of this enterprise.
+         */
+        post: operations["createOrgExportImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/export-imports/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ExportImportParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an import of an export
+         * @description How far it is, what it brought, who it couldn't match, and what has no home here.
+         */
+        get: operations["getOrgExportImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/export-imports/{import_id}/parts/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ExportImportParam"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a part of an export to import
+         * @description One of the export's tar files, as downloadOrgExportPart gave it; sent again, it replaces the one before. When every
+         *     part is here the import starts, and the worker checks each file against the manifest before it writes anything.
+         */
+        put: operations["uploadOrgExportImportPart"];
         post?: never;
         delete?: never;
         options?: never;
@@ -20411,6 +20571,104 @@ export interface components {
         CreateOrgExport: {
             include?: components["schemas"]["ExportInclude"][];
         };
+        /** @enum {string} */
+        ExportImportState: "uploading" | "queued" | "running" | "finished" | "failed";
+        ExportImportLeftOut: {
+            kind: string;
+            /** Format: int64 */
+            count: number;
+            why: string;
+        };
+        OrgExportImport: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["ExportImportState"];
+            /**
+             * Format: uuid
+             * @description The export of this Hagane's it was made from.
+             */
+            from_export?: string;
+            parts: number;
+            parts_here: number;
+            requested_by: components["schemas"]["PrincipalRef"];
+            /** @description People, the org, each repo, then the end. 0 until it starts. */
+            units: number;
+            units_done: number;
+            /** @description Records written, by kind. */
+            counts: {
+                [key: string]: number;
+            };
+            /** @description What has no home here, by kind and reason. */
+            left_out: components["schemas"]["ExportImportLeftOut"][];
+            /** @description The export's logins by how they were matched: same (this enterprise's), identity (by identity provider), unmapped (an import identity, for the enterprise's owners to map), ghost. */
+            people: {
+                [key: string]: number;
+            };
+            error: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+        };
+        OrgExportImportPage: {
+            items: components["schemas"]["OrgExportImport"][];
+        };
+        CreateOrgExportImport: {
+            /**
+             * Format: uuid
+             * @description An export of this Hagane's, finished, of an org whose exports you may make.
+             */
+            from_export?: string;
+            /** @description Without from_export: how many parts will be uploaded. */
+            parts?: number;
+        };
+        /** @description An export of the direct conversations a legal hold keeps. */
+        HoldExport: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["ExportState"];
+            /** @description Why it was asked for, as the audit record has it. */
+            reason: string;
+            /** @description Logins whose direct conversations it has. */
+            custodians: string[];
+            requested_by: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /**
+             * Format: date-time
+             * @description When a finished export's parts are deleted.
+             */
+            expires_at?: string;
+            /** Format: date-time */
+            deleted_at?: string;
+            error: string;
+            units: number;
+            units_done: number;
+            /** Format: int64 */
+            bytes: number;
+            counts: {
+                [key: string]: number;
+            };
+            parts: components["schemas"]["ExportPart"][];
+        };
+        HoldExportPage: {
+            items: components["schemas"]["HoldExport"][];
+        };
+        CreateHoldExport: {
+            /** @description Why, for the audit log: a matter or request number, say. */
+            reason: string;
+            /**
+             * @description Logins whose direct conversations to export. A user hold's is its user, and this may be left out; an enterprise
+             *     hold's names them.
+             */
+            custodians?: string[];
+        };
         ImportPage: {
             items: components["schemas"]["Import"][];
             next_cursor?: string;
@@ -21016,6 +21274,7 @@ export interface components {
         ImportConnectionParam: string;
         ImportParam: string;
         ExportParam: string;
+        ExportImportParam: string;
         IdpParam: string;
         PropertyParam: string;
         DeletedOrgParam: string;
@@ -25860,6 +26119,151 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listHoldExports: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldExportPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createHoldExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHoldExport"];
+            };
+        };
+        responses: {
+            /** @description Queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldExport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getHoldExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+                export_id: components["parameters"]["ExportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldExport"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteHoldExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+                export_id: components["parameters"]["ExportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    downloadHoldExportPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                hold_id: components["parameters"]["LegalHoldParam"];
+                export_id: components["parameters"]["ExportParam"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The part. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    /** @description sha-256=, in base64, as RFC 3230 has it. */
+                    Digest?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-tar": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listEmergencyOverrides: {
         parameters: {
             query?: {
@@ -26919,6 +27323,121 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgExportImports: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The imports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExportImportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgExportImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgExportImport"];
+            };
+        };
+        responses: {
+            /** @description The import, waiting for its parts or queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExportImport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgExportImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ExportImportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExportImport"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    uploadOrgExportImportPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                import_id: components["parameters"]["ExportImportParam"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-tar": string;
+            };
+        };
+        responses: {
+            /** @description The part is here. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            413: components["responses"]["ErrorResponse"];
             503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

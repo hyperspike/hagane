@@ -1,0 +1,51 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgExportImports
+  summary: List the org's imports of exports
+  description: Newest first.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: The imports.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgExportImportPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgExportImport
+  summary: Bring an export into the org
+  description: |
+    An org export (docs/reference/export-format.md) brought into this org, which must have no repositories: from an
+    export of this Hagane's, by from_export, whose parts are read where they are; or from parts uploaded with
+    uploadOrgExportImportPart, as many as parts says. It starts once every part is here. Its repositories stay closed
+    until the whole org has arrived. Who did what is matched as docs/design/org-export.md says: never by login,
+    unless the export is of this enterprise.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.export.imported}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateOrgExportImport'}
+  responses:
+    '202':
+      description: The import, waiting for its parts or queued.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgExportImport'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

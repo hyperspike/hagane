@@ -7,7 +7,7 @@ Conventions:
 - **JSON Lines** (`.jsonl`): one record per line, in a stable order (given for each file below), so two exports of one org can be compared with `diff`.
 - **Absent and null are the same.** A field with no value is left out of a `.jsonl` record.
 - **Times** are RFC 3339, as Postgres writes them. **Dates** are `YYYY-MM-DD`.
-- **People** are logins. `ghost` is an account since deleted. A field `x_was` next to `x` is who did it on the forge the text was imported from: `{host, login, url}`.
+- **People** are logins. `ghost` is an account since deleted. A field `x_was` next to `x` is who did it on the forge the text was imported from: `{host, id, login, url}`, where `id` is that forge's own id for them.
 - **Ids** (`id`, `comment`, `review`, `in_reply_to`, `review_comment`) are uuids, unique in the export. They exist to link records, and change on a round trip: an export imported and exported again differs only in these, and in `id`, `created_at` and `finished_at` of the manifest.
 - **Files** are under `blobs/sha256/<hex>`, each once, named by the SHA-256 of their bytes.
 - **Not in an export:** secrets' values, tokens, credentials, sessions, notifications and watch settings, search indexes, code graphs, caches, webhook deliveries, drafts (pending reviews and their comments), deleted issues and comments.
@@ -22,7 +22,10 @@ In the last part.
 | `format` | `hagane-export` |
 | `version` | `1` |
 | `id` | the export's id |
+| `kind` | `org`; or `direct` for a legal hold's export of direct conversations (see below), which has no org and isn't imported |
 | `org` | the org's login |
+| `host` | the Hagane it came from, as its `HAGANE_BASE_URL`; empty when unset. An import names people it can't match as identities of this host |
+| `enterprise` | the enterprise's id. An import into the same enterprise matches people by login |
 | `created_at` | when it was asked for; every tar entry has this time |
 | `finished_at` | when its last part was written |
 | `include` | the opt-ins asked for: `runs`, `artifacts`, `packages` |
@@ -729,7 +732,7 @@ By position.
 
 ## `chat/conversations.jsonl`
 
-Channels, and issues' and agent tasks' threads, by creation. Direct conversations are not in an org export.
+Channels, and issues' and agent tasks' threads, by creation. Direct conversations are not in an org export, only in a legal hold's (below).
 
 | Field | |
 |---|---|
@@ -856,3 +859,28 @@ What proves the records. The log is one chain for the whole enterprise, so the o
 | `last_hash` | |
 | `starts` | where the chain starts again after records were removed by retention: `{seq, hash}` |
 | `anchors` | hashes written outside Hagane: `{seq, hash, at, location}` |
+
+## A legal hold's export of direct conversations
+
+`createHoldExport` writes the direct conversations a legal hold keeps in the same format. Its manifest's `kind` is `direct` and its `org` is empty. It has `hold.json` and `chat/`, and nothing else. Only those who place holds (`enterprise.holds.write`) ask for one and download it; each request and each download is audited, and the request has its reason. No org imports it.
+
+### `hold.json`
+
+| Field | |
+|---|---|
+| `hold` | the hold: `{id, scope, user, reason, created_by, created_at}`; `scope` is `user` or `enterprise` |
+| `reason` | why the export was asked for |
+| `requested_by` | |
+| `created_at` | |
+| `custodians` | logins whose direct conversations it has: a user hold's user, or those an enterprise hold's export named |
+
+### `chat/conversations.jsonl`, `chat/<id>/messages.jsonl`, `chat/attachments.jsonl`
+
+Every direct conversation of the enterprise that a custodian is or was in, deleted ones included, with the fields above, and these:
+
+| File | Field | |
+|---|---|---|
+| `conversations.jsonl` | `deleted_at`, `deleted_by` | |
+| `conversations.jsonl` | `left` | those who left: `{login, joined_at, left_at}` |
+| `messages.jsonl` | `deleted_at`, `deleted_by` | a deleted message is here, with its text and edits |
+| `attachments.jsonl` | `unlinked_at` | a file no message links any more is here too |
