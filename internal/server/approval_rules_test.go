@@ -160,6 +160,20 @@ func TestApprovalRuleSelfApproval(t *testing.T) {
 	if bl := g.JSON200.MergeBlockers; bl == nil || len(*bl) != 1 || !strings.Contains((*bl)[0].Message, "0 of 1") || g.JSON200.ViewerCan.Merge {
 		t.Fatalf("blockers %+v", g.JSON200.MergeBlockers)
 	}
+	// An emergency override gets its holder past the rule, and nobody else.
+	ov, err := alice.StartEmergencyOverrideWithResponse(ctx, "acme", client.StartEmergencyOverride{Repo: "acme/widgets",
+		IssueNumber: cr.JSON201.Number, Reason: "Bob is away and this fixes the outage"})
+	want(t, "override", ov, err, 201)
+	ga, err := alice.GetPullApprovalRulesWithResponse(ctx, "acme", "widgets", cr.JSON201.Number)
+	want(t, "alice's view", ga, err, 200)
+	if it := ga.JSON200.Items; len(it) != 1 || !it[0].Bypassed || it[0].Satisfied {
+		t.Fatalf("under the override: %+v", it)
+	}
+	gp, err := alice.GetPullWithResponse(ctx, "acme", "widgets", cr.JSON201.Number)
+	want(t, "alice's pull", gp, err, 200)
+	if !gp.JSON200.ViewerCan.Merge {
+		t.Fatalf("alice can't merge under her override: %+v", gp.JSON200.MergeBlockers)
+	}
 	// Optional: required 0 shows the rule and blocks nothing.
 	up, err := alice.UpdateRepoApprovalRuleWithResponse(ctx, "acme", "widgets", r.JSON201.Id, client.UpdateApprovalRule{RequiredApprovals: ptr(0)})
 	want(t, "optional", up, err, 200)
