@@ -10895,6 +10895,60 @@
     }
   },
   {
+    "name": "get_repo_autolink",
+    "title": "Read an autolink",
+    "description": "Read an autolink.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "autolink_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "autolink_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "autolink_id": {
+          "in": "path",
+          "name": "autolink_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getRepoAutolink",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/autolinks/{autolink_id}"
+    }
+  },
+  {
     "name": "get_repo_deployment",
     "title": "Get a deployment",
     "description": "Get a deployment.",
@@ -15697,6 +15751,41 @@
     }
   },
   {
+    "name": "list_org_autolinks",
+    "title": "List the org's autolinks",
+    "description": "List the org's autolinks. By prefix. They apply in every repository of the org, after the repository's own of the same prefix.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgAutolinks",
+      "method": "GET",
+      "path": "/orgs/{org}/autolinks"
+    }
+  },
+  {
     "name": "list_org_cadences",
     "title": "List the org's iteration cadences",
     "description": "List the org's iteration cadences. By title. A project's iteration field that follows one has its iterations.",
@@ -17740,6 +17829,51 @@
       "id": "listRepoAgentTasks",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/agent-tasks"
+    }
+  },
+  {
+    "name": "list_repo_autolinks",
+    "title": "List a repository's autolinks",
+    "description": "List a repository's autolinks. Its own, by prefix. Its org's (listOrgAutolinks) apply too.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoAutolinks",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/autolinks"
     }
   },
   {

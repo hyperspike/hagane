@@ -30,10 +30,15 @@ export const EVENT_GROUPS: EventGroup[] = [
 ];
 
 /** What a delivery looks like, for the tool that reads it. */
-export const FORMATS: { format: "hagane" | "github" | "gitea"; label: string; help: string }[] = [
+export const FORMATS: { format: "hagane" | "github" | "gitea" | "slack"; label: string; help: string }[] = [
   { format: "hagane", label: "Hagane", help: "Hagane's own events, as its API lists them." },
   { format: "github", label: "GitHub", help: "For tools that read GitHub's webhooks. Events GitHub has no equivalent of aren't sent." },
   { format: "gitea", label: "Gitea", help: "For tools that read Gitea's or Forgejo's webhooks. Events Gitea has no equivalent of aren't sent." },
+  {
+    format: "slack",
+    label: "Slack",
+    help: "A Slack incoming webhook's URL (Mattermost's and Rocket.Chat's work too): a message for pushes, pull requests and issues opened or closed, comments, reviews, releases and finished runs.",
+  },
 ];
 
 const PATTERN = /^(\*|[a-z][a-z_]*(\.[a-z_]+)*(\.\*)?)$/;

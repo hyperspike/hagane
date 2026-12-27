@@ -327,6 +327,17 @@ type AuditStream struct {
 	FindingsID    *uuid.UUID
 }
 
+type Autolink struct {
+	ID           uuid.UUID
+	OrgID        *uuid.UUID
+	RepoID       *uuid.UUID
+	KeyPrefix    string
+	UrlTemplate  string
+	Alphanumeric bool
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+}
+
 type Avatar struct {
 	PrincipalID  *uuid.UUID
 	OrgID        *uuid.UUID

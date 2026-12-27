@@ -271,6 +271,9 @@ func (w *Worker) send(ctx context.Context, q *db.Queries, d db.WebhookDueRow, at
 // formatHeaders are the headers GitHub's, or Gitea's, webhooks have. Gitea
 // sends Gogs' and GitHub's too, which is how Argo CD knows it.
 func formatHeaders(format string, m message, hook, delivery uuid.UUID, secret string, body []byte) map[string]string {
+	if format == formatSlack {
+		return map[string]string{} // Slack's URL is the secret
+	}
 	mac := hmac.New(sha1.New, []byte(secret))
 	mac.Write(body)
 	h := map[string]string{"X-GitHub-Event": m.event, "X-GitHub-Delivery": delivery.String(),

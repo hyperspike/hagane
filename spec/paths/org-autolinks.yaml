@@ -1,0 +1,42 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgAutolinks
+  summary: List the org's autolinks
+  description: By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+  tags: [orgs]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The autolinks.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AutolinkList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgAutolink
+  summary: Make an org autolink
+  description: As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+  tags: [orgs]
+  x-permission: org.autolinks.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.autolink.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAutolink'}
+  responses:
+    '201':
+      description: The autolink.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Autolink'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

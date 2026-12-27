@@ -13993,6 +13993,87 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/autolinks:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgAutolinks
+      summary: List the org's autolinks
+      description: By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+      tags:
+        - orgs
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The autolinks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutolinkList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgAutolink
+      summary: Make an org autolink
+      description: As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+      tags:
+        - orgs
+      x-permission: org.autolinks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.autolink.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAutolink'
+      responses:
+        '201':
+          description: The autolink.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Autolink'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/autolinks/{autolink_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - name: autolink_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteOrgAutolink
+      summary: Delete an org autolink
+      tags:
+        - orgs
+      x-permission: org.autolinks.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.autolink.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/cadences:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -20104,6 +20185,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ContributorStats'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/autolinks:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoAutolinks
+      summary: List a repository's autolinks
+      description: Its own, by prefix. Its org's (listOrgAutolinks) apply too.
+      tags:
+        - repos
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The autolinks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutolinkList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoAutolink
+      summary: Make an autolink
+      description: 'key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.'
+      tags:
+        - repos
+      x-permission: repo.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.autolink.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAutolink'
+      responses:
+        '201':
+          description: The autolink.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Autolink'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/autolinks/{autolink_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: autolink_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getRepoAutolink
+      summary: Read an autolink
+      tags:
+        - repos
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The autolink.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Autolink'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoAutolink
+      summary: Delete an autolink
+      tags:
+        - repos
+      x-permission: repo.settings.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.autolink.deleted
+      responses:
+        '204':
+          description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -29495,11 +29680,13 @@ components:
         - hagane
         - github
         - gitea
+        - slack
       x-enum-varnames:
         - WebhookHagane
         - WebhookGitHub
         - WebhookGitea
-      description: 'What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub''s or Gitea''s webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo''s own settings and so on) aren''t delivered. Ids are numbers derived from Hagane''s.'
+        - WebhookSlack
+      description: 'What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub''s or Gitea''s webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo''s own settings and so on) aren''t delivered. Ids are numbers derived from Hagane''s. slack: a Slack incoming webhook''s message ({"text": ...}, which Mattermost and Rocket.Chat take too) for pushes, pull requests and issues opened, closed, reopened or merged, comments, reviews, releases published and finished workflow runs; its URL is its secret, and nothing is signed.'
     CreateWebhook:
       type: object
       required:
@@ -30252,6 +30439,55 @@ components:
           type: integer
           minimum: 1
           maximum: 12
+          x-go-type-skip-optional-pointer: false
+    Autolink:
+      type: object
+      required:
+        - id
+        - key_prefix
+        - url_template
+        - is_alphanumeric
+      properties:
+        id:
+          type: string
+          format: uuid
+        key_prefix:
+          type: string
+          example: PROJ-
+        url_template:
+          type: string
+          example: https://example.atlassian.net/browse/PROJ-<num>
+        is_alphanumeric:
+          type: boolean
+    AutolinkList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Autolink'
+    CreateAutolink:
+      type: object
+      required:
+        - key_prefix
+        - url_template
+      properties:
+        key_prefix:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._+/#:-]*$
+        url_template:
+          type: string
+          minLength: 12
+          maxLength: 1000
+          pattern: ^https?://\S+$
+          description: It has <num>, where the reference goes.
+        is_alphanumeric:
+          type: boolean
+          default: true
           x-go-type-skip-optional-pointer: false
     PinnedIssueList:
       type: object

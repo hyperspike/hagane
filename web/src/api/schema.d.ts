@@ -8035,6 +8035,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/autolinks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's autolinks
+         * @description By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+         */
+        get: operations["listOrgAutolinks"];
+        put?: never;
+        /**
+         * Make an org autolink
+         * @description As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+         */
+        post: operations["createOrgAutolink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/autolinks/{autolink_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                autolink_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an org autolink */
+        delete: operations["deleteOrgAutolink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/cadences": {
         parameters: {
             query?: never;
@@ -11467,6 +11513,57 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/autolinks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repository's autolinks
+         * @description Its own, by prefix. Its org's (listOrgAutolinks) apply too.
+         */
+        get: operations["listRepoAutolinks"];
+        put?: never;
+        /**
+         * Make an autolink
+         * @description key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+         */
+        post: operations["createRepoAutolink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/autolinks/{autolink_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                autolink_id: string;
+            };
+            cookie?: never;
+        };
+        /** Read an autolink */
+        get: operations["getRepoAutolink"];
+        put?: never;
+        post?: never;
+        /** Delete an autolink */
+        delete: operations["deleteRepoAutolink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -15682,10 +15779,10 @@ export interface components {
             next_cursor?: string | null;
         };
         /**
-         * @description What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+         * @description What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's. slack: a Slack incoming webhook's message ({"text": ...}, which Mattermost and Rocket.Chat take too) for pushes, pull requests and issues opened, closed, reopened or merged, comments, reviews, releases published and finished workflow runs; its URL is its secret, and nothing is signed.
          * @enum {string}
          */
-        WebhookFormat: "hagane" | "github" | "gitea";
+        WebhookFormat: "hagane" | "github" | "gitea" | "slack";
         CreateWebhook: {
             url: string;
             events: string[];
@@ -16011,6 +16108,25 @@ export interface components {
             start_date?: string;
             weeks?: number;
             ahead?: number;
+        };
+        Autolink: {
+            /** Format: uuid */
+            id: string;
+            /** @example PROJ- */
+            key_prefix: string;
+            /** @example https://example.atlassian.net/browse/PROJ-<num> */
+            url_template: string;
+            is_alphanumeric: boolean;
+        };
+        AutolinkList: {
+            items: components["schemas"]["Autolink"][];
+        };
+        CreateAutolink: {
+            key_prefix: string;
+            /** @description It has <num>, where the reference goes. */
+            url_template: string;
+            /** @default true */
+            is_alphanumeric: boolean;
         };
         PinnedIssueList: {
             /** @description In their order on the list. */
@@ -35916,6 +36032,83 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listOrgAutolinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The autolinks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutolinkList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgAutolink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAutolink"];
+            };
+        };
+        responses: {
+            /** @description The autolink. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Autolink"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgAutolink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                autolink_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listOrgCadences: {
         parameters: {
             query?: never;
@@ -41575,6 +41768,116 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ContributorStats"];
                 };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoAutolinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The autolinks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutolinkList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoAutolink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAutolink"];
+            };
+        };
+        responses: {
+            /** @description The autolink. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Autolink"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoAutolink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                autolink_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The autolink. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Autolink"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoAutolink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                autolink_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

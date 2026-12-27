@@ -87,6 +87,7 @@ export const router = createRouter({
         { path: "issue-types", name: "org-issue-types", component: () => import("@/pages/org/OrgIssueTypes.vue") },
         { path: "labels", name: "org-labels", component: () => import("@/pages/org/OrgLabels.vue") },
         { path: "iterations", name: "org-iterations", component: () => import("@/pages/org/OrgIterations.vue") },
+        { path: "autolinks", name: "org-autolinks", component: () => import("@/pages/org/OrgAutolinks.vue") },
         { path: "teams", name: "org-teams", component: () => import("@/pages/org/OrgTeams.vue") },
         { path: "teams/:team", name: "org-team", component: () => import("@/pages/org/OrgTeam.vue") },
         { path: "bots", name: "org-bots", component: () => import("@/pages/org/OrgBots.vue") },

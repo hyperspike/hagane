@@ -4646,6 +4646,7 @@ const (
 	WebhookGitHub WebhookFormat = "github"
 	WebhookGitea  WebhookFormat = "gitea"
 	WebhookHagane WebhookFormat = "hagane"
+	WebhookSlack  WebhookFormat = "slack"
 )
 
 // Valid indicates whether the value is a known member of the WebhookFormat enum.
@@ -4656,6 +4657,8 @@ func (e WebhookFormat) Valid() bool {
 	case WebhookGitea:
 		return true
 	case WebhookHagane:
+		return true
+	case WebhookSlack:
 		return true
 	default:
 		return false
@@ -6988,6 +6991,23 @@ type AutoMerge struct {
 	Method MergeMethod `json:"method"`
 }
 
+// Autolink defines model for Autolink.
+type Autolink struct {
+	Id             openapi_types.UUID `json:"id"`
+	IsAlphanumeric bool               `json:"is_alphanumeric"`
+
+	// KeyPrefix Example: PROJ-
+	KeyPrefix string `json:"key_prefix"`
+
+	// UrlTemplate Example: https://example.atlassian.net/browse/PROJ-<num>
+	UrlTemplate string `json:"url_template"`
+}
+
+// AutolinkList defines model for AutolinkList.
+type AutolinkList struct {
+	Items []Autolink `json:"items"`
+}
+
 // AvatarRef defines model for AvatarRef.
 type AvatarRef struct {
 	// AvatarUrl The new avatar's URL, which carries its hash.
@@ -8065,6 +8085,15 @@ type CreateAuditStream struct {
 	Url    string `json:"url"`
 }
 
+// CreateAutolink defines model for CreateAutolink.
+type CreateAutolink struct {
+	IsAlphanumeric *bool  `json:"is_alphanumeric,omitempty"`
+	KeyPrefix      string `json:"key_prefix"`
+
+	// UrlTemplate It has <num>, where the reference goes.
+	UrlTemplate string `json:"url_template"`
+}
+
 // CreateBot defines model for CreateBot.
 type CreateBot struct {
 	Description *string `json:"description,omitempty"`
@@ -8699,7 +8728,7 @@ type CreateWebhook struct {
 	Confidential *bool    `json:"confidential,omitempty"`
 	Events       []string `json:"events"`
 
-	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's. slack: a Slack incoming webhook's message ({"text": ...}, which Mattermost and Rocket.Chat take too) for pushes, pull requests and issues opened, closed, reopened or merged, comments, reviews, releases published and finished workflow runs; its URL is its secret, and nothing is signed.
 	Format *WebhookFormat `json:"format,omitempty"`
 
 	// Secret The signing secret. Without one, the server makes one (whsec_...) and returns it once.
@@ -16495,7 +16524,7 @@ type Webhook struct {
 	// Events Event types: exact (issue.opened), a prefix (issue.*), or * for all.
 	Events []string `json:"events"`
 
-	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+	// Format What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's. slack: a Slack incoming webhook's message ({"text": ...}, which Mattermost and Rocket.Chat take too) for pushes, pull requests and issues opened, closed, reopened or merged, comments, reviews, releases published and finished workflow runs; its URL is its secret, and nothing is signed.
 	Format WebhookFormat      `json:"format"`
 	Id     openapi_types.UUID `json:"id"`
 
@@ -16538,7 +16567,7 @@ type WebhookDeliveryPage struct {
 	NextCursor *string           `json:"next_cursor"`
 }
 
-// WebhookFormat What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+// WebhookFormat What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's. slack: a Slack incoming webhook's message ({"text": ...}, which Mattermost and Rocket.Chat take too) for pushes, pull requests and issues opened, closed, reopened or merged, comments, reviews, releases published and finished workflow runs; its URL is its secret, and nothing is signed.
 type WebhookFormat string
 
 // WebhookPage defines model for WebhookPage.
@@ -19792,6 +19821,9 @@ type CreateAgentTokenJSONRequestBody = CreateWorkloadToken
 // SetAgentWagJSONRequestBody defines body for SetAgentWag for application/json ContentType.
 type SetAgentWagJSONRequestBody = SetWagBinding
 
+// CreateOrgAutolinkJSONRequestBody defines body for CreateOrgAutolink for application/json ContentType.
+type CreateOrgAutolinkJSONRequestBody = CreateAutolink
+
 // CreateBotJSONRequestBody defines body for CreateBot for application/json ContentType.
 type CreateBotJSONRequestBody = CreateBot
 
@@ -20010,6 +20042,9 @@ type CompleteRepoAgentTaskJSONRequestBody = CompleteAgentTask
 
 // ReportRepoAgentTaskUsageJSONRequestBody defines body for ReportRepoAgentTaskUsage for application/json ContentType.
 type ReportRepoAgentTaskUsageJSONRequestBody = AgentTaskUsageReport
+
+// CreateRepoAutolinkJSONRequestBody defines body for CreateRepoAutolink for application/json ContentType.
+type CreateRepoAutolinkJSONRequestBody = CreateAutolink
 
 // CreateBranchJSONRequestBody defines body for CreateBranch for application/json ContentType.
 type CreateBranchJSONRequestBody = CreateBranch
@@ -22836,6 +22871,36 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
 	ExportOrgAuditLog(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgAutolinks List the org's autolinks
+	//
+	// By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+	//
+	// Corresponds with GET /orgs/{org}/autolinks (the `ListOrgAutolinks` operationId).
+	ListOrgAutolinks(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgAutolinkWithBody Make an org autolink
+	//
+	// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+	CreateOrgAutolinkWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgAutolink Make an org autolink
+	//
+	// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+	CreateOrgAutolink(ctx context.Context, org OrgParam, body CreateOrgAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgAutolink Delete an org autolink
+	//
+	// Corresponds with DELETE /orgs/{org}/autolinks/{autolink_id} (the `DeleteOrgAutolink` operationId).
+	DeleteOrgAutolink(ctx context.Context, org OrgParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteOrganizationAvatar Remove an org's avatar
 	//
 	// Corresponds with DELETE /orgs/{org}/avatar (the `DeleteOrganizationAvatar` operationId).
@@ -25194,6 +25259,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/attachments/{attachment_id} (the `GetAttachment` operationId).
 	GetAttachment(ctx context.Context, owner OwnerParam, repo RepoParam, attachmentId openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoAutolinks List a repository's autolinks
+	//
+	// Its own, by prefix. Its org's (listOrgAutolinks) apply too.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/autolinks (the `ListRepoAutolinks` operationId).
+	ListRepoAutolinks(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoAutolinkWithBody Make an autolink
+	//
+	// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+	CreateRepoAutolinkWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoAutolink Make an autolink
+	//
+	// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+	CreateRepoAutolink(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoAutolink Delete an autolink
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/autolinks/{autolink_id} (the `DeleteRepoAutolink` operationId).
+	DeleteRepoAutolink(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoAutolink Read an autolink
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/autolinks/{autolink_id} (the `GetRepoAutolink` operationId).
+	GetRepoAutolink(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBlame Blame a file
 	//
@@ -34149,6 +34249,76 @@ func (c *Client) ExportOrgAuditLog(ctx context.Context, org OrgParam, params *Ex
 	return c.Client.Do(req)
 }
 
+// ListOrgAutolinks List the org's autolinks
+//
+// By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+//
+// Corresponds with GET /orgs/{org}/autolinks (the `ListOrgAutolinks` operationId).
+func (c *Client) ListOrgAutolinks(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgAutolinksRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgAutolinkWithBody Make an org autolink
+//
+// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+func (c *Client) CreateOrgAutolinkWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgAutolinkRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgAutolink Make an org autolink
+//
+// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+func (c *Client) CreateOrgAutolink(ctx context.Context, org OrgParam, body CreateOrgAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgAutolinkRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgAutolink Delete an org autolink
+//
+// Corresponds with DELETE /orgs/{org}/autolinks/{autolink_id} (the `DeleteOrgAutolink` operationId).
+func (c *Client) DeleteOrgAutolink(ctx context.Context, org OrgParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgAutolinkRequest(c.Server, org, autolinkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteOrganizationAvatar Remove an org's avatar
 //
 // Corresponds with DELETE /orgs/{org}/avatar (the `DeleteOrganizationAvatar` operationId).
@@ -39278,6 +39448,91 @@ func (c *Client) CreateAttachmentWithBody(ctx context.Context, owner OwnerParam,
 // Corresponds with GET /repos/{owner}/{repo}/attachments/{attachment_id} (the `GetAttachment` operationId).
 func (c *Client) GetAttachment(ctx context.Context, owner OwnerParam, repo RepoParam, attachmentId openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAttachmentRequest(c.Server, owner, repo, attachmentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoAutolinks List a repository's autolinks
+//
+// Its own, by prefix. Its org's (listOrgAutolinks) apply too.
+//
+// Corresponds with GET /repos/{owner}/{repo}/autolinks (the `ListRepoAutolinks` operationId).
+func (c *Client) ListRepoAutolinks(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoAutolinksRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoAutolinkWithBody Make an autolink
+//
+// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+func (c *Client) CreateRepoAutolinkWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoAutolinkRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoAutolink Make an autolink
+//
+// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+func (c *Client) CreateRepoAutolink(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoAutolinkRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoAutolink Delete an autolink
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/autolinks/{autolink_id} (the `DeleteRepoAutolink` operationId).
+func (c *Client) DeleteRepoAutolink(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoAutolinkRequest(c.Server, owner, repo, autolinkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoAutolink Read an autolink
+//
+// Corresponds with GET /repos/{owner}/{repo}/autolinks/{autolink_id} (the `GetRepoAutolink` operationId).
+func (c *Client) GetRepoAutolink(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoAutolinkRequest(c.Server, owner, repo, autolinkId)
 	if err != nil {
 		return nil, err
 	}
@@ -57223,6 +57478,128 @@ func NewExportOrgAuditLogRequest(server string, org OrgParam, params *ExportOrgA
 	return req, nil
 }
 
+// NewListOrgAutolinksRequest constructs an http.Request for the ListOrgAutolinks method
+func NewListOrgAutolinksRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/autolinks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgAutolinkRequest calls the generic CreateOrgAutolink builder with application/json body
+func NewCreateOrgAutolinkRequest(server string, org OrgParam, body CreateOrgAutolinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgAutolinkRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgAutolinkRequestWithBody constructs an http.Request for the CreateOrgAutolink method, with any body, and a specified content type
+func NewCreateOrgAutolinkRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/autolinks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgAutolinkRequest constructs an http.Request for the DeleteOrgAutolink method
+func NewDeleteOrgAutolinkRequest(server string, org OrgParam, autolinkId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "autolink_id", autolinkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/autolinks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteOrganizationAvatarRequest constructs an http.Request for the DeleteOrganizationAvatar method
 func NewDeleteOrganizationAvatarRequest(server string, org OrgParam) (*http.Request, error) {
 	var err error
@@ -68319,6 +68696,197 @@ func NewGetAttachmentRequest(server string, owner OwnerParam, repo RepoParam, at
 			req.Header.Set("If-None-Match", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListRepoAutolinksRequest constructs an http.Request for the ListRepoAutolinks method
+func NewListRepoAutolinksRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/autolinks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoAutolinkRequest calls the generic CreateRepoAutolink builder with application/json body
+func NewCreateRepoAutolinkRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoAutolinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoAutolinkRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoAutolinkRequestWithBody constructs an http.Request for the CreateRepoAutolink method, with any body, and a specified content type
+func NewCreateRepoAutolinkRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/autolinks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoAutolinkRequest constructs an http.Request for the DeleteRepoAutolink method
+func NewDeleteRepoAutolinkRequest(server string, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "autolink_id", autolinkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/autolinks/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepoAutolinkRequest constructs an http.Request for the GetRepoAutolink method
+func NewGetRepoAutolinkRequest(server string, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "autolink_id", autolinkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/autolinks/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -93117,6 +93685,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/audit-log/export (the `ExportOrgAuditLog` operationId).
 	ExportOrgAuditLogWithResponse(ctx context.Context, org OrgParam, params *ExportOrgAuditLogParams, reqEditors ...RequestEditorFn) (*ExportOrgAuditLogResponse, error)
 
+	// ListOrgAutolinksWithResponse List the org's autolinks
+	//
+	// By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/autolinks (the `ListOrgAutolinks` operationId).
+	ListOrgAutolinksWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgAutolinksResponse, error)
+
+	// CreateOrgAutolinkWithBodyWithResponse Make an org autolink
+	//
+	// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+	CreateOrgAutolinkWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgAutolinkResponse, error)
+
+	// CreateOrgAutolinkWithResponse Make an org autolink
+	//
+	// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+	CreateOrgAutolinkWithResponse(ctx context.Context, org OrgParam, body CreateOrgAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgAutolinkResponse, error)
+
+	// DeleteOrgAutolinkWithResponse Delete an org autolink
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/autolinks/{autolink_id} (the `DeleteOrgAutolink` operationId).
+	DeleteOrgAutolinkWithResponse(ctx context.Context, org OrgParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrgAutolinkResponse, error)
+
 	// DeleteOrganizationAvatarWithResponse Remove an org's avatar
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -95733,6 +96335,47 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/attachments/{attachment_id} (the `GetAttachment` operationId).
 	GetAttachmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, attachmentId openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*GetAttachmentResponse, error)
+
+	// ListRepoAutolinksWithResponse List a repository's autolinks
+	//
+	// Its own, by prefix. Its org's (listOrgAutolinks) apply too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/autolinks (the `ListRepoAutolinks` operationId).
+	ListRepoAutolinksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoAutolinksResponse, error)
+
+	// CreateRepoAutolinkWithBodyWithResponse Make an autolink
+	//
+	// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+	CreateRepoAutolinkWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoAutolinkResponse, error)
+
+	// CreateRepoAutolinkWithResponse Make an autolink
+	//
+	// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+	CreateRepoAutolinkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoAutolinkResponse, error)
+
+	// DeleteRepoAutolinkWithResponse Delete an autolink
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/autolinks/{autolink_id} (the `DeleteRepoAutolink` operationId).
+	DeleteRepoAutolinkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoAutolinkResponse, error)
+
+	// GetRepoAutolinkWithResponse Read an autolink
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/autolinks/{autolink_id} (the `GetRepoAutolink` operationId).
+	GetRepoAutolinkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRepoAutolinkResponse, error)
 
 	// GetBlameWithResponse Blame a file
 	//
@@ -111392,6 +112035,178 @@ func (r ExportOrgAuditLogResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgAutolinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AutolinkList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgAutolinksResponse) GetJSON200() *AutolinkList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgAutolinksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgAutolinksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgAutolinksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgAutolinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgAutolinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgAutolinksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgAutolinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Autolink
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgAutolinkResponse) GetJSON201() *Autolink {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgAutolinkResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgAutolinkResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgAutolinkResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgAutolinkResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgAutolinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgAutolinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgAutolinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgAutolinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgAutolinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgAutolinkResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgAutolinkResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgAutolinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgAutolinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgAutolinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgAutolinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteOrganizationAvatarResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -123637,6 +124452,233 @@ func (r GetAttachmentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoAutolinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AutolinkList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoAutolinksResponse) GetJSON200() *AutolinkList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoAutolinksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoAutolinksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoAutolinksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoAutolinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoAutolinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoAutolinksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoAutolinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Autolink
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoAutolinkResponse) GetJSON201() *Autolink {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoAutolinkResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoAutolinkResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateRepoAutolinkResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoAutolinkResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoAutolinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoAutolinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoAutolinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoAutolinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoAutolinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoAutolinkResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoAutolinkResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoAutolinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoAutolinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoAutolinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoAutolinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoAutolinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Autolink
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoAutolinkResponse) GetJSON200() *Autolink {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoAutolinkResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoAutolinkResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoAutolinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoAutolinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoAutolinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoAutolinkResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -149155,6 +150197,64 @@ func (c *ClientWithResponses) ExportOrgAuditLogWithResponse(ctx context.Context,
 	return ParseExportOrgAuditLogResponse(rsp)
 }
 
+// ListOrgAutolinksWithResponse List the org's autolinks
+//
+// By prefix. They apply in every repository of the org, after the repository's own of the same prefix.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/autolinks (the `ListOrgAutolinks` operationId).
+func (c *ClientWithResponses) ListOrgAutolinksWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgAutolinksResponse, error) {
+	rsp, err := c.ListOrgAutolinks(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgAutolinksResponse(rsp)
+}
+
+// CreateOrgAutolinkWithBodyWithResponse Make an org autolink
+//
+// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+func (c *ClientWithResponses) CreateOrgAutolinkWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgAutolinkResponse, error) {
+	rsp, err := c.CreateOrgAutolinkWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgAutolinkResponse(rsp)
+}
+
+// CreateOrgAutolinkWithResponse Make an org autolink
+//
+// As createRepoAutolink, for every repository of the org. At most 100; 409 for a prefix the org has.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/autolinks (the `CreateOrgAutolink` operationId).
+func (c *ClientWithResponses) CreateOrgAutolinkWithResponse(ctx context.Context, org OrgParam, body CreateOrgAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgAutolinkResponse, error) {
+	rsp, err := c.CreateOrgAutolink(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgAutolinkResponse(rsp)
+}
+
+// DeleteOrgAutolinkWithResponse Delete an org autolink
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/autolinks/{autolink_id} (the `DeleteOrgAutolink` operationId).
+func (c *ClientWithResponses) DeleteOrgAutolinkWithResponse(ctx context.Context, org OrgParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrgAutolinkResponse, error) {
+	rsp, err := c.DeleteOrgAutolink(ctx, org, autolinkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgAutolinkResponse(rsp)
+}
+
 // DeleteOrganizationAvatarWithResponse Remove an org's avatar
 //
 // Returns a wrapper object for the known response body format(s).
@@ -153438,6 +154538,77 @@ func (c *ClientWithResponses) GetAttachmentWithResponse(ctx context.Context, own
 		return nil, err
 	}
 	return ParseGetAttachmentResponse(rsp)
+}
+
+// ListRepoAutolinksWithResponse List a repository's autolinks
+//
+// Its own, by prefix. Its org's (listOrgAutolinks) apply too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/autolinks (the `ListRepoAutolinks` operationId).
+func (c *ClientWithResponses) ListRepoAutolinksWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoAutolinksResponse, error) {
+	rsp, err := c.ListRepoAutolinks(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoAutolinksResponse(rsp)
+}
+
+// CreateRepoAutolinkWithBodyWithResponse Make an autolink
+//
+// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+func (c *ClientWithResponses) CreateRepoAutolinkWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoAutolinkResponse, error) {
+	rsp, err := c.CreateRepoAutolinkWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoAutolinkResponse(rsp)
+}
+
+// CreateRepoAutolinkWithResponse Make an autolink
+//
+// key_prefix followed by a reference in a body links to url_template with the reference for <num>: digits, or letters and digits too when is_alphanumeric. At most 100; 409 for a prefix the repository has.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/autolinks (the `CreateRepoAutolink` operationId).
+func (c *ClientWithResponses) CreateRepoAutolinkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoAutolinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoAutolinkResponse, error) {
+	rsp, err := c.CreateRepoAutolink(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoAutolinkResponse(rsp)
+}
+
+// DeleteRepoAutolinkWithResponse Delete an autolink
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/autolinks/{autolink_id} (the `DeleteRepoAutolink` operationId).
+func (c *ClientWithResponses) DeleteRepoAutolinkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoAutolinkResponse, error) {
+	rsp, err := c.DeleteRepoAutolink(ctx, owner, repo, autolinkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoAutolinkResponse(rsp)
+}
+
+// GetRepoAutolinkWithResponse Read an autolink
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/autolinks/{autolink_id} (the `GetRepoAutolink` operationId).
+func (c *ClientWithResponses) GetRepoAutolinkWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, autolinkId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRepoAutolinkResponse, error) {
+	rsp, err := c.GetRepoAutolink(ctx, owner, repo, autolinkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoAutolinkResponse(rsp)
 }
 
 // GetBlameWithResponse Blame a file
@@ -169178,6 +170349,136 @@ func ParseExportOrgAuditLogResponse(rsp *http.Response) (*ExportOrgAuditLogRespo
 	return response, nil
 }
 
+// ParseListOrgAutolinksResponse parses an HTTP response from a ListOrgAutolinksWithResponse call
+func ParseListOrgAutolinksResponse(rsp *http.Response) (*ListOrgAutolinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgAutolinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AutolinkList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgAutolinkResponse parses an HTTP response from a CreateOrgAutolinkWithResponse call
+func ParseCreateOrgAutolinkResponse(rsp *http.Response) (*CreateOrgAutolinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgAutolinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Autolink
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgAutolinkResponse parses an HTTP response from a DeleteOrgAutolinkWithResponse call
+func ParseDeleteOrgAutolinkResponse(rsp *http.Response) (*DeleteOrgAutolinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgAutolinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteOrganizationAvatarResponse parses an HTTP response from a DeleteOrganizationAvatarWithResponse call
 func ParseDeleteOrganizationAvatarResponse(rsp *http.Response) (*DeleteOrganizationAvatarResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -178592,6 +179893,176 @@ func ParseGetAttachmentResponse(rsp *http.Response) (*GetAttachmentResponse, err
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListRepoAutolinksResponse parses an HTTP response from a ListRepoAutolinksWithResponse call
+func ParseListRepoAutolinksResponse(rsp *http.Response) (*ListRepoAutolinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoAutolinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AutolinkList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoAutolinkResponse parses an HTTP response from a CreateRepoAutolinkWithResponse call
+func ParseCreateRepoAutolinkResponse(rsp *http.Response) (*CreateRepoAutolinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoAutolinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Autolink
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoAutolinkResponse parses an HTTP response from a DeleteRepoAutolinkWithResponse call
+func ParseDeleteRepoAutolinkResponse(rsp *http.Response) (*DeleteRepoAutolinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoAutolinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoAutolinkResponse parses an HTTP response from a GetRepoAutolinkWithResponse call
+func ParseGetRepoAutolinkResponse(rsp *http.Response) (*GetRepoAutolinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoAutolinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Autolink
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

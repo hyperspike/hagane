@@ -192,3 +192,16 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Org settings has an Iterations page with each cadence's table of sums.
   - A new iteration field can pick a cadence.
 - **Left out.** Burndown charts, per-user timesheets, and importing GitLab's cadences and time onto these. The importers still make the fields' own iterations.
+
+## As built (D11, 00259)
+
+- **Autolinks** (`autolinks`). A repo's (`repo.settings.write`) and an org's (`org.autolinks.write`, a new permission for owners and the `org:issues` scope) apply together. For the same prefix, the repo's wins.
+  - The shape is GitHub's: `key_prefix`, `url_template` with `<num>`, `is_alphanumeric`. There are at most 100 per repo and per org.
+  - `refLinks` puts them on every rendered body, which covers issues, pulls, comments and reviews.
+  - They link only in plain text (`refs.Plain`), so code and existing links are left alone. A reference starts and ends a word.
+  - The longest prefix wins, and an autolink that overlaps an issue reference or a mention is dropped.
+  - Repo settings and org settings each have an Autolinks box.
+- **Slack incoming webhooks** are a fourth webhook format, `slack`. Each event becomes `{"text": …}` in Slack's mrkdwn, which Mattermost and Rocket.Chat also accept.
+  - Sent for: pushes (up to five commits' first lines), pull requests opened, closed, reopened, merged or ready, issues opened, closed or reopened, comments, reviews, releases published, and finished workflow runs. Everything else isn't sent (`hagane_webhook_translates`).
+  - The URL is the secret, so Slack messages carry none of GitHub's or Gitea's headers.
+  - Only tried against a local receiver, never Slack itself.

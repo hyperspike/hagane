@@ -69,6 +69,9 @@ var translated = map[string]bool{
 
 // Translates says whether format has an equivalent of event type typ.
 func Translates(format, typ string) bool {
+	if format == formatSlack {
+		return slackEvents[typ]
+	}
 	gitea, ok := translated[typ]
 	return format == formatHagane || ok && (format == formatGitHub || gitea)
 }
@@ -152,6 +155,9 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 	}
 	if err := t.load(); err != nil {
 		return nil, err
+	}
+	if format == formatSlack {
+		return t.slack()
 	}
 	switch d.Type {
 	case "issue.parent_changed", "issue.sub_issues_changed", "issue.links_changed":

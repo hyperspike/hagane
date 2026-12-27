@@ -1,11 +1,14 @@
 WebhookFormat:
   type: string
-  enum: [hagane, github, gitea]
-  x-enum-varnames: [WebhookHagane, WebhookGitHub, WebhookGitea]
+  enum: [hagane, github, gitea, slack]
+  x-enum-varnames: [WebhookHagane, WebhookGitHub, WebhookGitea, WebhookSlack]
   description: >-
     What a delivery is. hagane: the event, as listed by the API. github or gitea: the same event as GitHub's or Gitea's
     webhook, with its headers, for tools that read those. Events they have no equivalent of (labels, milestones, review
-    threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's.
+    threads, the repo's own settings and so on) aren't delivered. Ids are numbers derived from Hagane's. slack: a Slack
+    incoming webhook's message ({"text": ...}, which Mattermost and Rocket.Chat take too) for pushes, pull requests and
+    issues opened, closed, reopened or merged, comments, reviews, releases published and finished workflow runs; its
+    URL is its secret, and nothing is signed.
 Webhook:
   type: object
   required: [id, url, events, active, format, confidential, created_at, updated_at]

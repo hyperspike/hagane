@@ -307,3 +307,23 @@ UpdateCadence:
     start_date: {type: string, format: date, x-go-type-skip-optional-pointer: false}
     weeks: {type: integer, minimum: 1, maximum: 8, x-go-type-skip-optional-pointer: false}
     ahead: {type: integer, minimum: 1, maximum: 12, x-go-type-skip-optional-pointer: false}
+Autolink:
+  type: object
+  required: [id, key_prefix, url_template, is_alphanumeric]
+  properties:
+    id: {type: string, format: uuid}
+    key_prefix: {type: string, example: PROJ-}
+    url_template: {type: string, example: 'https://example.atlassian.net/browse/PROJ-<num>'}
+    is_alphanumeric: {type: boolean}
+AutolinkList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Autolink'}}
+CreateAutolink:
+  type: object
+  required: [key_prefix, url_template]
+  properties:
+    key_prefix: {type: string, minLength: 1, maxLength: 32, pattern: '^[A-Za-z0-9][A-Za-z0-9._+/#:-]*$'}
+    url_template: {type: string, minLength: 12, maxLength: 1000, pattern: '^https?://\S+$', description: 'It has <num>, where the reference goes.'}
+    is_alphanumeric: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}

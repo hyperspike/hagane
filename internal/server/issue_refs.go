@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -307,8 +308,10 @@ func (s *Server) refLinks(ctx context.Context, repo *repoRow, bodies []string) (
 				out[i] = append(out[i], markup.Link{Start: m.Start, End: m.End, Href: href})
 			}
 		}
+		// Refs and mentions, each in order: together in order too.
+		slices.SortFunc(out[i], func(a, b markup.Link) int { return a.Start - b.Start })
 	}
-	return out, nil
+	return s.withAutolinks(ctx, repo, bodies, out)
 }
 
 // workerRepo is as much of a repo as a worker needs to name it and read

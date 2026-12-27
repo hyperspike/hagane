@@ -773,6 +773,10 @@ paths:
     $ref: paths/org-hook-deliveries.yaml
   /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/org-hook-redeliver.yaml
+  /orgs/{org}/autolinks:
+    $ref: paths/org-autolinks.yaml
+  /orgs/{org}/autolinks/{autolink_id}:
+    $ref: paths/org-autolink.yaml
   /orgs/{org}/cadences:
     $ref: paths/org-cadences.yaml
   /orgs/{org}/cadences/{id}:
@@ -1037,6 +1041,10 @@ paths:
     $ref: paths/code-blob.yaml
   /repos/{owner}/{repo}/stats/contributors:
     $ref: paths/repo-stats-contributors.yaml
+  /repos/{owner}/{repo}/autolinks:
+    $ref: paths/repo-autolinks.yaml
+  /repos/{owner}/{repo}/autolinks/{autolink_id}:
+    $ref: paths/repo-autolink.yaml
   /repos/{owner}/{repo}/mirrors:
     $ref: paths/repo-mirrors.yaml
   /repos/{owner}/{repo}/mirrors/{id}:
@@ -2338,6 +2346,12 @@ components:
       $ref: components/everyday.yaml#/CreateCadence
     UpdateCadence:
       $ref: components/everyday.yaml#/UpdateCadence
+    Autolink:
+      $ref: components/everyday.yaml#/Autolink
+    AutolinkList:
+      $ref: components/everyday.yaml#/AutolinkList
+    CreateAutolink:
+      $ref: components/everyday.yaml#/CreateAutolink
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

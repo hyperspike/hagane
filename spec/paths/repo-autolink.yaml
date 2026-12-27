@@ -1,0 +1,32 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {name: autolink_id, in: path, required: true, schema: {type: string, format: uuid}}
+get:
+  operationId: getRepoAutolink
+  summary: Read an autolink
+  tags: [repos]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: none
+  responses:
+    '200':
+      description: The autolink.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Autolink'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteRepoAutolink
+  summary: Delete an autolink
+  tags: [repos]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.autolink.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
