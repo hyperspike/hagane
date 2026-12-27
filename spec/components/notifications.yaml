@@ -26,10 +26,16 @@ Notification:
   required: [id, subject, reason, state, event, actor, updated_at, repository, number, title, pull_request, merged, draft]
   properties:
     id: {type: string, format: uuid, description: "The issue's or pull request's id, or the conversation's: what markNotification takes."}
-    subject: {type: string, enum: [issue, conversation], x-enum-varnames: [SubjectIssue, SubjectConversation]}
+    subject: {type: string, enum: [issue, conversation, access], x-enum-varnames: [SubjectIssue, SubjectConversation, SubjectAccess]}
+    access_kind:
+      type: string
+      enum: [org, team, repo, agent]
+      x-enum-varnames: [AccessOrg, AccessTeam, AccessRepo, AccessAgent]
+      description: "An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for."
+    access_name: {type: string, description: "An access entry's: the org's login, org/team, owner/repo, or org/agent."}
     reason: {$ref: '#/NotificationReason'}
     state: {$ref: '#/NotificationState'}
-    event: {type: string, description: 'The newest event''s type, as in listRepoEvents, or chat.message.created or chat.message.edited.', example: issue_comment.created}
+    event: {type: string, description: 'The newest event''s type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo or access.agent.', example: issue_comment.created}
     actor: {$ref: 'issues.yaml#/PrincipalRef'}
     updated_at: {type: string, format: date-time, description: When the newest event happened.}
     comment_id: {type: string, format: uuid, description: 'The comment it was, if one.'}

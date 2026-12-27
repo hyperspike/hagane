@@ -15679,11 +15679,18 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            subject: "issue" | "conversation";
+            subject: "issue" | "conversation" | "access";
+            /**
+             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for.
+             * @enum {string}
+             */
+            access_kind?: "org" | "team" | "repo" | "agent";
+            /** @description An access entry's: the org's login, org/team, owner/repo, or org/agent. */
+            access_name?: string;
             reason: components["schemas"]["NotificationReason"];
             state: components["schemas"]["NotificationState"];
             /**
-             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited.
+             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo or access.agent.
              * @example issue_comment.created
              */
             event: string;

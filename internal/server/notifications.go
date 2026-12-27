@@ -300,11 +300,15 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 	for _, r := range rows {
 		n := api.Notification{Id: r.Subject, Subject: api.SubjectIssue, Reason: api.NotificationReason(r.Reason),
 			State: api.NotificationState(r.State), Event: r.Event, Actor: refOf(who, r.ActorID), UpdatedAt: r.UpdatedAt}
-		if r.ConversationID != nil {
+		switch {
+		case r.ConversationID != nil:
 			// A channel or direct conversation (CH4).
 			n.Subject, n.ConversationKind = api.SubjectConversation, api.NotificationConversationKind(r.ConversationKind)
 			n.ConversationName, n.Org = r.ConversationName, r.ConversationOrg
-		} else {
+		case r.AccessKind != "":
+			// Access you were given (00222).
+			n.Subject, n.AccessKind, n.AccessName = api.SubjectAccess, api.NotificationAccessKind(r.AccessKind), r.AccessName
+		default:
 			n.Repository, n.Number, n.Title = r.Owner+"/"+r.Repo, r.Number, r.Title
 			n.PullRequest, n.IssueState, n.Merged, n.Draft = r.Kind == "pull", api.IssueState(r.IssueState), r.Merged, r.Draft
 		}

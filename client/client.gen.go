@@ -1914,6 +1914,30 @@ func (e MergeQueueEntryState) Valid() bool {
 	}
 }
 
+// Defines values for NotificationAccessKind.
+const (
+	AccessAgent NotificationAccessKind = "agent"
+	AccessOrg   NotificationAccessKind = "org"
+	AccessRepo  NotificationAccessKind = "repo"
+	AccessTeam  NotificationAccessKind = "team"
+)
+
+// Valid indicates whether the value is a known member of the NotificationAccessKind enum.
+func (e NotificationAccessKind) Valid() bool {
+	switch e {
+	case AccessAgent:
+		return true
+	case AccessOrg:
+		return true
+	case AccessRepo:
+		return true
+	case AccessTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationConversationKind.
 const (
 	NotificationChannel NotificationConversationKind = "channel"
@@ -1937,6 +1961,7 @@ func (e NotificationConversationKind) Valid() bool {
 
 // Defines values for NotificationSubject.
 const (
+	SubjectAccess       NotificationSubject = "access"
 	SubjectConversation NotificationSubject = "conversation"
 	SubjectIssue        NotificationSubject = "issue"
 )
@@ -1944,6 +1969,8 @@ const (
 // Valid indicates whether the value is a known member of the NotificationSubject enum.
 func (e NotificationSubject) Valid() bool {
 	switch e {
+	case SubjectAccess:
+		return true
 	case SubjectConversation:
 		return true
 	case SubjectIssue:
@@ -11503,6 +11530,12 @@ type NewWorkloadToken struct {
 // the rest, and repository to draft empty. A message in an issue's chat
 // is the issue's, with message_id.
 type Notification struct {
+	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for.
+	AccessKind *NotificationAccessKind `json:"access_kind,omitempty"`
+
+	// AccessName An access entry's: the org's login, org/team, owner/repo, or org/agent.
+	AccessName *string `json:"access_name,omitempty"`
+
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor PrincipalRef `json:"actor"`
 
@@ -11514,7 +11547,7 @@ type Notification struct {
 	ConversationName *string `json:"conversation_name,omitempty"`
 	Draft            bool    `json:"draft"`
 
-	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited.
+	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo or access.agent.
 	//
 	// Example: issue_comment.created
 	Event string `json:"event"`
@@ -11561,6 +11594,9 @@ type Notification struct {
 	// UpdatedAt When the newest event happened.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for.
+type NotificationAccessKind string
 
 // NotificationConversationKind defines model for Notification.ConversationKind.
 type NotificationConversationKind string

@@ -1373,6 +1373,10 @@ type Notification struct {
 	UpdatedAt      time.Time
 	ConversationID *uuid.UUID
 	Subject        *uuid.UUID
+	AccessOrgID    *uuid.UUID
+	AccessTeamID   *uuid.UUID
+	AccessRepoID   *uuid.UUID
+	AccessAgentID  *uuid.UUID
 }
 
 type NotificationCursor struct {

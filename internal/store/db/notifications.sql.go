@@ -181,7 +181,11 @@ SELECT count(*) FROM (
   LEFT JOIN pulls p ON p.issue_id = i.id
   WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread'
     AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
-      OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
+      OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id))
+      OR EXISTS (SELECT 1 FROM orgs x WHERE x.id = n.access_org_id AND x.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM teams x JOIN orgs y ON y.id = x.org_id AND y.deleted_at IS NULL WHERE x.id = n.access_team_id AND x.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM repos x JOIN orgs y ON y.id = x.org_id AND y.deleted_at IS NULL WHERE x.id = n.access_repo_id AND x.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM principals x WHERE x.id = n.access_agent_id AND x.deleted_at IS NULL))
     AND (NOT $1::boolean OR n.reason = ANY(hagane_chat_reasons()))
   LIMIT $2::int) x
 `
@@ -224,16 +228,25 @@ SELECT n.subject::uuid AS subject, n.conversation_id, n.reason, n.state, n.event
   coalesce(i.number, 0)::bigint AS number, coalesce(i.title, '')::text AS title, coalesce(i.kind, '')::text AS kind,
   coalesce(i.state, '')::text AS issue_state, i.state_reason, coalesce(o.login, '')::text AS owner, coalesce(r.name, '')::text AS repo,
   coalesce(p.draft, false)::boolean AS draft, (p.merged_at IS NOT NULL)::boolean AS merged,
-  coalesce(v.kind, '')::text AS conversation_kind, coalesce(v.name, '')::text AS conversation_name, coalesce(vo.login, '')::text AS conversation_org
+  coalesce(v.kind, '')::text AS conversation_kind, coalesce(v.name, '')::text AS conversation_name, coalesce(vo.login, '')::text AS conversation_org,
+  -- Access (00222): to what, by name.
+  (CASE WHEN n.access_org_id IS NOT NULL THEN 'org' WHEN n.access_team_id IS NOT NULL THEN 'team'
+        WHEN n.access_repo_id IS NOT NULL THEN 'repo' WHEN n.access_agent_id IS NOT NULL THEN 'agent' ELSE '' END)::text AS access_kind,
+  coalesce(ao.login, tao.login || '/' || at.slug, aro.login || '/' || ar.name, aao.login || '/' || aa.login, aa.login, '')::text AS access_name
 FROM notifications n
 LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
 LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 LEFT JOIN pulls p ON p.issue_id = i.id
 LEFT JOIN conversations v ON v.id = n.conversation_id
 LEFT JOIN orgs vo ON vo.id = v.org_id
+LEFT JOIN orgs ao ON ao.id = n.access_org_id AND ao.deleted_at IS NULL
+LEFT JOIN teams at ON at.id = n.access_team_id AND at.deleted_at IS NULL LEFT JOIN orgs tao ON tao.id = at.org_id AND tao.deleted_at IS NULL
+LEFT JOIN repos ar ON ar.id = n.access_repo_id AND ar.deleted_at IS NULL LEFT JOIN orgs aro ON aro.id = ar.org_id AND aro.deleted_at IS NULL
+LEFT JOIN principals aa ON aa.id = n.access_agent_id AND aa.deleted_at IS NULL LEFT JOIN orgs aao ON aao.id = aa.org_id AND aao.deleted_at IS NULL
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY($1::text[])
   AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
-    OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
+    OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id))
+    OR ao.id IS NOT NULL OR tao.id IS NOT NULL OR aro.id IS NOT NULL OR aa.id IS NOT NULL)
   -- Your Hagane conversation (00221): only what you route to chat.
   AND (NOT $2::boolean OR n.reason = ANY(hagane_chat_reasons()))
   AND ($3::timestamptz IS NULL OR (n.updated_at, n.subject) < ($3, $4::uuid))
@@ -270,6 +283,8 @@ type ListNotificationsRow struct {
 	ConversationKind string
 	ConversationName string
 	ConversationOrg  string
+	AccessKind       string
+	AccessName       string
 }
 
 // The caller's, newest first, of threads and conversations they can still
@@ -311,6 +326,8 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ConversationKind,
 			&i.ConversationName,
 			&i.ConversationOrg,
+			&i.AccessKind,
+			&i.AccessName,
 		); err != nil {
 			return nil, err
 		}
