@@ -775,6 +775,8 @@ paths:
     $ref: paths/org-hook-deliveries.yaml
   /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/org-hook-redeliver.yaml
+  /orgs/{org}/integrations/jira:
+    $ref: paths/org-jira.yaml
   /orgs/{org}/integrations/slack:
     $ref: paths/org-slack.yaml
   /orgs/{org}/integrations/slack/install:
@@ -2370,6 +2372,10 @@ components:
       $ref: components/everyday.yaml#/SlackLink
     SlackLinked:
       $ref: components/everyday.yaml#/SlackLinked
+    OrgJira:
+      $ref: components/everyday.yaml#/OrgJira
+    SetOrgJira:
+      $ref: components/everyday.yaml#/SetOrgJira
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

@@ -1271,6 +1271,25 @@ type IssueType struct {
 	UpdatedAt   time.Time
 }
 
+type JiraConnection struct {
+	OrgID        uuid.UUID
+	EnterpriseID uuid.UUID
+	SiteUrl      string
+	CloudID      string
+	ClientID     string
+	Secret       string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	Seq          int64
+	NextAt       time.Time
+	LastAt       *time.Time
+	LastStatus   *string
+	LastError    string
+	Failures     int32
+	Lease        *uuid.UUID
+	LeaseUntil   *time.Time
+}
+
 type JobLogLine struct {
 	TaskID  int64
 	Idx     int64

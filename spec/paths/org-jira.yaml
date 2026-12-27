@@ -1,0 +1,58 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrgJira
+  summary: Read the org's Jira connection
+  tags: [orgs]
+  x-permission: org.integrations.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgJira'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgJira
+  summary: Connect a Jira Cloud site
+  description: >-
+    With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development
+    information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches
+    and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels.
+    What happened before isn't sent.
+  tags: [orgs]
+  x-permission: org.integrations.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.jira.connected}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetOrgJira'}
+  responses:
+    '200':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgJira'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: disconnectOrgJira
+  summary: Disconnect the org's Jira site
+  description: Nothing more is sent; what Jira has stays there.
+  tags: [orgs]
+  x-permission: org.integrations.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.jira.disconnected}
+  responses:
+    '204': {description: Disconnected.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

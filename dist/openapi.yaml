@@ -14022,6 +14022,78 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/integrations/jira:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgJira
+      summary: Read the org's Jira connection
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgJira'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgJira
+      summary: Connect a Jira Cloud site
+      description: 'With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It''s tried at once: a site or pair that doesn''t answer is 400. From then on, the commits, branches and pull requests of the org''s repos that name Jira issues (PROJ-123) show in those issues'' development panels. What happened before isn''t sent.'
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.jira.connected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetOrgJira'
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgJira'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: disconnectOrgJira
+      summary: Disconnect the org's Jira site
+      description: Nothing more is sent; what Jira has stays there.
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.jira.disconnected
+      responses:
+        '204':
+          description: Disconnected.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/integrations/slack:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -30686,6 +30758,60 @@ components:
       properties:
         team_name:
           type: string
+    OrgJira:
+      type: object
+      required:
+        - connected
+      properties:
+        connected:
+          type: boolean
+        site_url:
+          type: string
+          example: https://acme.atlassian.net
+        cloud_id:
+          type: string
+        client_id:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        last_at:
+          type: string
+          format: date-time
+          description: When it last sent Jira anything, or tried.
+        last_status:
+          type: string
+          enum:
+            - ok
+            - failed
+          x-enum-varnames:
+            - JiraOk
+            - JiraFailed
+        last_error:
+          type: string
+    SetOrgJira:
+      type: object
+      required:
+        - site_url
+        - client_id
+        - client_secret
+      properties:
+        site_url:
+          type: string
+          minLength: 9
+          maxLength: 200
+          pattern: ^https?://
+        client_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+        client_secret:
+          type: string
+          minLength: 1
+          maxLength: 500
+          writeOnly: true
     PinnedIssueList:
       type: object
       required:

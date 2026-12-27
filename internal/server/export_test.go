@@ -6,10 +6,14 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/jira"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/slack"
 )
+
+// SetJira points a test's server at a fake Atlassian.
+func (s *Server) SetJira(c jira.Client) { s.jira = c }
 
 // SetSlack gives a test's server a Slack app.
 func (s *Server) SetSlack(a slack.App) { s.slack = a }

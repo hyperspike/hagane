@@ -8055,6 +8055,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/integrations/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** Read the org's Jira connection */
+        get: operations["getOrgJira"];
+        /**
+         * Connect a Jira Cloud site
+         * @description With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+         */
+        put: operations["setOrgJira"];
+        post?: never;
+        /**
+         * Disconnect the org's Jira site
+         * @description Nothing more is sent; what Jira has stays there.
+         */
+        delete: operations["disconnectOrgJira"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/integrations/slack": {
         parameters: {
             query?: never;
@@ -16243,6 +16270,29 @@ export interface components {
         };
         SlackLinked: {
             team_name: string;
+        };
+        OrgJira: {
+            connected: boolean;
+            /** @example https://acme.atlassian.net */
+            site_url?: string;
+            cloud_id?: string;
+            client_id?: string;
+            created_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at?: string;
+            /**
+             * Format: date-time
+             * @description When it last sent Jira anything, or tried.
+             */
+            last_at?: string;
+            /** @enum {string} */
+            last_status?: "ok" | "failed";
+            last_error?: string;
+        };
+        SetOrgJira: {
+            site_url: string;
+            client_id: string;
+            client_secret: string;
         };
         PinnedIssueList: {
             /** @description In their order on the list. */
@@ -36169,6 +36219,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WebhookDelivery"];
                 };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgJira"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrgJira"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgJira"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    disconnectOrgJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];

@@ -227,3 +227,20 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Channel subscriptions through the bot. Slack webhooks (D11) already post events.
   - Opening issues from Slack, and interactive buttons.
   - Tried only against a fake Slack, never the real one.
+
+## As built (D12b, Jira's development panel, 00261)
+
+- **A connection** (`jira_connections`) is an org's Jira Cloud site, plus an OAuth client-credentials pair made in Jira for development information. The secret is sealed and bound to the org. Managed with `org.integrations.write`.
+  - `setOrgJira` tries both at once: the site's cloud id (`/_edge/tenant_info`) and a token from `api.atlassian.com/oauth/token`.
+  - It starts after the newest event, so nothing from before the connection is sent.
+- **The worker** (`RunJira`, every 30 seconds) leases due connections and reads their org's events from the outbox after each connection's own cursor (`hagane_jira_events`).
+  - Only pushes and pull requests are read, and nothing confidential.
+  - Jira keys (`PROJ-123`) come from commit messages, branch names, and pull requests' titles and head branches. What names none isn't sent.
+  - It posts one `devinfo/0.1/cloud/{id}/bulk` per batch of up to 200 events. `updateSequenceId` is the event's sequence number.
+  - A failure keeps the cursor and backs off from 2 minutes, doubling, up to 6 hours. Tokens are kept in memory until a minute before they end.
+- Org settings has a Jira page showing the last run.
+- **Left out.**
+  - Builds and deployments: Actions runs and environments, which devinfo's siblings take.
+  - Jira Data Center.
+  - A backfill of history.
+  - Tried only against a fake Atlassian.

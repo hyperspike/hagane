@@ -2277,6 +2277,24 @@ func (e OrgEmailSettingsContent) Valid() bool {
 	}
 }
 
+// Defines values for OrgJiraLastStatus.
+const (
+	JiraFailed OrgJiraLastStatus = "failed"
+	JiraOk     OrgJiraLastStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the OrgJiraLastStatus enum.
+func (e OrgJiraLastStatus) Valid() bool {
+	switch e {
+	case JiraFailed:
+		return true
+	case JiraOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgMemberKind.
 const (
 	OrgMemberKindAgent OrgMemberKind = "agent"
@@ -12498,6 +12516,28 @@ type OrgImportConnectionPage struct {
 	Items []OrgImportConnection `json:"items"`
 }
 
+// OrgJira defines model for OrgJira.
+type OrgJira struct {
+	ClientId  *string    `json:"client_id,omitempty"`
+	CloudId   *string    `json:"cloud_id,omitempty"`
+	Connected bool       `json:"connected"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// CreatedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	CreatedBy *PrincipalRef `json:"created_by,omitempty"`
+
+	// LastAt When it last sent Jira anything, or tried.
+	LastAt     *time.Time         `json:"last_at,omitempty"`
+	LastError  *string            `json:"last_error,omitempty"`
+	LastStatus *OrgJiraLastStatus `json:"last_status,omitempty"`
+
+	// SiteUrl Example: https://acme.atlassian.net
+	SiteUrl *string `json:"site_url,omitempty"`
+}
+
+// OrgJiraLastStatus defines model for OrgJira.LastStatus.
+type OrgJiraLastStatus string
+
 // OrgLabel defines model for OrgLabel.
 type OrgLabel struct {
 	Color       string             `json:"color"`
@@ -14960,6 +15000,13 @@ type SetIssueFieldValue struct {
 
 	// Value A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it.
 	Value any `json:"value,omitempty"`
+}
+
+// SetOrgJira defines model for SetOrgJira.
+type SetOrgJira struct {
+	ClientId     string  `json:"client_id"`
+	ClientSecret *string `json:"client_secret,omitempty"`
+	SiteUrl      string  `json:"site_url"`
 }
 
 // SetOrgMember defines model for SetOrgMember.
@@ -19913,6 +19960,9 @@ type CreateImportJSONRequestBody = CreateImport
 // UpdateImportJSONRequestBody defines body for UpdateImport for application/json ContentType.
 type UpdateImportJSONRequestBody = UpdateImport
 
+// SetOrgJiraJSONRequestBody defines body for SetOrgJira for application/json ContentType.
+type SetOrgJiraJSONRequestBody = SetOrgJira
+
 // FinishOrgSlackInstallJSONRequestBody defines body for FinishOrgSlackInstall for application/json ContentType.
 type FinishOrgSlackInstallJSONRequestBody = OauthFinish
 
@@ -23585,6 +23635,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 	SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DisconnectOrgJira Disconnect the org's Jira site
+	//
+	// Nothing more is sent; what Jira has stays there.
+	//
+	// Corresponds with DELETE /orgs/{org}/integrations/jira (the `DisconnectOrgJira` operationId).
+	DisconnectOrgJira(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgJira Read the org's Jira connection
+	//
+	// Corresponds with GET /orgs/{org}/integrations/jira (the `GetOrgJira` operationId).
+	GetOrgJira(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgJiraWithBody Connect a Jira Cloud site
+	//
+	// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+	SetOrgJiraWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgJira Connect a Jira Cloud site
+	//
+	// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+	SetOrgJira(ctx context.Context, org OrgParam, body SetOrgJiraJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DisconnectOrgSlack Disconnect the org's Slack workspace
 	//
@@ -35781,6 +35861,76 @@ func (c *Client) StartImport(ctx context.Context, org OrgParam, importId ImportP
 // Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 func (c *Client) SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSyncImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DisconnectOrgJira Disconnect the org's Jira site
+//
+// Nothing more is sent; what Jira has stays there.
+//
+// Corresponds with DELETE /orgs/{org}/integrations/jira (the `DisconnectOrgJira` operationId).
+func (c *Client) DisconnectOrgJira(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisconnectOrgJiraRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgJira Read the org's Jira connection
+//
+// Corresponds with GET /orgs/{org}/integrations/jira (the `GetOrgJira` operationId).
+func (c *Client) GetOrgJira(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgJiraRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgJiraWithBody Connect a Jira Cloud site
+//
+// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+func (c *Client) SetOrgJiraWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgJiraRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgJira Connect a Jira Cloud site
+//
+// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+func (c *Client) SetOrgJira(ctx context.Context, org OrgParam, body SetOrgJiraJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgJiraRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -60514,6 +60664,121 @@ func NewSyncImportRequest(server string, org OrgParam, importId ImportParam) (*h
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDisconnectOrgJiraRequest constructs an http.Request for the DisconnectOrgJira method
+func NewDisconnectOrgJiraRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/jira"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgJiraRequest constructs an http.Request for the GetOrgJira method
+func NewGetOrgJiraRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/jira"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgJiraRequest calls the generic SetOrgJira builder with application/json body
+func NewSetOrgJiraRequest(server string, org OrgParam, body SetOrgJiraJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgJiraRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgJiraRequestWithBody constructs an http.Request for the SetOrgJira method, with any body, and a specified content type
+func NewSetOrgJiraRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/jira"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -94851,6 +95116,40 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 	SyncImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*SyncImportResponse, error)
 
+	// DisconnectOrgJiraWithResponse Disconnect the org's Jira site
+	//
+	// Nothing more is sent; what Jira has stays there.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/integrations/jira (the `DisconnectOrgJira` operationId).
+	DisconnectOrgJiraWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DisconnectOrgJiraResponse, error)
+
+	// GetOrgJiraWithResponse Read the org's Jira connection
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/integrations/jira (the `GetOrgJira` operationId).
+	GetOrgJiraWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgJiraResponse, error)
+
+	// SetOrgJiraWithBodyWithResponse Connect a Jira Cloud site
+	//
+	// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+	SetOrgJiraWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgJiraResponse, error)
+
+	// SetOrgJiraWithResponse Connect a Jira Cloud site
+	//
+	// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+	SetOrgJiraWithResponse(ctx context.Context, org OrgParam, body SetOrgJiraJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgJiraResponse, error)
+
 	// DisconnectOrgSlackWithResponse Disconnect the org's Slack workspace
 	//
 	// Its token is forgotten and its people's links go; uninstall the app in Slack too.
@@ -116078,6 +116377,178 @@ func (r SyncImportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SyncImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DisconnectOrgJiraResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DisconnectOrgJiraResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DisconnectOrgJiraResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DisconnectOrgJiraResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisconnectOrgJiraResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisconnectOrgJiraResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisconnectOrgJiraResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgJiraResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgJira
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgJiraResponse) GetJSON200() *OrgJira {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgJiraResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgJiraResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgJiraResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgJiraResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgJiraResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgJiraResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgJiraResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgJira
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgJiraResponse) GetJSON200() *OrgJira {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgJiraResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgJiraResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SetOrgJiraResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgJiraResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgJiraResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgJiraResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgJiraResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgJiraResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -152184,6 +152655,64 @@ func (c *ClientWithResponses) SyncImportWithResponse(ctx context.Context, org Or
 	return ParseSyncImportResponse(rsp)
 }
 
+// DisconnectOrgJiraWithResponse Disconnect the org's Jira site
+//
+// Nothing more is sent; what Jira has stays there.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/integrations/jira (the `DisconnectOrgJira` operationId).
+func (c *ClientWithResponses) DisconnectOrgJiraWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DisconnectOrgJiraResponse, error) {
+	rsp, err := c.DisconnectOrgJira(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisconnectOrgJiraResponse(rsp)
+}
+
+// GetOrgJiraWithResponse Read the org's Jira connection
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/integrations/jira (the `GetOrgJira` operationId).
+func (c *ClientWithResponses) GetOrgJiraWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgJiraResponse, error) {
+	rsp, err := c.GetOrgJira(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgJiraResponse(rsp)
+}
+
+// SetOrgJiraWithBodyWithResponse Connect a Jira Cloud site
+//
+// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+func (c *ClientWithResponses) SetOrgJiraWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgJiraResponse, error) {
+	rsp, err := c.SetOrgJiraWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgJiraResponse(rsp)
+}
+
+// SetOrgJiraWithResponse Connect a Jira Cloud site
+//
+// With an OAuth client-credentials pair made in Jira (Settings › Apps › OAuth credentials, for development information). It's tried at once: a site or pair that doesn't answer is 400. From then on, the commits, branches and pull requests of the org's repos that name Jira issues (PROJ-123) show in those issues' development panels. What happened before isn't sent.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/integrations/jira (the `SetOrgJira` operationId).
+func (c *ClientWithResponses) SetOrgJiraWithResponse(ctx context.Context, org OrgParam, body SetOrgJiraJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgJiraResponse, error) {
+	rsp, err := c.SetOrgJira(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgJiraResponse(rsp)
+}
+
 // DisconnectOrgSlackWithResponse Disconnect the org's Slack workspace
 //
 // Its token is forgotten and its people's links go; uninstall the app in Slack too.
@@ -173954,6 +174483,136 @@ func ParseSyncImportResponse(rsp *http.Response) (*SyncImportResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDisconnectOrgJiraResponse parses an HTTP response from a DisconnectOrgJiraWithResponse call
+func ParseDisconnectOrgJiraResponse(rsp *http.Response) (*DisconnectOrgJiraResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisconnectOrgJiraResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgJiraResponse parses an HTTP response from a GetOrgJiraWithResponse call
+func ParseGetOrgJiraResponse(rsp *http.Response) (*GetOrgJiraResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgJiraResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgJira
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgJiraResponse parses an HTTP response from a SetOrgJiraWithResponse call
+func ParseSetOrgJiraResponse(rsp *http.Response) (*SetOrgJiraResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgJiraResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgJira
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest ErrorResponse

@@ -360,3 +360,23 @@ SlackLinked:
   required: [team_name]
   properties:
     team_name: {type: string}
+OrgJira:
+  type: object
+  required: [connected]
+  properties:
+    connected: {type: boolean}
+    site_url: {type: string, example: 'https://acme.atlassian.net'}
+    cloud_id: {type: string}
+    client_id: {type: string}
+    created_by: {$ref: 'issues.yaml#/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    last_at: {type: string, format: date-time, description: 'When it last sent Jira anything, or tried.'}
+    last_status: {type: string, enum: [ok, failed], x-enum-varnames: [JiraOk, JiraFailed]}
+    last_error: {type: string}
+SetOrgJira:
+  type: object
+  required: [site_url, client_id, client_secret]
+  properties:
+    site_url: {type: string, minLength: 9, maxLength: 200, pattern: '^https?://'}
+    client_id: {type: string, minLength: 1, maxLength: 200}
+    client_secret: {type: string, minLength: 1, maxLength: 500, writeOnly: true}

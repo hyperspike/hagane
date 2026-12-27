@@ -91,6 +91,7 @@ export const router = createRouter({
         { path: "iterations", name: "org-iterations", component: () => import("@/pages/org/OrgIterations.vue") },
         { path: "autolinks", name: "org-autolinks", component: () => import("@/pages/org/OrgAutolinks.vue") },
         { path: "slack", name: "org-slack", component: () => import("@/pages/org/OrgSlack.vue") },
+        { path: "jira", name: "org-jira", component: () => import("@/pages/org/OrgJira.vue") },
         { path: "teams", name: "org-teams", component: () => import("@/pages/org/OrgTeams.vue") },
         { path: "teams/:team", name: "org-team", component: () => import("@/pages/org/OrgTeam.vue") },
         { path: "bots", name: "org-bots", component: () => import("@/pages/org/OrgBots.vue") },
