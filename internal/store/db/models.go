@@ -1167,6 +1167,13 @@ type IssueFieldValue struct {
 	UpdatedAt   time.Time
 }
 
+type IssueForward struct {
+	RepoID  uuid.UUID
+	Number  int64
+	IssueID uuid.UUID
+	At      time.Time
+}
+
 type IssueLabel struct {
 	IssueID uuid.UUID
 	LabelID uuid.UUID
@@ -1267,6 +1274,7 @@ type Label struct {
 	ArchivedAt  *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	OrgLabelID  *uuid.UUID
 }
 
 type LegalHold struct {
@@ -1606,6 +1614,17 @@ type OrgImportedAuditChain struct {
 	ImportID uuid.UUID
 	OrgID    uuid.UUID
 	Chain    []byte
+}
+
+type OrgLabel struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	Name        string
+	Color       string
+	Description string
+	Exclusive   bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type OrgMember struct {

@@ -28,6 +28,7 @@ const sections = computed(() =>
     { key: "export", label: "Export", icon: "archive", show: can("org.export") },
     // Restoring needs repo.restore on each repo, which org admins hold.
     { key: "deleted", label: "Deleted repositories", icon: "trash", show: can("org.delete") },
+    { key: "labels", label: "Labels", icon: "tag", show: can("org.labels.write") },
     { key: "issue-types", label: "Issue types and fields", icon: "issue-opened", show: can("org.issues.types.write") || can("org.issues.fields.write") },
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
@@ -44,9 +45,9 @@ const sections = computed(() =>
     { key: "security", label: "Security", icon: "shield", show: can("org.security.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "packages" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "labels" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "rules" | "actions-policy" | "code-graph" | "packages" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "issue-opened" | "hubot" | "cpu" | "link" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "shield" | "log";
+    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "tag" | "issue-opened" | "hubot" | "cpu" | "link" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "shield" | "log";
   }[],
 );
 const section = computed(() => {

@@ -1,0 +1,40 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LabelIDParam'}
+patch:
+  operationId: updateOrgLabel
+  summary: Change an org label
+  description: In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+  tags: [labels]
+  x-permission: org.labels.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: org.label.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateOrgLabel'}
+  responses:
+    '200':
+      description: The label as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgLabel'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteOrgLabel
+  summary: Delete an org label
+  description: From every repository, and every issue it is on.
+  tags: [labels]
+  x-permission: org.labels.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: org.label.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

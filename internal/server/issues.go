@@ -194,7 +194,7 @@ func (s idSet) list() []uuid.UUID {
 
 func labelAPI(l db.Label) api.Label {
 	return api.Label{Id: l.ID, Name: l.Name, Color: l.Color, Description: l.Description, Exclusive: l.Exclusive,
-		Archived: l.ArchivedAt != nil}
+		Archived: l.ArchivedAt != nil, Org: l.OrgLabelID != nil}
 }
 
 func milestoneAPI(id uuid.UUID, title, desc string, due pgtype.Date, state string, closed *time.Time,
@@ -644,7 +644,7 @@ func (s *Server) GetIssue(ctx context.Context, req api.GetIssueRequestObject) (a
 	sc := s.issueScope(ctx)
 	i, err := s.getIssue(ctx, sc, req.Number)
 	if err != nil {
-		return nil, err
+		return nil, s.forwarded(ctx, sc, req.Number, err)
 	}
 	out, err := s.issueAPI(ctx, sc, i)
 	if err != nil {

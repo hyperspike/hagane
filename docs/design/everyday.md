@@ -7,7 +7,7 @@
 Dan, 2026-12-27:
 
 1. **The wiki is a git repo**, `<repo>.wiki` in gitdb, of Markdown files, as on GitHub, GitLab and Gitea. It can be cloned and pushed; edits in the browser are commits; imports can carry wikis.
-2. **Org labels are shared and live**, as GitLab's group labels are. One shows in every repo of the org, and renaming it renames it everywhere. A repo label of the same name hides it in that repo.
+2. **Org labels are shared and live**, as GitLab's group labels are. One shows in every repo of the org, and renaming it renames it everywhere. A repo label of the same name hides it in that repo. A repo label can't then be made with an org label's name, since the org's is there already.
 3. **Slack and Jira, both ways.** First, autolinks and Slack incoming webhooks. Autolinks are a prefix and a URL, so `PROJ-123` links to Jira; any tracker works. They need no app and work air-gapped. Then a Slack app (unfurls, `/hagane` commands) and Jira's development panel.
 4. **The CLI for users is Hagane's own, built from the Codeboard client.**
    - The daemon (today `codeboard client run`) becomes **`hagsd`**. It holds the session and the local graph, once per user.
@@ -70,3 +70,23 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - check boxes and a bar for bulk edits;
   - "edited" on a description or comment, which opens its versions;
   - a Saved replies menu in every composer, and Your settings › Saved replies.
+
+## As built (D5, 00249–00250)
+
+- **Org labels.**
+  - Each repo of the org holds a copy (`labels.org_label_id`). Issues, filters, search and webhooks therefore treat it as any other label, and triggers keep the copies in step.
+  - A repo can archive its copy but not change or delete it (409).
+  - A rename onto a name a repo already uses leaves that repo the old copy as its own.
+  - Personal orgs have no org labels, as they have no issue types.
+  - The permission is `org.labels.write`, for owners and the `org:issues` scope.
+- **Issue transfer** is `hagane_issue_transfer`, one function that checks and moves everything that names the issue's repo.
+  - It refuses:
+    - a pull request;
+    - another enterprise;
+    - a more visible target;
+    - an archived target;
+    - a legal hold on the source;
+    - an issue agents worked on;
+    - an issue an import keeps in step.
+  - The old number answers `getIssue` with 301 and Location.
+  - The timeline gets a `transferred` entry, and a webhook `issue.transferred` goes to the old repo.

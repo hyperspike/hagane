@@ -68,3 +68,30 @@ BulkUpdateIssuesResult:
   required: [items]
   properties:
     items: {type: array, items: {$ref: 'issues.yaml#/Issue'}, description: 'In the order of numbers.'}
+OrgLabel:
+  type: object
+  required: [id, name, color, description, exclusive]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    color: {type: string, pattern: '^#[0-9a-f]{6}$'}
+    description: {type: string}
+    exclusive: {type: boolean}
+OrgLabelPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/OrgLabel'}}
+    next_cursor: {type: string, nullable: true}
+UpdateOrgLabel:
+  type: object
+  properties:
+    name: {type: string, minLength: 1, maxLength: 50, x-go-type-skip-optional-pointer: false}
+    color: {type: string, pattern: '^#?[0-9a-fA-F]{6}$', x-go-type-skip-optional-pointer: false}
+    description: {type: string, maxLength: 200, x-go-type-skip-optional-pointer: false}
+    exclusive: {type: boolean, x-go-type-skip-optional-pointer: false}
+TransferIssue:
+  type: object
+  required: [repository]
+  properties:
+    repository: {type: string, pattern: '^[^/]+/[^/]+$', description: 'owner/name', example: acme/site}

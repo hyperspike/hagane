@@ -53,6 +53,7 @@ Label:
     description: {type: string}
     exclusive: {type: boolean, description: 'An issue has at most one label of an exclusive label''s scope: its name up to the last "/".'}
     archived: {type: boolean, description: Hidden from pickers; stays on the issues it is on.}
+    org: {type: boolean, description: 'The org''s label, shown here: change it in the org, not the repository.'}
 LabelPage:
   type: object
   required: [items]
@@ -303,7 +304,7 @@ TimelineItem:
     only while you can read the project. override_started is an emergency
     override that names the thread (startEmergencyOverride): data
     override (its id), reason and ends_at, with its holder as actor;
-    override_ended is one ended early, data override.
+    override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
     On what was imported, assigned and unassigned have imported_assignee,
     and review_requested and review_request_removed imported_reviewer: a
     login on the forge it came from, and no user's here.
@@ -326,7 +327,7 @@ TimelineItem:
              parent_added, parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added, blocked_by_removed,
              blocking_added, blocking_removed, related_added, related_removed,
              typed, untyped, field_changed, added_to_project, removed_from_project, project_status_changed, converted_from_draft,
-             agent_task_started, agent_task_finished, agent_task_pull_opened, agent_task_held, override_started, override_ended]
+             agent_task_started, agent_task_finished, agent_task_pull_opened, agent_task_held, override_started, override_ended, transferred]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMadeConfidential, TimelineMadePublic, TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,

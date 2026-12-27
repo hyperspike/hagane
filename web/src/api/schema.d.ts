@@ -4380,6 +4380,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/issues/{number}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an issue to another repository
+         * @description Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+         */
+        post: operations["transferIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/pin": {
         parameters: {
             query?: never;
@@ -7846,6 +7871,59 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's labels
+         * @description By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+         */
+        get: operations["listOrgLabels"];
+        put?: never;
+        /**
+         * Make an org label
+         * @description It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+         */
+        post: operations["createOrgLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/labels/{label_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                label_id: components["parameters"]["LabelIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an org label
+         * @description From every repository, and every issue it is on.
+         */
+        delete: operations["deleteOrgLabel"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an org label
+         * @description In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+         */
+        patch: operations["updateOrgLabel"];
         trace?: never;
     };
     "/orgs/{org}/issue-types": {
@@ -15202,6 +15280,31 @@ export interface components {
              */
             count: number;
         };
+        OrgLabel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: string;
+            description: string;
+            exclusive: boolean;
+        };
+        OrgLabelPage: {
+            items: components["schemas"]["OrgLabel"][];
+            next_cursor?: string | null;
+        };
+        UpdateOrgLabel: {
+            name?: string;
+            color?: string;
+            description?: string;
+            exclusive?: boolean;
+        };
+        TransferIssue: {
+            /**
+             * @description owner/name
+             * @example acme/site
+             */
+            repository: string;
+        };
         PinnedIssueList: {
             /** @description In their order on the list. */
             items: components["schemas"]["Issue"][];
@@ -15564,6 +15667,8 @@ export interface components {
             exclusive: boolean;
             /** @description Hidden from pickers; stays on the issues it is on. */
             archived: boolean;
+            /** @description The org's label, shown here: change it in the org, not the repository. */
+            org?: boolean;
         };
         LabelPage: {
             items: components["schemas"]["Label"][];
@@ -16706,7 +16811,7 @@ export interface components {
          *     only while you can read the project. override_started is an emergency
          *     override that names the thread (startEmergencyOverride): data
          *     override (its id), reason and ends_at, with its holder as actor;
-         *     override_ended is one ended early, data override.
+         *     override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
@@ -16722,7 +16827,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended" | "transferred";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -29408,6 +29513,39 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    transferIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferIssue"];
+            };
+        };
+        responses: {
+            /** @description The issue, where it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     pinIssue: {
         parameters: {
             query?: never;
@@ -29680,6 +29818,14 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Issue"];
                 };
+            };
+            /** @description The issue moved to another repository (transferIssue); Location is where it is now. */
+            301: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
@@ -31066,6 +31212,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -34779,6 +34926,118 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgLabels: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of labels. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgLabelPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLabel"];
+            };
+        };
+        responses: {
+            /** @description The label. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgLabel"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                label_id: components["parameters"]["LabelIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                label_id: components["parameters"]["LabelIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrgLabel"];
+            };
+        };
+        responses: {
+            /** @description The label as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgLabel"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -38,4 +38,5 @@ delete:
   responses:
     '204': {description: Deleted.}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -491,6 +491,8 @@ paths:
     $ref: paths/repo-issues-pinned.yaml
   /repos/{owner}/{repo}/issues/bulk:
     $ref: paths/repo-issues-bulk.yaml
+  /repos/{owner}/{repo}/issues/{number}/transfer:
+    $ref: paths/repo-issue-transfer.yaml
   /repos/{owner}/{repo}/issues/{number}/pin:
     $ref: paths/repo-issue-pin.yaml
   /repos/{owner}/{repo}/issues/{number}/edits:
@@ -753,6 +755,10 @@ paths:
     $ref: paths/org-hook-deliveries.yaml
   /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/org-hook-redeliver.yaml
+  /orgs/{org}/labels:
+    $ref: paths/org-labels.yaml
+  /orgs/{org}/labels/{label_id}:
+    $ref: paths/org-label.yaml
   /orgs/{org}/issue-types:
     $ref: paths/org-issue-types.yaml
   /orgs/{org}/issue-types/{type_id}:
@@ -2230,6 +2236,14 @@ components:
       $ref: components/code.yaml#/Language
     RepoStar:
       $ref: components/repos.yaml#/RepoStar
+    OrgLabel:
+      $ref: components/everyday.yaml#/OrgLabel
+    OrgLabelPage:
+      $ref: components/everyday.yaml#/OrgLabelPage
+    UpdateOrgLabel:
+      $ref: components/everyday.yaml#/UpdateOrgLabel
+    TransferIssue:
+      $ref: components/everyday.yaml#/TransferIssue
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

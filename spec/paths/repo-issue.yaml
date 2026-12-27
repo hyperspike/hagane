@@ -18,6 +18,10 @@ get:
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '301':
+      description: The issue moved to another repository (transferIssue); Location is where it is now.
+      headers:
+        Location: {schema: {type: string}}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 patch:

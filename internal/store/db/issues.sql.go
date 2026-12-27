@@ -336,7 +336,7 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 const createLabel = `-- name: CreateLabel :one
 INSERT INTO labels (repo_id, name, color, description, exclusive, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
-RETURNING id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at
+RETURNING id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at, org_label_id
 `
 
 type CreateLabelParams struct {
@@ -368,6 +368,7 @@ func (q *Queries) CreateLabel(ctx context.Context, arg CreateLabelParams) (Label
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrgLabelID,
 	)
 	return i, err
 }
@@ -547,7 +548,7 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 }
 
 const getLabel = `-- name: GetLabel :one
-SELECT id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at FROM labels WHERE repo_id = $1 AND id = $2
+SELECT id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at, org_label_id FROM labels WHERE repo_id = $1 AND id = $2
 `
 
 type GetLabelParams struct {
@@ -568,6 +569,7 @@ func (q *Queries) GetLabel(ctx context.Context, arg GetLabelParams) (Label, erro
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrgLabelID,
 	)
 	return i, err
 }
@@ -757,7 +759,7 @@ func (q *Queries) IssueAssignees(ctx context.Context, ids []uuid.UUID) ([]IssueA
 }
 
 const issueLabels = `-- name: IssueLabels :many
-SELECT il.issue_id, l.id, l.repo_id, l.name, l.color, l.description, l.exclusive, l.archived_at, l.created_at, l.updated_at FROM issue_labels il JOIN labels l ON l.id = il.label_id
+SELECT il.issue_id, l.id, l.repo_id, l.name, l.color, l.description, l.exclusive, l.archived_at, l.created_at, l.updated_at, l.org_label_id FROM issue_labels il JOIN labels l ON l.id = il.label_id
 WHERE il.issue_id = ANY($1::uuid[])
 ORDER BY lower(l.name)
 `
@@ -773,6 +775,7 @@ type IssueLabelsRow struct {
 	ArchivedAt  *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	OrgLabelID  *uuid.UUID
 }
 
 func (q *Queries) IssueLabels(ctx context.Context, ids []uuid.UUID) ([]IssueLabelsRow, error) {
@@ -795,6 +798,7 @@ func (q *Queries) IssueLabels(ctx context.Context, ids []uuid.UUID) ([]IssueLabe
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OrgLabelID,
 		); err != nil {
 			return nil, err
 		}
@@ -863,7 +867,7 @@ func (q *Queries) IssueTimeline(ctx context.Context, arg IssueTimelineParams) ([
 }
 
 const labelsByName = `-- name: LabelsByName :many
-SELECT id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at FROM labels WHERE repo_id = $1 AND lower(name) = ANY($2::text[])
+SELECT id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at, org_label_id FROM labels WHERE repo_id = $1 AND lower(name) = ANY($2::text[])
 `
 
 type LabelsByNameParams struct {
@@ -890,6 +894,7 @@ func (q *Queries) LabelsByName(ctx context.Context, arg LabelsByNameParams) ([]L
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OrgLabelID,
 		); err != nil {
 			return nil, err
 		}
@@ -1078,7 +1083,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 }
 
 const listLabels = `-- name: ListLabels :many
-SELECT id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at FROM labels WHERE repo_id = $1 ORDER BY lower(name) LIMIT $3 OFFSET $2
+SELECT id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at, org_label_id FROM labels WHERE repo_id = $1 ORDER BY lower(name) LIMIT $3 OFFSET $2
 `
 
 type ListLabelsParams struct {
@@ -1106,6 +1111,7 @@ func (q *Queries) ListLabels(ctx context.Context, arg ListLabelsParams) ([]Label
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OrgLabelID,
 		); err != nil {
 			return nil, err
 		}
@@ -1635,7 +1641,7 @@ const updateLabel = `-- name: UpdateLabel :one
 UPDATE labels SET name = $1, color = $2, description = $3,
   exclusive = $4, archived_at = $5, updated_at = $6
 WHERE id = $7 AND repo_id = $8
-RETURNING id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at
+RETURNING id, repo_id, name, color, description, exclusive, archived_at, created_at, updated_at, org_label_id
 `
 
 type UpdateLabelParams struct {
@@ -1671,6 +1677,7 @@ func (q *Queries) UpdateLabel(ctx context.Context, arg UpdateLabelParams) (Label
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrgLabelID,
 	)
 	return i, err
 }

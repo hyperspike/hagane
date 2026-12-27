@@ -53,6 +53,44 @@ func (q *Queries) CommentAny(ctx context.Context, arg CommentAnyParams) (IssueCo
 	return i, err
 }
 
+const createOrgLabel = `-- name: CreateOrgLabel :one
+INSERT INTO org_labels (org_id, name, color, description, exclusive, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6)
+RETURNING id, org_id, name, color, description, exclusive, created_at, updated_at
+`
+
+type CreateOrgLabelParams struct {
+	OrgID       uuid.UUID
+	Name        string
+	Color       string
+	Description string
+	Exclusive   bool
+	At          time.Time
+}
+
+func (q *Queries) CreateOrgLabel(ctx context.Context, arg CreateOrgLabelParams) (OrgLabel, error) {
+	row := q.db.QueryRow(ctx, createOrgLabel,
+		arg.OrgID,
+		arg.Name,
+		arg.Color,
+		arg.Description,
+		arg.Exclusive,
+		arg.At,
+	)
+	var i OrgLabel
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Color,
+		&i.Description,
+		&i.Exclusive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createSavedReply = `-- name: CreateSavedReply :one
 INSERT INTO saved_replies (principal_id, title, body, created_at, updated_at)
 VALUES (hagane_current_principal(), $1, $2, $3, $3)
@@ -88,6 +126,23 @@ func (q *Queries) DeleteIssueEdit(ctx context.Context, id uuid.UUID) (bool, erro
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const deleteOrgLabel = `-- name: DeleteOrgLabel :execrows
+DELETE FROM org_labels WHERE id = $1 AND org_id = $2
+`
+
+type DeleteOrgLabelParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+func (q *Queries) DeleteOrgLabel(ctx context.Context, arg DeleteOrgLabelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrgLabel, arg.ID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteSavedReply = `-- name: DeleteSavedReply :execrows
@@ -192,6 +247,33 @@ func (q *Queries) IssueEdits(ctx context.Context, arg IssueEditsParams) ([]Issue
 	return items, nil
 }
 
+const issueForward = `-- name: IssueForward :one
+SELECT o.login AS owner, r.name AS repo, i.number FROM issue_forwards f
+JOIN issues i ON i.id = f.issue_id AND i.deleted_at IS NULL
+JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
+JOIN orgs o ON o.id = r.org_id
+WHERE f.repo_id = $1 AND f.number = $2
+`
+
+type IssueForwardParams struct {
+	RepoID uuid.UUID
+	Number int64
+}
+
+type IssueForwardRow struct {
+	Owner  string
+	Repo   string
+	Number int64
+}
+
+// Where an issue that was here lives now, if the caller sees it.
+func (q *Queries) IssueForward(ctx context.Context, arg IssueForwardParams) (IssueForwardRow, error) {
+	row := q.db.QueryRow(ctx, issueForward, arg.RepoID, arg.Number)
+	var i IssueForwardRow
+	err := row.Scan(&i.Owner, &i.Repo, &i.Number)
+	return i, err
+}
+
 const issuePinsSince = `-- name: IssuePinsSince :many
 SELECT issue_id, pinned_by, at FROM issue_pins WHERE repo_id = $1
 `
@@ -213,6 +295,70 @@ func (q *Queries) IssuePinsSince(ctx context.Context, repoID uuid.UUID) ([]Issue
 	for rows.Next() {
 		var i IssuePinsSinceRow
 		if err := rows.Scan(&i.IssueID, &i.PinnedBy, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgLabel = `-- name: OrgLabel :one
+SELECT id, org_id, name, color, description, exclusive, created_at, updated_at FROM org_labels WHERE id = $1 AND org_id = $2
+`
+
+type OrgLabelParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+func (q *Queries) OrgLabel(ctx context.Context, arg OrgLabelParams) (OrgLabel, error) {
+	row := q.db.QueryRow(ctx, orgLabel, arg.ID, arg.OrgID)
+	var i OrgLabel
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Color,
+		&i.Description,
+		&i.Exclusive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const orgLabels = `-- name: OrgLabels :many
+SELECT id, org_id, name, color, description, exclusive, created_at, updated_at FROM org_labels WHERE org_id = $1 ORDER BY lower(name) OFFSET $2 LIMIT $3
+`
+
+type OrgLabelsParams struct {
+	OrgID uuid.UUID
+	Off   int32
+	Lim   int32
+}
+
+func (q *Queries) OrgLabels(ctx context.Context, arg OrgLabelsParams) ([]OrgLabel, error) {
+	rows, err := q.db.Query(ctx, orgLabels, arg.OrgID, arg.Off, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrgLabel{}
+	for rows.Next() {
+		var i OrgLabel
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Name,
+			&i.Color,
+			&i.Description,
+			&i.Exclusive,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -331,6 +477,63 @@ func (q *Queries) SavedReplies(ctx context.Context) ([]SavedReply, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const transferIssue = `-- name: TransferIssue :one
+SELECT hagane_issue_transfer($1::uuid, $2::uuid)::bigint
+`
+
+type TransferIssueParams struct {
+	IssueID uuid.UUID
+	Target  uuid.UUID
+}
+
+func (q *Queries) TransferIssue(ctx context.Context, arg TransferIssueParams) (int64, error) {
+	row := q.db.QueryRow(ctx, transferIssue, arg.IssueID, arg.Target)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const updateOrgLabel = `-- name: UpdateOrgLabel :one
+UPDATE org_labels SET name = $1, color = $2, description = $3,
+  exclusive = $4, updated_at = $5
+WHERE id = $6 AND org_id = $7
+RETURNING id, org_id, name, color, description, exclusive, created_at, updated_at
+`
+
+type UpdateOrgLabelParams struct {
+	Name        string
+	Color       string
+	Description string
+	Exclusive   bool
+	At          time.Time
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+}
+
+func (q *Queries) UpdateOrgLabel(ctx context.Context, arg UpdateOrgLabelParams) (OrgLabel, error) {
+	row := q.db.QueryRow(ctx, updateOrgLabel,
+		arg.Name,
+		arg.Color,
+		arg.Description,
+		arg.Exclusive,
+		arg.At,
+		arg.ID,
+		arg.OrgID,
+	)
+	var i OrgLabel
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.Color,
+		&i.Description,
+		&i.Exclusive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const updateSavedReply = `-- name: UpdateSavedReply :one

@@ -49,3 +49,34 @@ SELECT * FROM issue_comments WHERE id = sqlc.arg(id) AND issue_id = sqlc.arg(iss
 
 -- name: DeleteIssueEdit :one
 SELECT hagane_issue_edit_delete(sqlc.arg(id)::uuid)::boolean;
+
+-- name: OrgLabels :many
+SELECT * FROM org_labels WHERE org_id = sqlc.arg(org_id) ORDER BY lower(name) OFFSET sqlc.arg(off) LIMIT sqlc.arg(lim);
+
+-- name: OrgLabel :one
+SELECT * FROM org_labels WHERE id = sqlc.arg(id) AND org_id = sqlc.arg(org_id);
+
+-- name: CreateOrgLabel :one
+INSERT INTO org_labels (org_id, name, color, description, exclusive, created_at, updated_at)
+VALUES (sqlc.arg(org_id), sqlc.arg(name), sqlc.arg(color), sqlc.arg(description), sqlc.arg(exclusive), sqlc.arg(at), sqlc.arg(at))
+RETURNING *;
+
+-- name: UpdateOrgLabel :one
+UPDATE org_labels SET name = sqlc.arg(name), color = sqlc.arg(color), description = sqlc.arg(description),
+  exclusive = sqlc.arg(exclusive), updated_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND org_id = sqlc.arg(org_id)
+RETURNING *;
+
+-- name: DeleteOrgLabel :execrows
+DELETE FROM org_labels WHERE id = sqlc.arg(id) AND org_id = sqlc.arg(org_id);
+
+-- name: TransferIssue :one
+SELECT hagane_issue_transfer(sqlc.arg(issue_id)::uuid, sqlc.arg(target)::uuid)::bigint;
+
+-- name: IssueForward :one
+-- Where an issue that was here lives now, if the caller sees it.
+SELECT o.login AS owner, r.name AS repo, i.number FROM issue_forwards f
+JOIN issues i ON i.id = f.issue_id AND i.deleted_at IS NULL
+JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
+JOIN orgs o ON o.id = r.org_id
+WHERE f.repo_id = sqlc.arg(repo_id) AND f.number = sqlc.arg(number);

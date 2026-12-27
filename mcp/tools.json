@@ -3309,6 +3309,67 @@
     }
   },
   {
+    "name": "create_org_label",
+    "title": "Make an org label",
+    "description": "Make an org label. It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "color": {
+              "pattern": "^#?[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "exclusive": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "color"
+          ],
+          "type": "object"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "createOrgLabel",
+      "method": "POST",
+      "path": "/orgs/{org}/labels"
+    }
+  },
+  {
     "name": "create_org_repository",
     "title": "Create a repository in an org",
     "description": "Create a repository in an org. Needs a human's approval before it runs.",
@@ -4828,6 +4889,50 @@
       "id": "deleteMilestone",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/milestones/{milestone_id}"
+    }
+  },
+  {
+    "name": "delete_org_label",
+    "title": "Delete an org label",
+    "description": "Delete an org label. From every repository, and every issue it is on.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "label_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "label_id": {
+          "in": "path",
+          "name": "label_id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "deleteOrgLabel",
+      "method": "DELETE",
+      "path": "/orgs/{org}/labels/{label_id}"
     }
   },
   {
@@ -15290,6 +15395,60 @@
     }
   },
   {
+    "name": "list_org_labels",
+    "title": "List the org's labels",
+    "description": "List the org's labels. By name. Each shows in every repository of the org, unless the repository has its own label of that name.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgLabels",
+      "method": "GET",
+      "path": "/orgs/{org}/labels"
+    }
+  },
+  {
     "name": "list_org_members",
     "title": "List an org's members",
     "description": "List an org's members. Its own members with their org role, and those who are members only through its teams.",
@@ -23576,6 +23735,72 @@
       "id": "updateOrgIssueType",
       "method": "PATCH",
       "path": "/orgs/{org}/issue-types/{type_id}"
+    }
+  },
+  {
+    "name": "update_org_label",
+    "title": "Change an org label",
+    "description": "Change an org label. In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "color": {
+              "pattern": "^#?[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "exclusive": {
+              "type": "boolean"
+            },
+            "name": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "label_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "label_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "label_id": {
+          "in": "path",
+          "name": "label_id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "updateOrgLabel",
+      "method": "PATCH",
+      "path": "/orgs/{org}/labels/{label_id}"
     }
   },
   {

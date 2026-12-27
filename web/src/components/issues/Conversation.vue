@@ -6,6 +6,7 @@
 // adds #after-body for its sub-issues and #sidebar-bottom, for issues like
 // it.
 import { computed, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { api } from "@/api/client";
 import { call } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
@@ -95,6 +96,22 @@ async function togglePin() {
     pinError.value = failure(e);
   }
 }
+// Transfer (D5): to another repository a triager also triages.
+const router = useRouter();
+const moving = reactive({ open: false, to: "", busy: false, error: "" });
+async function transfer() {
+  moving.busy = true;
+  moving.error = "";
+  try {
+    const moved = await call(api.POST("/repos/{owner}/{repo}/issues/{number}/transfer", { params: { path: path.value }, body: { repository: moving.to.trim() } }));
+    const [owner, repo] = moving.to.trim().split("/");
+    await router.push(issueLink({ owner: owner!, repo: repo! }, moved.number));
+  } catch (e) {
+    moving.error = failure(e);
+  } finally {
+    moving.busy = false;
+  }
+}
 const bodyHistory = computed(() => ({ load: loadBodyEdits, remove: canDropEdits.value ? removeEdit : undefined }));
 const commentHistory = (id: string) => ({
   load: async () =>
@@ -105,7 +122,7 @@ const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
 // An agent task about this issue (00161): asked (or held), its pull request, and its end.
 const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_pull_opened", "agent_task_finished"];
-const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
+const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
 
 const draft = ref("");
 // A confidential comment (00193): set when it is written, and it stays.
@@ -153,6 +170,7 @@ const ICONS: Record<string, IconName> = {
   closed: "issue-closed",
   reopened: "issue-reopened",
   renamed: "pencil",
+  transferred: "arrow-right",
   labeled: "tag",
   unlabeled: "tag",
   assigned: "person",
@@ -273,6 +291,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
             <template v-if="!fieldTo(item)">cleared <strong>{{ str(item, "field") }}</strong></template>
             <template v-else>set <strong>{{ str(item, "field") }}</strong> to <strong>{{ fieldTo(item) }}</strong></template>
           </template>
+          <template v-else-if="item.kind === 'transferred'">moved this here from another repository, where it was #{{ str(item, "from_number") }}</template>
           <template v-else-if="item.kind === 'renamed'">changed the title from <del>{{ str(item, "from") }}</del> to <ins>{{ str(item, "to") }}</ins></template>
           <template v-else-if="item.kind === 'labeled' || item.kind === 'unlabeled'">
             {{ item.kind === "labeled" ? "added" : "removed" }}
@@ -439,6 +458,18 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
       <slot name="sidebar-bottom" />
       <FollowThread v-if="session.user?.kind === 'user'" :id="i.id" :repo="repo" :number="i.number" />
       <section v-if="can.triage || can.delete" class="side-section" aria-label="Actions">
+        <template v-if="!i.pull_request && can.triage">
+          <button v-if="!moving.open" type="button" class="link-button" @click="moving.open = true"><Icon name="arrow-right" />Transfer issue</button>
+          <form v-else class="stack-small" @submit.prevent="transfer">
+            <label for="it-to" class="small">To repository (owner/name)</label>
+            <input id="it-to" v-model="moving.to" class="input input-small" required pattern="[^/]+/[^/]+" placeholder="acme/site" />
+            <div class="field-row">
+              <button type="submit" class="btn btn-small" :disabled="moving.busy">Transfer</button>
+              <button type="button" class="btn btn-small" @click="moving.open = false">Cancel</button>
+            </div>
+            <p v-if="moving.error" role="alert" class="text-danger small">{{ moving.error }}</p>
+          </form>
+        </template>
         <template v-if="pinnable">
           <button type="button" class="link-button" @click="togglePin"><Icon name="pin" />{{ pinnedHere ? "Unpin issue" : "Pin issue" }}</button>
           <p v-if="pinError" role="alert" class="text-danger small">{{ pinError }}</p>

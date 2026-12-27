@@ -112,11 +112,14 @@ const remove = (l: Label) =>
           <span class="desc secondary small">{{ l.description }}</span>
           <span v-if="l.exclusive" class="tag tag-outline">Exclusive</span>
           <span v-if="l.archived" class="tag tag-outline">Archived</span>
+          <span v-if="l.org" class="tag tag-outline" :title="`${repoRef.owner}'s label: change it in the organization's settings`">Organization</span>
           <template v-if="canWrite">
-            <button type="button" class="btn btn-small" @click="start(l)">Edit</button>
+            <button v-if="!l.org" type="button" class="btn btn-small" @click="start(l)">Edit</button>
             <button type="button" class="btn btn-small" :disabled="busy" @click="archive(l, !l.archived)">{{ l.archived ? "Unarchive" : "Archive" }}</button>
-            <button v-if="confirming !== l.id" type="button" class="btn btn-small" @click="confirming = l.id">Delete</button>
-            <button v-else type="button" class="btn btn-small btn-danger" :disabled="busy" @click="remove(l)">Delete {{ l.name }}?</button>
+            <template v-if="!l.org">
+              <button v-if="confirming !== l.id" type="button" class="btn btn-small" @click="confirming = l.id">Delete</button>
+              <button v-else type="button" class="btn btn-small btn-danger" :disabled="busy" @click="remove(l)">Delete {{ l.name }}?</button>
+            </template>
           </template>
         </li>
       </ul>

@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+post:
+  operationId: transferIssue
+  summary: Move an issue to another repository
+  description: |
+    Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+  tags: [issues]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.transferred}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/TransferIssue'}
+  responses:
+    '200':
+      description: The issue, where it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

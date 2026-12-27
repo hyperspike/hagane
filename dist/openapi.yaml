@@ -8235,6 +8235,44 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/transfer:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    post:
+      operationId: transferIssue
+      summary: Move an issue to another repository
+      description: |
+        Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+      tags:
+        - issues
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.transferred
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferIssue'
+      responses:
+        '200':
+          description: The issue, where it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/pin:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -8502,6 +8540,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Issue'
+        '301':
+          description: The issue moved to another repository (transferIssue); Location is where it is now.
+          headers:
+            Location:
+              schema:
+                type: string
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -9947,6 +9991,8 @@ paths:
           description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/milestones:
@@ -13702,6 +13748,118 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WebhookDelivery'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/labels:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgLabels
+      summary: List the org's labels
+      description: By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+      tags:
+        - labels
+      x-permission: org.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of labels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgLabelPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgLabel
+      summary: Make an org label
+      description: It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+      tags:
+        - labels
+      x-permission: org.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: org.label.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLabel'
+      responses:
+        '201':
+          description: The label.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgLabel'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/labels/{label_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LabelIDParam'
+    patch:
+      operationId: updateOrgLabel
+      summary: Change an org label
+      description: In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+      tags:
+        - labels
+      x-permission: org.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: org.label.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrgLabel'
+      responses:
+        '200':
+          description: The label as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgLabel'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgLabel
+      summary: Delete an org label
+      description: From every repository, and every issue it is on.
+      tags:
+        - labels
+      x-permission: org.labels.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: org.label.deleted
+      responses:
+        '204':
+          description: Deleted.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -28721,6 +28879,68 @@ components:
           type: integer
           format: int64
           description: How many users have.
+    OrgLabel:
+      type: object
+      required:
+        - id
+        - name
+        - color
+        - description
+        - exclusive
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        color:
+          type: string
+          pattern: ^#[0-9a-f]{6}$
+        description:
+          type: string
+        exclusive:
+          type: boolean
+    OrgLabelPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgLabel'
+        next_cursor:
+          type: string
+          nullable: true
+    UpdateOrgLabel:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          x-go-type-skip-optional-pointer: false
+        color:
+          type: string
+          pattern: ^#?[0-9a-fA-F]{6}$
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 200
+          x-go-type-skip-optional-pointer: false
+        exclusive:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    TransferIssue:
+      type: object
+      required:
+        - repository
+      properties:
+        repository:
+          type: string
+          pattern: ^[^/]+/[^/]+$
+          description: owner/name
+          example: acme/site
     PinnedIssueList:
       type: object
       required:
@@ -29527,6 +29747,9 @@ components:
         archived:
           type: boolean
           description: Hidden from pickers; stays on the issues it is on.
+        org:
+          type: boolean
+          description: 'The org''s label, shown here: change it in the org, not the repository.'
     LabelPage:
       type: object
       required:
@@ -32081,7 +32304,7 @@ components:
         only while you can read the project. override_started is an emergency
         override that names the thread (startEmergencyOverride): data
         override (its id), reason and ends_at, with its holder as actor;
-        override_ended is one ended early, data override.
+        override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
@@ -32156,6 +32379,7 @@ components:
             - agent_task_held
             - override_started
             - override_ended
+            - transferred
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed

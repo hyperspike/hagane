@@ -4147,6 +4147,7 @@ const (
 	TimelineUnlabeled             TimelineItemKind = "unlabeled"
 	TimelineUnlocked              TimelineItemKind = "unlocked"
 	TimelineUntyped               TimelineItemKind = "untyped"
+	Transferred                   TimelineItemKind = "transferred"
 )
 
 // Valid indicates whether the value is a known member of the TimelineItemKind enum.
@@ -4257,6 +4258,8 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineUnlocked:
 		return true
 	case TimelineUntyped:
+		return true
+	case Transferred:
 		return true
 	default:
 		return false
@@ -11522,6 +11525,9 @@ type Label struct {
 
 	// Name Example: kind/bug
 	Name string `json:"name"`
+
+	// Org The org's label, shown here: change it in the org, not the repository.
+	Org *bool `json:"org,omitempty"`
 }
 
 // LabelPage defines model for LabelPage.
@@ -12222,6 +12228,21 @@ type OrgImportConnection struct {
 // OrgImportConnectionPage defines model for OrgImportConnectionPage.
 type OrgImportConnectionPage struct {
 	Items []OrgImportConnection `json:"items"`
+}
+
+// OrgLabel defines model for OrgLabel.
+type OrgLabel struct {
+	Color       string             `json:"color"`
+	Description string             `json:"description"`
+	Exclusive   bool               `json:"exclusive"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+}
+
+// OrgLabelPage defines model for OrgLabelPage.
+type OrgLabelPage struct {
+	Items      []OrgLabel `json:"items"`
+	NextCursor *string    `json:"next_cursor"`
 }
 
 // OrgMember defines model for OrgMember.
@@ -15351,7 +15372,7 @@ type TierThresholdsFrom struct {
 // only while you can read the project. override_started is an emergency
 // override that names the thread (startEmergencyOverride): data
 // override (its id), reason and ends_at, with its holder as actor;
-// override_ended is one ended early, data override.
+// override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before).
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
@@ -15493,6 +15514,14 @@ type Transfer struct {
 
 // TransferState defines model for Transfer.State.
 type TransferState string
+
+// TransferIssue defines model for TransferIssue.
+type TransferIssue struct {
+	// Repository owner/name
+	//
+	// Example: acme/site
+	Repository string `json:"repository"`
+}
 
 // TransferPage defines model for TransferPage.
 type TransferPage struct {
@@ -15765,6 +15794,14 @@ type UpdateMilestone struct {
 	DueOn       *openapi_types.Date `json:"due_on,omitempty"`
 	State       *IssueState         `json:"state,omitempty"`
 	Title       *string             `json:"title,omitempty"`
+}
+
+// UpdateOrgLabel defines model for UpdateOrgLabel.
+type UpdateOrgLabel struct {
+	Color       *string `json:"color,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Exclusive   *bool   `json:"exclusive,omitempty"`
+	Name        *string `json:"name,omitempty"`
 }
 
 // UpdateOrganization defines model for UpdateOrganization.
@@ -17171,6 +17208,13 @@ type ListImportSourcesParams struct {
 
 // ListImportsParams defines parameters for ListImports.
 type ListImportsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgLabelsParams defines parameters for ListOrgLabels.
+type ListOrgLabelsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -19372,6 +19416,12 @@ type CreateOrgIssueTypeJSONRequestBody = CreateIssueType
 // UpdateOrgIssueTypeJSONRequestBody defines body for UpdateOrgIssueType for application/json ContentType.
 type UpdateOrgIssueTypeJSONRequestBody = UpdateIssueType
 
+// CreateOrgLabelJSONRequestBody defines body for CreateOrgLabel for application/json ContentType.
+type CreateOrgLabelJSONRequestBody = CreateLabel
+
+// UpdateOrgLabelJSONRequestBody defines body for UpdateOrgLabel for application/json ContentType.
+type UpdateOrgLabelJSONRequestBody = UpdateOrgLabel
+
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
 
@@ -19638,6 +19688,9 @@ type ReprioritizeSubIssueJSONRequestBody = ReprioritizeSubIssue
 
 // SetIssueSubscriptionJSONRequestBody defines body for SetIssueSubscription for application/json ContentType.
 type SetIssueSubscriptionJSONRequestBody = IssueSubscription
+
+// TransferIssueJSONRequestBody defines body for TransferIssue for application/json ContentType.
+type TransferIssueJSONRequestBody = TransferIssue
 
 // CreateLabelJSONRequestBody defines body for CreateLabel for application/json ContentType.
 type CreateLabelJSONRequestBody = CreateLabel
@@ -23036,6 +23089,56 @@ type ClientInterface interface {
 	// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
 	UpdateOrgIssueType(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgLabels List the org's labels
+	//
+	// By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+	//
+	// Corresponds with GET /orgs/{org}/labels (the `ListOrgLabels` operationId).
+	ListOrgLabels(ctx context.Context, org OrgParam, params *ListOrgLabelsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgLabelWithBody Make an org label
+	//
+	// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+	CreateOrgLabelWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgLabel Make an org label
+	//
+	// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+	CreateOrgLabel(ctx context.Context, org OrgParam, body CreateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgLabel Delete an org label
+	//
+	// From every repository, and every issue it is on.
+	//
+	// Corresponds with DELETE /orgs/{org}/labels/{label_id} (the `DeleteOrgLabel` operationId).
+	DeleteOrgLabel(ctx context.Context, org OrgParam, labelId LabelIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgLabelWithBody Change an org label
+	//
+	// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+	UpdateOrgLabelWithBody(ctx context.Context, org OrgParam, labelId LabelIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgLabel Change an org label
+	//
+	// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+	UpdateOrgLabel(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgMembers List an org's members
 	//
 	// Its own members with their org role, and those who are members only through its teams.
@@ -26336,6 +26439,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/timeline (the `ListIssueTimeline` operationId).
 	ListIssueTimeline(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueTimelineParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TransferIssueWithBody Move an issue to another repository
+	//
+	// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+	TransferIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TransferIssue Move an issue to another repository
+	//
+	// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+	TransferIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body TransferIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLabels List the repo's labels
 	//
@@ -34791,6 +34912,116 @@ func (c *Client) UpdateOrgIssueType(ctx context.Context, org OrgParam, typeId Is
 	return c.Client.Do(req)
 }
 
+// ListOrgLabels List the org's labels
+//
+// By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+//
+// Corresponds with GET /orgs/{org}/labels (the `ListOrgLabels` operationId).
+func (c *Client) ListOrgLabels(ctx context.Context, org OrgParam, params *ListOrgLabelsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgLabelsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgLabelWithBody Make an org label
+//
+// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+func (c *Client) CreateOrgLabelWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgLabelRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgLabel Make an org label
+//
+// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+func (c *Client) CreateOrgLabel(ctx context.Context, org OrgParam, body CreateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgLabelRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgLabel Delete an org label
+//
+// From every repository, and every issue it is on.
+//
+// Corresponds with DELETE /orgs/{org}/labels/{label_id} (the `DeleteOrgLabel` operationId).
+func (c *Client) DeleteOrgLabel(ctx context.Context, org OrgParam, labelId LabelIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgLabelRequest(c.Server, org, labelId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgLabelWithBody Change an org label
+//
+// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+func (c *Client) UpdateOrgLabelWithBody(ctx context.Context, org OrgParam, labelId LabelIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgLabelRequestWithBody(c.Server, org, labelId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgLabel Change an org label
+//
+// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+func (c *Client) UpdateOrgLabel(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgLabelRequest(c.Server, org, labelId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgMembers List an org's members
 //
 // Its own members with their org role, and those who are members only through its teams.
@@ -41752,6 +41983,44 @@ func (c *Client) SetIssueSubscription(ctx context.Context, owner OwnerParam, rep
 // Corresponds with GET /repos/{owner}/{repo}/issues/{number}/timeline (the `ListIssueTimeline` operationId).
 func (c *Client) ListIssueTimeline(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueTimelineParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListIssueTimelineRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TransferIssueWithBody Move an issue to another repository
+//
+// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+func (c *Client) TransferIssueWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTransferIssueRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TransferIssue Move an issue to another repository
+//
+// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+func (c *Client) TransferIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body TransferIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTransferIssueRequest(c.Server, owner, repo, number, body)
 	if err != nil {
 		return nil, err
 	}
@@ -58421,6 +58690,221 @@ func NewUpdateOrgIssueTypeRequestWithBody(server string, org OrgParam, typeId Is
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/issue-types/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgLabelsRequest constructs an http.Request for the ListOrgLabels method
+func NewListOrgLabelsRequest(server string, org OrgParam, params *ListOrgLabelsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/labels"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgLabelRequest calls the generic CreateOrgLabel builder with application/json body
+func NewCreateOrgLabelRequest(server string, org OrgParam, body CreateOrgLabelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgLabelRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgLabelRequestWithBody constructs an http.Request for the CreateOrgLabel method, with any body, and a specified content type
+func NewCreateOrgLabelRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/labels"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgLabelRequest constructs an http.Request for the DeleteOrgLabel method
+func NewDeleteOrgLabelRequest(server string, org OrgParam, labelId LabelIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "label_id", labelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/labels/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgLabelRequest calls the generic UpdateOrgLabel builder with application/json body
+func NewUpdateOrgLabelRequest(server string, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgLabelRequestWithBody(server, org, labelId, "application/json", bodyReader)
+}
+
+// NewUpdateOrgLabelRequestWithBody constructs an http.Request for the UpdateOrgLabel method, with any body, and a specified content type
+func NewUpdateOrgLabelRequestWithBody(server string, org OrgParam, labelId LabelIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "label_id", labelId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/labels/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -77129,6 +77613,67 @@ func NewListIssueTimelineRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewTransferIssueRequest calls the generic TransferIssue builder with application/json body
+func NewTransferIssueRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body TransferIssueJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTransferIssueRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewTransferIssueRequestWithBody constructs an http.Request for the TransferIssue method, with any body, and a specified content type
+func NewTransferIssueRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/transfer"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLabelsRequest constructs an http.Request for the ListLabels method
 func NewListLabelsRequest(server string, owner OwnerParam, repo RepoParam, params *ListLabelsParams) (*http.Request, error) {
 	var err error
@@ -90457,6 +91002,60 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /orgs/{org}/issue-types/{type_id} (the `UpdateOrgIssueType` operationId).
 	UpdateOrgIssueTypeWithResponse(ctx context.Context, org OrgParam, typeId IssueTypeIDParam, body UpdateOrgIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgIssueTypeResponse, error)
 
+	// ListOrgLabelsWithResponse List the org's labels
+	//
+	// By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/labels (the `ListOrgLabels` operationId).
+	ListOrgLabelsWithResponse(ctx context.Context, org OrgParam, params *ListOrgLabelsParams, reqEditors ...RequestEditorFn) (*ListOrgLabelsResponse, error)
+
+	// CreateOrgLabelWithBodyWithResponse Make an org label
+	//
+	// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+	CreateOrgLabelWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgLabelResponse, error)
+
+	// CreateOrgLabelWithResponse Make an org label
+	//
+	// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+	CreateOrgLabelWithResponse(ctx context.Context, org OrgParam, body CreateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgLabelResponse, error)
+
+	// DeleteOrgLabelWithResponse Delete an org label
+	//
+	// From every repository, and every issue it is on.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/labels/{label_id} (the `DeleteOrgLabel` operationId).
+	DeleteOrgLabelWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgLabelResponse, error)
+
+	// UpdateOrgLabelWithBodyWithResponse Change an org label
+	//
+	// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+	UpdateOrgLabelWithBodyWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgLabelResponse, error)
+
+	// UpdateOrgLabelWithResponse Change an org label
+	//
+	// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+	UpdateOrgLabelWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgLabelResponse, error)
+
 	// ListOrgMembersWithResponse List an org's members
 	//
 	// Its own members with their org role, and those who are members only through its teams.
@@ -94131,6 +94730,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/timeline (the `ListIssueTimeline` operationId).
 	ListIssueTimelineWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueTimelineParams, reqEditors ...RequestEditorFn) (*ListIssueTimelineResponse, error)
+
+	// TransferIssueWithBodyWithResponse Move an issue to another repository
+	//
+	// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+	TransferIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransferIssueResponse, error)
+
+	// TransferIssueWithResponse Move an issue to another repository
+	//
+	// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+	TransferIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body TransferIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferIssueResponse, error)
 
 	// ListLabelsWithResponse List the repo's labels
 	//
@@ -111236,6 +111853,247 @@ func (r UpdateOrgIssueTypeResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgLabelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgLabelPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgLabelsResponse) GetJSON200() *OrgLabelPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgLabelsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgLabelsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgLabelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgLabelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgLabelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgLabelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgLabelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OrgLabel
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgLabelResponse) GetJSON201() *OrgLabel {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgLabelResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgLabelResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgLabelResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgLabelResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgLabelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgLabelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgLabelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgLabelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgLabelResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgLabelResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgLabelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgLabelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgLabelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgLabelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgLabel
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgLabelResponse) GetJSON200() *OrgLabel {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgLabelResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgLabelResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateOrgLabelResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgLabelResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgLabelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgLabelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgLabelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgMembersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -125462,6 +126320,11 @@ func (r DeleteIssueResponse) ContentType() string {
 	return ""
 }
 
+// GetIssueResponse301Headers the declared response headers of an HTTP 301 response for GetIssue
+type GetIssueResponse301Headers struct {
+	Location *string
+}
+
 type GetIssueResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -125471,6 +126334,8 @@ type GetIssueResponse struct {
 	ApplicationproblemJSON404 *NotFoundResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers301 the parsed response headers for an HTTP 301 response
+	Headers301 *GetIssueResponse301Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -128521,6 +129386,75 @@ func (r ListIssueTimelineResponse) ContentType() string {
 	return ""
 }
 
+type TransferIssueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Issue
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TransferIssueResponse) GetJSON200() *Issue {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TransferIssueResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TransferIssueResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TransferIssueResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TransferIssueResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TransferIssueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TransferIssueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TransferIssueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TransferIssueResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLabelsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -128650,6 +129584,8 @@ type DeleteLabelResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -128657,6 +129593,11 @@ type DeleteLabelResponse struct {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r DeleteLabelResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteLabelResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -144642,6 +145583,96 @@ func (c *ClientWithResponses) UpdateOrgIssueTypeWithResponse(ctx context.Context
 	return ParseUpdateOrgIssueTypeResponse(rsp)
 }
 
+// ListOrgLabelsWithResponse List the org's labels
+//
+// By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/labels (the `ListOrgLabels` operationId).
+func (c *ClientWithResponses) ListOrgLabelsWithResponse(ctx context.Context, org OrgParam, params *ListOrgLabelsParams, reqEditors ...RequestEditorFn) (*ListOrgLabelsResponse, error) {
+	rsp, err := c.ListOrgLabels(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgLabelsResponse(rsp)
+}
+
+// CreateOrgLabelWithBodyWithResponse Make an org label
+//
+// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+func (c *ClientWithResponses) CreateOrgLabelWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgLabelResponse, error) {
+	rsp, err := c.CreateOrgLabelWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgLabelResponse(rsp)
+}
+
+// CreateOrgLabelWithResponse Make an org label
+//
+// It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/labels (the `CreateOrgLabel` operationId).
+func (c *ClientWithResponses) CreateOrgLabelWithResponse(ctx context.Context, org OrgParam, body CreateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgLabelResponse, error) {
+	rsp, err := c.CreateOrgLabel(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgLabelResponse(rsp)
+}
+
+// DeleteOrgLabelWithResponse Delete an org label
+//
+// From every repository, and every issue it is on.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/labels/{label_id} (the `DeleteOrgLabel` operationId).
+func (c *ClientWithResponses) DeleteOrgLabelWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgLabelResponse, error) {
+	rsp, err := c.DeleteOrgLabel(ctx, org, labelId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgLabelResponse(rsp)
+}
+
+// UpdateOrgLabelWithBodyWithResponse Change an org label
+//
+// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+func (c *ClientWithResponses) UpdateOrgLabelWithBodyWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgLabelResponse, error) {
+	rsp, err := c.UpdateOrgLabelWithBody(ctx, org, labelId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgLabelResponse(rsp)
+}
+
+// UpdateOrgLabelWithResponse Change an org label
+//
+// In every repository at once. Renamed onto a repository's own label's name, that repository keeps the old copy as its own.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
+func (c *ClientWithResponses) UpdateOrgLabelWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgLabelResponse, error) {
+	rsp, err := c.UpdateOrgLabel(ctx, org, labelId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgLabelResponse(rsp)
+}
+
 // ListOrgMembersWithResponse List an org's members
 //
 // Its own members with their org role, and those who are members only through its teams.
@@ -150517,6 +151548,36 @@ func (c *ClientWithResponses) ListIssueTimelineWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseListIssueTimelineResponse(rsp)
+}
+
+// TransferIssueWithBodyWithResponse Move an issue to another repository
+//
+// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+func (c *ClientWithResponses) TransferIssueWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransferIssueResponse, error) {
+	rsp, err := c.TransferIssueWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTransferIssueResponse(rsp)
+}
+
+// TransferIssueWithResponse Move an issue to another repository
+//
+// Within the enterprise, to a repository no more visible than this one, triaging both. It takes a new number there, and its old one forwards to it (getIssue answers 301). Labels and the milestone carry over where the other repository has them by name; assignees who can't read it are dropped; the type and field values go when its owner isn't this one's. Not a pull request, an issue agents have worked on, or one an import keeps in step.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/transfer (the `TransferIssue` operationId).
+func (c *ClientWithResponses) TransferIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body TransferIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferIssueResponse, error) {
+	rsp, err := c.TransferIssue(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTransferIssueResponse(rsp)
 }
 
 // ListLabelsWithResponse List the repo's labels
@@ -165564,6 +166625,190 @@ func ParseUpdateOrgIssueTypeResponse(rsp *http.Response) (*UpdateOrgIssueTypeRes
 	return response, nil
 }
 
+// ParseListOrgLabelsResponse parses an HTTP response from a ListOrgLabelsWithResponse call
+func ParseListOrgLabelsResponse(rsp *http.Response) (*ListOrgLabelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgLabelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgLabelPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgLabelResponse parses an HTTP response from a CreateOrgLabelWithResponse call
+func ParseCreateOrgLabelResponse(rsp *http.Response) (*CreateOrgLabelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgLabelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OrgLabel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgLabelResponse parses an HTTP response from a DeleteOrgLabelWithResponse call
+func ParseDeleteOrgLabelResponse(rsp *http.Response) (*DeleteOrgLabelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgLabelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgLabelResponse parses an HTTP response from a UpdateOrgLabelWithResponse call
+func ParseUpdateOrgLabelResponse(rsp *http.Response) (*UpdateOrgLabelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgLabelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgLabel
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgMembersResponse parses an HTTP response from a ListOrgMembersWithResponse call
 func ParseListOrgMembersResponse(rsp *http.Response) (*ListOrgMembersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -177240,6 +178485,9 @@ func ParseGetIssueResponse(rsp *http.Response) (*GetIssueResponse, error) {
 		}
 		response.JSON200 = &dest
 
+	case rsp.StatusCode == 301:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -177254,6 +178502,19 @@ func ParseGetIssueResponse(rsp *http.Response) (*GetIssueResponse, error) {
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 301:
+		var headers GetIssueResponse301Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers301 = &headers
 	}
 
 	return response, nil
@@ -179552,6 +180813,60 @@ func ParseListIssueTimelineResponse(rsp *http.Response) (*ListIssueTimelineRespo
 	return response, nil
 }
 
+// ParseTransferIssueResponse parses an HTTP response from a TransferIssueWithResponse call
+func ParseTransferIssueResponse(rsp *http.Response) (*TransferIssueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TransferIssueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Issue
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListLabelsResponse parses an HTTP response from a ListLabelsWithResponse call
 func ParseListLabelsResponse(rsp *http.Response) (*ListLabelsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -179669,6 +180984,13 @@ func ParseDeleteLabelResponse(rsp *http.Response) (*DeleteLabelResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

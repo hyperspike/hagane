@@ -1,0 +1,45 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgLabels
+  summary: List the org's labels
+  description: By name. Each shows in every repository of the org, unless the repository has its own label of that name.
+  tags: [labels]
+  x-permission: org.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CursorParam'
+    - $ref: '../openapi.yaml#/components/parameters/LimitParam'
+  responses:
+    '200':
+      description: A page of labels.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgLabelPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgLabel
+  summary: Make an org label
+  description: It shows at once in every repository of the org that has no label of its name. 409 when the org has one of that name.
+  tags: [labels]
+  x-permission: org.labels.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: org.label.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateLabel'}
+  responses:
+    '201':
+      description: The label.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgLabel'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

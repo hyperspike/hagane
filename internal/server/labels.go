@@ -20,7 +20,13 @@ import (
 func normColor(c string) string { return "#" + strings.ToLower(strings.TrimPrefix(c, "#")) }
 
 func labelTaken(name string) error {
-	return problem(http.StatusConflict, "label_exists", "The repository already has a label named "+name+".")
+	return problem(http.StatusConflict, "label_exists", "The repository already has a label named "+name+", its own or the org's.")
+}
+
+// orgLabelHere refuses changing the org's label in one repository; it can
+// be archived here, which hides it from this repository's pickers.
+func orgLabelHere(name string) error {
+	return problem(http.StatusConflict, "org_label", name+" is the org's label: change or delete it in the org's settings. It can be archived here.")
 }
 
 func labelEvent(ctx context.Context, typ string, l api.Label, changes map[string]any) {
@@ -90,6 +96,9 @@ func (s *Server) UpdateLabel(ctx context.Context, req api.UpdateLabelRequestObje
 		return nil, internalError(err)
 	}
 	b := req.Body
+	if l.OrgLabelID != nil && (b.Name != nil || b.Color != nil || b.Description != nil || b.Exclusive != nil) {
+		return nil, orgLabelHere(l.Name)
+	}
 	was := labelAPI(l)
 	arg := db.UpdateLabelParams{ID: l.ID, RepoID: sc.rid, Name: l.Name, Color: l.Color, Description: l.Description,
 		Exclusive: l.Exclusive, ArchivedAt: l.ArchivedAt, At: s.now()}
@@ -140,6 +149,9 @@ func (s *Server) DeleteLabel(ctx context.Context, req api.DeleteLabelRequestObje
 	}
 	if err != nil {
 		return nil, internalError(err)
+	}
+	if l.OrgLabelID != nil {
+		return nil, orgLabelHere(l.Name)
 	}
 	if _, err := q(ctx).DeleteLabel(ctx, db.DeleteLabelParams{ID: l.ID, RepoID: sc.rid}); err != nil {
 		return nil, internalError(err)
