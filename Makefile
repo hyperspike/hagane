@@ -121,6 +121,13 @@ graph-db: ## Start the code graph's PostgreSQL (pgvector, pgGraph) in Docker on 
 graph-db-reset: ## Remove the code graph's PostgreSQL.
 	-docker rm -f $(GRAPH_PG)
 
+.PHONY: notices check-notices
+notices: ## Regenerate docs/licences.csv and the third-party notices the binary embeds (after reviewing a licence change).
+	UPDATE=1 scripts/notices.sh
+
+check-notices: ## Fail if what ships has a licence not allowed, or one not recorded in docs/licences.csv (needs npm ci).
+	scripts/notices.sh
+
 .PHONY: test-graph
 test-graph: graph-db ## Run the code graph's tests, integration included, against make graph-db.
 	TEST_DATABASE_URL='$(GRAPH_TEST_DSN)' go test -race -count=1 ./internal/codeboard/... ./cmd/codeboard/... ./cmd/codeboard-shim/...

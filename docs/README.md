@@ -428,12 +428,12 @@ S0 and S1 run in parallel. gitdb's hardware validation must finish before S2 is 
 
 **Licence:** a new forge is a new work. Its licence is our choice, because we copy nothing from Forgejo: no code, CSS, templates or locale files. Forgejo is read for behaviour, and its look is recreated.
 
-gitdb and Codeboard (Apache-2.0) are separate programs either way.
+*Decided 2026-12-27:* Hagane and gitdb's server are proprietary, Hyperspike's; Apache-2.0 is to be reconsidered later. gitdb's `api` module and the absorbed Codeboard code keep Apache-2.0 ([shipping](design/shipping.md)).
 
 ## 8. Decisions
 
 **Settled:**
-- **The forge is named Hagane** (鋼, Japanese for "steel"), 2026-12-20. It joins crucible, anvil and forge-operator in the smithing family, and the name doesn't say "AI" or "agent". A trademark search in software classes 9 and 42 is still to do.
+- **The forge is named Hagane** (鋼, Japanese for "steel"), 2026-12-20. It joins crucible, anvil and forge-operator in the smithing family, and the name doesn't say "AI" or "agent". A knockout search found no software mark (2026-12-27, [shipping](design/shipping.md) §2); a clearance search by counsel is still to do.
 - gitdb gets a public gRPC git API, including server-side operations (§4.1).
 - **Hagane is new code, with Forgejo v17/v19 as the reference.** It is not a fork (§4.2).
 - **Hagane is API-first from an OpenAPI spec**, which generates the controllers, clients, SPA types and MCP tools (§4.3).
@@ -466,14 +466,14 @@ gitdb and Codeboard (Apache-2.0) are separate programs either way.
 - **Pull-based SIEM export is planned** (2026-12-20): audit and git-access events go to Iceberg tables on S3 as Parquet. Encryption is SSE-KMS. Writes into customer buckets use OIDC federation, and a hosted Iceberg REST catalog with vended credentials comes later. This is in addition to push delivery.
 
 **Still open:**
-1. **Forge licence:** a free choice now, since nothing is copied from Forgejo. Options: Apache-2.0 (matches Codeboard), GPLv3+ or AGPL, or source-available.
+1. ~~**Forge licence**~~ *Decided 2026-12-27:* proprietary for now, with enforced, offline licence keys ([shipping](design/shipping.md)).
 2. ~~**Token issuer**~~ *Decided 2026-12-20:* Hagane issues the tokens that gitdb, the registry and Codeboard verify (§4.4). gitdb's side is built (M5.A2).
 3. **Gitea API compat shim:** build one for third-party tools, or only the native API.
 4. **ForgeAgent layout:** forks stay (decided). Still open: keep the separate home repo for jobs, or run jobs in the fork's main-repo PR under the trusted-workflow policy (spike).
 5. **User-content domain** and how it is provisioned (§4.7).
 6. **Product framing:** self-hosted first or SaaS first.
 7. **Event transport:** Postgres outbox (recommended), or NATS.
-8. **gitdb and registry licences.**
+8. ~~**gitdb and registry licences**~~ *Decided 2026-12-27:* gitdb's server proprietary, its `api` module Apache-2.0. The registry is CNCF distribution (Apache-2.0), run unmodified.
 9. **Multi-enterprise users:** can a non-managed user belong to more than one enterprise? Managed (EMU-style) users belong to exactly one.
 10. **Cell topology for SaaS:** regions at launch, plus whether there's a Dedicated (single-tenant) offering.
 11. **Pull-based SIEM timing:** both modes are planned. Still open: which ship in v1. Recommended: the customer-owned bucket first, the hosted REST catalog after. See [research/siem-export.md](research/siem-export.md).

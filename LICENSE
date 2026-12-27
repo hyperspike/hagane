@@ -1,0 +1,21 @@
+Copyright (c) 2026 Hyperspike. All rights reserved.
+
+Hagane, its source code, documentation and the images built from them
+are proprietary to Hyperspike. No licence to use, copy, modify, merge,
+publish, distribute, sublicense or sell them is granted except by a
+written agreement with Hyperspike, and only on that agreement's terms.
+
+Parts of this repository are third-party software under their own
+licences, which continue to apply to those parts:
+
+  internal/codeboard/            Apache License 2.0 (see its LICENSE and NOTICE)
+  internal/actions/LICENSE.gitea MIT, for the code derived from Gitea
+  proto/LICENSE.actions-proto    MIT, for the Actions runner protocol
+  third_party/actionlint/        MIT
+
+The licences and notices of the libraries Hagane is built with are in
+internal/notices/THIRD_PARTY_NOTICES.txt. A running Hagane serves them at
+/licences.txt, and `hagane notices` prints them.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXCEPT AS
+A WRITTEN AGREEMENT WITH HYPERSPIKE PROVIDES.

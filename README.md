@@ -373,6 +373,6 @@ Not yet: body edit history, dependencies, pins and org-wide labels ([roadmap](do
 
 ## Still open
 
-- **Licence:** a free choice, since nothing is copied from Forgejo. No licence file yet.
+- **Licence:** proprietary, Hyperspike (decided 2026-12-27, `LICENSE`); Apache-2.0 to be reconsidered later. Third-party notices are in `THIRD_PARTY_NOTICES.txt` ([shipping](docs/design/shipping.md)).
 - **Token issuer:** Hagane issues the tokens that gitdb, the registry and Codeboard verify (recommended), or they all trust the IdP.
 - **Name clearance:** a trademark search in software classes 9 and 42.

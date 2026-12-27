@@ -1,6 +1,7 @@
 {
   "name": "hagane",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Spec tooling (Redocly, openapi-typescript) and the SPA (Vue 3, vue-router, openapi-fetch; built by Vite). Versions are pinned and were at least a week old when chosen (.npmrc min-release-age).",
   "devDependencies": {

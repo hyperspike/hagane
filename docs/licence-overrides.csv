@@ -1,0 +1,5 @@
+module,licence,why
+github.com/alecthomas/chroma/v2,MIT,"COPYING is the MIT licence; go-licenses reads it as OFL-1.1"
+github.com/rhysd/actionlint,MIT,"vendored under third_party/actionlint, whose LICENSE.txt is MIT"
+github.com/hyperspike/gitdb/api,Apache-2.0,"gitdb's api module, Apache-2.0 since 2026-12-21 (api/LICENSE); a replace to a local path, so no URL"
+github.com/segmentio/asm,MIT-0,"LICENSE is MIT No Attribution (v1.2+)"
