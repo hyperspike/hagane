@@ -8,9 +8,9 @@ Conventions:
 - **Absent and null are the same.** A field with no value is left out of a `.jsonl` record.
 - **Times** are RFC 3339, as Postgres writes them. **Dates** are `YYYY-MM-DD`.
 - **People** are logins. `ghost` is an account since deleted. A field `x_was` next to `x` is who did it on the forge the text was imported from: `{host, id, login, url}`, where `id` is that forge's own id for them.
-- **Ids** (`id`, `comment`, `review`, `in_reply_to`, `review_comment`) are uuids, unique in the export. They exist to link records, and change on a round trip: an export imported and exported again differs only in these, and in `id`, `created_at` and `finished_at` of the manifest.
+- **Ids** (`id`, `comment`, `review`, `in_reply_to`, `review_comment`, a field's `cadence`) are uuids, unique in the export. They exist to link records, and change on a round trip: an export imported and exported again differs only in these, and in `id`, `created_at` and `finished_at` of the manifest.
 - **Files** are under `blobs/sha256/<hex>`, each once, named by the SHA-256 of their bytes.
-- **Not in an export:** secrets' values, tokens, credentials, sessions, notifications and watch settings, search indexes, code graphs, caches, webhook deliveries, drafts (pending reviews and their comments), deleted issues and comments.
+- **Not in an export:** secrets' values, tokens, credentials (a mirror's, and a Slack webhook's URL, which is its secret), sessions, notifications (a release's among them) and watch settings (watching a repo for its releases too), follows, saved replies, search indexes, code graphs, caches, webhook deliveries, drafts (pending reviews and their comments), deleted issues and comments.
 - **Readers** must ignore fields they don't know: version 1 gains fields. A field changed or removed is version 2.
 
 ## `manifest.json`
@@ -87,6 +87,45 @@ By slug.
 | `members` | `{login, role}`, role being `member` or `maintainer` |
 | `repos` | `{repo, role}`: the repos the team is granted, by name |
 
+## `labels.jsonl`
+
+The org's labels, which show in each of its repos: every repo holds a copy (`org_label` in its `labels.jsonl`). By creation.
+
+| Field | |
+|---|---|
+| `name` | |
+| `color` | six hex digits |
+| `description` | |
+| `exclusive` | one only of those with the same prefix, up to the last `/` |
+| `created_at` | |
+| `updated_at` | |
+
+## `cadences.jsonl`
+
+The org's iteration cadences, which a project's iteration field may follow. By creation. The cadence's nth iteration's id is derived from the cadence's: an import gives the cadence a new id, and its iterations theirs, wherever a field, an item's value or a view names them.
+
+| Field | |
+|---|---|
+| `id` | |
+| `title` | its iterations are titled with it and their number |
+| `start_date` | the first iteration's first day |
+| `weeks` | each iteration's length, 1 to 8 |
+| `ahead` | how many iterations are made before they start |
+| `created_at` | |
+| `updated_at` | |
+
+## `autolinks.jsonl`
+
+The org's autolinks, which apply in each of its repos: a prefix and a URL, so `PROJ-123` in text links to the URL with `123` for `<num>`. By prefix.
+
+| Field | |
+|---|---|
+| `key_prefix` | |
+| `url_template` | an http or https URL with `<num>` |
+| `alphanumeric` | whether the reference may have letters, not only digits |
+| `created_by` | |
+| `created_at` | |
+
 ## `avatar`
 
 The org's avatar, as uploaded, when it has one.
@@ -116,14 +155,14 @@ The org's own. Actions variables, by name.
 
 ## `webhooks.jsonl`
 
-The org's own. By creation. Without their secrets, which are set again after an import.
+The org's own. By creation. Without their secrets, which are set again after an import. A Slack webhook has no `url`: Slack's URL is its secret. An import leaves it out.
 
 | Field | |
 |---|---|
-| `url` |  |
+| `url` | absent for a `slack` webhook |
 | `events` | the events it is sent |
 | `active` |  |
-| `format` | `json` or `form` |
+| `format` | `hagane`, `github`, `gitea` or `slack` |
 | `confidential` | whether it is sent confidential issues' events |
 | `has_secret` | whether it had a secret |
 | `created_by` |  |
@@ -181,12 +220,17 @@ The org's own. Self-hosted runners, by registration; their tokens are not export
 | `properties` | custom properties' values, by name |
 | `created_at` | |
 | `fork_of` | `org/name` of the repo it was forked from |
+| `wiki_enabled` | whether its wiki is on |
 | `last_number` | the highest issue or pull request number ever used, deleted ones too: the next is one more |
 | `grants` | people granted the repo directly: `{login, role}` |
 
 ## `repos/<name>/git.bundle`
 
 Every branch and tag, as `git bundle create` writes it (`git clone repos/widgets/git.bundle`). Absent for a repo with none.
+
+## `repos/<name>/wiki.bundle`
+
+The repo's wiki, a git repo of its own (`<name>.wiki`), as `git.bundle` is. Absent for a repo whose wiki was never written.
 
 ## `repos/<name>/labels.jsonl`
 
@@ -199,6 +243,7 @@ By creation.
 | `description` | |
 | `exclusive` | one only of those with the same prefix, up to the last `/` |
 | `archived_at` | |
+| `org_label` | whether it is the repo's copy of the org's label of its name (`labels.jsonl`), which changes as that does. A repo's own label of the same name keeps the org's from showing in it |
 | `created_at` | |
 
 ## `repos/<name>/milestones.jsonl`
@@ -283,6 +328,20 @@ By issue, then order.
 | `created_at` | |
 | `updated_at` | |
 | `edited_at` | when its text last changed |
+
+## `repos/<name>/edits.jsonl`
+
+Each earlier version of an issue's, a pull request's or a comment's text, as it was before an edit. By issue, then comment (the issue's own text first), then time.
+
+| Field | |
+|---|---|
+| `issue` | its issue's or pull request's number |
+| `comment` | the comment's `id`; absent for the issue's own text |
+| `body` | the text as it was; absent when it was deleted since |
+| `edited_by` | who replaced it. Who wrote it is the version before's `edited_by`, or the author |
+| `at` | when it was replaced |
+| `deleted_at` | when its text was deleted (a leaked secret, say) |
+| `deleted_by` | |
 
 ## `repos/<name>/events.jsonl`
 
@@ -394,6 +453,53 @@ By creation.
 | `created_at` | |
 | `updated_at` | |
 | `published_at` | |
+| `downloads` | download counts by day: `{what, archive, day, count}`, `what` being a file's name, or for the source (`archive` true) its format, `zip` or `tar.gz`. Who downloaded isn't kept |
+
+## `repos/<name>/pins.jsonl`
+
+Issues pinned to the top of the repo's list, up to three, in order.
+
+| Field | |
+|---|---|
+| `issue` | its number |
+| `position` | 0 to 2 |
+| `pinned_by` | |
+| `at` | |
+
+## `repos/<name>/forwards.jsonl`
+
+Issues transferred out of the repo: each old number leads to where the issue is now. By number. An import keeps one whose issue is in the export, or, for an export of the same enterprise, another org's that isn't confidential; it counts the rest as left out.
+
+| Field | |
+|---|---|
+| `number` | the issue's number here, before it was transferred |
+| `issue` | where it is now: `<org>/<repo>#<number>` |
+| `at` | when it was transferred |
+
+## `repos/<name>/estimates.jsonl`
+
+Issues' estimates, by issue.
+
+| Field | |
+|---|---|
+| `issue` | its number |
+| `minutes` | |
+| `set_by` | |
+| `at` | |
+
+## `repos/<name>/time_entries.jsonl`
+
+Time spent on issues, in the order it was recorded.
+
+| Field | |
+|---|---|
+| `issue` | its number |
+| `by` | who spent it |
+| `minutes` | negative takes time back |
+| `spent_on` | a date |
+| `note` | |
+| `comment` | the comment's `id` that recorded it (`/spend`) |
+| `created_at` | |
 
 ## `repos/<name>/assets.jsonl`
 
@@ -461,14 +567,14 @@ The repo's own, as the org's are. Actions variables, by name.
 
 ## `repos/<name>/webhooks.jsonl`
 
-The repo's own, as the org's are. By creation. Without their secrets, which are set again after an import.
+The repo's own, as the org's are. By creation. Without their secrets, which are set again after an import. A Slack webhook has no `url`: Slack's URL is its secret. An import leaves it out.
 
 | Field | |
 |---|---|
-| `url` |  |
+| `url` | absent for a `slack` webhook |
 | `events` | the events it is sent |
 | `active` |  |
-| `format` | `json` or `form` |
+| `format` | `hagane`, `github`, `gitea` or `slack` |
 | `confidential` | whether it is sent confidential issues' events |
 | `has_secret` | whether it had a secret |
 | `created_by` |  |
@@ -510,6 +616,35 @@ The repo's own, as the org's are. Self-hosted runners, by registration; their to
 | `registered_by` |  |
 | `created_at` |  |
 | `last_seen_at` |  |
+
+## `repos/<name>/autolinks.jsonl`
+
+The repo's own autolinks, as the org's are (`autolinks.jsonl`).
+
+| Field | |
+|---|---|
+| `key_prefix` | |
+| `url_template` | |
+| `alphanumeric` | |
+| `created_by` | |
+| `created_at` | |
+
+## `repos/<name>/mirrors.jsonl`
+
+Where the repo is fetched from (`pull`, one at most) and pushed to (`push`). By direction, then creation. Without their secret, a password, token or SSH key, which never leaves Hagane: an import brings each mirror in turned off, without one, and counts as left out those that were on or had one.
+
+| Field | |
+|---|---|
+| `direction` | `pull` or `push` |
+| `url` | the remote, without credentials |
+| `username` | |
+| `has_secret` | whether it had a secret |
+| `known_hosts` | for an SSH remote |
+| `every_seconds` | how often it is fetched, or pushed besides after each push |
+| `prune` | whether branches the other side doesn't have are deleted |
+| `enabled` | |
+| `created_by` | |
+| `created_at` | |
 
 ## `repos/<name>/environments.jsonl`
 
@@ -686,7 +821,7 @@ A project of the org's.
 | `repos` | its linked repositories |
 | `collaborators` | `{login, role}` |
 | `teams` | `{team, role}` |
-| `fields` | `{id, name, kind, options, iteration, position}` |
+| `fields` | `{id, name, kind, options, iteration, cadence, position}`; `cadence` is the `id` of the org's cadence (`cadences.jsonl`) an iteration field follows, whose iterations it then has |
 | `workflows` | `{kind, enabled, field, option, options, repo, filter, terms}` |
 
 ## `projects/<number>/items.jsonl`

@@ -481,6 +481,12 @@ var checkedFunctions = map[string]string{
 	"hagane_export_agent_tasks":     "a worker's: the org export, for org.export; issue numbers of the org's own repos",
 	"hagane_export_conversations":   "a worker's: the org export, for org.export; issue numbers of the org's own repos",
 	"hagane_export_project_items":   "a worker's: the org export, for org.export; only issues in the org's own repos",
+	"hagane_export_edits":           "a worker's: the org export, for org.export; edits of the repo's own issues and comments",
+	"hagane_export_pins":            "a worker's: the org export, for org.export; issue numbers of the repo's own pins",
+	"hagane_export_forwards":        "a worker's: the org export, for org.export; where its issues went, named as issues' links are",
+	"hagane_export_estimates":       "a worker's: the org export, for org.export; issue numbers of the repo's own",
+	"hagane_export_time_entries":    "a worker's: the org export, for org.export; issue numbers of the repo's own",
+	"hagane_org_import_pins":        "checks",
 	// The org import (00241): the worker's, writing an export brought in by
 	// an org.export holder into an empty org, confidential issues as they
 	// were marked.

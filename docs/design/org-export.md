@@ -95,6 +95,7 @@ A Hagane export is brought into an **empty org**, one with no repositories, as i
 | **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00233 |
 | **E3** | The importer, gitdb's `ImportBundle`, the round-trip test | 00241, and gitdb's next |
 | **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | 00242 |
+| **E5** | The everyday tables ([everyday](everyday.md) D4–D11) out and back in: org labels, cadences, autolinks, pins, edit history, forwards, time, download counts, mirrors, the wiki | 00290 (renumbered at landing) |
 
 E1 is useful by itself: code and everything said about it, which is most of a customer's way out.
 
@@ -136,3 +137,14 @@ E1 is useful by itself: code and everything said about it, which is most of a cu
 - **The API:** `listHoldExports`, `createHoldExport`, `getHoldExport`, `deleteHoldExport` and `downloadHoldExportPart` under the enterprise's holds. Asking, deleting and downloading need `enterprise.holds.write`; each is audited, the request with its reason. No org lists one, and no org imports one.
 - **The SPA:** under each user or enterprise hold in Enterprise settings › Retention and legal holds: ask for one with a reason (and whose, for an enterprise hold), watch it, download its parts with their hashes, delete it.
 - **Found while building the SPA:** the export lists left out a finished export's parts, so the Export page (E2) offered nothing to download; both lists now carry them.
+
+**E5**, 2026-12-27 (00290, a placeholder renumbered above the everyday block when it lands; no operations):
+
+- **The org's files:** `labels.jsonl` (org labels; a repo's copy of one is its label with `org_label`), `cadences.jsonl`, `autolinks.jsonl`, written before any repo is made on import, so each new repo takes the org's labels; the repo's own copies then take the place of those the trigger made, as they were, and a repo's own label of an org label's name stays its own.
+- **A repo's:** `edits.jsonl` (issues' and comments' edit history, deleted versions without their text), `pins.jsonl`, `forwards.jsonl`, `estimates.jsonl`, `time_entries.jsonl` (in the order recorded, which the import keeps), `autolinks.jsonl`, `mirrors.jsonl` without their secret, and `wiki.bundle` beside `git.bundle`; `repo.json` gains `wiki_enabled`, a release its `downloads` by day.
+- **Cadences:** a cadence gets a new id, and since its iterations' ids derive from it (`md5('cadence:'||id||':'||n)`), each old iteration id is recorded as its new one, as a project's options are, so a following field's iterations, items' values, views and workflows all name the new ones.
+- **The wiki:** made in gitdb as a repo being imported, `<name>.wiki` under the key `wiki-<repo id>`, so ImportBundle takes it; `hagane_gitdb_importing` counts a wiki as its repo's, and it opens when the repo does, in the end.
+- **Forwards** wait for every repo, and are kept where a link would be (`hagane_org_import_target`); the rest are counted in `left_out` as `forwards`.
+- **Left out, with why:** mirrors come in off and without their credential (`mirrors`, those that were on or had one); a Slack webhook's URL is its secret, so it isn't exported (`slack_webhooks`). Saved replies, follows, release notifications and watching for releases are a person's, and aren't in an export.
+- **Found on the way:** the end of an import rewrote attachments' links in bodies, which the edit history trigger (00247) would have kept as edits; it no longer does during the rewrite, and edits' own text is rewritten too.
+- **Left:** D11's autolinks and Slack hooks are covered; D12 isn't committed.

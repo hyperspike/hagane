@@ -418,7 +418,8 @@ func (j *job) orgUnit(ctx context.Context, tx pgx.Tx) error {
 	if err := j.json("org.json", org); err != nil {
 		return err
 	}
-	for _, k := range []struct{ file, fn string }{{"roles.jsonl", "roles"}, {"members.jsonl", "members"}, {"teams.jsonl", "teams"}} {
+	for _, k := range []struct{ file, fn string }{{"roles.jsonl", "roles"}, {"members.jsonl", "members"}, {"teams.jsonl", "teams"},
+		{"labels.jsonl", "org_labels"}, {"cadences.jsonl", "cadences"}} {
 		if err := j.lines(ctx, tx, k.file, k.fn, k.fn, j.oid); err != nil {
 			return err
 		}
@@ -446,7 +447,7 @@ func (j *job) orgUnit(ctx context.Context, tx pgx.Tx) error {
 // settings are what an org and each repo have alike: rid nil is the org's
 // own, written at the top; a repo's are in dir.
 func (j *job) settings(ctx context.Context, tx pgx.Tx, dir string, rid *uuid.UUID) error {
-	for _, k := range []string{"secrets", "variables", "webhooks", "rulesets", "runners"} {
+	for _, k := range []string{"secrets", "variables", "webhooks", "rulesets", "runners", "autolinks"} {
 		if err := j.lines(ctx, tx, dir+k+".jsonl", k, k, j.oid, rid); err != nil {
 			return err
 		}
@@ -455,8 +456,9 @@ func (j *job) settings(ctx context.Context, tx pgx.Tx, dir string, rid *uuid.UUI
 }
 
 // kinds are a repo's records, file by file, each from its reader.
-var kinds = []string{"labels", "milestones", "issues", "comments", "events", "refs", "reactions", "reviews", "review_comments", "releases",
-	"environments", "deploy_keys", "statuses", "checks", "workflows", "trusted", "agent_tasks"}
+var kinds = []string{"labels", "milestones", "issues", "comments", "edits", "events", "refs", "reactions", "reviews", "review_comments", "releases",
+	"pins", "forwards", "estimates", "time_entries", "environments", "deploy_keys", "statuses", "checks", "workflows", "trusted", "agent_tasks",
+	"mirrors"}
 
 func (j *job) repoUnit(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
 	var repo []byte
@@ -477,8 +479,19 @@ func (j *job) repoUnit(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
 	}
 	j.counts["repos"]++
 	if j.w.o.Bundles != nil {
-		if err := j.bundle(ctx, dir+"git.bundle", rid, gid); err != nil {
+		if err := j.bundle(ctx, dir+"git.bundle", rid.String(), gid); err != nil {
 			return err
+		}
+		// The wiki (00253), a repo of its own in gitdb, keyed as the server
+		// keys it.
+		var wiki *int64
+		if err := tx.QueryRow(ctx, `SELECT hagane_export_wiki($1)`, rid).Scan(&wiki); err != nil {
+			return err
+		}
+		if wiki != nil {
+			if err := j.bundle(ctx, dir+"wiki.bundle", WikiKey(rid), *wiki); err != nil {
+				return err
+			}
 		}
 	}
 	for _, k := range kinds {
@@ -510,9 +523,13 @@ func (j *job) repoUnit(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
 	return nil
 }
 
-// bundle spools the repo's bundle, for its size and hash, and adds it.
-func (j *job) bundle(ctx context.Context, path string, rid uuid.UUID, gid int64) error {
-	rc, err := j.w.o.Bundles.Bundle(ctx, rid.String(), gid)
+// WikiKey is the server's key for a repo's wiki: "wiki-" and the repo's id.
+func WikiKey(rid uuid.UUID) string { return "wiki-" + rid.String() }
+
+// bundle spools a repo's bundle, for its size and hash, and adds it. repo
+// is the server's key for it.
+func (j *job) bundle(ctx context.Context, path, repo string, gid int64) error {
+	rc, err := j.w.o.Bundles.Bundle(ctx, repo, gid)
 	if err != nil {
 		return fmt.Errorf("export: %s: %w", path, err)
 	}

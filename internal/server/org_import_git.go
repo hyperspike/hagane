@@ -36,16 +36,35 @@ type exportRepos struct {
 }
 
 func (r exportRepos) Make(ctx context.Context, id uuid.UUID, org, name string, gid int64) (int64, error) {
+	return r.make(ctx, id.String(), org, GitdbName(name), gid)
+}
+
+// MakeWiki makes the wiki as an import, keyed and named as makeWiki does,
+// so that ImportBundle takes it; it opens with its repo.
+func (r exportRepos) MakeWiki(ctx context.Context, id uuid.UUID, org, name string, gid int64) (int64, error) {
+	return r.make(ctx, orgexport.WikiKey(id), org, wikiName(GitdbName(name)), gid)
+}
+
+func (r exportRepos) make(ctx context.Context, key, org, name string, gid int64) (int64, error) {
 	if gid == 0 {
 		var err error
-		if gid, err = r.g.ImportCreate(ctx, id.String(), org); err != nil {
+		if gid, err = r.g.ImportCreate(ctx, key, org); err != nil {
 			return 0, err
 		}
 	}
-	return gid, r.g.ImportName(ctx, gid, GitdbName(name))
+	return gid, r.g.ImportName(ctx, gid, name)
 }
 
 func (r exportRepos) Load(ctx context.Context, id uuid.UUID, gid int64, bundle io.Reader, branch string) (int64, error) {
+	return r.load(ctx, id.String(), gid, bundle, branch)
+}
+
+func (r exportRepos) LoadWiki(ctx context.Context, id uuid.UUID, gid int64, bundle io.Reader) error {
+	_, err := r.load(ctx, orgexport.WikiKey(id), gid, bundle, wikiBranch)
+	return err
+}
+
+func (r exportRepos) load(ctx context.Context, id string, gid int64, bundle io.Reader, branch string) (int64, error) {
 	if _, err := r.b.ImportBundle(ctx, gid, bundle); err != nil {
 		return 0, err
 	}
@@ -66,7 +85,7 @@ func (r exportRepos) Load(ctx context.Context, id uuid.UUID, gid int64, bundle i
 		case <-time.After(importScanWait):
 		}
 	}
-	key := RepoKey{ID: id.String(), GitdbID: gid}
+	key := RepoKey{ID: id, GitdbID: gid}
 	if _, ok, err := r.s.git.Branch(ctx, key, branch); err != nil {
 		return 0, err
 	} else if ok {

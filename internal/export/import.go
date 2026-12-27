@@ -44,6 +44,10 @@ type Repos interface {
 	// Load applies a bundle's refs to it, waits for the secret scan, and
 	// puts HEAD at branch, if it's there. It gives the generation.
 	Load(ctx context.Context, id uuid.UUID, gitdbID int64, bundle io.Reader, branch string) (int64, error)
+	// MakeWiki and LoadWiki are Make and Load for the repo's wiki (00253),
+	// <name>.wiki beside it, closed while the repo is.
+	MakeWiki(ctx context.Context, id uuid.UUID, gitdbOrg, name string, gitdbID int64) (int64, error)
+	LoadWiki(ctx context.Context, id uuid.UUID, gitdbID int64, bundle io.Reader) error
 }
 
 // ImportOptions are the Importer's.
@@ -537,6 +541,13 @@ func (j *imp) orgUnit(ctx context.Context, tx pgx.Tx) error {
 	if err := j.call(ctx, tx, "teams.jsonl", "teams", nil); err != nil {
 		return err
 	}
+	// Before any repo, which takes the org's labels as it's made.
+	if err := j.put(ctx, tx, "labels.jsonl", "org_labels", "org_labels"); err != nil {
+		return err
+	}
+	if err := j.put(ctx, tx, "cadences.jsonl", "cadences", "cadences"); err != nil {
+		return err
+	}
 	if err := j.settings(ctx, tx, "", nil); err != nil {
 		return err
 	}
@@ -557,7 +568,7 @@ func (j *imp) orgUnit(ctx context.Context, tx pgx.Tx) error {
 // settings are what the org and each repo have alike: rid nil is the
 // org's own, at the top; a repo's are in dir.
 func (j *imp) settings(ctx context.Context, tx pgx.Tx, dir string, rid *uuid.UUID) error {
-	for _, k := range []string{"variables", "webhooks", "rulesets"} {
+	for _, k := range []string{"variables", "webhooks", "rulesets", "autolinks"} {
 		if err := j.put(ctx, tx, dir+k+".jsonl", k, k, rid); err != nil {
 			return err
 		}
@@ -624,18 +635,53 @@ func (j *imp) git(ctx context.Context, name string) (*repoState, error) {
 			return nil, err
 		}
 	}
+	if err := j.wiki(ctx, dir, &r, gitdbOrg); err != nil {
+		return nil, err
+	}
 	if _, err := j.m.o.Pool.Exec(ctx, `SELECT hagane_org_import_git($1, $2, $3)`, j.id, r.id, gen); err != nil {
 		return nil, err
 	}
 	return &r, nil
 }
 
+// wiki makes the repo's wiki, as gitdb imports a repo, and brings its
+// history, when the export has one.
+func (j *imp) wiki(ctx context.Context, dir string, r *repoState, gitdbOrg string) error {
+	f, err := os.Open(filepath.Join(j.dir, filepath.FromSlash(dir+"wiki.bundle")))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var gid *int64
+	if err := j.m.o.Pool.QueryRow(ctx, `SELECT hagane_org_import_wiki($1, $2)`, j.id, r.id).Scan(&gid); err != nil {
+		return err
+	}
+	var have int64
+	if gid != nil {
+		have = *gid
+	}
+	g, err := j.m.o.Repos.MakeWiki(ctx, r.id, gitdbOrg, r.name, have)
+	if err != nil {
+		return err
+	}
+	if gid == nil {
+		if _, err := j.m.o.Pool.Exec(ctx, `SELECT hagane_org_import_wiki_made($1, $2, $3)`, j.id, r.id, g); err != nil {
+			return err
+		}
+	}
+	return j.m.o.Repos.LoadWiki(ctx, r.id, g, f)
+}
+
 // repoKinds are a repo's record files, in the order they're written: what
 // a record links to comes before it.
-var repoKinds = []string{"labels", "milestones", "issues", "comments", "events", "reviews", "review_comments", "refs", "reactions", "releases"}
+var repoKinds = []string{"labels", "milestones", "issues", "comments", "edits", "events", "reviews", "review_comments", "refs", "reactions",
+	"releases", "pins", "forwards", "estimates", "time_entries"}
 
 // repoSettings are the rest of a repo's files that are brought in.
-var repoSettings = []string{"environments", "statuses", "checks", "workflows", "trusted"}
+var repoSettings = []string{"environments", "statuses", "checks", "workflows", "trusted", "mirrors"}
 
 func (j *imp) repoUnit(ctx context.Context, tx pgx.Tx, r *repoState) error {
 	dir := "repos/" + r.name + "/"
@@ -663,6 +709,9 @@ func (j *imp) repoUnit(ctx context.Context, tx pgx.Tx, r *repoState) error {
 		}
 	}
 	if _, err := tx.Exec(ctx, `SELECT hagane_org_import_grants($1, $2, $3)`, j.id, r.id, r.j); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT hagane_org_import_repo_settings($1, $2, $3)`, j.id, r.id, r.j); err != nil {
 		return err
 	}
 	j.counts["repos"]++

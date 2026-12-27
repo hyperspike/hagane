@@ -243,6 +243,93 @@ func (h exportHarness) seedMore() {
 		fixture.EnterpriseAcme, fixture.OrgAcme, fixture.RepoWidgets, fixture.Now); err != nil {
 		t.Fatal(err)
 	}
+	h.seedEveryday()
+}
+
+// seedEveryday gives the org what E5 exports, the everyday tables (D4–D11):
+// org labels with a repo's own of one's name, a cadence a project's field
+// follows, autolinks, an issue pinned with its edits, estimate and time, a
+// comment's edit, transfers' forwards to acme/site and to another org's
+// issue, download counts, mirrors with a secret, a Slack webhook, and a
+// wiki; site's wiki is off.
+func (h exportHarness) seedEveryday() {
+	t := h.t
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	is, err := bob.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Pinned", Body: ptr("read me first")})
+	want(t, "issue", is, err, 201)
+	c, err := bob.CreateIssueCommentWithResponse(ctx, "acme", "widgets", is.JSON201.Number, client.IssueCommentBody{Body: "spent some time"})
+	want(t, "comment", c, err, 201)
+	site, err := bob.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Moved here"})
+	want(t, "site issue", site, err, 201)
+	h.betaIssue()
+	wk, err := alice.SaveWikiPageWithResponse(ctx, "acme", "widgets", &client.SaveWikiPageParams{Name: "Home"}, client.SaveWikiPage{Body: "# Widgets"})
+	want(t, "wiki page", wk, err, 200)
+	for _, q := range []string{
+		`INSERT INTO labels (repo_id, name, color, description, exclusive, created_at, updated_at) VALUES ($3, 'bug', '#d73a4a', 'widgets'' own', false, $4, $4)`,
+		`INSERT INTO org_labels (org_id, name, color, description, created_at, updated_at)
+		VALUES ($2, 'bug', '#ee0701', 'the org''s', $4, $4), ($2, 'triage', '#fbca04', 'to look at', $4 + interval '1 second', $4 + interval '1 minute')`,
+		`INSERT INTO issue_labels (issue_id, label_id) SELECT i.id, l.id FROM issues i, labels l
+		WHERE i.repo_id = $3 AND i.number = $7 AND l.repo_id = $3 AND l.name = 'triage'`,
+		`INSERT INTO org_cadences (org_id, title, start_date, weeks, ahead, created_at, updated_at) VALUES ($2, 'Sprint', '2026-12-07', 2, 2, $4, $4)`,
+		`INSERT INTO project_fields (project_id, name, kind, iteration, position, created_at, updated_at, cadence_id)
+		SELECT p.id, 'Cadence', 'iteration', hagane_cadence_config(c, current_date), 3, $4, $4, c.id
+		FROM projects p, org_cadences c WHERE p.org_id = $2 AND p.number = 1 AND c.org_id = $2 AND c.title = 'Sprint'`,
+		`WITH p AS (SELECT id FROM projects WHERE org_id = $2 AND number = 1),
+		it AS (INSERT INTO project_items (project_id, draft_title, rank, created_at, updated_at) SELECT id, 'Cadence work', 4096, $4, $4 FROM p RETURNING id, project_id)
+		INSERT INTO project_item_values (item_id, field_id, project_id, iteration_id, updated_at)
+		SELECT it.id, f.id, it.project_id, hagane_cadence_iteration_id(f.cadence_id, 2), $4 FROM it JOIN project_fields f ON f.project_id = it.project_id AND f.name = 'Cadence'`,
+		`INSERT INTO autolinks (org_id, key_prefix, url_template, alphanumeric, created_by, created_at)
+		VALUES ($2, 'PROJ-', 'https://jira.example.com/browse/PROJ-<num>', true, $5, $4)`,
+		`INSERT INTO autolinks (repo_id, key_prefix, url_template, alphanumeric, created_by, created_at)
+		VALUES ($3, 'TICKET-', 'https://tracker.example.com/t/<num>', false, $5, $4)`,
+		`INSERT INTO issue_edits (repo_id, issue_id, body, edited_by, at) SELECT $3, id, 'the first draft', $6, $4 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO issue_edits (repo_id, issue_id, body, edited_by, at, deleted_at, deleted_by)
+		SELECT $3, id, NULL, $6, $4 + interval '1 minute', $4 + interval '2 minutes', $5 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO issue_edits (repo_id, issue_id, comment_id, body, edited_by, at)
+		SELECT $3, id, $8, 'spent sum time', $6, $4 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO issue_pins (issue_id, repo_id, position, pinned_by, at) SELECT id, $3, 0, $5, $4 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO issue_forwards (repo_id, number, issue_id, at) SELECT $3, 900, id, $4 FROM issues WHERE repo_id = $9 AND number = $10`,
+		`INSERT INTO issue_forwards (repo_id, number, issue_id, at) SELECT $3, 901, i.id, $4 FROM issues i JOIN repos r ON r.id = i.repo_id
+		JOIN orgs o ON o.id = r.org_id WHERE o.login = 'beta' AND r.name = 'tracker' AND i.number = 1`,
+		`INSERT INTO issue_estimates (issue_id, repo_id, minutes, set_by, at) SELECT id, $3, 120, $5, $4 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO issue_time_entries (issue_id, repo_id, principal_id, minutes, spent_on, note, comment_id, created_at)
+		SELECT id, $3, $6, 90, '2026-12-20', 'first pass', $8, $4 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO issue_time_entries (issue_id, repo_id, principal_id, minutes, spent_on, created_at)
+		SELECT id, $3, $5, -30, '2026-12-21', $4 FROM issues WHERE repo_id = $3 AND number = $7`,
+		`INSERT INTO release_downloads (release_id, what, archive, day, count)
+		SELECT id, w, a, '2026-12-20', n FROM releases, (VALUES ('widgets.tgz', false, 3), ('tar.gz', true, 1)) v(w, a, n) WHERE repo_id = $3 AND tag = 'v1.0'`,
+		`INSERT INTO repo_mirrors (repo_id, direction, url, username, secret, known_hosts, every, prune, enabled, created_by, created_at, next_at)
+		VALUES ($3, 'push', 'https://mirror.example.com/widgets.git', 'bot', 'hunter2-mirror-sealed', '{}', '1 hour', false, true, $5, $4, $4),
+			($3, 'pull', 'ssh://git@upstream.example.com/widgets.git', '', '', '{"upstream.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMirror"}',
+			'8 hours', true, false, $5, $4, $4)`,
+		`INSERT INTO webhooks (enterprise_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
+		VALUES ($1, $3, 'https://hooks.slack.com/services/T0/B0/hunter2-slack', 'hgs1:', '{push}', true, 'slack', $5, $4, $4)`,
+		`UPDATE repos SET wiki_enabled = false WHERE id = $9`,
+	} {
+		params := `params AS (SELECT $1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::uuid, $6::uuid, $7::bigint, $8::uuid, $9::uuid, $10::bigint)`
+		if rest, ok := strings.CutPrefix(q, "WITH "); ok {
+			q = "WITH " + params + ", " + rest
+		} else {
+			q = "WITH " + params + " " + q
+		}
+		if _, err := h.srv.DB.Super.Exec(ctx, q, fixture.EnterpriseAcme, fixture.OrgAcme, fixture.RepoWidgets, fixture.Now, fixture.Alice, fixture.Bob,
+			is.JSON201.Number, c.JSON201.Id, fixture.RepoSite, site.JSON201.Number); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+}
+
+// betaIssue makes another org of acme's enterprise, beta, with an issue in
+// its repo tracker: #1, which an issue of acme's was transferred to.
+func (h exportHarness) betaIssue() {
+	t := h.t
+	alice := h.as(fixture.TokenAlice)
+	o, err := alice.CreateOrganizationWithResponse(ctx, "acme", client.CreateOrganization{Login: "beta"})
+	want(t, "beta", o, err, 201)
+	r, err := alice.CreateOrgRepositoryWithResponse(ctx, "beta", nil, client.CreateRepository{Name: "tracker"})
+	want(t, "beta/tracker", r, err, 201)
+	i, err := alice.CreateIssueWithResponse(ctx, "beta", "tracker", client.CreateIssue{Title: "Landed here"})
+	want(t, "beta's issue", i, err, 201)
 }
 
 func TestOrgExport(t *testing.T) {
@@ -337,7 +424,7 @@ func TestOrgExport(t *testing.T) {
 	if p, _ := pull["pull"].(map[string]any); p == nil || p["head_ref"] != "feature/x" || p["base_ref"] != "main" {
 		t.Errorf("the pull request: %v", pull)
 	}
-	if c := u.lines(t, "repos/widgets/comments.jsonl"); len(c) != 1 || c[0]["issue"] != float64(secret) || c[0]["author"] != "bob" {
+	if c := u.lines(t, "repos/widgets/comments.jsonl"); len(c) != 2 || c[0]["issue"] != float64(secret) || c[0]["author"] != "bob" {
 		t.Errorf("comments: %v", c)
 	}
 	if rv := u.lines(t, "repos/widgets/reviews.jsonl"); len(rv) != 1 || rv[0]["state"] != "approved" || rv[0]["author"] != "alice" {
@@ -398,6 +485,76 @@ func TestOrgExport(t *testing.T) {
 	}
 	if _, ok := u["repos/widgets/runs.jsonl"]; ok {
 		t.Errorf("runs exported without being asked for")
+	}
+
+	// E5: the everyday tables.
+	if l := u.lines(t, "labels.jsonl"); len(l) != 2 || l[0]["name"] != "bug" || l[1]["name"] != "triage" {
+		t.Errorf("org labels: %v", l)
+	}
+	own := map[string]any{}
+	for _, l := range u.lines(t, "repos/widgets/labels.jsonl") {
+		own[l["name"].(string)] = l["org_label"]
+	}
+	if own["bug"] != false || own["triage"] != true {
+		t.Errorf("widgets' labels: %v", own)
+	}
+	if l := u.lines(t, "repos/site/labels.jsonl"); len(l) != 2 || l[0]["org_label"] != true {
+		t.Errorf("site's labels: %v", l)
+	}
+	if c := u.lines(t, "cadences.jsonl"); len(c) != 1 || c[0]["title"] != "Sprint" || c[0]["weeks"] != float64(2) {
+		t.Errorf("cadences: %v", c)
+	}
+	if !strings.Contains(string(u["projects/1/project.json"]), `"cadence"`) {
+		t.Errorf("no field follows a cadence: %s", u["projects/1/project.json"])
+	}
+	if a := u.lines(t, "autolinks.jsonl"); len(a) != 1 || a[0]["key_prefix"] != "PROJ-" {
+		t.Errorf("org autolinks: %v", a)
+	}
+	if a := u.lines(t, "repos/widgets/autolinks.jsonl"); len(a) != 1 || a[0]["alphanumeric"] != false {
+		t.Errorf("widgets' autolinks: %v", a)
+	}
+	if e := u.lines(t, "repos/widgets/edits.jsonl"); len(e) != 3 || e[0]["body"] != "the first draft" || e[1]["deleted_by"] != "alice" ||
+		e[1]["body"] != nil || e[2]["comment"] == nil {
+		t.Errorf("edits: %v", e)
+	}
+	if p := u.lines(t, "repos/widgets/pins.jsonl"); len(p) != 1 || p[0]["position"] != float64(0) || p[0]["pinned_by"] != "alice" {
+		t.Errorf("pins: %v", p)
+	}
+	if f := u.lines(t, "repos/widgets/forwards.jsonl"); len(f) != 2 || !strings.HasPrefix(f[0]["issue"].(string), "acme/site#") ||
+		f[1]["issue"] != "beta/tracker#1" {
+		t.Errorf("forwards: %v", f)
+	}
+	if e := u.lines(t, "repos/widgets/estimates.jsonl"); len(e) != 1 || e[0]["minutes"] != float64(120) {
+		t.Errorf("estimates: %v", e)
+	}
+	if e := u.lines(t, "repos/widgets/time_entries.jsonl"); len(e) != 2 || e[0]["minutes"] != float64(90) || e[0]["comment"] == nil ||
+		e[1]["minutes"] != float64(-30) || e[1]["by"] != "alice" {
+		t.Errorf("time entries: %v", e)
+	}
+	if rl := u.lines(t, "repos/widgets/releases.jsonl"); len(rl) != 1 || fmt.Sprint(rl[0]["downloads"]) !=
+		"[map[archive:false count:3 day:2026-12-20 what:widgets.tgz] map[archive:true count:1 day:2026-12-20 what:tar.gz]]" {
+		t.Errorf("download counts: %v", rl)
+	}
+	if m := u.lines(t, "repos/widgets/mirrors.jsonl"); len(m) != 2 || m[0]["direction"] != "pull" || m[1]["has_secret"] != true ||
+		m[1]["every_seconds"] != float64(3600) || m[1]["secret"] != nil {
+		t.Errorf("mirrors: %v", m)
+	}
+	for _, w := range u.lines(t, "repos/widgets/webhooks.jsonl") {
+		if w["format"] == "slack" && w["url"] != nil {
+			t.Errorf("a Slack webhook's URL, its secret, was exported: %v", w)
+		}
+	}
+	var wsite, wwidgets map[string]any
+	u.json(t, "repos/site/repo.json", &wsite)
+	u.json(t, "repos/widgets/repo.json", &wwidgets)
+	if wsite["wiki_enabled"] != false || wwidgets["wiki_enabled"] != true {
+		t.Errorf("wiki_enabled: site %v, widgets %v", wsite["wiki_enabled"], wwidgets["wiki_enabled"])
+	}
+	if b := string(u["repos/widgets/wiki.bundle"]); !strings.HasPrefix(b, "# v2 git bundle") || !strings.Contains(b, "refs/heads/main") {
+		t.Errorf("wiki bundle: %q", b)
+	}
+	if _, ok := u["repos/site/wiki.bundle"]; ok {
+		t.Errorf("site has no wiki, and a wiki bundle")
 	}
 	if rs := u.lines(t, "audit/records.jsonl"); len(rs) == 0 {
 		t.Errorf("no audit records")
@@ -524,7 +681,7 @@ func TestOrgExportParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := fixture.Now
-	git := &flaky{Bundles: h.srv.Git, n: 3}
+	git := &flaky{Bundles: h.srv.Git, n: 4} // widgets' two (its wiki's), site's, then handbook's
 	eh.w = export.New(export.Options{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Bundles: git, PartSize: 1, TempDir: t.TempDir(),
 		Now: func() time.Time { return now }})
 	r, err := alice.CreateOrgExportWithResponse(ctx, "acme", client.CreateOrgExport{Include: &[]client.ExportInclude{client.ExportIncludeRuns, client.ExportIncludeArtifacts, client.ExportIncludePackages}})
@@ -732,7 +889,10 @@ func TestOrgExportRoundTrip(t *testing.T) {
 	if compared < 50 || len(first.u["repos/widgets/issues.jsonl"]) == 0 || len(first.u["repos/widgets/git.bundle"]) == 0 {
 		t.Errorf("compared %d files", compared)
 	}
-	for _, p := range []string{"variables.jsonl", "rulesets.jsonl", "avatar", "projects/1/items.jsonl", "projects/1/views.jsonl",
+	for _, p := range []string{"labels.jsonl", "cadences.jsonl", "autolinks.jsonl", "repos/widgets/autolinks.jsonl", "repos/widgets/edits.jsonl",
+		"repos/widgets/pins.jsonl", "repos/widgets/forwards.jsonl", "repos/widgets/estimates.jsonl", "repos/widgets/time_entries.jsonl",
+		"repos/widgets/mirrors.jsonl", "repos/widgets/wiki.bundle",
+		"variables.jsonl", "rulesets.jsonl", "avatar", "projects/1/items.jsonl", "projects/1/views.jsonl",
 		"chat/attachments.jsonl", "security/findings.jsonl", "repos/widgets/variables.jsonl", "repos/widgets/environments.jsonl",
 		"repos/widgets/statuses.jsonl", "repos/widgets/checks.jsonl", "repos/widgets/workflows.jsonl", "repos/widgets/trusted.jsonl"} {
 		if len(bytes.TrimSpace(first.u[p])) == 0 {
@@ -741,6 +901,23 @@ func TestOrgExportRoundTrip(t *testing.T) {
 	}
 	if n := len(first.u.lines(t, "chat/conversations.jsonl")); n < 2 {
 		t.Errorf("%d conversations", n)
+	}
+
+	// Mirrors came turned off and without their credentials; a Slack
+	// webhook, whose URL is its secret, didn't come.
+	for _, m := range second.u.lines(t, "repos/widgets/mirrors.jsonl") {
+		if m["enabled"] != false || m["has_secret"] != false {
+			t.Errorf("a mirror after a round trip: %v", m)
+		}
+	}
+	if strings.Contains(string(second.u["repos/widgets/webhooks.jsonl"]), "slack") {
+		t.Errorf("a Slack webhook came back: %s", second.u["repos/widgets/webhooks.jsonl"])
+	}
+	// The wiki is a closed import's until its repo opens, then its own.
+	var wikiOpen bool
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT r.wiki_gitdb_id IS NOT NULL AND NOT r.importing AND NOT hagane_gitdb_importing(r.wiki_gitdb_id)
+		FROM repos r JOIN orgs o ON o.id = r.org_id WHERE o.login = 'acme-copy' AND r.name = 'widgets'`).Scan(&wikiOpen); err != nil || !wikiOpen {
+		t.Errorf("the wiki after a round trip: open %v (%v)", wikiOpen, err)
 	}
 
 	// A webhook's secret didn't come, so it came inactive.
@@ -756,7 +933,8 @@ func TestOrgExportRoundTrip(t *testing.T) {
 			t.Errorf("left out without a reason: %+v", l)
 		}
 	}
-	for k, n := range map[string]int64{"secrets": 2, "runners": 1, "webhooks": 2, "deploy_keys": 1, "schedules": 1, "freezes": 1} {
+	for k, n := range map[string]int64{"secrets": 2, "runners": 1, "webhooks": 2, "deploy_keys": 1, "schedules": 1, "freezes": 1,
+		"mirrors": 1, "slack_webhooks": 1} {
 		if left[k] != n {
 			t.Errorf("left out %d %s, want %d (%v)", left[k], k, n, g.JSON200.LeftOut)
 		}
@@ -903,11 +1081,11 @@ func roundTripSeed(t *testing.T, h exportHarness, issue int64) {
 
 // unsaid is an export's file without what doesn't come back, by design:
 // an environment's secrets are named, and a workflow's schedules read from
-// its file, only where they are set. Its records are written again, both
-// exports' alike.
+// its file, only where they are set; a mirror comes back off, without its
+// credential. Its records are written again, both exports' alike.
 func unsaid(t *testing.T, p string, b []byte) []byte {
 	t.Helper()
-	if !strings.HasSuffix(p, "/environments.jsonl") && !strings.HasSuffix(p, "/workflows.jsonl") {
+	if !strings.HasSuffix(p, "/environments.jsonl") && !strings.HasSuffix(p, "/workflows.jsonl") && !strings.HasSuffix(p, "/mirrors.jsonl") {
 		return b
 	}
 	var out bytes.Buffer
@@ -919,6 +1097,10 @@ func unsaid(t *testing.T, p string, b []byte) []byte {
 			t.Fatalf("%s: %v", p, err)
 		}
 		delete(m, "secrets")
+		if strings.HasSuffix(p, "/mirrors.jsonl") {
+			delete(m, "enabled")
+			delete(m, "has_secret")
+		}
 		if _, ok := m["schedules"]; ok {
 			delete(m, "schedules")
 			if _, off := m["disabled_at"]; !off {
@@ -955,17 +1137,20 @@ func (h exportHarness) exported(c *client.ClientWithResponses, org string) expor
 //   - runners, which register again with a token of the new Hagane's;
 //   - webhooks, each of which has a secret, so each comes back inactive;
 //   - deploy keys, registered with gitdb, and a key opens one repo;
+//   - repos' webhooks, among them a Slack one, whose URL is its secret, so
+//     it isn't exported, and doesn't come back;
 //   - agent tasks, which ran where they were asked for, and aren't run again;
 //   - freezes, decided here, not brought in;
 //   - the audit log and its chain, kept as evidence and not the new org's
 //     own log (TestOrgExportRoundTrip checks the evidence);
 //   - the opt-ins, runs with their logs, artifacts and packages.
 //
-// An environment's secrets and a workflow's schedules are left out of the
-// files that do come back (unsaid).
+// An environment's secrets, a workflow's schedules, and whether a mirror
+// is on and has a secret are left out of the files that do come back
+// (unsaid): a mirror comes back off, without its credential.
 func roundTrips(p string) bool {
 	switch p {
-	case "roles.jsonl", "members.jsonl", "teams.jsonl", "variables.jsonl", "rulesets.jsonl", "avatar",
+	case "roles.jsonl", "members.jsonl", "teams.jsonl", "variables.jsonl", "rulesets.jsonl", "avatar", "labels.jsonl", "cadences.jsonl", "autolinks.jsonl",
 		"chat/conversations.jsonl", "chat/attachments.jsonl", "security/findings.jsonl":
 		return true
 	}
@@ -980,7 +1165,8 @@ func roundTrips(p string) bool {
 	switch f {
 	case "repo.json", "git.bundle", "labels.jsonl", "milestones.jsonl", "issues.jsonl", "comments.jsonl", "events.jsonl", "refs.jsonl",
 		"reactions.jsonl", "reviews.jsonl", "review_comments.jsonl", "releases.jsonl", "assets.jsonl", "attachments.jsonl", "lfs.jsonl",
-		"variables.jsonl", "rulesets.jsonl", "environments.jsonl", "statuses.jsonl", "checks.jsonl", "workflows.jsonl", "trusted.jsonl":
+		"variables.jsonl", "rulesets.jsonl", "environments.jsonl", "statuses.jsonl", "checks.jsonl", "workflows.jsonl", "trusted.jsonl",
+		"wiki.bundle", "autolinks.jsonl", "edits.jsonl", "pins.jsonl", "forwards.jsonl", "estimates.jsonl", "time_entries.jsonl", "mirrors.jsonl":
 		return true
 	}
 	return false
@@ -1118,6 +1304,15 @@ func TestOrgExportImportUpload(t *testing.T) {
 	want(t, "import", g, err, 200)
 	if v := g.JSON200; v.State != client.ExportImportFinished || v.People["same"] != 0 || v.People["unmapped"] == 0 {
 		t.Fatalf("import: %+v", v)
+	}
+	// A transfer's forward to beta's issue: beta is no org this import
+	// reaches, as it matches no one by login.
+	left := map[string]int64{}
+	for _, l := range g.JSON200.LeftOut {
+		left[l.Kind] = l.Count
+	}
+	if left["forwards"] != 1 {
+		t.Errorf("left out: %v", g.JSON200.LeftOut)
 	}
 	// Issues' authors are import identities, not the accounts of the same logins.
 	var named, accounts int
