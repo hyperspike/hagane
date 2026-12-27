@@ -20,7 +20,7 @@ import { parsePointer } from "@/lib/lfs";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
 import { linesOf } from "@/lib/text";
-import { isMarkdown } from "@/lib/markdown";
+import { isMarkdown, isNotebook } from "@/lib/markdown";
 import RenderedFile from "@/components/RenderedFile.vue";
 import CsvTable from "@/components/CsvTable.vue";
 import { separatorOf } from "@/lib/csv";
@@ -38,7 +38,9 @@ const lines = computed(() => (blob.data && !blob.data.file.binary && blob.data.f
 // Markdown shows rendered, and CSV and TSV as a table, unless
 // ?display=source asks for the text.
 const separator = computed(() => separatorOf(path.value));
-const renderable = computed(() => !!showable.value && (isMarkdown(path.value) || !!separator.value) && !blob.data!.file.truncated);
+const renderable = computed(
+  () => !!showable.value && (isNotebook(path.value) || ((isMarkdown(path.value) || !!separator.value) && !blob.data!.file.truncated)),
+);
 const preview = computed(() => renderable.value && route.query.display !== "source");
 // Symbols, from the branch's code graph: offered when the ref is a branch
 // that has one. Whether the panel is open is remembered across files.

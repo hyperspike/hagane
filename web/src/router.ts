@@ -146,6 +146,7 @@ export const router = createRouter({
         { path: "releases/tag/:tag", name: "release", component: () => import("@/pages/ReleasePage.vue") },
         { path: "releases/edit/:tag", name: "edit-release", component: () => import("@/pages/EditReleasePage.vue") },
         { path: "activity", name: "repo-activity", component: () => import("@/pages/RepoActivityPage.vue") },
+        { path: "graphs/contributors", name: "repo-contributors", component: () => import("@/pages/ContributorsPage.vue") },
         { path: "graph", name: "graph", component: () => import("@/pages/RepoGraphPage.vue") },
         { path: "graph/nodes/:key", name: "graph-node", component: () => import("@/pages/GraphNodePage.vue") },
         { path: "graph/search", name: "graph-search", component: () => import("@/pages/GraphSearchPage.vue") },

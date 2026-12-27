@@ -585,6 +585,35 @@ func (q *Queries) OrgLabels(ctx context.Context, arg OrgLabelsParams) ([]OrgLabe
 	return items, nil
 }
 
+const peopleByEmail = `-- name: PeopleByEmail :many
+SELECT x.email::text AS email, x.principal_id::uuid AS principal_id FROM hagane_people_by_email($1::text[]) x
+`
+
+type PeopleByEmailRow struct {
+	Email       string
+	PrincipalID uuid.UUID
+}
+
+func (q *Queries) PeopleByEmail(ctx context.Context, addresses []string) ([]PeopleByEmailRow, error) {
+	rows, err := q.db.Query(ctx, peopleByEmail, addresses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleByEmailRow{}
+	for rows.Next() {
+		var i PeopleByEmailRow
+		if err := rows.Scan(&i.Email, &i.PrincipalID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pinnedIssueIDs = `-- name: PinnedIssueIDs :many
 SELECT issue_id FROM issue_pins WHERE repo_id = $1 ORDER BY position
 `

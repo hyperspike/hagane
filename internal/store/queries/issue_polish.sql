@@ -122,3 +122,6 @@ SELECT hagane_count_download(sqlc.arg(repo_id)::uuid, sqlc.arg(tag)::text, sqlc.
 -- Each release's downloads, all time: its files' by name, its source's by format.
 SELECT release_id, archive, what, sum(count)::bigint AS count FROM release_downloads
 WHERE release_id = ANY(sqlc.arg(ids)::uuid[]) GROUP BY release_id, archive, what;
+
+-- name: PeopleByEmail :many
+SELECT x.email::text AS email, x.principal_id::uuid AS principal_id FROM hagane_people_by_email(sqlc.arg(addresses)::text[]) x;

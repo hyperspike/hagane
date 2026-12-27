@@ -48,6 +48,9 @@ type Git interface {
 	CompareFiles(ctx context.Context, repo RepoKey, baseID, headID string, offset, limit int) ([]api.FileDiff, int, Pin, error)
 	Blame(ctx context.Context, repo RepoKey, ref, path string, from, to int) (api.BlameView, Pin, error)
 	ListCommits(ctx context.Context, repo RepoKey, ref, path, pageToken string, limit int) ([]api.GitCommit, string, Pin, error)
+	// CommitsSince is ListCommits from a commit, of those authored after a
+	// time, merges left out: the contributor graphs' walk (D7).
+	CommitsSince(ctx context.Context, repo RepoKey, commit string, after time.Time, pageToken string, limit int) ([]api.GitCommit, string, error)
 	// History is up to n commits reachable from commit, commit included,
 	// newest first by committer date, each with the paths it changed
 	// against its first parent (renames detected). With firstParent it
@@ -668,14 +671,18 @@ func (s *Server) GetRenderedFile(ctx context.Context, req api.GetRenderedFileReq
 	if err := checkPath(p.Path); err != nil {
 		return nil, err
 	}
-	if !markup.IsMarkdown(p.Path) {
-		return nil, problem(http.StatusBadRequest, "not_renderable", "Only Markdown files are rendered.")
+	nb := markup.IsNotebook(p.Path)
+	if !markup.IsMarkdown(p.Path) && !nb {
+		return nil, problem(http.StatusBadRequest, "not_renderable", "Only Markdown files and Jupyter notebooks are rendered.")
 	}
 	// The links in the HTML name the API's mount, so the ETag does too.
 	parts := []string{p.Ref, p.Path, mountFrom(ctx)}
 	fixed := immutable(p.Ref)
 	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "rendered", parts...); err != nil || ok {
 		return api.GetRenderedFile304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
+	}
+	if nb {
+		return s.renderNotebook(ctx, r, p, fixed, parts)
 	}
 	view, pin, err := s.git.BlobView(ctx, r.key(), p.Ref, p.Path)
 	if err != nil {
@@ -797,4 +804,49 @@ func (s *Server) GetLanguages(ctx context.Context, req api.GetLanguagesRequestOb
 	}
 	etag, cache := etagFor(gen, fixed, "languages", p.Ref)
 	return api.GetLanguages200JSONResponse{Body: out, Headers: api.GetLanguages200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
+}
+
+// renderNotebook is getRenderedFile's for a Jupyter notebook
+// (docs/design/everyday.md, D7): up to markup.MaxNotebook, read whole.
+func (s *Server) renderNotebook(ctx context.Context, r *repoRow, p api.GetRenderedFileParams, fixed bool, parts []string) (api.GetRenderedFileResponseObject, error) {
+	ref := p.Ref
+	if ref == "" {
+		ref = r.DefaultBranch
+	}
+	commit, ok, err := s.git.ResolveCommit(ctx, r.key(), ref)
+	if err != nil {
+		return nil, gitError(err)
+	}
+	if !ok {
+		return nil, notFound()
+	}
+	body, size, pin, err := s.git.RawBlob(ctx, r.key(), commit, p.Path)
+	if err != nil {
+		return nil, gitError(err)
+	}
+	if c, ok := body.(io.Closer); ok {
+		defer c.Close()
+	}
+	if size > markup.MaxNotebook {
+		return nil, problem(http.StatusBadRequest, "not_renderable", "The notebook is over 10 MiB, too large to render.")
+	}
+	src, err := io.ReadAll(io.LimitReader(body, markup.MaxNotebook+1))
+	if err != nil {
+		return nil, gitError(err)
+	}
+	dir := path.Dir(p.Path)
+	if dir == "." {
+		dir = ""
+	}
+	html, err := markup.Notebook(src, markup.Base{Owner: r.Owner, Repo: r.Name, Ref: ref, Dir: dir,
+		Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(r.Owner) + "/" + url.PathEscape(r.Name) + "/raw"})
+	if errors.Is(err, markup.ErrNotNotebook) {
+		return nil, problem(http.StatusBadRequest, "not_renderable", "The file isn't a Jupyter notebook in nbformat 4.")
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	etag, cache := etagFor(pin.Generation, fixed, "rendered", parts...)
+	return api.GetRenderedFile200JSONResponse{Body: api.RenderedFile{Path: p.Path, CommitId: commit, Html: html},
+		Headers: api.GetRenderedFile200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }

@@ -7481,6 +7481,51 @@
     }
   },
   {
+    "name": "get_contributor_stats",
+    "title": "Get the repository's contributor graphs",
+    "description": "Get the repository's contributor graphs. Commits of the default branch over the last year, by week, the\nrepository's and each author's. The first read after the branch moves\nwalks its history; later ones are kept.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getContributorStats",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/stats/contributors"
+    }
+  },
+  {
     "name": "get_conversation",
     "title": "See a conversation",
     "description": "See a conversation. Any kind, by id: a thread's is its issue's. How far you have read it\nand what you may do in it. 404 when you can neither read nor manage it.",
@@ -10482,7 +10527,7 @@
   {
     "name": "get_rendered_file",
     "title": "Get a file rendered as HTML",
-    "description": "Get a file rendered as HTML. A Markdown file (a README, or a `.md` file's page) as sanitized HTML:\nGitHub-flavoured Markdown, with raw HTML dropped and only safe tags,\nattributes and URLs kept. Links into the repository point at the\nSPA's pages at the same `ref`; images in it load from getRawBlob.\nHeading ids, and the fragments that link to them, are prefixed with\n`user-content-`. Insert it only through a sanitizer again\n(ui-security.md §2.2). 400 `not_renderable` for other files and for\nfiles over the blob size limit.",
+    "description": "Get a file rendered as HTML. A Markdown file (a README, or a `.md` file's page) as sanitized HTML:\nGitHub-flavoured Markdown, with raw HTML dropped and only safe tags,\nattributes and URLs kept. Links into the repository point at the\nSPA's pages at the same `ref`; images in it load from getRawBlob.\nHeading ids, and the fragments that link to them, are prefixed with\n`user-content-`. Insert it only through a sanitizer again\n(ui-security.md §2.2). 400 `not_renderable` for other files and for\nfiles over the blob size limit.\n\nA Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown\ncells as above, code cells as code, and of their outputs text, errors\nand PNG, JPEG or SVG images (as `\u003cimg\u003e` with a data URL, SVG never\ninline). HTML and JavaScript outputs are shown as their text, and never\nrun.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

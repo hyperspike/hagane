@@ -1019,6 +1019,8 @@ paths:
     $ref: paths/code-languages.yaml
   /repos/{owner}/{repo}/blob:
     $ref: paths/code-blob.yaml
+  /repos/{owner}/{repo}/stats/contributors:
+    $ref: paths/repo-stats-contributors.yaml
   /repos/{owner}/{repo}/rendered:
     $ref: paths/code-rendered.yaml
   /repos/{owner}/{repo}/archive:
@@ -2254,6 +2256,12 @@ components:
       $ref: components/everyday.yaml#/Follow
     FollowPage:
       $ref: components/everyday.yaml#/FollowPage
+    ContributorStats:
+      $ref: components/everyday.yaml#/ContributorStats
+    WeekCount:
+      $ref: components/everyday.yaml#/WeekCount
+    ContributorAuthor:
+      $ref: components/everyday.yaml#/ContributorAuthor
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

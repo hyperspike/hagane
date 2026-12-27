@@ -107,3 +107,40 @@ FollowPage:
   properties:
     items: {type: array, items: {$ref: '#/Follow'}}
     next_cursor: {type: string, nullable: true}
+ContributorStats:
+  type: object
+  description: |
+    The default branch's commits of the last year, merges left out, by the
+    week their author dated them (weeks start on Monday, UTC): the
+    repository's, and each author's. Authors are people when their
+    identity provider vouches for the commit's address, else the name the
+    commit gives. Read from the branch's head, and kept until it moves.
+  required: [commit_id, weeks, authors, truncated]
+  properties:
+    commit_id: {type: string, description: The head the walk started from; empty for an empty repository.}
+    weeks:
+      type: array
+      description: The 53 weeks, oldest first.
+      items: {$ref: '#/WeekCount'}
+    authors:
+      type: array
+      description: Up to 100, most commits first.
+      items: {$ref: '#/ContributorAuthor'}
+    truncated: {type: boolean, description: 'The walk stopped at 20,000 commits: the oldest weeks count fewer than they had.'}
+WeekCount:
+  type: object
+  required: [week, commits]
+  properties:
+    week: {type: string, format: date, description: The week's Monday.}
+    commits: {type: integer, format: int64}
+ContributorAuthor:
+  type: object
+  required: [name, commits, weeks]
+  properties:
+    user: {$ref: 'issues.yaml#/PrincipalRef'}
+    name: {type: string, description: The name on their newest commit.}
+    commits: {type: integer, format: int64}
+    weeks:
+      type: array
+      description: Their commits in each of the 53 weeks, as weeks has them.
+      items: {type: integer, format: int64}

@@ -1838,6 +1838,21 @@ func (g *FakeGit) ListCommits(_ context.Context, key RepoKey, ref, p, token stri
 	return out, "", Pin{Generation: r.gen}, nil
 }
 
+// CommitsSince is ListCommits from a commit, of those authored after.
+func (g *FakeGit) CommitsSince(ctx context.Context, key RepoKey, commit string, after time.Time, token string, limit int) ([]api.GitCommit, string, error) {
+	all, next, _, err := g.ListCommits(ctx, key, commit, "", token, limit)
+	if err != nil {
+		return nil, "", err
+	}
+	out := []api.GitCommit{}
+	for _, c := range all {
+		if c.Author.Date.After(after) {
+			out = append(out, c)
+		}
+	}
+	return out, next, nil
+}
+
 // FixtureWorkflows are the workflow files SeedWorkflows pushes: one with
 // every kind of workflow_dispatch input and two schedules, one on push
 // only, and one that doesn't parse.

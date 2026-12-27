@@ -7722,6 +7722,39 @@ type ContactLink struct {
 	Url string `json:"url"`
 }
 
+// ContributorAuthor defines model for ContributorAuthor.
+type ContributorAuthor struct {
+	Commits int64 `json:"commits"`
+
+	// Name The name on their newest commit.
+	Name string `json:"name"`
+
+	// User Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	User *PrincipalRef `json:"user,omitempty"`
+
+	// Weeks Their commits in each of the 53 weeks, as weeks has them.
+	Weeks []int64 `json:"weeks"`
+}
+
+// ContributorStats The default branch's commits of the last year, merges left out, by the
+// week their author dated them (weeks start on Monday, UTC): the
+// repository's, and each author's. Authors are people when their
+// identity provider vouches for the commit's address, else the name the
+// commit gives. Read from the branch's head, and kept until it moves.
+type ContributorStats struct {
+	// Authors Up to 100, most commits first.
+	Authors []ContributorAuthor `json:"authors"`
+
+	// CommitId The head the walk started from; empty for an empty repository.
+	CommitId string `json:"commit_id"`
+
+	// Truncated The walk stopped at 20,000 commits: the oldest weeks count fewer than they had.
+	Truncated bool `json:"truncated"`
+
+	// Weeks The 53 weeks, oldest first.
+	Weeks []WeekCount `json:"weeks"`
+}
+
 // Conversation A conversation: a thread on an issue or pull request, a channel of an
 // org or a team, a direct conversation between people of an enterprise,
 // or the thread of an agent task without an issue (kind task). An org's owners see the private channels they manage but
@@ -16255,6 +16288,14 @@ type WebhookFormat string
 type WebhookPage struct {
 	Items      []Webhook `json:"items"`
 	NextCursor *string   `json:"next_cursor"`
+}
+
+// WeekCount defines model for WeekCount.
+type WeekCount struct {
+	Commits int64 `json:"commits"`
+
+	// Week The week's Monday.
+	Week openapi_types.Date `json:"week"`
 }
 
 // Workflow A workflow file of the default branch.
@@ -27373,6 +27414,12 @@ type ClientInterface interface {
 	// (ui-security.md §2.2). 400 `not_renderable` for other files and for
 	// files over the blob size limit.
 	//
+	// A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+	// cells as above, code cells as code, and of their outputs text, errors
+	// and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+	// inline). HTML and JavaScript outputs are shown as their text, and never
+	// run.
+	//
 	// Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
 	GetRenderedFile(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -27542,6 +27589,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/stargazers (the `ListStargazers` operationId).
 	ListStargazers(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListStargazersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetContributorStats Get the repository's contributor graphs
+	//
+	// Commits of the default branch over the last year, by week, the
+	// repository's and each author's. The first read after the branch moves
+	// walks its history; later ones are kept.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/stats/contributors (the `GetContributorStats` operationId).
+	GetContributorStats(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCommitStatusWithBody Set a commit's status in a context
 	//
@@ -43917,6 +43973,12 @@ func (c *Client) DeleteReleaseAsset(ctx context.Context, owner OwnerParam, repo 
 // (ui-security.md §2.2). 400 `not_renderable` for other files and for
 // files over the blob size limit.
 //
+// A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+// cells as above, code cells as code, and of their outputs text, errors
+// and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+// inline). HTML and JavaScript outputs are shown as their text, and never
+// run.
+//
 // Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
 func (c *Client) GetRenderedFile(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRenderedFileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRenderedFileRequest(c.Server, owner, repo, params)
@@ -44297,6 +44359,25 @@ func (c *Client) StarRepo(ctx context.Context, owner OwnerParam, repo RepoParam,
 // Corresponds with GET /repos/{owner}/{repo}/stargazers (the `ListStargazers` operationId).
 func (c *Client) ListStargazers(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListStargazersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListStargazersRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetContributorStats Get the repository's contributor graphs
+//
+// Commits of the default branch over the last year, by week, the
+// repository's and each author's. The first read after the branch moves
+// walks its history; later ones are kept.
+//
+// Corresponds with GET /repos/{owner}/{repo}/stats/contributors (the `GetContributorStats` operationId).
+func (c *Client) GetContributorStats(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetContributorStatsRequest(c.Server, owner, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -83602,6 +83683,47 @@ func NewListStargazersRequest(server string, owner OwnerParam, repo RepoParam, p
 	return req, nil
 }
 
+// NewGetContributorStatsRequest constructs an http.Request for the GetContributorStats method
+func NewGetContributorStatsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/stats/contributors"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateCommitStatusRequest calls the generic CreateCommitStatus builder with application/json body
 func NewCreateCommitStatusRequest(server string, owner OwnerParam, repo RepoParam, sha CommitIDParam, body CreateCommitStatusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -96116,6 +96238,12 @@ type ClientWithResponsesInterface interface {
 	// (ui-security.md §2.2). 400 `not_renderable` for other files and for
 	// files over the blob size limit.
 	//
+	// A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+	// cells as above, code cells as code, and of their outputs text, errors
+	// and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+	// inline). HTML and JavaScript outputs are shown as their text, and never
+	// run.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
@@ -96309,6 +96437,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/stargazers (the `ListStargazers` operationId).
 	ListStargazersWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListStargazersParams, reqEditors ...RequestEditorFn) (*ListStargazersResponse, error)
+
+	// GetContributorStatsWithResponse Get the repository's contributor graphs
+	//
+	// Commits of the default branch over the last year, by week, the
+	// repository's and each author's. The first read after the branch moves
+	// walks its history; later ones are kept.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/stats/contributors (the `GetContributorStats` operationId).
+	GetContributorStatsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetContributorStatsResponse, error)
 
 	// CreateCommitStatusWithBodyWithResponse Set a commit's status in a context
 	//
@@ -135496,6 +135635,61 @@ func (r ListStargazersResponse) ContentType() string {
 	return ""
 }
 
+type GetContributorStatsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ContributorStats
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetContributorStatsResponse) GetJSON200() *ContributorStats {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetContributorStatsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetContributorStatsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetContributorStatsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetContributorStatsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetContributorStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetContributorStatsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateCommitStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -153827,6 +154021,12 @@ func (c *ClientWithResponses) DeleteReleaseAssetWithResponse(ctx context.Context
 // (ui-security.md §2.2). 400 `not_renderable` for other files and for
 // files over the blob size limit.
 //
+// A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+// cells as above, code cells as code, and of their outputs text, errors
+// and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+// inline). HTML and JavaScript outputs are shown as their text, and never
+// run.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /repos/{owner}/{repo}/rendered (the `GetRenderedFile` operationId).
@@ -154151,6 +154351,23 @@ func (c *ClientWithResponses) ListStargazersWithResponse(ctx context.Context, ow
 		return nil, err
 	}
 	return ParseListStargazersResponse(rsp)
+}
+
+// GetContributorStatsWithResponse Get the repository's contributor graphs
+//
+// Commits of the default branch over the last year, by week, the
+// repository's and each author's. The first read after the branch moves
+// walks its history; later ones are kept.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/stats/contributors (the `GetContributorStats` operationId).
+func (c *ClientWithResponses) GetContributorStatsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetContributorStatsResponse, error) {
+	rsp, err := c.GetContributorStats(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetContributorStatsResponse(rsp)
 }
 
 // CreateCommitStatusWithBodyWithResponse Set a commit's status in a context
@@ -186097,6 +186314,46 @@ func ParseListStargazersResponse(rsp *http.Response) (*ListStargazersResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetContributorStatsResponse parses an HTTP response from a GetContributorStatsWithResponse call
+func ParseGetContributorStatsResponse(rsp *http.Response) (*GetContributorStatsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetContributorStatsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ContributorStats
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

@@ -829,6 +829,16 @@ func (g *Git) ListCommits(ctx context.Context, k server.RepoKey, ref, path, toke
 	return commits(r.GetCommits()), r.GetNextPageToken(), pin(r.GetHeader()), nil
 }
 
+func (g *Git) CommitsSince(ctx context.Context, k server.RepoKey, commit string, after time.Time, token string, limit int) ([]api.GitCommit, string, error) {
+	r, err := g.c.Commit.ListCommits(as(ctx), &gitv1.ListCommitsRequest{Header: read(k),
+		Filter: &gitv1.CommitFilter{Revision: commit, After: timestamppb.New(after), NoMerges: true},
+		Page:   &gitv1.Page{Size: int32(limit), Token: token}})
+	if err != nil {
+		return nil, "", statusError(err)
+	}
+	return commits(r.GetCommits()), r.GetNextPageToken(), nil
+}
+
 func (g *Git) Branch(ctx context.Context, k server.RepoKey, name string) (string, bool, error) {
 	r, err := g.c.Ref.FindBranch(as(ctx), &gitv1.FindBranchRequest{Header: read(k), Name: heads + name})
 	if status.Code(err) == codes.NotFound {

@@ -12,6 +12,7 @@ const activity = (query: FeedQuery) => call(api.GET("/repos/{owner}/{repo}/activ
 
 <template>
   <div class="container page">
+    <p class="small"><RouterLink :to="{ name: 'repo-contributors', params: { owner: repoRef.owner, repo: repoRef.repo } }">Contributor graphs</RouterLink></p>
     <ActivityFeed
       :source="`repo:${repoRef.owner}/${repoRef.repo}`"
       :load="activity"

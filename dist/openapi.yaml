@@ -19818,6 +19818,34 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/stats/contributors:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getContributorStats
+      summary: Get the repository's contributor graphs
+      description: |
+        Commits of the default branch over the last year, by week, the
+        repository's and each author's. The first read after the branch moves
+        walks its history; later ones are kept.
+      tags:
+        - code
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The graphs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContributorStats'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/rendered:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -19834,6 +19862,12 @@ paths:
         `user-content-`. Insert it only through a sanitizer again
         (ui-security.md §2.2). 400 `not_renderable` for other files and for
         files over the blob size limit.
+
+        A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+        cells as above, code cells as code, and of their outputs text, errors
+        and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+        inline). HTML and JavaScript outputs are shown as their text, and never
+        run.
       tags:
         - code
       x-permission: repo.contents.read
@@ -29083,6 +29117,70 @@ components:
         next_cursor:
           type: string
           nullable: true
+    ContributorStats:
+      type: object
+      description: |
+        The default branch's commits of the last year, merges left out, by the
+        week their author dated them (weeks start on Monday, UTC): the
+        repository's, and each author's. Authors are people when their
+        identity provider vouches for the commit's address, else the name the
+        commit gives. Read from the branch's head, and kept until it moves.
+      required:
+        - commit_id
+        - weeks
+        - authors
+        - truncated
+      properties:
+        commit_id:
+          type: string
+          description: The head the walk started from; empty for an empty repository.
+        weeks:
+          type: array
+          description: The 53 weeks, oldest first.
+          items:
+            $ref: '#/components/schemas/WeekCount'
+        authors:
+          type: array
+          description: Up to 100, most commits first.
+          items:
+            $ref: '#/components/schemas/ContributorAuthor'
+        truncated:
+          type: boolean
+          description: 'The walk stopped at 20,000 commits: the oldest weeks count fewer than they had.'
+    WeekCount:
+      type: object
+      required:
+        - week
+        - commits
+      properties:
+        week:
+          type: string
+          format: date
+          description: The week's Monday.
+        commits:
+          type: integer
+          format: int64
+    ContributorAuthor:
+      type: object
+      required:
+        - name
+        - commits
+        - weeks
+      properties:
+        user:
+          $ref: '#/components/schemas/PrincipalRef'
+        name:
+          type: string
+          description: The name on their newest commit.
+        commits:
+          type: integer
+          format: int64
+        weeks:
+          type: array
+          description: Their commits in each of the 53 weeks, as weeks has them.
+          items:
+            type: integer
+            format: int64
     PinnedIssueList:
       type: object
       required:

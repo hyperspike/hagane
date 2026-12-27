@@ -13,6 +13,12 @@ get:
     `user-content-`. Insert it only through a sanitizer again
     (ui-security.md §2.2). 400 `not_renderable` for other files and for
     files over the blob size limit.
+
+    A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+    cells as above, code cells as code, and of their outputs text, errors
+    and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+    inline). HTML and JavaScript outputs are shown as their text, and never
+    run.
   tags: [code]
   x-permission: repo.contents.read
   x-surface: both

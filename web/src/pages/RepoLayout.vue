@@ -49,7 +49,7 @@ const visibility = { private: "Private", internal: "Internal", limited: "Limited
 const canCode = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
 const graphActive = computed(() => String(route.name).startsWith("graph"));
 const branchesActive = computed(() => ["branches", "compare"].includes(String(route.name)));
-const activityActive = computed(() => route.name === "repo-activity");
+const activityActive = computed(() => route.name === "repo-activity" || route.name === "repo-contributors");
 </script>
 
 <template>

@@ -49,7 +49,7 @@ Chosen here, open to change:
 | D4 | Pinned issues, saved replies, edit history, bulk edit | 00247–00248 |
 | D5 | Org labels, issue transfer | 00249–00250 |
 | D6 | Follows, release notifications, download counts | 00251–00252 |
-| D7 | Notebooks, contributor and commit graphs | – |
+| D7 | Notebooks, contributor and commit graphs | 00252 |
 | D8 | Wiki | 00253–00254 |
 | D9 | Pull and push mirrors | 00255–00256 |
 | D10 | Iterations, time tracking | 00257–00258 |
@@ -110,3 +110,22 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - The count is written beside the request (the read's transaction is read-only). A count that fails is logged and doesn't fail the download.
   - `ReleaseAsset.download_count` and `Release.source_downloads` are totals over all time.
   - A branch with a release tag's name counts against the release when its archive is fetched by bare name.
+
+## As built (D7, 00252)
+
+- **Notebooks** are `getRenderedFile` for `.ipynb`, rendered by `markup.Notebook`.
+  - Files up to 10 MiB in nbformat 4 are read whole. The blob view's 1 MiB cut doesn't apply.
+  - Markdown cells go through `markup.Render`. Code cells are escaped and tagged with the kernel's language.
+  - Outputs:
+    - stream and error output is shown as text, with ANSI escapes stripped;
+    - PNG, JPEG and SVG are shown as `<img>` with a data URL. The SPA's CSP already allows `img-src data:`, and DOMPurify keeps them;
+    - `text/markdown` is rendered;
+    - HTML and JavaScript are shown as their source text.
+  - The blob page shows a notebook rendered, with "Source" for its JSON.
+- **Contributor graphs** come from `getContributorStats`, with a page at `/:owner/:repo/graphs/contributors` linked from the repo's activity.
+  - A new gitdb read, `Git.CommitsSince`, uses `ListCommits` with `after` and `no_merges`. It walks a year of the default branch, at most 20,000 commits (`truncated` says when it stopped).
+  - The walk covers 53 Monday weeks in UTC, by author date. The top 100 authors are kept by address.
+  - It is kept in the results cache by repo, head and current week.
+  - At each request, addresses are matched to people by `hagane_people_by_email` (00252). It uses only addresses an enabled identity provider vouches for (SCIM, or the last OIDC sign-in) in the caller's enterprise, and an address that two people share matches nobody.
+  - Each author's name is the one on their newest commit.
+- **Not yet seen in a browser:** the notebook styling and the bar charts.

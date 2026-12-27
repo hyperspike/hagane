@@ -11291,6 +11291,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/stats/contributors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the repository's contributor graphs
+         * @description Commits of the default branch over the last year, by week, the
+         *     repository's and each author's. The first read after the branch moves
+         *     walks its history; later ones are kept.
+         */
+        get: operations["getContributorStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/rendered": {
         parameters: {
             query?: never;
@@ -11312,6 +11338,12 @@ export interface paths {
          *     `user-content-`. Insert it only through a sanitizer again
          *     (ui-security.md §2.2). 400 `not_renderable` for other files and for
          *     files over the blob size limit.
+         *
+         *     A Jupyter notebook (`.ipynb`, nbformat 4, up to 10 MiB) too: Markdown
+         *     cells as above, code cells as code, and of their outputs text, errors
+         *     and PNG, JPEG or SVG images (as `<img>` with a data URL, SVG never
+         *     inline). HTML and JavaScript outputs are shown as their text, and never
+         *     run.
          */
         get: operations["getRenderedFile"];
         put?: never;
@@ -15380,6 +15412,41 @@ export interface components {
         FollowPage: {
             items: components["schemas"]["Follow"][];
             next_cursor?: string | null;
+        };
+        /**
+         * @description The default branch's commits of the last year, merges left out, by the
+         *     week their author dated them (weeks start on Monday, UTC): the
+         *     repository's, and each author's. Authors are people when their
+         *     identity provider vouches for the commit's address, else the name the
+         *     commit gives. Read from the branch's head, and kept until it moves.
+         */
+        ContributorStats: {
+            /** @description The head the walk started from; empty for an empty repository. */
+            commit_id: string;
+            /** @description The 53 weeks, oldest first. */
+            weeks: components["schemas"]["WeekCount"][];
+            /** @description Up to 100, most commits first. */
+            authors: components["schemas"]["ContributorAuthor"][];
+            /** @description The walk stopped at 20,000 commits: the oldest weeks count fewer than they had. */
+            truncated: boolean;
+        };
+        WeekCount: {
+            /**
+             * Format: date
+             * @description The week's Monday.
+             */
+            week: string;
+            /** Format: int64 */
+            commits: number;
+        };
+        ContributorAuthor: {
+            user?: components["schemas"]["PrincipalRef"];
+            /** @description The name on their newest commit. */
+            name: string;
+            /** Format: int64 */
+            commits: number;
+            /** @description Their commits in each of the 53 weeks, as weeks has them. */
+            weeks: number[];
         };
         PinnedIssueList: {
             /** @description In their order on the list. */
@@ -40640,6 +40707,32 @@ export interface operations {
             };
             304: components["responses"]["NotModifiedResponse"];
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getContributorStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The graphs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributorStats"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
