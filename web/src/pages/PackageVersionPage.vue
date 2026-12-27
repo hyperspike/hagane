@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // One version of a package: where it came from, how to pull it, its
-// platforms and what refers to it. With repo.packages.write, to tag it;
+// platforms, its signed attestations and what refers to it. With repo.packages.write, to tag it;
 // with repo.packages.delete, to delete it.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
+import AttestationsBox from "@/components/AttestationsBox.vue";
 import CopyLine from "@/components/CopyLine.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -124,6 +125,7 @@ const remove = () =>
           </li>
         </ul>
       </section>
+      <AttestationsBox :repo="repoRef" :digest="version.data.digest" :name="name" />
       <section v-if="version.data.referrers.length" class="box" aria-labelledby="referrers-h">
         <h2 id="referrers-h" class="box-header h">Signatures, SBOMs and others that refer to it</h2>
         <ul class="list">

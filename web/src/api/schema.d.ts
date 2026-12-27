@@ -10544,6 +10544,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attestations/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the attestation keys
+         * @description The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and
+         *     the retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also
+         *     at /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.
+         */
+        get: operations["listAttestationKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -11191,6 +11213,39 @@ export interface paths {
          * @description With all its versions and tags. 409 held while a legal hold covers the repo.
          */
         delete: operations["deletePackage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/attestations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List attestations
+         * @description Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for
+         *     what jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.
+         */
+        get: operations["listAttestations"];
+        put?: never;
+        /**
+         * Attest an artifact
+         * @description For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+         *     and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+         *     For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+         *     Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+         *     version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+         */
+        post: operations["createAttestation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -18745,6 +18800,94 @@ export interface components {
             latest_digest?: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        Attestation: {
+            /** Format: int64 */
+            id: number;
+            /** @description The package whose version it is about, when it's stored as that version's referrer; empty for the repo's own, or for a file. */
+            image: string;
+            /** @description What the statement names: the image's reference, or the file's name. */
+            subject_name: string;
+            /** @description The sha256 digest it is about. */
+            subject_digest: string;
+            /** @description Such as https://slsa.dev/provenance/v1. */
+            predicate_type: string;
+            /**
+             * @description push: Hagane wrote it for a job's or an agent's push. job: a job asked for it (createAttestation).
+             * @enum {string}
+             */
+            source: "push" | "job";
+            /**
+             * @description pending until it's signed and, for an image, stored as its referrer; a worker keeps trying.
+             * @enum {string}
+             */
+            state: "pending" | "signed";
+            /** @description Its signature checks against a key published now. A revoked key's attestations are false. */
+            verified: boolean;
+            /** @description The key that signed it: the sha256 of its SubjectPublicKeyInfo, hex. */
+            key_id: string;
+            /** @description The digest of the referrer manifest that holds the bundle; empty for none. */
+            referrer: string;
+            /** @description Failed tries so far. */
+            tries: number;
+            /** @description The last try's error. */
+            error: string;
+            /** @description The Sigstore bundle (v0.3), as cosign reads it; null while pending. */
+            bundle?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description The in-toto statement the bundle signs, decoded. */
+            statement?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description The run whose job pushed the image, or asked. */
+            run?: components["schemas"]["PackageRun"];
+            /** @description Who pushed the image, or asked. */
+            created_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            signed_at?: string | null;
+        };
+        AttestationPage: {
+            items: components["schemas"]["Attestation"][];
+            next_cursor?: string | null;
+        };
+        CreateAttestation: {
+            /** @description A name for what it's about: a file's name, or an image's reference. */
+            subject_name: string;
+            subject_digest: string;
+            /** @description https://slsa.dev/provenance/v1 for provenance, which Hagane writes from the job's own records; or any other absolute URI, with the job's own predicate. Other SLSA provenance types are refused. */
+            predicate_type: string;
+            /** @description The job's predicate, at most 1 MiB; only for a predicate type that isn't provenance. */
+            predicate?: {
+                [key: string]: unknown;
+            };
+            /** @description The package, with push_to_registry; empty for the repo's own. */
+            image?: string;
+            /** @description Also store it as the referrer of the version subject_digest names in image. Its package must have it. */
+            push_to_registry?: boolean;
+        };
+        AttestationKey: {
+            key_id: string;
+            /** @description The public key, PEM, as cosign --key reads it. */
+            pem: string;
+            /** @enum {string} */
+            source: "database" | "file";
+            /** @description It signs new attestations. */
+            signs: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it stopped signing; it stays published.
+             */
+            retired_at?: string | null;
+        };
+        AttestationKeyList: {
+            items: components["schemas"]["AttestationKey"][];
+            /** @description Where the signing key is published, for cosign --key. */
+            url: string;
         };
         PackagePage: {
             items: components["schemas"]["Package"][];
@@ -40304,6 +40447,28 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listAttestationKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttestationKeyList"];
+                };
+            };
+            429: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getMeta: {
         parameters: {
             query?: never;
@@ -41346,6 +41511,75 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAttestations: {
+        parameters: {
+            query?: {
+                /** @description Only those about this digest. */
+                subject_digest?: string;
+                /** @description Only those stored as referrers of this package's versions. */
+                image?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of attestations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttestationPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAttestation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAttestation"];
+            };
+        };
+        responses: {
+            /** @description The attestation, signed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attestation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            422: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

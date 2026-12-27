@@ -967,6 +967,8 @@ paths:
     $ref: paths/users-avatar.yaml
   /identity-providers:
     $ref: paths/identity-providers.yaml
+  /attestations/keys:
+    $ref: paths/attestation-keys.yaml
   /meta:
     $ref: paths/meta.yaml
   /rate_limit:
@@ -1017,6 +1019,8 @@ paths:
     $ref: paths/tags.yaml
   /repos/{owner}/{repo}/packages:
     $ref: paths/repo-packages.yaml
+  /repos/{owner}/{repo}/attestations:
+    $ref: paths/repo-attestations.yaml
   /repos/{owner}/{repo}/packages/versions:
     $ref: paths/repo-package-versions.yaml
   /repos/{owner}/{repo}/packages/versions/{digest}:
@@ -1259,6 +1263,7 @@ components:
             packages:read: Pull the packages (container images) of repositories you can read, and list their tags.
             packages:write: Push packages to repositories you can write to, and move their tags.
             packages:delete: Delete packages, their versions and tags, as far as your role allows.
+            attestations:write: Have Hagane sign attestations; only an Actions job's own token is let through.
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.
@@ -2830,6 +2835,16 @@ components:
       $ref: components/code.yaml#/TagPage
     Package:
       $ref: components/packages.yaml#/Package
+    Attestation:
+      $ref: components/attestations.yaml#/Attestation
+    AttestationPage:
+      $ref: components/attestations.yaml#/AttestationPage
+    CreateAttestation:
+      $ref: components/attestations.yaml#/CreateAttestation
+    AttestationKey:
+      $ref: components/attestations.yaml#/AttestationKey
+    AttestationKeyList:
+      $ref: components/attestations.yaml#/AttestationKeyList
     PackagePage:
       $ref: components/packages.yaml#/PackagePage
     PackageRun:

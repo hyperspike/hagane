@@ -1026,6 +1026,7 @@ func (q *registryRequest) putManifest() error {
 	}
 	// The manifest's bytes are a blob in Storage too: leased until it's
 	// recorded, as a layer's are.
+	var attestation int64
 	return q.leased(repoID, []string{digest}, func() error {
 		// Under a private tag, always: distribution's collector, told to
 		// delete untagged manifests (-m), would take every layer (§8).
@@ -1063,6 +1064,11 @@ func (q *registryRequest) putManifest() error {
 				if err := pushed("package.published", d); err != nil {
 					return err
 				}
+				// A job's or an agent's push gets provenance, signed
+				// once this commits (attest.go).
+				if attestation, err = q.s.attestPush(ctx, qs, repo.ID, q.n, digest); err != nil {
+					return err
+				}
 			}
 			if row.Tagged {
 				d := map[string]any{"tag": tag}
@@ -1078,6 +1084,10 @@ func (q *registryRequest) putManifest() error {
 		})
 		if err != nil {
 			return err
+		}
+		if attestation != 0 {
+			// Signing never fails the push: the worker tries again.
+			q.s.attestNow(q.r.Context(), attestation)
 		}
 		h := q.w.Header()
 		h.Set("Location", "/v2/"+q.n.full+"/manifests/"+digest)

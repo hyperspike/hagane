@@ -26,6 +26,7 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/attest"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
@@ -99,6 +100,13 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 // here, when it isn't "": the collector's (R4), which deletes there.
 func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
 	t.Helper()
+	return newOCIKeys(t, h, quota, bucket, nil)
+}
+
+// newOCIKeys is newOCIWith whose server signs attestations with keys
+// (attest_test.go), when they aren't nil.
+func newOCIKeys(t *testing.T, h *harness, quota int64, bucket string, attestKeys *attest.Keyring) *ociRig {
+	t.Helper()
 	// Storage checks the door's tokens by the real clock.
 	keys := issuer.New(h.srv.DB.App, issuer.Options{URL: server.RegistryIssuer, Trail: true,
 		Keys: issuer.NewDBKeysFor(h.srv.DB.App, nil, issuer.PurposeRegistry, "ES256")})
@@ -165,8 +173,10 @@ func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
 	t.Cleanup(ts.Close)
 	o.url = ts.URL
 	o.srv = server.NewServer(&store.Store{Pool: h.srv.DB.App}, h.srv.Git, server.Options{Now: func() time.Time { return fixture.Now }, BaseURL: ts.URL,
-		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f, Bucket: dir, CollectGrace: -1}})
+		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f, Bucket: dir, CollectGrace: -1},
+		Attest: attestKeys})
 	mux.Handle(server.RegistryTokenPath, o.srv.RegistryToken())
+	mux.Handle(server.AttestationKeysPath, o.srv.AttestationKeys())
 	mux.Handle("/api/", checkPerms(t, h.srv.DB, newConformance(t).wrap(server.New(o.srv))))
 	return o
 }

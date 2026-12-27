@@ -100,6 +100,11 @@ permissions:
   repo.packages.delete:
     resource: repo
     description: Delete the repo's packages, their versions and tags.
+  repo.attestations.write:
+    resource: repo
+    description: >-
+      Have Hagane sign attestations of the repo's artifacts. Only an Actions job's token holds it, through attestations: write in
+      its workflow's permissions:; no role grants it.
   repo.statuses.write:
     resource: repo
     description: Set commit statuses (a CI result for a commit and a context).
@@ -455,6 +460,9 @@ permissions:
   ratelimit.read:
     resource: anyone
     description: See your own rate limit.
+  attestations.keys.read:
+    resource: anyone
+    description: See the public keys Hagane signs attestations with.
   meta.read:
     resource: anyone
     description: See the server's version and maintenance mode.
@@ -508,6 +516,11 @@ scopes:
   packages:delete:
     extends: packages:read
     permissions: [repo.packages.delete]
+  # Only a job's token is ever let through (createAttestation): no role
+  # holds the permission, and a token can't hold more than its principal.
+  attestations:write:
+    extends: packages:read
+    permissions: [repo.attestations.write]
   issues:read:
     permissions: [repo.issues.read, repo.metadata.read]
   issues:confidential:

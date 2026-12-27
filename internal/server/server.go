@@ -27,6 +27,7 @@ import (
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/attest"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
@@ -112,6 +113,7 @@ type Server struct {
 	mailLocale string
 	jiraTok    jiraTokens
 	registry   *registry
+	attest     *attest.Keyring
 	lic        licenceCache
 
 	// limiter is the rate limits (RateLimit); nil for none.
@@ -201,6 +203,9 @@ type Options struct {
 	Import ImportOptions
 	// Registry is the OCI registry; without its Storage, there's none.
 	Registry RegistryOptions
+	// Attest signs attestations (docs/design/attestations.md); without
+	// it, pushes get none and createAttestation is 503.
+	Attest *attest.Keyring
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
 	// Results is the read-through cache; without it, everything is
@@ -266,6 +271,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
 	}
+	s.attest = opts.Attest
 	if s.clock == nil {
 		s.clock = time.Now
 	}

@@ -12319,6 +12319,109 @@
     }
   },
   {
+    "name": "list_attestation_keys",
+    "title": "List the attestation keys",
+    "description": "List the attestation keys. The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and\nthe retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also\nat /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "listAttestationKeys",
+      "method": "GET",
+      "path": "/attestations/keys"
+    }
+  },
+  {
+    "name": "list_attestations",
+    "title": "List attestations",
+    "description": "List attestations. Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for\nwhat jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "image": {
+          "description": "Only those stored as referrers of this package's versions.",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "subject_digest": {
+          "description": "Only those about this digest.",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "image": {
+          "in": "query",
+          "name": "image"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "subject_digest": {
+          "in": "query",
+          "name": "subject_digest"
+        }
+      },
+      "id": "listAttestations",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/attestations"
+    }
+  },
+  {
     "name": "list_authenticated_user_orgs",
     "title": "List your organizations",
     "description": "List your organizations. The orgs of your enterprise you are a member of, directly or through a\nteam (an agent: its human's), by login, each with what you may do in it.",
