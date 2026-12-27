@@ -1,0 +1,61 @@
+# Everyday gaps: issues, rendering, the wiki, mirrors, planning and reach
+
+*Design, 2026-12-27. The roadmap's "Daily use" gaps that are left, apart from editing together (on hold, Dan 2026-12-25), AGit (it needs gitdb), and snippets, Pages, discussions and the service desk (when a customer asks). Migrations 00247–00262.*
+
+## Decisions
+
+Dan, 2026-12-27:
+
+1. **The wiki is a git repo**, `<repo>.wiki` in gitdb, of Markdown files, as on GitHub, GitLab and Gitea. It can be cloned and pushed; edits in the browser are commits; imports can carry wikis.
+2. **Org labels are shared and live**, as GitLab's group labels are. One shows in every repo of the org, and renaming it renames it everywhere. A repo label of the same name hides it in that repo.
+3. **Slack and Jira, both ways.** First, autolinks and Slack incoming webhooks. Autolinks are a prefix and a URL, so `PROJ-123` links to Jira; any tracker works. They need no app and work air-gapped. Then a Slack app (unfurls, `/hagane` commands) and Jira's development panel.
+4. **The CLI for users is Hagane's own, built from the Codeboard client.**
+   - The daemon (today `codeboard client run`) becomes **`hagsd`**. It holds the session and the local graph, once per user.
+   - The shim (today `codeboard-shim`) becomes **`hags`**. It is the small binary people and agent hosts run: `hags mcp` relays MCP as the shim does now, and `hags issue|pr|run|release|api …` are the commands, answered by the daemon.
+   - The Codeboard client's work (the local index, local answering, findings, hooks) is kept.
+
+Chosen here, open to change:
+
+5. **Pinned issues**: up to 3 per repo, as on GitHub. Issues only, not pull requests.
+6. **Edit history** covers an issue's or pull request's body and every comment. A version is kept on each edit. Writers see every version; others see a body's versions only if the issue is visible to them, and a deleted comment's versions are hidden but kept. Deleting a version (to remove a leaked secret) needs repo admin and is audited.
+7. **Saved replies** are yours, at most 100, used in any composer. Org-wide saved replies come later.
+8. **Bulk edit** is one request over up to 100 issues of one repo: state, labels, assignees, milestone, issue type, project. Each issue gets its own timeline events and webhook, as if edited by hand, and one audit entry covers the batch.
+9. **Issue transfer** moves an issue to another repo in the same enterprise, if you can write to both. GitHub's rules apply:
+   - not from a private repo to a public one;
+   - not a pull request;
+   - labels and the milestone carry over by name, where they exist;
+   - assignees who can't see the new repo are dropped.
+
+   The issue takes a new number, and the old URL redirects. References to it keep working through a forwarding row.
+10. **Follows** are people following people. A followed person's public activity shows in your feed, and nobody is notified by email. No follower counts are shown on profiles, for privacy; you see whom you follow, and someone sees who follows them.
+11. **Release notifications** are a third watch level, `releases`: notified of new releases only. Watching includes releases. **Download counts** count each asset download and archive download per release, kept daily, without who downloaded them.
+12. **Notebooks** are rendered on the server as HTML with the Markdown pipeline:
+    - code cells, their text outputs, and PNG/JPEG/SVG images (SVG as an image, never inline);
+    - no JavaScript or HTML outputs; they're shown as their text;
+    - up to 10 MiB.
+13. **Contributor and commit graphs** come from gitdb's commit walk, cached in Valkey per default branch head: commits per week, and per author over the last year. Authors are matched to people by verified email.
+14. **Mirrors** use gitdb's FetchMirror and PushMirror.
+    - Pull mirrors: a repo mirrored from a URL, read-only, fetched every 8 hours by default (at most every 10 minutes) and on demand.
+    - Push mirrors: after each push, and hourly.
+    - Credentials are sealed as secrets are, and the remote's URL is checked against the egress policy.
+    - A pull mirror's refs can't be pushed to.
+15. **Iterations** belong to an org: a cadence (start, length in weeks), with numbered iterations made ahead. An iteration is a project field type, as on GitHub. **Time tracking** is an estimate and spent time on an issue, set by `/estimate` and `/spend` in a comment, or by the API. The time goes on the timeline and is summed on milestones and iterations.
+16. **Translations**: vue-i18n in the SPA, and Go message catalogues for emails, behind one key list. English is the only language at first. A pseudo-locale (accented, 40% longer) is a test that every string goes through the catalogue. Languages come when a customer asks.
+
+## Slices
+
+| Slice | What | Migrations |
+|---|---|---|
+| D4 | Pinned issues, saved replies, edit history, bulk edit | 00247–00248 |
+| D5 | Org labels, issue transfer | 00249–00250 |
+| D6 | Follows, release notifications, download counts | 00251–00252 |
+| D7 | Notebooks, contributor and commit graphs | – |
+| D8 | Wiki | 00253–00254 |
+| D9 | Pull and push mirrors | 00255–00256 |
+| D10 | Iterations, time tracking | 00257–00258 |
+| D11 | Autolinks, Slack incoming webhooks | 00259 |
+| D12 | Slack app, Jira development panel | 00260–00261 |
+| D13 | `hags` and `hagsd` | – |
+| D14 | Translations' plumbing | 00262 if emails need it |
+
+Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
