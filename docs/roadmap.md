@@ -154,17 +154,17 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | What | What has been checked |
 |---|---|
-| Reusable workflows and `lfs: true` checkouts on a real runner | Tests only |
-| The workflow run page | Tests only; not looked at in a browser |
+| Reusable workflows and `lfs: true` checkouts on a real runner | Tried on the demo's forgejo-runner (2026-12-27): inputs, outputs and an LFS file arrive whole. The job image needs `git-lfs`, as GitHub's runners have |
+| The workflow run page | Looked at in headless Chromium on the demo (2026-12-27); steps now carry their workflow names (00263) |
 | LFS files on Garage, Ceph and the cloud stores, and direct S3 transfers (00127) on AWS | MinIO and a directory only |
 | The GitHub App flow and an import from a real GitHub org | A fake server only |
 | Imports from a real GitLab (token, OAuth, epics), Gitea or Forgejo | Fake servers only |
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
-| Repo templates and language stats against gitdb | The fake gitdb only |
-| Following a job's log while a real runner writes it | A test runner over the API |
+| Repo templates and language stats against gitdb | Tried on the demo's gitdb (2026-12-27): languages right; making a repo from a template failed there and is fixed |
+| Following a job's log while a real runner writes it | Tried on the demo (2026-12-27): each poll by cursor brings only the new lines |
 | SAML's encrypted assertions, IdP-initiated sign-in and single logout with Okta, Entra ID, ADFS or Keycloak | crewjam's IdP in tests only; the provider page not looked at in a browser |
 | SSH certificates from Vault, Teleport or step-ca | Certificates the tests sign, over gitdb's SSH; the page not looked at in a browser |
-| Mermaid inside the SPA | Headless Chrome, on a test page that does what the SPA does |
+| Mermaid inside the SPA | Tried in the SPA on the demo, in headless Chromium (2026-12-27), with maths |
 | The first-hour screens: templates, stars, CSV, languages, live logs | Not looked at in a browser |
 | gitdb's hardware soak, game day and benchmarks | Open, by the architecture's §2 |
 
