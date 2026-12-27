@@ -153,50 +153,56 @@ func backupCmd(ctx context.Context, args []string) error {
 	if len(args) != 1 || args[0] != "status" {
 		return errors.New("usage: hagane backup status")
 	}
-	_, window, err := backupConfig()
+	st, names, err := backupStatus(ctx)
 	if err != nil {
 		return err
+	}
+	printBackupStatus(os.Stdout, st, names, time.Now())
+	if !st.Restorable {
+		return errors.New("not every database can be restored")
+	}
+	return nil
+}
+
+// backupStatus is what hagane backup status reads, and the databases' names.
+func backupStatus(ctx context.Context) (backup.Status, []string, error) {
+	_, window, err := backupConfig()
+	if err != nil {
+		return backup.Status{}, nil, err
 	}
 	dsn, err := env("HAGANE_DATABASE_URL")
 	if err != nil {
-		return err
+		return backup.Status{}, nil, err
 	}
 	pool, err := store.Open(ctx, dsn)
 	if err != nil {
-		return err
+		return backup.Status{}, nil, err
 	}
 	defer pool.Close()
 	sigs, closeSignals, err := openSignals(ctx, dsn)
 	if err != nil {
-		return err
+		return backup.Status{}, nil, err
 	}
 	defer closeSignals()
 	var git server.Git
 	if os.Getenv("HAGANE_GITDB_ADDR") != "" {
 		g, err := dialGitdb(nil)
 		if err != nil {
-			return err
+			return backup.Status{}, nil, err
 		}
 		git = g
 	}
 	dbs, done, err := backupDatabases(ctx, pool, sigs, git)
 	if err != nil {
-		return err
+		return backup.Status{}, nil, err
 	}
 	defer done()
 	cats, err := backupCatalogs(ctx, dbs)
 	if err != nil {
-		return err
+		return backup.Status{}, nil, err
 	}
 	st, err := backup.New(pool, backup.Options{Databases: dbs, Window: window, Catalogs: cats}).Status(ctx)
-	if err != nil {
-		return err
-	}
-	printBackupStatus(os.Stdout, st, slices.Sorted(maps.Keys(dbs)), time.Now())
-	if !st.Restorable {
-		return errors.New("not every database can be restored")
-	}
-	return nil
+	return st, slices.Sorted(maps.Keys(dbs)), err
 }
 
 func printBackupStatus(out io.Writer, st backup.Status, names []string, now time.Time) {

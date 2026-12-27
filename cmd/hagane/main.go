@@ -378,7 +378,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | maintenance on|off|status | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | maintenance on|off|status | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -424,6 +424,8 @@ func main() {
 		err = backupCmd(ctx, os.Args[2:])
 	case "maintenance":
 		err = maintenanceCmd(ctx, os.Args[2:])
+	case "upgrade":
+		err = upgradeCmd(ctx, os.Args[2:], os.Stdout)
 	case "restore":
 		err = restoreCmd(ctx, os.Args[2:])
 	case "audit":
@@ -439,6 +441,10 @@ func main() {
 		}
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
+	}
+	var code exitError
+	if errors.As(err, &code) {
+		os.Exit(int(code)) // it has said why
 	}
 	if err != nil {
 		slog.Error("hagane", "err", err)

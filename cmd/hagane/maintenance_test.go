@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
+	"github.com/hyperspike/hagane/internal/upgrade"
 )
 
 func TestMain(m *testing.M) {
@@ -83,5 +85,47 @@ func TestAOFWarning(t *testing.T) {
 	}
 	if w := aofWarning(nil, errors.New("unknown command")); !strings.Contains(w, "couldn't read") {
 		t.Errorf("CONFIG refused: %q", w)
+	}
+}
+
+// TestUpgradeCommand: the check of an up-to-date cell, with no backups
+// allowed, is online, as a table and as JSON; plan prints the steps.
+func TestUpgradeCommand(t *testing.T) {
+	d := pgtest.Shared(t).NewDB(t)
+	for _, k := range []string{"HAGANE_GITDB_ADDR", "HAGANE_VALKEY_URL", "HAGANE_VALKEY_CACHE_URL", "HAGANE_BAO_ADDR",
+		"HAGANE_REGISTRY_URL", "HAGANE_AUDIT_ANCHOR_BUCKET", "HAGANE_GRAPH_MIGRATE_DATABASE_URL"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("HAGANE_SIGNALS", "off")
+	t.Setenv("HAGANE_MIGRATE_DATABASE_URL", d.DSN(""))
+	t.Setenv("HAGANE_DATABASE_URL", d.DSN("hagane_app"))
+	ctx := context.Background()
+	var out bytes.Buffer
+	if err := upgradeCmd(ctx, []string{"check", "--allow-no-backup"}, &out); err != nil {
+		t.Fatalf("check: %v\n%s", err, out.String())
+	}
+	if s := out.String(); !strings.Contains(s, "Plan: online") || !strings.Contains(s, "schema: hagane") || !strings.Contains(s, "1. hagane migrate") {
+		t.Errorf("check:\n%s", s)
+	}
+	out.Reset()
+	if err := upgradeCmd(ctx, []string{"check", "--json", "--allow-no-backup"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var r upgrade.Report
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Plan != upgrade.Online || len(r.Results) == 0 {
+		t.Errorf("--json: %v %+v", err, r)
+	}
+	// Without --allow-no-backup, a cell with no backups is blocked: exit 1.
+	out.Reset()
+	var code exitError
+	if err := upgradeCmd(ctx, []string{"check"}, &out); !errors.As(err, &code) || code != 1 {
+		t.Errorf("check with no backups: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := upgradeCmd(ctx, []string{"plan"}, &out); err != nil || !strings.HasPrefix(out.String(), "1. ") {
+		t.Errorf("plan: %v %q", err, out.String())
+	}
+	if err := upgradeCmd(ctx, []string{"frob"}, &out); err == nil {
+		t.Error("an unknown subcommand")
 	}
 }

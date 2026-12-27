@@ -110,6 +110,10 @@ func readMigrations(fsys fs.FS) ([]Migration, error) {
 	return out, nil
 }
 
+// MigrationFS is the embedded migrations, as goose reads them: for the
+// upgrade check's test of an older schema.
+func MigrationFS() fs.FS { return mustSub(migrations, "migrations") }
+
 // Latest is the newest embedded migration: the schema this binary is built
 // for.
 func Latest() int64 {

@@ -87,6 +87,18 @@ type Signal struct {
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// Migrations are the signals database's migrations, for the upgrade check.
+func Migrations() fs.FS {
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// VersionTable is goose's table in the signals database.
+const VersionTable = "signals_goose_version"
+
 // Migrate applies the signals database's migrations as the connecting role,
 // under goose's session lock, so racing migrators apply each once. Its
 // version table is its own (signals_goose_version), so pointing the signals

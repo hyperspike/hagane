@@ -97,4 +97,4 @@ fires when `--until` has passed. `/readyz` stays ready, while
 
 - gitdb's own read-only, for gitdb-native tokens and SVIDs, which don't
   ask Hagane (M3).
-- `hagane upgrade check` (U2).
+- gitdb's version in `hagane upgrade check` ([upgrading](upgrades.md)), which waits for M3.

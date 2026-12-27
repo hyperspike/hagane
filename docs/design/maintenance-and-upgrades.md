@@ -223,3 +223,18 @@ Where M2 differs:
 - **Settings › Sessions doesn't list window sessions until the flush.**
 - **IdP-initiated SAML single logout waits for writes.**
 - **Sign-in while draining writes to Postgres as ever:** the database can still be written then.
+
+**U2.** `internal/upgrade` judges `Facts` against the release's `Compat` (`upgrade.This`). The facts are gathered by `hagane upgrade check|plan`, so the rules are tested without a cell. The compatibility table holds:
+- Postgres 15 or newer, for `NULLS NOT DISTINCT`;
+- each database's extensions;
+- the required variables;
+- every `HAGANE_*` variable the release reads (a test keeps the list to the source's);
+- renames, none so far;
+- a place for the oldest gitdb schema.
+
+Each rule is as in the table above. The schema check reads goose's version table for each of the three Hagane databases. Only Hagane's migrations are annotated; the signals' and the graph's are taken as online. `--allow-no-backup` turns the backups block into a warning, for cells that keep none. A test migrates a database a few migrations down and checks it, which also runs those migrations' Down.
+
+Where U2 differs:
+- **gitdb is a warning, not a check,** until gitdb's `GetVersion` (M3).
+- **Search nodes' versions aren't checked:** they don't record a `processes` row.
+- **The blob store and SMTP aren't asked;** Valkey, Bao and the registry door are.
