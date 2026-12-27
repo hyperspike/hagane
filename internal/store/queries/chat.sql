@@ -159,3 +159,8 @@ FROM hagane_chat_mention_task(sqlc.arg(message)::uuid, sqlc.arg(mentions)::text[
 -- name: ChatMessageTasks :many
 SELECT x.message_id::uuid AS message_id, x.number::bigint AS number, x.repository::text AS repository
 FROM hagane_chat_message_tasks(sqlc.arg(ids)::uuid[]) x;
+
+-- name: ChatNoticeBudget :one
+SELECT coalesce(x.outcome, '')::text AS outcome, coalesce(x.scope, '')::text AS scope, coalesce(x.lim, 0)::bigint AS lim,
+  coalesce(x.org, '')::text AS org, coalesce(x.agent, '')::text AS agent, coalesce(x.can_raise, false)::boolean AS can_raise
+FROM hagane_chat_notice_budget(sqlc.arg(message)::uuid) x;

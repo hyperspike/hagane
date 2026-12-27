@@ -11,6 +11,7 @@ import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
 import Reactions from "@/components/issues/Reactions.vue";
+import ChatBudgetRaise from "@/components/chat/ChatBudgetRaise.vue";
 import { nameOf } from "@/lib/byline";
 import { agentTaskLink } from "@/lib/links";
 import { chatSettings, follow, mergeMessage, sendsOn, type ChatMessage, type Follow } from "@/lib/chat";
@@ -230,6 +231,7 @@ watch(() => props.conversationId, load, { immediate: true });
       <article v-for="m in messages" :id="`chat-${m.pos}`" :key="m.id" class="message" :class="{ notice: m.notice }">
         <p v-if="m.notice && !m.deleted" class="small secondary">
           <Icon name="info" /> <strong>Hagane</strong> <RelTime :at="m.created_at" />: {{ m.body }}
+          <ChatBudgetRaise v-if="m.budget" :budget="m.budget" />
           <button v-if="m.viewer_can.delete" type="button" class="link-button" @click="remove(m)">Delete</button>
         </p>
         <template v-else>

@@ -495,6 +495,45 @@ func (e ChatInvitationState) Valid() bool {
 	}
 }
 
+// Defines values for ChatMessageBudgetOutcome.
+const (
+	ChatBudgetEnded ChatMessageBudgetOutcome = "ended"
+	ChatBudgetHeld  ChatMessageBudgetOutcome = "held"
+)
+
+// Valid indicates whether the value is a known member of the ChatMessageBudgetOutcome enum.
+func (e ChatMessageBudgetOutcome) Valid() bool {
+	switch e {
+	case ChatBudgetEnded:
+		return true
+	case ChatBudgetHeld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatMessageBudgetScope.
+const (
+	ChatBudgetAgent ChatMessageBudgetScope = "agent"
+	ChatBudgetOrg   ChatMessageBudgetScope = "org"
+	ChatBudgetTask  ChatMessageBudgetScope = "task"
+)
+
+// Valid indicates whether the value is a known member of the ChatMessageBudgetScope enum.
+func (e ChatMessageBudgetScope) Valid() bool {
+	switch e {
+	case ChatBudgetAgent:
+		return true
+	case ChatBudgetOrg:
+		return true
+	case ChatBudgetTask:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChatSettingsDirectFrom.
 const (
 	ChatSettingsDirectFromEnterprise ChatSettingsDirectFrom = "enterprise"
@@ -6772,7 +6811,22 @@ type ChatMessage struct {
 	Body string `json:"body"`
 
 	// BodyHtml With render=html, the body as sanitized HTML.
-	BodyHtml       *string            `json:"body_html,omitempty"`
+	BodyHtml *string `json:"body_html,omitempty"`
+
+	// Budget A notice that an agent task was held, or ended, for a budget: which,
+	// and whether you may raise it (setAgentBudgets for the org's,
+	// updateAgent's task_budget for the agent's). A task's own limit is
+	// never raised.
+	Budget *struct {
+		Agent    string `json:"agent"`
+		CanRaise bool   `json:"can_raise"`
+
+		// Limit The budget, in millionths of a dollar.
+		Limit   int64                    `json:"limit"`
+		Org     string                   `json:"org"`
+		Outcome ChatMessageBudgetOutcome `json:"outcome"`
+		Scope   ChatMessageBudgetScope   `json:"scope"`
+	} `json:"budget,omitempty"`
 	ConversationId openapi_types.UUID `json:"conversation_id"`
 	CreatedAt      time.Time          `json:"created_at"`
 	Deleted        bool               `json:"deleted"`
@@ -6808,6 +6862,12 @@ type ChatMessage struct {
 		Edit   bool `json:"edit"`
 	} `json:"viewer_can"`
 }
+
+// ChatMessageBudgetOutcome defines model for ChatMessage.Budget.Outcome.
+type ChatMessageBudgetOutcome string
+
+// ChatMessageBudgetScope defines model for ChatMessage.Budget.Scope.
+type ChatMessageBudgetScope string
 
 // ChatMessageEdit defines model for ChatMessageEdit.
 type ChatMessageEdit struct {

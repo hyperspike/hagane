@@ -154,6 +154,16 @@ func chatMessagesAPI(ctx context.Context, sc scope, access string, rows []chatRo
 			a.OnBehalfOf = refOf(names, m.OnBehalfOf)
 		}
 		a.Notice = m.Notice
+		if m.Notice {
+			b, err := q(ctx).ChatNoticeBudget(ctx, m.ID)
+			if err != nil {
+				return nil, internalError(err)
+			}
+			if b.Scope != "" {
+				a.Budget.Outcome, a.Budget.Scope, a.Budget.Limit = api.ChatMessageBudgetOutcome(b.Outcome), api.ChatMessageBudgetScope(b.Scope), b.Lim
+				a.Budget.Org, a.Budget.Agent, a.Budget.CanRaise = b.Org, b.Agent, b.CanRaise
+			}
+		}
 		for _, t := range tasks {
 			if t.MessageID == m.ID {
 				a.AgentTask.Number, a.AgentTask.Repository = t.Number, t.Repository

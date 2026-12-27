@@ -317,6 +317,10 @@ Already there from CH1: agents post in issue threads with their own token, chat 
 2. **Mentions start tasks.** In an issue's or pull request's thread by the comment rules: the first agent named, by someone with `repo.agenttasks.write`, a follow-up on the agent's own pull request. In a channel, on its default repo, with the channel's last 50 messages before the mention as the prompt. Never in a direct conversation, and never from an agent's message. The task starts in the post request, and the message says which task it started.
 3. **Budgets in the thread.** A task held, or ended, for budget says so in its thread with the budget it hit. The SPA offers whoever may raise that budget the setting in place.
 
+### Built (2026-12-27)
+
+All three slices, on branch chat-agents: 00215 (task threads, a new conversation kind `task` for a task without an issue, a task's token kept to its thread, `steers`), 00219 (notices; mentions start tasks in the post request, the message's `agent_task` naming it) and 00220 (budget notices with `budget` and `can_raise`; the SPA's raise control calls setAgentBudgets or updateAgent). Left as they were: edits never start tasks, as comment edits don't; a notice tells nobody's inbox. A channel task's prompt carries the channel's messages into the task, which its repo's task readers see: who mentions the agent in a private channel shares those messages with them.
+
 ### Decided (Dan, 2026-12-27)
 
 1. **Notices:** Hagane writes notice messages in a thread (a task held, no default repo): no author, no edits, no replies, and kept, held and expired as the conversation's other messages are.

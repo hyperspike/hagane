@@ -13937,6 +13937,26 @@ export interface components {
              */
             notice?: boolean;
             /**
+             * @description A notice that an agent task was held, or ended, for a budget: which,
+             *     and whether you may raise it (setAgentBudgets for the org's,
+             *     updateAgent's task_budget for the agent's). A task's own limit is
+             *     never raised.
+             */
+            budget?: {
+                /** @enum {string} */
+                outcome: "held" | "ended";
+                /** @enum {string} */
+                scope: "org" | "agent" | "task";
+                /**
+                 * Format: int64
+                 * @description The budget, in millionths of a dollar.
+                 */
+                limit: number;
+                org: string;
+                agent: string;
+                can_raise: boolean;
+            };
+            /**
              * @description The agent task this message started by naming an agent, when you
              *     read the repository's tasks.
              */

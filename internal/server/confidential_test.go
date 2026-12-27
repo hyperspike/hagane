@@ -481,8 +481,9 @@ var checkedFunctions = map[string]string{
 	// Chat in the inbox (00212): a worker's, telling of a thread's message
 	// on its issue only those hagane_chat_reads_as admits, which for a
 	// thread is hagane_reads_thread, which checks.
-	"hagane_chat_notify_message": "a worker's: tells only whom hagane_chat_reads_as admits (hagane_reads_thread checks)",
-	"hagane_chat_mention_task":   "reads its thread's issue only after hagane_chat_reads, which checks a confidential one, admits the caller",
+	"hagane_chat_notify_message":     "a worker's: tells only whom hagane_chat_reads_as admits (hagane_reads_thread checks)",
+	"hagane_chat_mention_task":       "reads its thread's issue only after hagane_chat_reads, which checks a confidential one, admits the caller",
+	"hagane_agent_task_conversation": "a trigger's, not granted: makes the row of its own task's issue's thread, read nothing out",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

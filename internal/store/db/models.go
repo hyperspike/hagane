@@ -400,6 +400,7 @@ type ChatMessage struct {
 	DeletedAt      *time.Time
 	DeletedBy      *uuid.UUID
 	Notice         bool
+	NoticeData     []byte
 }
 
 type ChatMessageEdit struct {

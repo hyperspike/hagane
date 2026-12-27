@@ -506,6 +506,35 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 	return items, nil
 }
 
+const chatNoticeBudget = `-- name: ChatNoticeBudget :one
+SELECT coalesce(x.outcome, '')::text AS outcome, coalesce(x.scope, '')::text AS scope, coalesce(x.lim, 0)::bigint AS lim,
+  coalesce(x.org, '')::text AS org, coalesce(x.agent, '')::text AS agent, coalesce(x.can_raise, false)::boolean AS can_raise
+FROM hagane_chat_notice_budget($1::uuid) x
+`
+
+type ChatNoticeBudgetRow struct {
+	Outcome  string
+	Scope    string
+	Lim      int64
+	Org      string
+	Agent    string
+	CanRaise bool
+}
+
+func (q *Queries) ChatNoticeBudget(ctx context.Context, message uuid.UUID) (ChatNoticeBudgetRow, error) {
+	row := q.db.QueryRow(ctx, chatNoticeBudget, message)
+	var i ChatNoticeBudgetRow
+	err := row.Scan(
+		&i.Outcome,
+		&i.Scope,
+		&i.Lim,
+		&i.Org,
+		&i.Agent,
+		&i.CanRaise,
+	)
+	return i, err
+}
+
 const chatOrgEnabled = `-- name: ChatOrgEnabled :one
 SELECT chat_enabled FROM orgs WHERE id = $1::uuid
 `

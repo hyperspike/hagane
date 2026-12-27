@@ -205,3 +205,62 @@ func TestChatMentionTasks(t *testing.T) {
 		t.Errorf("the channel's task: %+v", got)
 	}
 }
+
+// TestChatTaskBudgetNotices: agents in chat, slice 3 (CH5, 00220). A task
+// held, or ended, for budget says so in its thread, with the budget it
+// hit, and whoever may raise that budget is told so.
+func TestChatTaskBudgetNotices(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET org_id = (SELECT id FROM orgs WHERE login = 'acme') WHERE id = $1`,
+		fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
+	budget := func(c *client.ClientWithResponses, conv uuid.UUID) *client.ChatMessage {
+		t.Helper()
+		r, err := c.ListConversationMessagesWithResponse(ctx, conv, nil)
+		want(t, "thread", r, err, 200)
+		for i := range r.JSON200.Items {
+			if m := r.JSON200.Items[i]; deref(m.Notice) && m.Budget != nil {
+				return &m
+			}
+		}
+		return nil
+	}
+
+	sb, err := alice.SetAgentBudgetsWithResponse(ctx, "acme", client.SetAgentBudgets{MonthlyCost: 600, MaxRunning: 20})
+	want(t, "the org's budget", sb, err, 200)
+
+	// Ended: a usage report over the org's month.
+	cr, err := bob.CreateRepoAgentTaskWithResponse(ctx, "acme", "widgets", client.CreateAgentTask{Agent: "agent-bob", Prompt: ptr("spend")})
+	want(t, "a task", cr, err, 201)
+	one := cr.JSON201
+	cl, err := agent.ClaimRepoAgentTaskWithResponse(ctx, "acme", "widgets", one.Number, client.ClaimAgentTask{})
+	want(t, "claim", cl, err, 200)
+	u, err := h.as(cl.JSON200.Token).ReportRepoAgentTaskUsageWithResponse(ctx, "acme", "widgets", one.Number,
+		client.AgentTaskUsageReport{Model: "m", Cost: ptr(int64(700))})
+	want(t, "usage", u, err, 200)
+	m := budget(alice, one.Id)
+	if m == nil || m.Budget.Outcome != client.ChatBudgetEnded || m.Budget.Scope != client.ChatBudgetOrg || m.Budget.Limit != 600 ||
+		m.Budget.Org != "acme" || !m.Budget.CanRaise || !strings.Contains(m.Body, "acme's monthly agent budget ($0.0006)") {
+		t.Fatalf("alice, an owner, is told: %+v", m)
+	}
+	if m := budget(bob, one.Id); m == nil || m.Budget.CanRaise {
+		t.Errorf("bob may not raise the org's budget: %+v", m)
+	}
+
+	// Held: a task about an issue nobody has chatted on, in its thread.
+	iss, err := alice.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Later"})
+	want(t, "an issue", iss, err, 201)
+	cr, err = bob.CreateRepoAgentTaskWithResponse(ctx, "acme", "widgets", client.CreateAgentTask{Agent: "agent-bob", Issue: &iss.JSON201.Number})
+	want(t, "a task about it", cr, err, 201)
+	m = budget(alice, deref(cr.JSON201.ConversationId))
+	if m == nil || m.Budget.Outcome != client.ChatBudgetHeld || m.Budget.Scope != client.ChatBudgetOrg ||
+		!strings.Contains(m.Body, "is held") {
+		t.Fatalf("the held task's notice: %+v", m)
+	}
+	if m.ViewerCan.Edit || !m.ViewerCan.Delete {
+		t.Errorf("alice, who moderates, deletes a notice but never edits it: %+v", m.ViewerCan)
+	}
+}

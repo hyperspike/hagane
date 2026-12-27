@@ -26295,6 +26295,49 @@ components:
           description: |
             Written by Hagane, not by anyone: why an agent wasn't asked, say.
             A notice has no author, is never edited and is never replied to.
+        budget:
+          type: object
+          description: |
+            A notice that an agent task was held, or ended, for a budget: which,
+            and whether you may raise it (setAgentBudgets for the org's,
+            updateAgent's task_budget for the agent's). A task's own limit is
+            never raised.
+          required:
+            - outcome
+            - scope
+            - limit
+            - org
+            - agent
+            - can_raise
+          properties:
+            outcome:
+              type: string
+              enum:
+                - held
+                - ended
+              x-enum-varnames:
+                - ChatBudgetHeld
+                - ChatBudgetEnded
+            scope:
+              type: string
+              enum:
+                - org
+                - agent
+                - task
+              x-enum-varnames:
+                - ChatBudgetOrg
+                - ChatBudgetAgent
+                - ChatBudgetTask
+            limit:
+              type: integer
+              format: int64
+              description: The budget, in millionths of a dollar.
+            org:
+              type: string
+            agent:
+              type: string
+            can_raise:
+              type: boolean
         agent_task:
           type: object
           description: |
