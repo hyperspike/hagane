@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/codeboard/access"
+	"github.com/hyperspike/hagane/internal/codeboard/clientcmd"
 	"github.com/hyperspike/hagane/internal/codeboard/postgres"
 	"github.com/hyperspike/hagane/internal/codeboard/version"
 )
@@ -55,11 +56,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1], os.Args[2:]); err != nil {
-		if errors.Is(err, errRulesFailed) || errors.Is(err, errCheckFailed) {
+		if errors.Is(err, clientcmd.ErrRulesFailed) || errors.Is(err, clientcmd.ErrCheckFailed) {
 			os.Exit(1) // the check printed why
 		}
 		fmt.Fprintln(os.Stderr, "error:", err)
-		var ec exitCoder
+		var ec clientcmd.ExitCoder
 		if errors.As(err, &ec) {
 			os.Exit(ec.ExitCode())
 		}
@@ -91,7 +92,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	case "reference":
 		return referenceCmd(ctx, args)
 	case "client":
-		return clientCmd(ctx, args)
+		return clientcmd.Main(ctx, clientcmd.Codeboard, args)
 	case "healthcheck":
 		return healthcheck(ctx, args)
 	case "version":

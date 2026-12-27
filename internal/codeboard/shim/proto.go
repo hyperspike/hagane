@@ -14,8 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"syscall"
 	"time"
 )
@@ -45,26 +43,7 @@ const maxSocketPath = 103
 // $XDG_RUNTIME_DIR/codeboard (Linux), the user cache directory (macOS), or
 // a codeboard-UID directory in the temporary directory when those are
 // missing or too long for a socket path.
-func DefaultDaemonPaths() (DaemonPaths, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return DaemonPaths{}, err
-	}
-	conf, err := os.UserConfigDir()
-	if err != nil {
-		return DaemonPaths{}, err
-	}
-	dir := ""
-	if rt := os.Getenv("XDG_RUNTIME_DIR"); rt != "" && filepath.IsAbs(rt) {
-		dir = filepath.Join(rt, "codeboard")
-	} else if runtime.GOOS == "darwin" {
-		dir = filepath.Join(cache, "codeboard", "run")
-	}
-	if dir == "" || len(filepath.Join(dir, "daemon.sock")) > maxSocketPath {
-		dir = filepath.Join(os.TempDir(), "codeboard-"+strconv.Itoa(os.Getuid()))
-	}
-	return DaemonPathsIn(dir, filepath.Join(cache, "codeboard", "daemon.log"), filepath.Join(conf, "codeboard", "client.json")), nil
-}
+func DefaultDaemonPaths() (DaemonPaths, error) { return DaemonPathsFor("codeboard") }
 
 // DaemonPathsIn is the daemon's files in dir, with its log and config file.
 func DaemonPathsIn(dir, log, config string) DaemonPaths {
@@ -141,7 +120,7 @@ func (b Build) NewerThan(o Build) bool {
 // by MCP; a control or hook preamble by nothing.
 type Preamble struct {
 	Protocol int    `json:"protocol"`
-	Kind     string `json:"kind"` // "session", "control" or "hook"
+	Kind     string `json:"kind"` // "session", "control", "hook" or "command"
 	Build    Build  `json:"build"`
 	// Dir is the session's working directory, or the directory a control
 	// operation names (add, remove).
@@ -159,6 +138,10 @@ type Preamble struct {
 	// --strict.
 	Hook   json.RawMessage `json:"hook,omitempty"`
 	Strict bool            `json:"strict,omitempty"`
+	// Args are a command preamble's command line, after the program's
+	// name; Stdin is the shim's stdin when the command reads it.
+	Args  []string `json:"args,omitempty"`
+	Stdin []byte   `json:"stdin,omitempty"`
 }
 
 // Reply codes.

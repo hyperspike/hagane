@@ -244,3 +244,29 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Jira Data Center.
   - A backfill of history.
   - Tried only against a fake Atlassian.
+
+## As built (D13, hags and hagsd)
+
+- **`hagsd`** (`cmd/hagsd`) is the Codeboard client daemon under its own name. Its files sit in `hags` directories, not `codeboard` ones: `shim.DaemonPathsFor`. Its user agent is `hags/<version>`.
+  - The client's commands moved from `cmd/codeboard` to `internal/codeboard/clientcmd`, behind a `Profile`. `codeboard client …` and `hagsd …` run the same code.
+  - `hagsd` with no command runs the daemon. `hagsd cli …` runs one of hags' commands in its own process.
+- **`hags`** (`cmd/hags`, 4.8 MB) is the standard library and the shim protocol only.
+  - `hags mcp` and `hags hook-guard` do what `codeboard-shim` does, against `hagsd`.
+  - The CI commands are passed to `hagsd` with `exec`.
+  - Everything else is a **command preamble**, a new kind next to session, control and hook. It carries the command line, the directory, the settings and, when a flag reads `-`, up to 512 KiB of stdin. The daemon answers it and streams the output back as frames: stdout, stderr, then the exit code. Closing the socket cancels the command.
+  - A newer `hags` drains an older daemon, as a session does, and the command runs in process meanwhile. So do `HAGS_DAEMON=off` and a daemon that can't be reached.
+- **The commands** (`internal/hags`) cover:
+  - issues: list, view, create, close, reopen, comment;
+  - pull requests: list, view, create, merge, checkout;
+  - runs: list, view;
+  - releases: list, view, create;
+  - `repo view`, `api` and `auth`.
+
+  They call the REST API directly and decode into the generated client's types. Settings are the shim's variables over the daemon's defaults. `auth login` checks the token on `/user`, then saves it and the URL as the defaults, in `client.json`, mode 0600. An agent's merge that needs approval says so, and takes `--approval` when it is repeated.
+- **Tested** against the seeded server, through a real daemon's socket: login kept and used, a shim's token winning over the kept one, output of 180 KB arriving whole. The built binaries were tried by hand against a stand-in API: the daemon starting itself, login, status, the in-process fallback, and a refused token.
+- **Left out.**
+  - Packaging: Homebrew, and `.deb`/`.rpm` files.
+  - Shell completion.
+  - Browser login (OAuth device flow).
+  - Commands for projects, chat and the wiki.
+  - `codeboard-shim` stays for Codeboard's own installs.

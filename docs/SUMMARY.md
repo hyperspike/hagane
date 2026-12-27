@@ -13,6 +13,7 @@
 - [Git LFS storage](guides/lfs.md)
 - [The OCI registry](guides/registry.md)
 - [Backups and restore](guides/backup-restore.md)
+- [The command line: hags](guides/hags.md)
 - [The demo stack](guides/demo.md)
 
 # Design

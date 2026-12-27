@@ -45,6 +45,9 @@ type Daemon struct {
 	// LogPath is the log file a successor started after an upgrade writes
 	// to ("" for stderr).
 	LogPath string
+	// Command runs a command preamble's command (hags, D13), with its
+	// settings over the daemon's defaults; nil refuses commands.
+	Command func(ctx context.Context, call CommandCall) int
 	// PeerUID overrides the peer credential check (tests).
 	PeerUID func(*net.UnixConn) (int, error)
 
@@ -272,6 +275,8 @@ func (d *Daemon) serve(ctx context.Context, c *net.UnixConn) {
 		d.control(c, p, reply)
 	case shim.KindHook:
 		d.hook(c, p, reply)
+	case shim.KindCommand:
+		d.command(ctx, c, p, reply)
 	default:
 		reply.Code, reply.Error = shim.ReplyInvalid, fmt.Sprintf("unknown kind %q", p.Kind)
 		_ = shim.WriteLine(c, reply)
@@ -413,6 +418,111 @@ func (d *Daemon) hook(c *net.UnixConn, p shim.Preamble, reply shim.Reply) {
 	reply.OK = true
 	reply.Result, _ = json.Marshal(shim.HookResult{Output: guards.Decide(in, p.Strict)})
 	_ = shim.WriteLine(c, reply)
+}
+
+// CommandCall is one command for Daemon.Command to run.
+type CommandCall struct {
+	// Dir is the shim's working directory, Args its command line.
+	Dir  string
+	Args []string
+	// Getenv is the shim's settings over the daemon's defaults.
+	Getenv Getenv
+	Stdin  []byte
+	Stdout io.Writer
+	Stderr io.Writer
+	// SetDefaults changes the daemon's defaults (its config file's env):
+	// a value of "" removes the variable.
+	SetDefaults func(map[string]string) error
+}
+
+// command runs one command, streaming its output as frames. Like a
+// session, a newer shim drains the daemon, and the command runs in that
+// shim's process instead.
+func (d *Daemon) command(ctx context.Context, c *net.UnixConn, p shim.Preamble, reply shim.Reply) {
+	if d.Command == nil || !filepath.IsAbs(p.Dir) || len(p.Args) == 0 {
+		reply.Code, reply.Error = shim.ReplyInvalid, "this daemon runs no such command"
+		_ = shim.WriteLine(c, reply)
+		return
+	}
+	d.mu.Lock()
+	switch {
+	case d.draining:
+		d.mu.Unlock()
+		reply.Code, reply.Error = shim.ReplyDraining, "the daemon is exiting for an upgrade"
+		_ = shim.WriteLine(c, reply)
+		return
+	case p.Build.NewerThan(d.Build):
+		idle := len(d.sessions) == 0
+		d.draining = true
+		d.mu.Unlock()
+		reply.Code, reply.Idle, reply.Error = shim.ReplyUpgrade, idle, "this client is newer than the daemon"
+		_ = shim.WriteLine(c, reply)
+		if idle {
+			d.stop("upgrade")
+		}
+		return
+	}
+	d.mu.Unlock()
+	reply.OK = true
+	if err := shim.WriteLine(c, reply); err != nil {
+		return
+	}
+	var wmu sync.Mutex
+	write := func(f shim.Frame) error {
+		wmu.Lock()
+		defer wmu.Unlock()
+		return shim.WriteLine(c, f)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { // the shim going away (^C) cancels the command
+		_, _ = io.Copy(io.Discard, c)
+		cancel()
+	}()
+	code := 1
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				d.logger().Error("command panicked", "args", p.Args[:1], "panic", r)
+				_ = write(shim.Frame{Err: fmt.Sprintln("hagsd: the command failed:", r)})
+			}
+		}()
+		code = d.Command(ctx, CommandCall{Dir: p.Dir, Args: p.Args, Getenv: LayerEnv(FilterEnv(p.Env), d.defaults()), Stdin: p.Stdin,
+			Stdout: shim.FrameWriter{W: write}, Stderr: shim.FrameWriter{W: write, Stderr: true}, SetDefaults: d.setDefaults})
+	}()
+	_ = write(shim.Frame{Exit: &code})
+	d.mu.Lock()
+	if len(d.sessions) == 0 {
+		d.idleSince = time.Now()
+	}
+	d.mu.Unlock()
+}
+
+// setDefaults changes the config file's defaults, and saves it.
+func (d *Daemon) setDefaults(env map[string]string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	cfg := d.config
+	next := map[string]string{}
+	for k, v := range cfg.Env {
+		next[k] = v
+	}
+	for k, v := range env {
+		if !slices.Contains(defaultable, k) {
+			return fmt.Errorf("%s isn't a setting the daemon keeps", k)
+		}
+		if v == "" {
+			delete(next, k)
+		} else {
+			next[k] = v
+		}
+	}
+	cfg.Env = next
+	if err := SaveDaemonConfig(d.Paths.Config, cfg); err != nil {
+		return err
+	}
+	d.config = cfg
+	return nil
 }
 
 func (d *Daemon) op(p shim.Preamble) (any, string, error) {

@@ -1,4 +1,4 @@
-package main
+package clientcmd
 
 import (
 	"context"
@@ -32,11 +32,11 @@ checked. See docs/decisions/code-graph-rules.md.
 Exit status: 0 when every rule holds (or only has baseline violations), 1
 when a rule is invalid or has a new violation, 2 on error.`
 
-// errRulesFailed makes the process exit 1 without printing an error.
-var errRulesFailed = errors.New("architecture rules failed")
+// ErrRulesFailed makes the process exit 1 without printing an error.
+var ErrRulesFailed = errors.New("architecture rules failed")
 
-// exitCoder is an error with its own exit status.
-type exitCoder interface{ ExitCode() int }
+// ExitCoder is an error with its own exit status.
+type ExitCoder interface{ ExitCode() int }
 
 // rulesError is a rules check that could not run: exit 2, so CI can tell
 // it from a failing check.
@@ -79,7 +79,7 @@ func clientRulesCmd(ctx context.Context, args []string, stdout io.Writer) error 
 		writeRulesCheck(stdout, res)
 	}
 	if res.Summary.Failing() {
-		return errRulesFailed
+		return ErrRulesFailed
 	}
 	return nil
 }

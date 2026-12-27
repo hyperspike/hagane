@@ -134,7 +134,7 @@ check-notices: ## Fail if what ships has a licence not allowed, or one not recor
 
 .PHONY: test-graph
 test-graph: graph-db ## Run the code graph's tests, integration included, against make graph-db.
-	TEST_DATABASE_URL='$(GRAPH_TEST_DSN)' go test -race -count=1 ./internal/codeboard/... ./cmd/codeboard/... ./cmd/codeboard-shim/...
+	TEST_DATABASE_URL='$(GRAPH_TEST_DSN)' go test -race -count=1 ./internal/codeboard/... ./cmd/codeboard/... ./cmd/codeboard-shim/... ./cmd/hags/... ./cmd/hagsd/...
 
 .PHONY: grammars
 grammars: ## Rebuild the code graph's tree-sitter grammar modules (needs clang with wasm32, the tree-sitter CLI and node).
@@ -226,8 +226,10 @@ serve: dev-db ## Run hagane on :8080 against the dev database, seeding the fixtu
 		HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve -fixture; fi
 
 .PHONY: build
-build: web ## Build bin/hagane, with the SPA, and the code graph's bin/codeboard and bin/codeboard-shim.
+build: web ## Build bin/hagane, with the SPA, the CLI's bin/hags and bin/hagsd, and the code graph's bin/codeboard and bin/codeboard-shim.
 	go build -o bin/hagane ./cmd/hagane
+	go build -o bin/hags ./cmd/hags
+	go build -o bin/hagsd ./cmd/hagsd
 	go build -o bin/codeboard ./cmd/codeboard
 	go build -o bin/codeboard-shim ./cmd/codeboard-shim
 

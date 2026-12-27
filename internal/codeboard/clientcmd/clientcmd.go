@@ -1,4 +1,8 @@
-package main
+// Package clientcmd is the Codeboard client's commands (docs/design/s5-graph.md):
+// 'codeboard client …', and hagsd, the daemon of Hagane's own CLI
+// (docs/design/everyday.md, D13), which runs the same commands under its
+// own name, files and user agent, and answers hags' commands too.
+package clientcmd
 
 import (
 	"context"
@@ -10,6 +14,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -108,9 +114,42 @@ The daemon reads HAGANE_URL, HAGANE_TOKEN, HAGANE_CA_FILE, HAGANE_CLIENT_REPORT
 and HAGANE_CLIENT_LOCAL_GRAPH from its environment, then from the config
 file's "env", as defaults for shims and watch entries that leave them out.`
 
+// Profile is the program the commands run as.
+type Profile struct {
+	// Name names the daemon's files ("codeboard": ~/.config/codeboard/...).
+	Name string
+	// Prog is what usage calls the commands ("codeboard client", "hagsd").
+	Prog string
+	// DaemonArgs start the daemon, before --log.
+	DaemonArgs []string
+	// UserAgent is the product the client says it is, before /version.
+	UserAgent string
+	// OffEnv set to "off" runs sessions in process, not through the daemon.
+	OffEnv string
+	// Command answers the daemon's command preambles (hags'); nil for none.
+	Command func(ctx context.Context, call client.CommandCall) int
+}
+
+// Codeboard is 'codeboard client'.
+var Codeboard = Profile{Name: "codeboard", Prog: "codeboard client", DaemonArgs: []string{"client", "daemon"},
+	UserAgent: "codeboard-client", OffEnv: "CODEBOARD_CLIENT_DAEMON"}
+
+var prof = Codeboard
+
+// Main runs one command line as p.
+func Main(ctx context.Context, p Profile, args []string) error {
+	prof = p
+	return clientCmd(ctx, args)
+}
+
+// DaemonPaths are p's daemon's files.
+func (p Profile) DaemonPaths() (shim.DaemonPaths, error) { return shim.DaemonPathsFor(p.Name) }
+
+func usage(u string) string { return strings.ReplaceAll(u, "codeboard client", prof.Prog) }
+
 func clientCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("missing client command\n%s", clientUsage)
+		return fmt.Errorf("missing client command\n%s", usage(clientUsage))
 	}
 	mode := args[0]
 	switch mode {
@@ -135,7 +174,7 @@ func clientCmd(ctx context.Context, args []string) error {
 		return clientCheckCmd(ctx, args[1:], os.Stdout, os.Stderr)
 	case "run", "shim", "mcp":
 	default:
-		return fmt.Errorf("unknown client command %q\n%s", mode, clientUsage)
+		return fmt.Errorf("unknown client command %q\n%s", mode, usage(clientUsage))
 	}
 	fs := flag.NewFlagSet("client "+mode, flag.ExitOnError)
 	url, repoName := sessionFlags(fs)
@@ -160,7 +199,7 @@ func sessionFlags(fs *flag.FlagSet) (url, repo *string) {
 	return url, repo
 }
 
-func userAgent() string { return "codeboard-client/" + version.Version }
+func userAgent() string { return prof.UserAgent + "/" + version.Version }
 
 // shimEnv is this process's session settings with the flags applied.
 func shimEnv(url, repo string) map[string]string {
@@ -174,7 +213,7 @@ func shimEnv(url, repo string) map[string]string {
 }
 
 func shimConfig(dir string, env map[string]string) (shim.Config, error) {
-	paths, err := shim.DefaultDaemonPaths()
+	paths, err := prof.DaemonPaths()
 	if err != nil {
 		return shim.Config{}, err
 	}
@@ -183,13 +222,13 @@ func shimConfig(dir string, env map[string]string) (shim.Config, error) {
 		return shim.Config{}, err
 	}
 	return shim.Config{Paths: paths, Build: shim.CurrentBuild(version.Version), Dir: abs, Env: env,
-		DaemonArgs: []string{"client", "daemon", "--log", paths.Log}}, nil
+		DaemonArgs: append(slices.Clone(prof.DaemonArgs), "--log", paths.Log)}, nil
 }
 
 // clientShim attaches the session to the daemon, or runs it in process
 // when the daemon cannot be used.
 func clientShim(ctx context.Context, cfg client.SessionConfig, logger *slog.Logger) error {
-	if os.Getenv("CODEBOARD_CLIENT_DAEMON") == "off" {
+	if os.Getenv(prof.OffEnv) == "off" {
 		return client.RunSession(ctx, cfg)
 	}
 	sc, err := shimConfig(cfg.Dir, shimEnv(cfg.URL, cfg.Repo))
@@ -215,8 +254,8 @@ func clientDaemonCmd(ctx context.Context, args []string) error {
 		}
 	}
 	fs := flag.NewFlagSet("client daemon", flag.ExitOnError)
-	fs.Usage = func() { fmt.Fprintln(fs.Output(), clientDaemonUsage) }
-	paths, err := shim.DefaultDaemonPaths()
+	fs.Usage = func() { fmt.Fprintln(fs.Output(), usage(clientDaemonUsage)) }
+	paths, err := prof.DaemonPaths()
 	if err != nil {
 		return err
 	}
@@ -226,7 +265,7 @@ func clientDaemonCmd(ctx context.Context, args []string) error {
 	supervised := fs.Bool("supervised", false, "a service manager restarts the daemon")
 	_ = fs.Parse(args)
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unknown daemon command %q\n%s", fs.Arg(0), clientDaemonUsage)
+		return fmt.Errorf("unknown daemon command %q\n%s", fs.Arg(0), usage(clientDaemonUsage))
 	}
 	paths.Config = *config
 	var out io.Writer = os.Stderr
@@ -242,7 +281,7 @@ func clientDaemonCmd(ctx context.Context, args []string) error {
 	}
 	d := &client.Daemon{Paths: paths, Linger: *linger, Supervised: *supervised, Build: shim.CurrentBuild(version.Version),
 		Version: version.Version, UserAgent: userAgent(), Logger: slog.New(slog.NewTextHandler(out, nil)),
-		Env: client.CaptureEnv(), LogPath: *logPath}
+		Env: client.CaptureEnv(), LogPath: *logPath, Command: prof.Command}
 	err = d.Run(ctx)
 	if errors.Is(err, client.ErrDaemonRunning) {
 		fmt.Fprintln(os.Stderr, err)

@@ -1,4 +1,4 @@
-package main
+package clientcmd
 
 import (
 	"context"
@@ -38,8 +38,8 @@ must be uploaded); the head's graph is compared as Hagane holds it.
 Exit status: 0 when nothing new blocks, 1 when something does, 2 when the
 check cannot run.`
 
-// errCheckFailed makes the process exit 1 without printing an error.
-var errCheckFailed = errors.New("check failed")
+// ErrCheckFailed makes the process exit 1 without printing an error.
+var ErrCheckFailed = errors.New("check failed")
 
 // checkProblem is one new problem a check found.
 type checkProblem struct {
@@ -171,7 +171,7 @@ func clientCheckCmd(ctx context.Context, args []string, stdout, stderr io.Writer
 		writeCheck(stdout, res)
 	}
 	if !res.Passed {
-		return errCheckFailed
+		return ErrCheckFailed
 	}
 	return nil
 }
