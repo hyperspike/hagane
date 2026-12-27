@@ -882,6 +882,30 @@ func (g *FakeGit) Languages(_ context.Context, key RepoKey, revision string) ([]
 	return out, nil
 }
 
+// Bundle is a stand-in for a git bundle: the repo's branches and tags, a
+// line each, as "# v2 git bundle" lists them. A repo with none is (nil,
+// nil), as gitdb's.
+func (g *FakeGit) Bundle(_ context.Context, repo string, _ int64) (io.ReadCloser, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if r, err := g.open(repo); err == nil {
+		var lines []string
+		for name, id := range r.branches {
+			lines = append(lines, id+" refs/heads/"+name)
+		}
+		for name, id := range r.tags {
+			lines = append(lines, id+" refs/tags/"+name)
+		}
+		if len(lines) == 0 {
+			return nil, nil
+		}
+		slices.Sort(lines)
+		return io.NopCloser(strings.NewReader("# v2 git bundle\n" + strings.Join(lines, "\n") + "\n\n")), nil
+	} else {
+		return nil, err
+	}
+}
+
 // SourceArchive is Archive, gzipped or as a zip.
 func (g *FakeGit) SourceArchive(_ context.Context, key RepoKey, revision string, format ArchiveFormat, prefix string) (io.ReadCloser, error) {
 	rc, _, err := g.archive(key, revision, prefix)

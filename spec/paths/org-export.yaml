@@ -1,0 +1,34 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ExportParam'}
+get:
+  operationId: getOrgExport
+  summary: Get an export
+  description: |
+    How far it has got, and once finished, its parts.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The export.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgExport'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteOrgExport
+  summary: Delete an export
+  description: |
+    Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.export.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

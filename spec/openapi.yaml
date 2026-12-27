@@ -138,6 +138,8 @@ tags:
     description: The event outbox
   - name: imports
     description: Importing repositories from other forges, and the connections it is done through
+  - name: exports
+    description: Exporting an org whole, the way out (docs/design/org-export.md)
   - name: webhooks
     description: Webhooks, the event outbox's consumer
   - name: actions
@@ -405,6 +407,12 @@ paths:
     $ref: paths/org-imports.yaml
   /orgs/{org}/imports/{import_id}:
     $ref: paths/org-import.yaml
+  /orgs/{org}/exports:
+    $ref: paths/org-exports.yaml
+  /orgs/{org}/exports/{export_id}:
+    $ref: paths/org-export.yaml
+  /orgs/{org}/exports/{export_id}/parts/{n}:
+    $ref: paths/org-export-part.yaml
   /orgs/{org}/imports/{import_id}/start:
     $ref: paths/org-import-start.yaml
   /orgs/{org}/imports/{import_id}/sync:
@@ -1122,6 +1130,7 @@ components:
             enterprise:imports: Manage the enterprise's connections to other forges.
             enterprise:limits: Manage the enterprise's rate limits and who is exempt.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
+            org:export: Export an org whole and download it, as its owners may.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -1230,6 +1239,11 @@ components:
       schema: {type: string, format: uuid}
     ImportParam:
       name: import_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ExportParam:
+      name: export_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3153,6 +3167,18 @@ components:
       $ref: components/imports.yaml#/ImportRepo
     Import:
       $ref: components/imports.yaml#/Import
+    ExportInclude:
+      $ref: components/exports.yaml#/ExportInclude
+    ExportState:
+      $ref: components/exports.yaml#/ExportState
+    ExportPart:
+      $ref: components/exports.yaml#/ExportPart
+    OrgExport:
+      $ref: components/exports.yaml#/OrgExport
+    OrgExportPage:
+      $ref: components/exports.yaml#/OrgExportPage
+    CreateOrgExport:
+      $ref: components/exports.yaml#/CreateOrgExport
     ImportPage:
       $ref: components/imports.yaml#/ImportPage
     CreateImport:

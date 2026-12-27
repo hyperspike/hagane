@@ -451,6 +451,49 @@ func (g *Git) archive(ctx context.Context, k server.RepoKey, revision string, fo
 	return archiveReader{pr, cancel}, first.GetCommitId(), nil
 }
 
+// Bundle streams a git bundle of the repo's branches and tags, for an org
+// export; a repo with none is (nil, nil). The first message, which lists
+// the refs, is read before returning.
+func (g *Git) Bundle(ctx context.Context, _ string, gitdbID int64) (io.ReadCloser, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	stream, err := g.c.Archive.GetBundle(as(ctx), &gitv1.GetBundleRequest{Header: read(server.RepoKey{GitdbID: gitdbID})})
+	if err != nil {
+		cancel()
+		return nil, statusError(err)
+	}
+	first, err := stream.Recv()
+	if errors.Is(err, io.EOF) || (err == nil && len(first.GetRefs()) == 0 && len(first.GetData()) == 0) {
+		cancel()
+		return nil, nil
+	}
+	if err != nil {
+		cancel()
+		return nil, statusError(err)
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		defer cancel()
+		if _, err := pw.Write(first.GetData()); err != nil {
+			return
+		}
+		for {
+			m, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				_ = pw.Close()
+				return
+			}
+			if err != nil {
+				_ = pw.CloseWithError(statusError(err))
+				return
+			}
+			if _, err := pw.Write(m.GetData()); err != nil {
+				return
+			}
+		}
+	}()
+	return archiveReader{pr, cancel}, nil
+}
+
 // archiveReader is an archive's stream; closing it ends the RPC.
 type archiveReader struct {
 	*io.PipeReader

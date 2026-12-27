@@ -1,0 +1,45 @@
+ExportInclude:
+  type: string
+  enum: [runs, artifacts, packages]
+  x-enum-varnames: [ExportIncludeRuns, ExportIncludeArtifacts, ExportIncludePackages]
+  description: 'An opt-in, the bulk of an org: runs are Actions runs, jobs and their logs; artifacts the files runs kept; packages the registry''s images. Taken from E2 (docs/design/org-export.md); until then asked for and left out.'
+ExportState:
+  type: string
+  enum: [queued, running, finished, failed, deleted]
+  x-enum-varnames: [ExportQueued, ExportRunning, ExportFinished, ExportFailed, ExportDeleted]
+ExportPart:
+  type: object
+  required: [n, size, sha256]
+  properties:
+    n: {type: integer, description: 'From 1. The last holds manifest.json.'}
+    size: {type: integer, format: int64}
+    sha256: {type: string, description: 'Of the whole tar, in hex.'}
+OrgExport:
+  type: object
+  required: [id, state, include, requested_by, created_at, error, units, units_done, bytes, counts, parts]
+  properties:
+    id: {type: string, format: uuid}
+    state: {$ref: '../openapi.yaml#/components/schemas/ExportState'}
+    include: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ExportInclude'}}
+    requested_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    created_at: {type: string, format: date-time}
+    started_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    finished_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    expires_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: 'When a finished export''s parts are deleted.'}
+    deleted_at: {type: string, format: date-time, x-go-type-skip-optional-pointer: false}
+    error: {type: string, description: 'Why the last try failed; "" for none. A failed export is tried again, up to six times, unless trying again can''t help.'}
+    units: {type: integer, description: 'What it''s made of: the org, then each repo. 0 until it starts.'}
+    units_done: {type: integer}
+    bytes: {type: integer, format: int64, description: 'Of the parts written so far.'}
+    counts: {type: object, additionalProperties: {type: integer, format: int64}, description: 'Records written so far, by kind (repos, issues, comments, blobs, missing…).'}
+    parts: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/ExportPart'}, description: 'A finished export''s parts, to download; empty until it finishes.'}
+OrgExportPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/OrgExport'}}
+    next_cursor: {type: string}
+CreateOrgExport:
+  type: object
+  properties:
+    include: {type: array, maxItems: 3, uniqueItems: true, items: {$ref: '../openapi.yaml#/components/schemas/ExportInclude'}}

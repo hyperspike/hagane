@@ -3298,6 +3298,85 @@ export interface paths {
         patch: operations["updateImport"];
         trace?: never;
     };
+    "/orgs/{org}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's exports
+         * @description Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+         */
+        get: operations["listOrgExports"];
+        put?: never;
+        /**
+         * Export the org
+         * @description Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+         *     the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+         */
+        post: operations["createOrgExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                export_id: components["parameters"]["ExportParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an export
+         * @description How far it has got, and once finished, its parts.
+         */
+        get: operations["getOrgExport"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an export
+         * @description Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+         */
+        delete: operations["deleteOrgExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/exports/{export_id}/parts/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                export_id: components["parameters"]["ExportParam"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a part of a finished export
+         * @description A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+         *     getOrgExport.
+         */
+        get: operations["downloadOrgExportPart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/imports/{import_id}/start": {
         parameters: {
             query?: never;
@@ -20212,6 +20291,64 @@ export interface components {
             /** @description Not in a list. */
             repos?: components["schemas"]["ImportRepo"][];
         };
+        /**
+         * @description An opt-in, the bulk of an org: runs are Actions runs, jobs and their logs; artifacts the files runs kept; packages the registry's images. Taken from E2 (docs/design/org-export.md); until then asked for and left out.
+         * @enum {string}
+         */
+        ExportInclude: "runs" | "artifacts" | "packages";
+        /** @enum {string} */
+        ExportState: "queued" | "running" | "finished" | "failed" | "deleted";
+        ExportPart: {
+            /** @description From 1. The last holds manifest.json. */
+            n: number;
+            /** Format: int64 */
+            size: number;
+            /** @description Of the whole tar, in hex. */
+            sha256: string;
+        };
+        OrgExport: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["ExportState"];
+            include: components["schemas"]["ExportInclude"][];
+            requested_by: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /**
+             * Format: date-time
+             * @description When a finished export's parts are deleted.
+             */
+            expires_at?: string;
+            /** Format: date-time */
+            deleted_at?: string;
+            /** @description Why the last try failed; "" for none. A failed export is tried again, up to six times, unless trying again can't help. */
+            error: string;
+            /** @description What it's made of: the org, then each repo. 0 until it starts. */
+            units: number;
+            units_done: number;
+            /**
+             * Format: int64
+             * @description Of the parts written so far.
+             */
+            bytes: number;
+            /** @description Records written so far, by kind (repos, issues, comments, blobs, missing…). */
+            counts: {
+                [key: string]: number;
+            };
+            /** @description A finished export's parts, to download; empty until it finishes. */
+            parts: components["schemas"]["ExportPart"][];
+        };
+        OrgExportPage: {
+            items: components["schemas"]["OrgExport"][];
+            next_cursor?: string;
+        };
+        CreateOrgExport: {
+            include?: components["schemas"]["ExportInclude"][];
+        };
         ImportPage: {
             items: components["schemas"]["Import"][];
             next_cursor?: string;
@@ -20816,6 +20953,7 @@ export interface components {
         RoleNameParam: string;
         ImportConnectionParam: string;
         ImportParam: string;
+        ExportParam: string;
         IdpParam: string;
         PropertyParam: string;
         DeletedOrgParam: string;
@@ -26557,6 +26695,144 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgExports: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of exports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgExport"];
+            };
+        };
+        responses: {
+            /** @description The export, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                export_id: components["parameters"]["ExportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExport"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                export_id: components["parameters"]["ExportParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    downloadOrgExportPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                export_id: components["parameters"]["ExportParam"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The part. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    /** @description sha-256=, in base64, as RFC 3230 has it. */
+                    Digest?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-tar": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

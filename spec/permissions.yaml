@@ -235,6 +235,9 @@ permissions:
   org.channels.create:
     resource: org
     description: Create the org's channels, open or private, and its teams' you are of (CH2). Members, by default; signed off by Dan, 2026-12-25.
+  org.export:
+    resource: org
+    description: Export the org whole, everything but secrets' values (#12), and download it. Owners only, by default.
   org.imports.read:
     resource: org
     description: See the org's imports from other forges, and what each will bring or brought.
@@ -572,6 +575,8 @@ scopes:
     permissions: [enterprise.ratelimits.read, enterprise.ratelimits.write]
   org:imports:
     permissions: [org.imports.read, org.imports.write]
+  org:export:
+    permissions: [org.export]
   org:agents:
     permissions: [org.agents.read, org.agents.create, org.agents.write, org.agentbudgets.read, org.agentbudgets.write]
   org:teams:read:
@@ -667,7 +672,7 @@ roles:
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,
-                    org.projects.admin, org.security.read, org.security.write, org.channels.admin]
+                    org.projects.admin, org.security.read, org.security.write, org.channels.admin, org.export]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.

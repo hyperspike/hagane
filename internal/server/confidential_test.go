@@ -468,6 +468,16 @@ var checkedFunctions = map[string]string{
 	"hagane_restore_pulls":        "a worker's: pull requests only",
 	"hagane_restore_mark_pull":    "a worker's: pull requests only, noted to their own authors",
 	"hagane_graph_planning_queue": "repo ids only, returns void",
+	// The org export (00232): the worker's, for an org.export holder's export of the whole org, confidential issues
+	// included and marked (docs/design/org-export.md).
+	"hagane_export_issues":          "a worker's: the org export, for org.export",
+	"hagane_export_comments":        "a worker's: the org export, for org.export",
+	"hagane_export_events":          "a worker's: the org export, for org.export",
+	"hagane_export_refs":            "a worker's: the org export, for org.export",
+	"hagane_export_reactions":       "a worker's: the org export, for org.export",
+	"hagane_export_reviews":         "a worker's: the org export, for org.export",
+	"hagane_export_review_comments": "a worker's: the org export, for org.export",
+	"hagane_export_files":           "a worker's: the org export, for org.export",
 	// It excludes confidential issues, at either end of a link.
 	"hagane_graph_planning": "checks",
 	// It refuses an issue the caller can't see (hagane_sees_issue).

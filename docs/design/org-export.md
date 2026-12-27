@@ -1,6 +1,6 @@
 # Org export (roadmap #12)
 
-Status: agreed 2026-12-27, with the answers under [Decided](#decided). Not built yet.
+Status: agreed 2026-12-27, with the answers under [Decided](#decided). E1 built ([below](#built)); the format's reference is [docs/reference/export-format.md](../reference/export-format.md).
 
 A customer's way out is part of what it buys. DORA's exit strategies (Article 28) and every procurement questionnaire ask the same thing: can we take everything with us, in a form we can read without you? Hagane has two exports today: the audit log (paged NDJSON or CSV) and a repo's code graph. Git can be cloned. Nothing else leaves except through the API, one call at a time.
 
@@ -39,7 +39,7 @@ Left out on purpose: secrets' values, tokens, credentials and their hashes, sess
 
 ## The format
 
-A set of tar files, `<org>-<yyyymmddThhmmssZ>-0001.tar` and on. None is over 4 GiB, so each one downloads, and resumes, on its own. Inside, one tree:
+A set of tar files, `<org>-<yyyymmddThhmmssZ>-0001.tar` and on, each downloaded on its own. A part ends after the unit (the org, or a repo) that takes it past 4 GiB, so a part is about that size, or one very large repo. Inside, one tree:
 
 ```
 manifest.json                  format, version, org, when, what Hagane, what was asked for, and every file's size and SHA-256
@@ -58,17 +58,17 @@ blobs/sha256/<hex>             each file once, whoever links it
 - **JSON Lines**, one record a line, in a stable order (by number, then creation), so two exports of the same org can be compared with `diff`.
 - **People** are referred to by login in every record, and described once in `members.jsonl`. Someone who left keeps their login and is marked as gone. A deleted account is `ghost`, as on GitHub.
 - **Files** are referred to by SHA-256: an attachment, a release asset, an LFS file or an avatar is in `blobs/` once. LFS files are shared across an enterprise's orgs, so an export includes only those its repos' histories name.
-- **The manifest** comes last, in the last tar, and is written to storage on its own too. A missing or damaged part shows up as a size or hash that doesn't match.
+- **The manifest** comes last, in the last tar, and lists every other file's size and hash. Each part's own size and hash are in `getOrgExport` and in a download's `Digest` header, so a damaged part shows before it's unpacked.
 - **Versioned:** `"format": "hagane-export", "version": 1`. A field added is a minor change readers ignore. A field changed or removed is a new version, and the importer reads every version still in support.
 - **The reference** is `docs/reference/export-format.md`, a section per file with each field's meaning. The test that writes an archive checks that every field it wrote is described there.
 
 ## How it runs
 
 - **Starting one:** `POST /orgs/{org}/exports` with what to include. The new permission `org.export` is the owners' by default. Agents may not (`x-agent: deny`). One export runs per org at a time.
-- **A worker**, like the import worker: it takes an export under a lease, renews it while it writes, and writes part after part as multipart uploads to the export bucket (`HAGANE_EXPORT_BUCKET`, or under `exports/` in the blob store). Each finished part is recorded, so a restarted worker carries on from the next one. A repo's bundle comes from gitdb's `GetBundle`, streamed straight into the tar.
+- **A worker**, like the import worker: it takes an export under a lease, renews it while it writes, and writes part after part to the blob store, under `exports/<enterprise>/<export>/`. A part is gathered in `HAGANE_EXPORT_DIR` first, since a tar entry's size comes before its bytes. Each finished part is recorded, so a restarted worker carries on from the next one. A repo's bundle comes from gitdb's `GetBundle`.
 - **A consistent picture:** each table is read in one repeatable-read transaction per repo, and the audit log up to a sequence fixed at the start. Something written while the export runs either is in it or isn't, never half of it. The manifest says the audit sequence and each repo's gitdb generation it reached.
 - **Status:** `GET /orgs/{org}/exports` and `/exports/{id}`: state, parts done, bytes, counts by kind, and the error if it failed.
-- **Downloads:** `GET /orgs/{org}/exports/{id}/parts/{n}` redirects to a pre-signed URL that lasts 15 minutes. Each download is audited (`org.export.downloaded`), so the record shows who took the data out.
+- **Downloads:** `GET /orgs/{org}/exports/{id}/parts/{n}` streams the part from storage, with its `Digest`. Each download is audited (`org.export.downloaded`), so the record shows who took the data out.
 - **Kept 7 days**, then housekeeping deletes the parts. An owner can delete one sooner. A legal hold on the org doesn't keep exports, since they're copies.
 - **The SPA:** Org settings → Export: start one, pick the opt-ins, watch it, download the parts.
 - **Metrics:** `hagane_exports_total{result}` and `hagane_export_bytes_total`.
@@ -89,9 +89,22 @@ blobs/sha256/<hex>             each file once, whoever links it
 
 | Slice | What | Migration |
 |---|---|---|
-| **E1** | The export job, the format, the parts and downloads, `org.export` with its audit events; the org, people, repos with bundles and LFS, issues and pull requests and all their parts, releases, attachments; the reference for those | 00225 |
-| **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00226 |
-| **E3** | The importer for `kind: hagane`, gitdb's `ImportBundle`, the round-trip test | 00227, and gitdb's next |
-| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | in 00226 or 00227 |
+| **E1** | The export job, the format, the parts and downloads, `org.export` with its audit events; the org, people, repos with bundles and LFS, issues and pull requests and all their parts, releases, attachments; the reference for those | 00232 |
+| | Moved from E1 to E2 when E1 was built: rulesets, commit statuses, deploy keys, avatars, and fixing the audit sequence and gitdb generations in the manifest | |
+| **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00233 |
+| **E3** | The importer for `kind: hagane`, gitdb's `ImportBundle`, the round-trip test | 00234, and gitdb's next |
+| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | in 00233 or 00234 |
 
 E1 is useful by itself: code and everything said about it, which is most of a customer's way out.
+
+## Built
+
+**E1**, 2026-12-27 (00232; 5 operations):
+
+- **The job:** `org_exports`, with its parts and the blobs each holds. Its units (the org, then each repo) are fixed when it starts, and a part is recorded once it's in storage. So a worker that stops is followed by one that carries on with the next unit, and writes each file once. A failure is tried again 6 times, a minute, 4, 9… after; a wrong size or hash is not.
+- **The readers:** one worker-only SQL function per kind of record, `hagane_export_*`, giving records already in the format's shape. `internal/export` adds the files. Each unit is read in one repeatable-read transaction.
+- **Files:** release assets and Git LFS files are checked against the SHA-256 Hagane recorded. Attachments, which have none, are hashed as they're copied. A file storage doesn't have is listed in the manifest's `missing` and doesn't fail the export.
+- **The API:** `listOrgExports`, `createOrgExport`, `getOrgExport`, `deleteOrgExport` and `downloadOrgExportPart`, under `org.export` (owners, and the `org:export` scope), agents refused. Creating, deleting and each download are audited. Exports need the blob store: `503 not_configured` without one.
+- **Kept 7 days:** the worker deletes the parts of exports expired, deleted or failed.
+- **The reference** describes every file and field. `TestOrgExport` fails on a field it doesn't describe, and `TestOrgExportParts` stops an export partway and checks that it carries on without writing a part twice.
+

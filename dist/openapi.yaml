@@ -138,6 +138,8 @@ tags:
     description: The event outbox
   - name: imports
     description: Importing repositories from other forges, and the connections it is done through
+  - name: exports
+    description: Exporting an org whole, the way out (docs/design/org-export.md)
   - name: webhooks
     description: Webhooks, the event outbox's consumer
   - name: actions
@@ -6159,6 +6161,159 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/exports:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgExports
+      summary: List the org's exports
+      description: |
+        Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+      tags:
+        - exports
+      x-permission: org.export
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of exports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgExportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgExport
+      summary: Export the org
+      description: |
+        Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+        the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+      tags:
+        - exports
+      x-permission: org.export
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.export.created
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrgExport'
+      responses:
+        '202':
+          description: The export, queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgExport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/exports/{export_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ExportParam'
+    get:
+      operationId: getOrgExport
+      summary: Get an export
+      description: |
+        How far it has got, and once finished, its parts.
+      tags:
+        - exports
+      x-permission: org.export
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgExport'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgExport
+      summary: Delete an export
+      description: |
+        Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+      tags:
+        - exports
+      x-permission: org.export
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.export.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/exports/{export_id}/parts/{n}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/ExportParam'
+      - name: 'n'
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: downloadOrgExportPart
+      summary: Download a part of a finished export
+      description: |
+        A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+        getOrgExport.
+      tags:
+        - exports
+      x-permission: org.export
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.export.downloaded
+      responses:
+        '200':
+          description: The part.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Digest:
+              schema:
+                type: string
+              description: sha-256=, in base64, as RFC 3230 has it.
+          content:
+            application/x-tar:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/imports/{import_id}/start:
@@ -22309,6 +22464,7 @@ components:
             enterprise:imports: Manage the enterprise's connections to other forges.
             enterprise:limits: Manage the enterprise's rate limits and who is exempt.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
+            org:export: Export an org whole and download it, as its owners may.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
             org:teams:read: See teams, their members and repositories.
             org:teams: Manage teams, their members, repositories and IdP group, as far as the user may.
@@ -22434,6 +22590,13 @@ components:
         format: uuid
     ImportParam:
       name: import_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ExportParam:
+      name: export_id
       in: path
       required: true
       schema:
@@ -40079,6 +40242,136 @@ components:
           items:
             $ref: '#/components/schemas/ImportRepo'
           description: Not in a list.
+    ExportInclude:
+      type: string
+      enum:
+        - runs
+        - artifacts
+        - packages
+      x-enum-varnames:
+        - ExportIncludeRuns
+        - ExportIncludeArtifacts
+        - ExportIncludePackages
+      description: 'An opt-in, the bulk of an org: runs are Actions runs, jobs and their logs; artifacts the files runs kept; packages the registry''s images. Taken from E2 (docs/design/org-export.md); until then asked for and left out.'
+    ExportState:
+      type: string
+      enum:
+        - queued
+        - running
+        - finished
+        - failed
+        - deleted
+      x-enum-varnames:
+        - ExportQueued
+        - ExportRunning
+        - ExportFinished
+        - ExportFailed
+        - ExportDeleted
+    ExportPart:
+      type: object
+      required:
+        - 'n'
+        - size
+        - sha256
+      properties:
+        'n':
+          type: integer
+          description: From 1. The last holds manifest.json.
+        size:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          description: Of the whole tar, in hex.
+    OrgExport:
+      type: object
+      required:
+        - id
+        - state
+        - include
+        - requested_by
+        - created_at
+        - error
+        - units
+        - units_done
+        - bytes
+        - counts
+        - parts
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/ExportState'
+        include:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportInclude'
+        requested_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        finished_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        expires_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+          description: When a finished export's parts are deleted.
+        deleted_at:
+          type: string
+          format: date-time
+          x-go-type-skip-optional-pointer: false
+        error:
+          type: string
+          description: Why the last try failed; "" for none. A failed export is tried again, up to six times, unless trying again can't help.
+        units:
+          type: integer
+          description: 'What it''s made of: the org, then each repo. 0 until it starts.'
+        units_done:
+          type: integer
+        bytes:
+          type: integer
+          format: int64
+          description: Of the parts written so far.
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+          description: Records written so far, by kind (repos, issues, comments, blobs, missing…).
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportPart'
+          description: A finished export's parts, to download; empty until it finishes.
+    OrgExportPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgExport'
+        next_cursor:
+          type: string
+    CreateOrgExport:
+      type: object
+      properties:
+        include:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ExportInclude'
     ImportPage:
       type: object
       required:

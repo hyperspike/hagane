@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ExportParam'}
+  - name: n
+    in: path
+    required: true
+    schema: {type: integer, minimum: 1}
+get:
+  operationId: downloadOrgExportPart
+  summary: Download a part of a finished export
+  description: |
+    A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+    getOrgExport.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.export.downloaded}
+  responses:
+    '200':
+      description: The part.
+      headers:
+        Content-Disposition: {schema: {type: string}}
+        Digest: {schema: {type: string}, description: 'sha-256=, in base64, as RFC 3230 has it.'}
+      content:
+        application/x-tar:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

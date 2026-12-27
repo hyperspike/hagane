@@ -1020,6 +1020,54 @@ func (e EnvironmentReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for ExportInclude.
+const (
+	ExportIncludeArtifacts ExportInclude = "artifacts"
+	ExportIncludePackages  ExportInclude = "packages"
+	ExportIncludeRuns      ExportInclude = "runs"
+)
+
+// Valid indicates whether the value is a known member of the ExportInclude enum.
+func (e ExportInclude) Valid() bool {
+	switch e {
+	case ExportIncludeArtifacts:
+		return true
+	case ExportIncludePackages:
+		return true
+	case ExportIncludeRuns:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportState.
+const (
+	ExportDeleted  ExportState = "deleted"
+	ExportFailed   ExportState = "failed"
+	ExportFinished ExportState = "finished"
+	ExportQueued   ExportState = "queued"
+	ExportRunning  ExportState = "running"
+)
+
+// Valid indicates whether the value is a known member of the ExportState enum.
+func (e ExportState) Valid() bool {
+	switch e {
+	case ExportDeleted:
+		return true
+	case ExportFailed:
+		return true
+	case ExportFinished:
+		return true
+	case ExportQueued:
+		return true
+	case ExportRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FileContentEncoding.
 const (
 	Base64 FileContentEncoding = "base64"
@@ -8006,6 +8054,11 @@ type CreateMilestone struct {
 	Title       string              `json:"title"`
 }
 
+// CreateOrgExport defines model for CreateOrgExport.
+type CreateOrgExport struct {
+	Include *[]ExportInclude `json:"include,omitempty"`
+}
+
 // CreateOrganization defines model for CreateOrganization.
 type CreateOrganization struct {
 	Login string `json:"login"`
@@ -8645,6 +8698,22 @@ type EventPage struct {
 	// NextAfter Pass as after for the next page: the last seq here, or after itself when there were none.
 	NextAfter int64 `json:"next_after"`
 }
+
+// ExportInclude An opt-in, the bulk of an org: runs are Actions runs, jobs and their logs; artifacts the files runs kept; packages the registry's images. Taken from E2 (docs/design/org-export.md); until then asked for and left out.
+type ExportInclude string
+
+// ExportPart defines model for ExportPart.
+type ExportPart struct {
+	// N From 1. The last holds manifest.json.
+	N int `json:"n"`
+
+	// Sha256 Of the whole tar, in hex.
+	Sha256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// ExportState defines model for ExportState.
+type ExportState string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -11673,6 +11742,44 @@ type OrgEmailSettings struct {
 // adds the title and the text. A confidential issue's mail is always
 // link.
 type OrgEmailSettingsContent string
+
+// OrgExport defines model for OrgExport.
+type OrgExport struct {
+	// Bytes Of the parts written so far.
+	Bytes int64 `json:"bytes"`
+
+	// Counts Records written so far, by kind (repos, issues, comments, blobs, missing…).
+	Counts    map[string]int64 `json:"counts"`
+	CreatedAt time.Time        `json:"created_at"`
+	DeletedAt *time.Time       `json:"deleted_at,omitempty"`
+
+	// Error Why the last try failed; "" for none. A failed export is tried again, up to six times, unless trying again can't help.
+	Error string `json:"error"`
+
+	// ExpiresAt When a finished export's parts are deleted.
+	ExpiresAt  *time.Time         `json:"expires_at,omitempty"`
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	Include    []ExportInclude    `json:"include"`
+
+	// Parts A finished export's parts, to download; empty until it finishes.
+	Parts []ExportPart `json:"parts"`
+
+	// RequestedBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	RequestedBy PrincipalRef `json:"requested_by"`
+	StartedAt   *time.Time   `json:"started_at,omitempty"`
+	State       ExportState  `json:"state"`
+
+	// Units What it's made of: the org, then each repo. 0 until it starts.
+	Units     int `json:"units"`
+	UnitsDone int `json:"units_done"`
+}
+
+// OrgExportPage defines model for OrgExportPage.
+type OrgExportPage struct {
+	Items      []OrgExport `json:"items"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+}
 
 // OrgGraphSettings An org's code graph settings.
 type OrgGraphSettings struct {
@@ -15926,6 +16033,9 @@ type EnvironmentParam = string
 // EventAfterParam defines model for EventAfterParam.
 type EventAfterParam = int64
 
+// ExportParam defines model for ExportParam.
+type ExportParam = openapi_types.UUID
+
 // FilePathParam defines model for FilePathParam.
 type FilePathParam = string
 
@@ -16551,6 +16661,13 @@ type GetOrganizationAvatarParams struct {
 
 // ListBotsParams defines parameters for ListBots.
 type ListBotsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgExportsParams defines parameters for ListOrgExports.
+type ListOrgExportsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -18746,6 +18863,9 @@ type UpdateOrganizationChatRetentionJSONRequestBody = OrgChatRetention
 
 // UpdateOrganizationEmailJSONRequestBody defines body for UpdateOrganizationEmail for application/json ContentType.
 type UpdateOrganizationEmailJSONRequestBody = OrgEmailSettings
+
+// CreateOrgExportJSONRequestBody defines body for CreateOrgExport for application/json ContentType.
+type CreateOrgExportJSONRequestBody = CreateOrgExport
 
 // UpdateOrgGraphSettingsJSONRequestBody defines body for UpdateOrgGraphSettings for application/json ContentType.
 type UpdateOrgGraphSettingsJSONRequestBody = OrgGraphSettings
@@ -21907,6 +22027,55 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 	UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgExports List the org's exports
+	//
+	// Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+	//
+	// Corresponds with GET /orgs/{org}/exports (the `ListOrgExports` operationId).
+	ListOrgExports(ctx context.Context, org OrgParam, params *ListOrgExportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgExportWithBody Export the org
+	//
+	// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+	// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+	CreateOrgExportWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgExport Export the org
+	//
+	// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+	// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+	CreateOrgExport(ctx context.Context, org OrgParam, body CreateOrgExportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgExport Delete an export
+	//
+	// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+	//
+	// Corresponds with DELETE /orgs/{org}/exports/{export_id} (the `DeleteOrgExport` operationId).
+	DeleteOrgExport(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgExport Get an export
+	//
+	// How far it has got, and once finished, its parts.
+	//
+	// Corresponds with GET /orgs/{org}/exports/{export_id} (the `GetOrgExport` operationId).
+	GetOrgExport(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DownloadOrgExportPart Download a part of a finished export
+	//
+	// A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+	// getOrgExport.
+	//
+	// Corresponds with GET /orgs/{org}/exports/{export_id}/parts/{n} (the `DownloadOrgExportPart` operationId).
+	DownloadOrgExportPart(ctx context.Context, org OrgParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgGraphSettings Get an org's code graph settings
 	//
@@ -32776,6 +32945,115 @@ func (c *Client) UpdateOrganizationEmailWithBody(ctx context.Context, org OrgPar
 // Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 func (c *Client) UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrganizationEmailRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgExports List the org's exports
+//
+// Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+//
+// Corresponds with GET /orgs/{org}/exports (the `ListOrgExports` operationId).
+func (c *Client) ListOrgExports(ctx context.Context, org OrgParam, params *ListOrgExportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgExportsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgExportWithBody Export the org
+//
+// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+func (c *Client) CreateOrgExportWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgExportRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgExport Export the org
+//
+// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+func (c *Client) CreateOrgExport(ctx context.Context, org OrgParam, body CreateOrgExportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgExportRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgExport Delete an export
+//
+// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+//
+// Corresponds with DELETE /orgs/{org}/exports/{export_id} (the `DeleteOrgExport` operationId).
+func (c *Client) DeleteOrgExport(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgExportRequest(c.Server, org, exportId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgExport Get an export
+//
+// How far it has got, and once finished, its parts.
+//
+// Corresponds with GET /orgs/{org}/exports/{export_id} (the `GetOrgExport` operationId).
+func (c *Client) GetOrgExport(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgExportRequest(c.Server, org, exportId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadOrgExportPart Download a part of a finished export
+//
+// A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+// getOrgExport.
+//
+// Corresponds with GET /orgs/{org}/exports/{export_id}/parts/{n} (the `DownloadOrgExportPart` operationId).
+func (c *Client) DownloadOrgExportPart(ctx context.Context, org OrgParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadOrgExportPartRequest(c.Server, org, exportId, n)
 	if err != nil {
 		return nil, err
 	}
@@ -54680,6 +54958,256 @@ func NewUpdateOrganizationEmailRequestWithBody(server string, org OrgParam, cont
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgExportsRequest constructs an http.Request for the ListOrgExports method
+func NewListOrgExportsRequest(server string, org OrgParam, params *ListOrgExportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/exports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgExportRequest calls the generic CreateOrgExport builder with application/json body
+func NewCreateOrgExportRequest(server string, org OrgParam, body CreateOrgExportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgExportRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgExportRequestWithBody constructs an http.Request for the CreateOrgExport method, with any body, and a specified content type
+func NewCreateOrgExportRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/exports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgExportRequest constructs an http.Request for the DeleteOrgExport method
+func NewDeleteOrgExportRequest(server string, org OrgParam, exportId ExportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "export_id", exportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/exports/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgExportRequest constructs an http.Request for the GetOrgExport method
+func NewGetOrgExportRequest(server string, org OrgParam, exportId ExportParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "export_id", exportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/exports/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDownloadOrgExportPartRequest constructs an http.Request for the DownloadOrgExportPart method
+func NewDownloadOrgExportPartRequest(server string, org OrgParam, exportId ExportParam, n int) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "export_id", exportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "n", n, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/exports/" + pathParam1 + "/parts/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -87058,6 +87586,63 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 	UpdateOrganizationEmailWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error)
 
+	// ListOrgExportsWithResponse List the org's exports
+	//
+	// Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/exports (the `ListOrgExports` operationId).
+	ListOrgExportsWithResponse(ctx context.Context, org OrgParam, params *ListOrgExportsParams, reqEditors ...RequestEditorFn) (*ListOrgExportsResponse, error)
+
+	// CreateOrgExportWithBodyWithResponse Export the org
+	//
+	// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+	// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+	CreateOrgExportWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgExportResponse, error)
+
+	// CreateOrgExportWithResponse Export the org
+	//
+	// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+	// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+	CreateOrgExportWithResponse(ctx context.Context, org OrgParam, body CreateOrgExportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgExportResponse, error)
+
+	// DeleteOrgExportWithResponse Delete an export
+	//
+	// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/exports/{export_id} (the `DeleteOrgExport` operationId).
+	DeleteOrgExportWithResponse(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*DeleteOrgExportResponse, error)
+
+	// GetOrgExportWithResponse Get an export
+	//
+	// How far it has got, and once finished, its parts.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/exports/{export_id} (the `GetOrgExport` operationId).
+	GetOrgExportWithResponse(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*GetOrgExportResponse, error)
+
+	// DownloadOrgExportPartWithResponse Download a part of a finished export
+	//
+	// A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+	// getOrgExport.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/exports/{export_id}/parts/{n} (the `DownloadOrgExportPart` operationId).
+	DownloadOrgExportPartWithResponse(ctx context.Context, org OrgParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*DownloadOrgExportPartResponse, error)
+
 	// GetOrgGraphSettingsWithResponse Get an org's code graph settings
 	//
 	// The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
@@ -105265,6 +105850,310 @@ func (r UpdateOrganizationEmailResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrganizationEmailResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgExportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgExportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgExportsResponse) GetJSON200() *OrgExportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListOrgExportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgExportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgExportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgExportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgExportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgExportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgExportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *OrgExport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CreateOrgExportResponse) GetJSON202() *OrgExport {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgExportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgExportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgExportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateOrgExportResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgExportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgExportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgExportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgExport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgExportResponse) GetJSON200() *OrgExport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgExportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgExportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgExportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DownloadOrgExportPartResponse200Headers the declared response headers of an HTTP 200 response for DownloadOrgExportPart
+type DownloadOrgExportPartResponse200Headers struct {
+	ContentDisposition *string
+	Digest             *string
+}
+
+type DownloadOrgExportPartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *DownloadOrgExportPartResponse200Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DownloadOrgExportPartResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DownloadOrgExportPartResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DownloadOrgExportPartResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadOrgExportPartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadOrgExportPartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadOrgExportPartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadOrgExportPartResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -138937,6 +139826,99 @@ func (c *ClientWithResponses) UpdateOrganizationEmailWithResponse(ctx context.Co
 	return ParseUpdateOrganizationEmailResponse(rsp)
 }
 
+// ListOrgExportsWithResponse List the org's exports
+//
+// Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/exports (the `ListOrgExports` operationId).
+func (c *ClientWithResponses) ListOrgExportsWithResponse(ctx context.Context, org OrgParam, params *ListOrgExportsParams, reqEditors ...RequestEditorFn) (*ListOrgExportsResponse, error) {
+	rsp, err := c.ListOrgExports(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgExportsResponse(rsp)
+}
+
+// CreateOrgExportWithBodyWithResponse Export the org
+//
+// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+func (c *ClientWithResponses) CreateOrgExportWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgExportResponse, error) {
+	rsp, err := c.CreateOrgExportWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgExportResponse(rsp)
+}
+
+// CreateOrgExportWithResponse Export the org
+//
+// Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+// the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/exports (the `CreateOrgExport` operationId).
+func (c *ClientWithResponses) CreateOrgExportWithResponse(ctx context.Context, org OrgParam, body CreateOrgExportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgExportResponse, error) {
+	rsp, err := c.CreateOrgExport(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgExportResponse(rsp)
+}
+
+// DeleteOrgExportWithResponse Delete an export
+//
+// Stops it if it is running; its parts go from storage within a minute. The record of it stays.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/exports/{export_id} (the `DeleteOrgExport` operationId).
+func (c *ClientWithResponses) DeleteOrgExportWithResponse(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*DeleteOrgExportResponse, error) {
+	rsp, err := c.DeleteOrgExport(ctx, org, exportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgExportResponse(rsp)
+}
+
+// GetOrgExportWithResponse Get an export
+//
+// How far it has got, and once finished, its parts.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/exports/{export_id} (the `GetOrgExport` operationId).
+func (c *ClientWithResponses) GetOrgExportWithResponse(ctx context.Context, org OrgParam, exportId ExportParam, reqEditors ...RequestEditorFn) (*GetOrgExportResponse, error) {
+	rsp, err := c.GetOrgExport(ctx, org, exportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgExportResponse(rsp)
+}
+
+// DownloadOrgExportPartWithResponse Download a part of a finished export
+//
+// A tar file. Each download is audited, so the log says who took the org's data out. Its SHA-256 is the part's in
+// getOrgExport.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/exports/{export_id}/parts/{n} (the `DownloadOrgExportPart` operationId).
+func (c *ClientWithResponses) DownloadOrgExportPartWithResponse(ctx context.Context, org OrgParam, exportId ExportParam, n int, reqEditors ...RequestEditorFn) (*DownloadOrgExportPartResponse, error) {
+	rsp, err := c.DownloadOrgExportPart(ctx, org, exportId, n, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadOrgExportPartResponse(rsp)
+}
+
 // GetOrgGraphSettingsWithResponse Get an org's code graph settings
 //
 // The packages the org keeps private, in any ecosystem, which Hagane never fetches from a public registry. For the org's owners.
@@ -158086,6 +159068,250 @@ func ParseUpdateOrganizationEmailResponse(rsp *http.Response) (*UpdateOrganizati
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListOrgExportsResponse parses an HTTP response from a ListOrgExportsWithResponse call
+func ParseListOrgExportsResponse(rsp *http.Response) (*ListOrgExportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgExportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgExportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgExportResponse parses an HTTP response from a CreateOrgExportWithResponse call
+func ParseCreateOrgExportResponse(rsp *http.Response) (*CreateOrgExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest OrgExport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgExportResponse parses an HTTP response from a DeleteOrgExportWithResponse call
+func ParseDeleteOrgExportResponse(rsp *http.Response) (*DeleteOrgExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgExportResponse parses an HTTP response from a GetOrgExportWithResponse call
+func ParseGetOrgExportResponse(rsp *http.Response) (*GetOrgExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgExport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadOrgExportPartResponse parses an HTTP response from a DownloadOrgExportPartWithResponse call
+func ParseDownloadOrgExportPartResponse(rsp *http.Response) (*DownloadOrgExportPartResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadOrgExportPartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers DownloadOrgExportPartResponse200Headers
+		if values := rsp.Header.Values("Content-Disposition"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Disposition", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentDisposition = &value
+		}
+		if values := rsp.Header.Values("Digest"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Digest", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Digest = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

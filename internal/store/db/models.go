@@ -1409,6 +1409,46 @@ type Org struct {
 	ChatPrivateChannelTasks  bool
 }
 
+type OrgExport struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RequestedBy  uuid.UUID
+	Include      []string
+	State        string
+	Units        []byte
+	Error        string
+	Lease        *uuid.UUID
+	LeasedUntil  *time.Time
+	Attempts     int32
+	NotBefore    time.Time
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
+	ExpiresAt    *time.Time
+	DeletedAt    *time.Time
+	DeletedBy    *uuid.UUID
+	SweptAt      *time.Time
+}
+
+type OrgExportBlob struct {
+	ExportID uuid.UUID
+	Sha256   string
+	N        int32
+}
+
+type OrgExportPart struct {
+	ExportID  uuid.UUID
+	N         int32
+	Key       string
+	Size      int64
+	Sha256    string
+	LastUnit  int32
+	Files     []byte
+	Counts    []byte
+	CreatedAt time.Time
+}
+
 type OrgFreeze struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

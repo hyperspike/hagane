@@ -1,0 +1,49 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgExports
+  summary: List the org's exports
+  description: |
+    Newest first, deleted ones too: who took the org's data, and when, is in the audit log.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of exports.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgExportPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgExport
+  summary: Export the org
+  description: |
+    Everything the org has but secrets' values, in Hagane's own format (docs/reference/export-format.md): written in
+    the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
+  tags: [exports]
+  x-permission: org.export
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.export.created}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateOrgExport'}
+  responses:
+    '202':
+      description: The export, queued.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgExport'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

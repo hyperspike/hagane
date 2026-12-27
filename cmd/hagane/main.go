@@ -228,6 +228,10 @@
 //	                             it isn't Hagane's own; for Git LFS
 //	HAGANE_BLOB_S3_PATH_STYLE    "1" addresses the bucket in the path
 //	HAGANE_ATTACHMENT_QUOTA      a repo's attachment bytes (default 1 GiB)
+//	HAGANE_EXPORT_DIR            where org exports' parts are written before they
+//	                             go to the blob store (default the system's temporary
+//	                             directory): room for a part, about 4 GiB, and its
+//	                             largest file
 //	HAGANE_CHAT_ATTACHMENT_QUOTA an org's channels' attachment bytes
 //	                             (default 10 GiB)
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
@@ -333,6 +337,7 @@ import (
 	"github.com/hyperspike/hagane/internal/backup"
 	"github.com/hyperspike/hagane/internal/clientip"
 	"github.com/hyperspike/hagane/internal/egress"
+	"github.com/hyperspike/hagane/internal/export"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/giteacompat"
@@ -1195,6 +1200,10 @@ func serve(ctx context.Context, args []string) error {
 	// gone runners, expired artifacts, runs past retention.
 	go runs.RunHousekeeping(ctx, time.Minute)
 	go srv.RunAttachments(ctx, 10*time.Minute)
+	// Org exports (#12): written to the blob store in parts, kept 7 days.
+	if bundles, ok := git.(export.Bundles); ok && blobs != nil {
+		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+	}
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
