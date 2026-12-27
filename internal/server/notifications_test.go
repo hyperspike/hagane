@@ -40,11 +40,16 @@ func (h inboxHarness) list(c *client.ClientWithResponses, state client.ListNotif
 }
 
 // unread is c's unread threads, as "repo#n reason event by actor", then
-// marks them done.
+// marks them done. Access entries are marked done unlisted.
 func (h inboxHarness) unread(c *client.ClientWithResponses) []string {
 	h.t.Helper()
 	out := []string{}
 	for _, n := range h.list(c, client.ListUnread) {
+		if n.Subject == client.SubjectAccess {
+			// Being given access is TestAccessAnnouncements'.
+			h.mark(c, n, client.MarkDone)
+			continue
+		}
 		out = append(out, fmt.Sprintf("%s#%d %s %s by %s", strings.TrimPrefix(n.Repository, "acme/"), n.Number, n.Reason, n.Event, n.Actor.Login))
 		h.mark(c, n, client.MarkDone)
 	}
