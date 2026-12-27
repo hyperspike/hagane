@@ -53,6 +53,27 @@ func (q *Queries) CommentAny(ctx context.Context, arg CommentAnyParams) (IssueCo
 	return i, err
 }
 
+const countDownload = `-- name: CountDownload :exec
+SELECT hagane_count_download($1::uuid, $2::text, $3::boolean, $4::text)
+`
+
+type CountDownloadParams struct {
+	RepoID  uuid.UUID
+	Tag     string
+	Archive bool
+	What    string
+}
+
+func (q *Queries) CountDownload(ctx context.Context, arg CountDownloadParams) error {
+	_, err := q.db.Exec(ctx, countDownload,
+		arg.RepoID,
+		arg.Tag,
+		arg.Archive,
+		arg.What,
+	)
+	return err
+}
+
 const createOrgLabel = `-- name: CreateOrgLabel :one
 INSERT INTO org_labels (org_id, name, color, description, exclusive, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
@@ -155,6 +176,201 @@ func (q *Queries) DeleteSavedReply(ctx context.Context, id uuid.UUID) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const follow = `-- name: Follow :exec
+INSERT INTO follows (follower_id, followee_id, at) VALUES (hagane_current_principal(), $1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type FollowParams struct {
+	FolloweeID uuid.UUID
+	At         time.Time
+}
+
+func (q *Queries) Follow(ctx context.Context, arg FollowParams) error {
+	_, err := q.db.Exec(ctx, follow, arg.FolloweeID, arg.At)
+	return err
+}
+
+const followedActivity = `-- name: FollowedActivity :many
+SELECT a.enterprise_id::uuid AS enterprise_id, a.seq::bigint AS seq, coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS id,
+  coalesce(a.type, '')::text AS type, coalesce(a.org_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS org_id,
+  coalesce(a.repo_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS repo_id, coalesce(a.actor_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS actor_id,
+  coalesce(a.actor_login, '')::text AS actor_login, coalesce(a.actor_kind, '')::text AS actor_kind,
+  coalesce(a.on_behalf_of, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS on_behalf_of, coalesce(a.on_behalf_login, '')::text AS on_behalf_login,
+  coalesce(a.payload, 'null'::jsonb)::jsonb AS payload, a.at::timestamptz AS at, a.readable::boolean AS readable
+FROM hagane_activity_followed($1::text[], $2::timestamptz, $3::uuid, $4::bigint,
+  $5::integer) a
+`
+
+type FollowedActivityParams struct {
+	Types     []string
+	BeforeAt  *time.Time
+	BeforeEnt *uuid.UUID
+	BeforeSeq *int64
+	Lim       int32
+}
+
+type FollowedActivityRow struct {
+	EnterpriseID  uuid.UUID
+	Seq           int64
+	ID            uuid.UUID
+	Type          string
+	OrgID         uuid.UUID
+	RepoID        uuid.UUID
+	ActorID       uuid.UUID
+	ActorLogin    string
+	ActorKind     string
+	OnBehalfOf    uuid.UUID
+	OnBehalfLogin string
+	Payload       []byte
+	At            time.Time
+	Readable      bool
+}
+
+func (q *Queries) FollowedActivity(ctx context.Context, arg FollowedActivityParams) ([]FollowedActivityRow, error) {
+	rows, err := q.db.Query(ctx, followedActivity,
+		arg.Types,
+		arg.BeforeAt,
+		arg.BeforeEnt,
+		arg.BeforeSeq,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FollowedActivityRow{}
+	for rows.Next() {
+		var i FollowedActivityRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.Seq,
+			&i.ID,
+			&i.Type,
+			&i.OrgID,
+			&i.RepoID,
+			&i.ActorID,
+			&i.ActorLogin,
+			&i.ActorKind,
+			&i.OnBehalfOf,
+			&i.OnBehalfLogin,
+			&i.Payload,
+			&i.At,
+			&i.Readable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const followers = `-- name: Followers :many
+SELECT p.id, p.login, p.kind, f.at FROM follows f JOIN principals p ON p.id = f.follower_id AND p.deleted_at IS NULL
+WHERE f.followee_id = hagane_current_principal()
+  AND ($1::timestamptz IS NULL OR (f.at, f.follower_id) < ($1, $2::uuid))
+ORDER BY f.at DESC, f.follower_id DESC LIMIT $3
+`
+
+type FollowersParams struct {
+	BeforeAt *time.Time
+	BeforeID *uuid.UUID
+	Lim      int32
+}
+
+type FollowersRow struct {
+	ID    uuid.UUID
+	Login string
+	Kind  string
+	At    time.Time
+}
+
+// Who follows the caller, newest first.
+func (q *Queries) Followers(ctx context.Context, arg FollowersParams) ([]FollowersRow, error) {
+	rows, err := q.db.Query(ctx, followers, arg.BeforeAt, arg.BeforeID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FollowersRow{}
+	for rows.Next() {
+		var i FollowersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.Kind,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const following = `-- name: Following :many
+SELECT p.id, p.login, p.kind, f.at FROM follows f JOIN principals p ON p.id = f.followee_id AND p.deleted_at IS NULL
+WHERE f.follower_id = hagane_current_principal()
+  AND ($1::timestamptz IS NULL OR (f.at, f.followee_id) < ($1, $2::uuid))
+ORDER BY f.at DESC, f.followee_id DESC LIMIT $3
+`
+
+type FollowingParams struct {
+	BeforeAt *time.Time
+	BeforeID *uuid.UUID
+	Lim      int32
+}
+
+type FollowingRow struct {
+	ID    uuid.UUID
+	Login string
+	Kind  string
+	At    time.Time
+}
+
+// Whom the caller follows, newest first.
+func (q *Queries) Following(ctx context.Context, arg FollowingParams) ([]FollowingRow, error) {
+	rows, err := q.db.Query(ctx, following, arg.BeforeAt, arg.BeforeID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FollowingRow{}
+	for rows.Next() {
+		var i FollowingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.Kind,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const follows = `-- name: Follows :one
+SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = hagane_current_principal() AND followee_id = $1)::boolean
+`
+
+func (q *Queries) Follows(ctx context.Context, followeeID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, follows, followeeID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const insertIssuePin = `-- name: InsertIssuePin :exec
@@ -448,6 +664,44 @@ func (q *Queries) PinnedIssues(ctx context.Context, repoID uuid.UUID) ([]Issue, 
 	return items, nil
 }
 
+const releaseDownloads = `-- name: ReleaseDownloads :many
+SELECT release_id, archive, what, sum(count)::bigint AS count FROM release_downloads
+WHERE release_id = ANY($1::uuid[]) GROUP BY release_id, archive, what
+`
+
+type ReleaseDownloadsRow struct {
+	ReleaseID uuid.UUID
+	Archive   bool
+	What      string
+	Count     int64
+}
+
+// Each release's downloads, all time: its files' by name, its source's by format.
+func (q *Queries) ReleaseDownloads(ctx context.Context, ids []uuid.UUID) ([]ReleaseDownloadsRow, error) {
+	rows, err := q.db.Query(ctx, releaseDownloads, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReleaseDownloadsRow{}
+	for rows.Next() {
+		var i ReleaseDownloadsRow
+		if err := rows.Scan(
+			&i.ReleaseID,
+			&i.Archive,
+			&i.What,
+			&i.Count,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const savedReplies = `-- name: SavedReplies :many
 SELECT id, principal_id, title, body, created_at, updated_at FROM saved_replies WHERE principal_id = hagane_current_principal() ORDER BY lower(title), id
 `
@@ -493,6 +747,15 @@ func (q *Queries) TransferIssue(ctx context.Context, arg TransferIssueParams) (i
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const unfollow = `-- name: Unfollow :exec
+DELETE FROM follows WHERE follower_id = hagane_current_principal() AND followee_id = $1
+`
+
+func (q *Queries) Unfollow(ctx context.Context, followeeID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unfollow, followeeID)
+	return err
 }
 
 const updateOrgLabel = `-- name: UpdateOrgLabel :one

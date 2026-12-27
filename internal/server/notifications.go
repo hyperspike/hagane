@@ -308,6 +308,9 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 		case r.AccessKind != "":
 			// Access you were given (00231).
 			n.Subject, n.AccessKind, n.AccessName = api.SubjectAccess, api.NotificationAccessKind(r.AccessKind), r.AccessName
+		case r.ReleaseTag != "":
+			// A release of a repo you watch (00251).
+			n.Subject, n.ReleaseTag, n.Repository, n.Title = api.SubjectRelease, r.ReleaseTag, r.ReleaseRepo, r.ReleaseTitle
 		default:
 			n.Repository, n.Number, n.Title = r.Owner+"/"+r.Repo, r.Number, r.Title
 			n.PullRequest, n.IssueState, n.Merged, n.Draft = r.Kind == "pull", api.IssueState(r.IssueState), r.Merged, r.Draft
@@ -430,10 +433,10 @@ func (s *Server) SetRepoSubscription(ctx context.Context, req api.SetRepoSubscri
 	switch req.Body.Level {
 	case api.RepoParticipating:
 		err = q(ctx).ClearRepoSubscription(ctx, rid)
-	case api.RepoWatching, api.RepoIgnored:
+	case api.RepoWatching, api.RepoReleases, api.RepoIgnored:
 		err = q(ctx).SetRepoSubscription(ctx, db.SetRepoSubscriptionParams{RepoID: rid, Level: string(req.Body.Level), At: s.now()})
 	default:
-		return nil, invalid("level", "participating, watching or ignored")
+		return nil, invalid("level", "participating, watching, releases or ignored")
 	}
 	if err != nil {
 		return nil, internalError(err)

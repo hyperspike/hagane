@@ -15,6 +15,10 @@ get:
     - $ref: '../openapi.yaml#/components/parameters/ActivityBeforeParam'
     - $ref: '../openapi.yaml#/components/parameters/LimitParam'
     - $ref: '../openapi.yaml#/components/parameters/ActivityTypesParam'
+    - name: following
+      in: query
+      description: The people you follow instead, wherever they acted and you can see it (followUser).
+      schema: {type: boolean}
   responses:
     '200':
       description: A page of activity.

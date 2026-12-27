@@ -501,6 +501,12 @@ paths:
     $ref: paths/repo-issue-edit.yaml
   /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits:
     $ref: paths/repo-issue-comment-edits.yaml
+  /user/following:
+    $ref: paths/user-following.yaml
+  /user/following/{login}:
+    $ref: paths/user-following-login.yaml
+  /user/followers:
+    $ref: paths/user-followers.yaml
   /user/saved-replies:
     $ref: paths/user-saved-replies.yaml
   /user/saved-replies/{reply_id}:
@@ -2244,6 +2250,10 @@ components:
       $ref: components/everyday.yaml#/UpdateOrgLabel
     TransferIssue:
       $ref: components/everyday.yaml#/TransferIssue
+    Follow:
+      $ref: components/everyday.yaml#/Follow
+    FollowPage:
+      $ref: components/everyday.yaml#/FollowPage
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

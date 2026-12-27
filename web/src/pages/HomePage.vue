@@ -18,7 +18,8 @@ const orgs = useLoad(
   () => session.user?.login ?? "",
   () => (session.user ? myOrgs() : Promise.resolve([])),
 );
-const activity = (query: FeedQuery) => call(api.GET("/user/activity", { params: { query } }));
+const following = ref(false);
+const activity = (query: FeedQuery) => call(api.GET("/user/activity", { params: { query: { ...query, ...(following.value ? { following: true } : {}) } } }));
 const canCreate = computed(() => !!orgs.data?.some((o) => o.viewer_permissions.includes("org.repos.create")));
 
 const router = useRouter();
@@ -62,12 +63,18 @@ function go() {
       </ul>
     </section>
     <section v-if="session.user" class="feed" aria-labelledby="feed-h">
-      <h2 id="feed-h" class="h2">Activity</h2>
+      <header class="feed-h">
+        <h2 id="feed-h" class="h2">Activity</h2>
+        <span class="btn-group" role="group" aria-label="Whose activity">
+          <button type="button" class="btn btn-small" :aria-pressed="!following" @click="following = false">Your organizations</button>
+          <button type="button" class="btn btn-small" :aria-pressed="following" @click="following = true">Following</button>
+        </span>
+      </header>
       <ActivityFeed
-        :source="`me:${session.user.login}`"
+        :source="`${following ? 'following' : 'me'}:${session.user.login}`"
         :load="activity"
-        label="Activity in your organizations and repositories"
-        empty="Nothing has happened in your organizations or repositories yet."
+        :label="following ? 'Activity of the people you follow' : 'Activity in your organizations and repositories'"
+        :empty="following ? 'Nobody you follow has done anything you can see yet. Follow people from their profiles.' : 'Nothing has happened in your organizations or repositories yet.'"
       />
     </section>
   </div>
@@ -105,6 +112,19 @@ function go() {
 .orgs,
 .feed {
   width: min(640px, 100%);
+}
+
+.feed-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.feed-h .btn[aria-pressed="true"] {
+  border-color: var(--color-accent-border);
+  background: var(--color-surface-box-header);
+  font-weight: var(--font-weight-semibold);
 }
 
 .feed {

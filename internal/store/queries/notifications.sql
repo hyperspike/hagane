@@ -26,7 +26,10 @@ SELECT n.subject::uuid AS subject, n.conversation_id, n.reason, n.state, n.event
         WHEN n.access_repo_id IS NOT NULL THEN 'repo' WHEN n.access_agent_id IS NOT NULL THEN 'agent'
         WHEN n.access_token_approval_id IS NOT NULL THEN 'token' ELSE '' END)::text AS access_kind,
   coalesce(ao.login, tao.login || '/' || at.slug, aro.login || '/' || ar.name, aao.login || '/' || aa.login, aa.login,
-           hagane_token_approval_label(n.access_token_approval_id), '')::text AS access_name
+           hagane_token_approval_label(n.access_token_approval_id), '')::text AS access_name,
+  -- A release (00251): its tag and title, and its repo.
+  coalesce(rl.tag, '')::text AS release_tag, coalesce(nullif(rl.title, ''), rl.tag, '')::text AS release_title,
+  coalesce(rlo.login || '/' || rlr.name, '')::text AS release_repo
 FROM notifications n
 LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
 LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
@@ -37,12 +40,15 @@ LEFT JOIN orgs ao ON ao.id = n.access_org_id AND ao.deleted_at IS NULL
 LEFT JOIN teams at ON at.id = n.access_team_id AND at.deleted_at IS NULL LEFT JOIN orgs tao ON tao.id = at.org_id AND tao.deleted_at IS NULL
 LEFT JOIN repos ar ON ar.id = n.access_repo_id AND ar.deleted_at IS NULL LEFT JOIN orgs aro ON aro.id = ar.org_id AND aro.deleted_at IS NULL
 LEFT JOIN principals aa ON aa.id = n.access_agent_id AND aa.deleted_at IS NULL LEFT JOIN orgs aao ON aao.id = aa.org_id AND aao.deleted_at IS NULL
+LEFT JOIN releases rl ON rl.id = n.release_id AND NOT rl.draft
+LEFT JOIN repos rlr ON rlr.id = rl.repo_id AND rlr.deleted_at IS NULL LEFT JOIN orgs rlo ON rlo.id = rlr.org_id AND rlo.deleted_at IS NULL
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY(sqlc.arg(states)::text[])
   AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
     OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id))
     OR ao.id IS NOT NULL OR tao.id IS NOT NULL OR aro.id IS NOT NULL OR aa.id IS NOT NULL
     -- A decision on your token's approval (00246).
-    OR hagane_token_approval_label(n.access_token_approval_id) IS NOT NULL)
+    OR hagane_token_approval_label(n.access_token_approval_id) IS NOT NULL
+    OR (rlo.id IS NOT NULL AND 'repo.contents.read' = ANY(hagane_request_repo_perms(rlr.id))))
   -- Your Hagane conversation (00230): only what you route to chat.
   AND (NOT sqlc.arg(chat_route)::boolean OR n.reason = ANY(hagane_chat_reasons()))
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (n.updated_at, n.subject) < (sqlc.narg(before_at), sqlc.narg(before_id)::uuid))
@@ -62,7 +68,9 @@ SELECT count(*) FROM (
       OR EXISTS (SELECT 1 FROM teams x JOIN orgs y ON y.id = x.org_id AND y.deleted_at IS NULL WHERE x.id = n.access_team_id AND x.deleted_at IS NULL)
       OR EXISTS (SELECT 1 FROM repos x JOIN orgs y ON y.id = x.org_id AND y.deleted_at IS NULL WHERE x.id = n.access_repo_id AND x.deleted_at IS NULL)
       OR EXISTS (SELECT 1 FROM principals x WHERE x.id = n.access_agent_id AND x.deleted_at IS NULL)
-      OR hagane_token_approval_label(n.access_token_approval_id) IS NOT NULL)
+      OR hagane_token_approval_label(n.access_token_approval_id) IS NOT NULL
+      OR EXISTS (SELECT 1 FROM releases x JOIN repos y ON y.id = x.repo_id AND y.deleted_at IS NULL
+        WHERE x.id = n.release_id AND NOT x.draft AND 'repo.contents.read' = ANY(hagane_request_repo_perms(y.id))))
     AND (NOT sqlc.arg(chat_route)::boolean OR n.reason = ANY(hagane_chat_reasons()))
   LIMIT sqlc.arg(lim)::int) x;
 

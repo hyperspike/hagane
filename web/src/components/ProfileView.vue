@@ -69,6 +69,23 @@ async function chatAct(f: () => Promise<unknown>) {
     chat.value.busy = false;
   }
 }
+// Following (D6): their activity in your dashboard's Following feed.
+const following = ref(false);
+useLoad(
+  () => (reachable.value ? `follow:${props.login}` : ""),
+  async () => {
+    if (!reachable.value) return null;
+    const r = await api.GET("/user/following/{login}", { params: { path: { login: props.login } } });
+    following.value = r.response.status === 204;
+    return following.value;
+  },
+);
+const follow = (on: boolean) =>
+  chatAct(async () => {
+    const p = { params: { path: { login: props.login } } };
+    await call(on ? api.PUT("/user/following/{login}", p) : api.DELETE("/user/following/{login}", p));
+    following.value = on;
+  });
 const message = () =>
   chatAct(async () => {
     const c = await call(api.POST("/user/conversations", { body: { people: [props.login] } }));
@@ -100,6 +117,7 @@ const block = (on: boolean) =>
         <p class="muted small">Joined <RelTime :at="user.data.created_at" /></p>
         <AvatarEditor v-if="mine" :target="{ kind: 'user' }" :has="!!user.data.avatar_url" @changed="changed" />
         <div v-if="reachable" class="chat-actions">
+          <button type="button" class="btn btn-small" :disabled="chat.busy" :aria-pressed="following" @click="follow(!following)"><Icon name="person" />{{ following ? "Unfollow" : "Follow" }}</button>
           <button v-if="!blocked" type="button" class="btn btn-small" :disabled="chat.busy" @click="message"><Icon name="comment-discussion" />Message</button>
           <button v-if="!blocked" type="button" class="btn btn-small" :disabled="chat.busy" @click="block(true)"><Icon name="blocked" />Block</button>
           <button v-else type="button" class="btn btn-small" :disabled="chat.busy" @click="block(false)">Unblock</button>

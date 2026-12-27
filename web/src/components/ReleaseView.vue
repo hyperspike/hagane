@@ -49,6 +49,7 @@ const archives = ["zip", "tar.gz"] as const;
           <a :href="assetURL(repo, r.tag, a.name)" download class="name">{{ a.name }}</a>
           <span class="spacer" />
           <span class="mono small muted sum hide-mobile" :title="`SHA-256: ${a.sha256}`">sha256:{{ a.sha256.slice(0, 12) }}…</span>
+          <span v-if="a.download_count" class="small muted" :title="`Downloaded ${a.download_count} times`">{{ a.download_count }} ↓</span>
           <span class="small secondary size">{{ bytes(a.size) }}</span>
         </li>
         <template v-if="!r.draft">
@@ -56,6 +57,7 @@ const archives = ["zip", "tar.gz"] as const;
             <Icon name="file-zip" class="secondary" />
             <a :href="archiveURL(repo, `refs/tags/${r.tag}`, f)" download class="name">Source code ({{ f }})</a>
           </li>
+          <li v-if="r.source_downloads" class="small muted">Source downloaded {{ r.source_downloads }} {{ r.source_downloads === 1 ? "time" : "times" }}</li>
         </template>
       </ul>
     </section>

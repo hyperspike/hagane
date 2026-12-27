@@ -95,3 +95,15 @@ TransferIssue:
   required: [repository]
   properties:
     repository: {type: string, pattern: '^[^/]+/[^/]+$', description: 'owner/name', example: acme/site}
+Follow:
+  type: object
+  required: [user, at]
+  properties:
+    user: {$ref: 'issues.yaml#/PrincipalRef'}
+    at: {type: string, format: date-time, description: Since when.}
+FollowPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Follow'}}
+    next_cursor: {type: string, nullable: true}

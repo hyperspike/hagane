@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -204,4 +205,18 @@ func (s *Server) forwarded(ctx context.Context, sc scope, number int64, missing 
 	p := problem(http.StatusMovedPermanently, "moved", "The issue moved to "+f.Owner+"/"+f.Repo+"#"+strconv.FormatInt(f.Number, 10)+".")
 	p.Header = http.Header{"Location": {mountFrom(ctx) + "/repos/" + url.PathEscape(f.Owner) + "/" + url.PathEscape(f.Repo) + "/issues/" + strconv.FormatInt(f.Number, 10)}}
 	return p
+}
+
+// countDownload counts one download of a release's file, or of its source
+// (archive) when tag is a release's. It runs beside the request, whose
+// transaction a read keeps read-only: a count that fails is logged, not
+// the download's failure.
+func (s *Server) countDownload(ctx context.Context, archive bool, tag, what string) {
+	r := s.repoFrom(ctx)
+	if r == nil || s.store == nil {
+		return
+	}
+	if _, err := s.store.Pool.Exec(context.WithoutCancel(ctx), `SELECT hagane_count_download($1, $2, $3, $4)`, r.ID, tag, archive, what); err != nil {
+		slog.WarnContext(ctx, "server: a download wasn't counted", "repo", r.ID, "tag", tag, "err", err)
+	}
 }

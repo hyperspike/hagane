@@ -75,14 +75,32 @@ func (s *Server) releasesAPI(ctx context.Context, sc scope, rs []db.Release) ([]
 	if err != nil {
 		return nil, internalError(err)
 	}
+	// Download counts (00251): a file's by its name, the source's together.
+	counts, err := q(ctx).ReleaseDownloads(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	files, source := map[uuid.UUID]map[string]int64{}, map[uuid.UUID]int64{}
+	for _, c := range counts {
+		if c.Archive {
+			source[c.ReleaseID] += c.Count
+			continue
+		}
+		if files[c.ReleaseID] == nil {
+			files[c.ReleaseID] = map[string]int64{}
+		}
+		files[c.ReleaseID][c.What] += c.Count
+	}
 	of := map[uuid.UUID][]api.ReleaseAsset{}
 	for _, a := range assets {
-		of[a.ReleaseID] = append(of[a.ReleaseID], assetAPI(a, by))
+		x := assetAPI(a, by)
+		x.DownloadCount = files[a.ReleaseID][a.Name]
+		of[a.ReleaseID] = append(of[a.ReleaseID], x)
 	}
 	for i, r := range rs {
 		out[i] = api.Release{Id: r.ID, Tag: r.Tag, Target: r.Target, Title: r.Title, Body: r.Body, Draft: r.Draft, Prerelease: r.Prerelease,
 			Latest: r.ID == latest.ID, CanBeLatest: r.Latest, Author: refOf(by, &r.AuthorID), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			Assets: of[r.ID]}
+			Assets: of[r.ID], SourceDownloads: source[r.ID]}
 		if out[i].Assets == nil {
 			out[i].Assets = []api.ReleaseAsset{}
 		}
@@ -569,6 +587,7 @@ func (s *Server) DownloadReleaseAsset(ctx context.Context, req api.DownloadRelea
 	}
 	s.signal(ctx, nil, signals.ArchiveDownload, s.repoFrom(ctx), map[string]any{"kind": "release_asset", "tag": req.Tag, "name": req.Name,
 		"bytes": a.Size, "sha256": a.Sha256})
+	s.countDownload(ctx, false, req.Tag, req.Name)
 	return releaseBody{api.DownloadReleaseAsset200ApplicationoctetStreamResponse{Body: body, ContentLength: a.Size}, a}, nil
 }
 

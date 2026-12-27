@@ -8411,6 +8411,119 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/following:
+    get:
+      operationId: listFollowing
+      summary: List whom you follow
+      description: Newest first. Only you see this list.
+      tags:
+        - users
+      x-permission: user.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of people.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/following/{login}:
+    parameters:
+      - name: login
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+    get:
+      operationId: checkFollowing
+      summary: See whether you follow someone
+      tags:
+        - users
+      x-permission: user.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '204':
+          description: You follow them.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: followUser
+      summary: Follow someone
+      description: A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+      tags:
+        - users
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.follow.added
+      responses:
+        '204':
+          description: You follow them.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unfollowUser
+      summary: Stop following someone
+      tags:
+        - users
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.follow.removed
+      responses:
+        '204':
+          description: You don't follow them.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/followers:
+    get:
+      operationId: listFollowers
+      summary: List who follows you
+      description: Newest first. Only you see this list.
+      tags:
+        - users
+      x-permission: user.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of people.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/saved-replies:
     get:
       operationId: listSavedReplies
@@ -17662,6 +17775,11 @@ paths:
         - $ref: '#/components/parameters/ActivityBeforeParam'
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/ActivityTypesParam'
+        - name: following
+          in: query
+          description: The people you follow instead, wherever they acted and you can see it (followUser).
+          schema:
+            type: boolean
       responses:
         '200':
           description: A page of activity.
@@ -28941,6 +29059,30 @@ components:
           pattern: ^[^/]+/[^/]+$
           description: owner/name
           example: acme/site
+    Follow:
+      type: object
+      required:
+        - user
+        - at
+      properties:
+        user:
+          $ref: '#/components/schemas/PrincipalRef'
+        at:
+          type: string
+          format: date-time
+          description: Since when.
+    FollowPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Follow'
+        next_cursor:
+          type: string
+          nullable: true
     PinnedIssueList:
       type: object
       required:
@@ -31363,10 +31505,15 @@ components:
             - issue
             - conversation
             - access
+            - release
           x-enum-varnames:
             - SubjectIssue
             - SubjectConversation
             - SubjectAccess
+            - SubjectRelease
+        release_tag:
+          type: string
+          description: 'A release''s: its tag. Its repository is in repository, and its title in title.'
         access_kind:
           type: string
           enum:
@@ -31561,15 +31708,18 @@ components:
           description: |
             participating, the default: you're told when you're named, assigned
             or asked for a review, and of threads you take part in. watching:
-            of every thread. ignored: of nothing here, except threads you
+            of every thread, and of releases. releases: as participating, and
+            of releases. ignored: of nothing here, except threads you
             subscribed to.
           enum:
             - participating
             - watching
+            - releases
             - ignored
           x-enum-varnames:
             - RepoParticipating
             - RepoWatching
+            - RepoReleases
             - RepoIgnored
     IssueSubscription:
       type: object
@@ -34596,6 +34746,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReleaseAsset'
+        source_downloads:
+          type: integer
+          format: int64
+          description: How often its source was downloaded as an archive, zip and tar.gz together.
     ReleasePage:
       type: object
       required:
@@ -34633,6 +34787,10 @@ components:
           format: date-time
         uploader:
           $ref: '#/components/schemas/PrincipalRef'
+        download_count:
+          type: integer
+          format: int64
+          description: How often it was downloaded.
     CreateRelease:
       type: object
       required:

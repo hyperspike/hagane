@@ -46,6 +46,7 @@ const excerptLength = 280
 type activityFilter struct {
 	orgs                       []uuid.UUID
 	repo, actor, inOrg, inRepo *uuid.UUID
+	followed                   bool // the people the caller follows (00251)
 }
 
 func activityTypesParam(p api.ActivityTypesParam) ([]string, error) {
@@ -161,8 +162,17 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		}
 		params.BeforeAt, params.BeforeEnt, params.BeforeSeq = &at, &ent, &seq
 	}
-	rows, err := q(ctx).Activity(ctx, params)
-	if err != nil {
+	var rows []db.ActivityRow
+	if f.followed {
+		fs, err := q(ctx).FollowedActivity(ctx, db.FollowedActivityParams{Types: ts, BeforeAt: params.BeforeAt, BeforeEnt: params.BeforeEnt,
+			BeforeSeq: params.BeforeSeq, Lim: int32(lim)})
+		if err != nil {
+			return page, internalError(err)
+		}
+		for _, r := range fs {
+			rows = append(rows, db.ActivityRow(r))
+		}
+	} else if rows, err = q(ctx).Activity(ctx, params); err != nil {
 		return page, internalError(err)
 	}
 	var events []db.ActivityRow
@@ -529,6 +539,16 @@ func (s *Server) ListUserActivity(ctx context.Context, req api.ListUserActivityR
 // ListMyActivity is the caller's dashboard: the orgs they belong to, and
 // their own repos'.
 func (s *Server) ListMyActivity(ctx context.Context, req api.ListMyActivityRequestObject) (api.ListMyActivityResponseObject, error) {
+	if req.Params.Following {
+		if err := follower(ctx); err != nil {
+			return nil, err
+		}
+		page, err := s.activity(ctx, activityFilter{followed: true}, req.Params.Before, req.Params.Limit, req.Params.Types)
+		if err != nil {
+			return nil, err
+		}
+		return api.ListMyActivity200JSONResponse(page), nil
+	}
 	orgs, err := q(ctx).MyActivityOrgs(ctx)
 	if err != nil {
 		return nil, internalError(err)

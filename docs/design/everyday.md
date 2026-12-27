@@ -90,3 +90,23 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
     - an issue an import keeps in step.
   - The old number answers `getIssue` with 301 and Location.
   - The timeline gets a `transferred` entry, and a webhook `issue.transferred` goes to the old repo.
+
+## As built (D6, 00251)
+
+- **Follows.**
+  - People follow people of their own enterprise (`followUser`, `unfollowUser`, `checkFollowing`).
+  - Agents and bots don't follow anyone.
+  - You see whom you follow and who follows you (`listFollowing`, `listFollowers`). Nobody else sees either, and no counts are shown.
+  - `listMyActivity?following=true` is the Following feed, built by `hagane_activity_followed`. It is `hagane_activity`'s walk over the 200 people you followed most recently, by actor and by on-behalf-of, and readability is checked as usual.
+  - A profile has Follow and Unfollow, and the dashboard has a Following tab.
+- **Release notifications.**
+  - The watch level `releases` sits beside `watching`.
+  - Publishing a release (an insert or a draft made public) puts an inbox entry, subject `release`, in the inbox of each person who watches the repo at either level and can read it.
+  - The author gets none.
+  - Release entries aren't emailed yet. Email still takes only issues and conversations.
+- **Download counts.**
+  - `release_downloads` holds counts per day and per file, with nothing on who downloaded.
+  - A release file is counted by its name. A tag's source archive is counted by its format.
+  - The count is written beside the request (the read's transaction is read-only). A count that fails is logged and doesn't fail the download.
+  - `ReleaseAsset.download_count` and `Release.source_downloads` are totals over all time.
+  - A branch with a release tag's name counts against the release when its archive is fetched by bare name.

@@ -2153,6 +2153,7 @@ const (
 	SubjectAccess       NotificationSubject = "access"
 	SubjectConversation NotificationSubject = "conversation"
 	SubjectIssue        NotificationSubject = "issue"
+	SubjectRelease      NotificationSubject = "release"
 )
 
 // Valid indicates whether the value is a known member of the NotificationSubject enum.
@@ -2163,6 +2164,8 @@ func (e NotificationSubject) Valid() bool {
 	case SubjectConversation:
 		return true
 	case SubjectIssue:
+		return true
+	case SubjectRelease:
 		return true
 	default:
 		return false
@@ -2815,6 +2818,7 @@ func (e ReactionContent) Valid() bool {
 const (
 	RepoIgnored       RepoSubscriptionLevel = "ignored"
 	RepoParticipating RepoSubscriptionLevel = "participating"
+	RepoReleases      RepoSubscriptionLevel = "releases"
 	RepoWatching      RepoSubscriptionLevel = "watching"
 )
 
@@ -2824,6 +2828,8 @@ func (e RepoSubscriptionLevel) Valid() bool {
 	case RepoIgnored:
 		return true
 	case RepoParticipating:
+		return true
+	case RepoReleases:
 		return true
 	case RepoWatching:
 		return true
@@ -9072,6 +9078,21 @@ type FinishGitlabOauth struct {
 	State string `json:"state"`
 }
 
+// Follow defines model for Follow.
+type Follow struct {
+	// At Since when.
+	At time.Time `json:"at"`
+
+	// User Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	User PrincipalRef `json:"user"`
+}
+
+// FollowPage defines model for FollowPage.
+type FollowPage struct {
+	Items      []Follow `json:"items"`
+	NextCursor *string  `json:"next_cursor"`
+}
+
 // FreezeRequest defines model for FreezeRequest.
 type FreezeRequest struct {
 	// Reason Shown to the person, on their security page.
@@ -12031,6 +12052,9 @@ type Notification struct {
 	// to it; you watch the repo.
 	Reason NotificationReason `json:"reason"`
 
+	// ReleaseTag A release's: its tag. Its repository is in repository, and its title in title.
+	ReleaseTag *string `json:"release_tag,omitempty"`
+
 	// Repository Example: acme/widgets
 	Repository string `json:"repository"`
 
@@ -13587,7 +13611,10 @@ type Release struct {
 	Latest      bool       `json:"latest"`
 	Prerelease  bool       `json:"prerelease"`
 	PublishedAt *time.Time `json:"published_at"`
-	Tag         string     `json:"tag"`
+
+	// SourceDownloads How often its source was downloaded as an archive, zip and tar.gz together.
+	SourceDownloads *int64 `json:"source_downloads,omitempty"`
+	Tag             string `json:"tag"`
 
 	// Target A draft's: the branch or commit its tag is made at when it's published, if there is none. Empty is the default branch.
 	Target string `json:"target"`
@@ -13599,11 +13626,14 @@ type Release struct {
 
 // ReleaseAsset defines model for ReleaseAsset.
 type ReleaseAsset struct {
-	CreatedAt time.Time          `json:"created_at"`
-	Id        openapi_types.UUID `json:"id"`
-	Name      string             `json:"name"`
-	Sha256    string             `json:"sha256"`
-	Size      int64              `json:"size"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DownloadCount How often it was downloaded.
+	DownloadCount *int64             `json:"download_count,omitempty"`
+	Id            openapi_types.UUID `json:"id"`
+	Name          string             `json:"name"`
+	Sha256        string             `json:"sha256"`
+	Size          int64              `json:"size"`
 
 	// Uploader Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Uploader PrincipalRef `json:"uploader"`
@@ -13665,14 +13695,16 @@ type RepoStar struct {
 type RepoSubscription struct {
 	// Level participating, the default: you're told when you're named, assigned
 	// or asked for a review, and of threads you take part in. watching:
-	// of every thread. ignored: of nothing here, except threads you
+	// of every thread, and of releases. releases: as participating, and
+	// of releases. ignored: of nothing here, except threads you
 	// subscribed to.
 	Level RepoSubscriptionLevel `json:"level"`
 }
 
 // RepoSubscriptionLevel participating, the default: you're told when you're named, assigned
 // or asked for a review, and of threads you take part in. watching:
-// of every thread. ignored: of nothing here, except threads you
+// of every thread, and of releases. releases: as participating, and
+// of releases. ignored: of nothing here, except threads you
 // subscribed to.
 type RepoSubscriptionLevel string
 
@@ -18985,6 +19017,9 @@ type ListMyActivityParams struct {
 
 	// Types Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent.
 	Types *ActivityTypesParam `form:"types,omitempty" json:"types,omitempty"`
+
+	// Following The people you follow instead, wherever they acted and you can see it (followUser).
+	Following *bool `form:"following,omitempty" json:"following,omitempty"`
 }
 
 // ListMyApprovalsParams defines parameters for ListMyApprovals.
@@ -19009,6 +19044,20 @@ type StreamChatParams struct {
 
 // ListUserConversationsParams defines parameters for ListUserConversations.
 type ListUserConversationsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListFollowersParams defines parameters for ListFollowers.
+type ListFollowersParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListFollowingParams defines parameters for ListFollowing.
+type ListFollowingParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -27946,6 +27995,37 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
 	AddDirectConversationPerson(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFollowers List who follows you
+	//
+	// Newest first. Only you see this list.
+	//
+	// Corresponds with GET /user/followers (the `ListFollowers` operationId).
+	ListFollowers(ctx context.Context, params *ListFollowersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListFollowing List whom you follow
+	//
+	// Newest first. Only you see this list.
+	//
+	// Corresponds with GET /user/following (the `ListFollowing` operationId).
+	ListFollowing(ctx context.Context, params *ListFollowingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnfollowUser Stop following someone
+	//
+	// Corresponds with DELETE /user/following/{login} (the `UnfollowUser` operationId).
+	UnfollowUser(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckFollowing See whether you follow someone
+	//
+	// Corresponds with GET /user/following/{login} (the `CheckFollowing` operationId).
+	CheckFollowing(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FollowUser Follow someone
+	//
+	// A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+	//
+	// Corresponds with PUT /user/following/{login} (the `FollowUser` operationId).
+	FollowUser(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateGitTokenWithBody Get a short-lived token for git over HTTPS
 	//
@@ -45140,6 +45220,87 @@ func (c *Client) AddDirectConversationPersonWithBody(ctx context.Context, conver
 // Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
 func (c *Client) AddDirectConversationPerson(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAddDirectConversationPersonRequest(c.Server, conversationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFollowers List who follows you
+//
+// Newest first. Only you see this list.
+//
+// Corresponds with GET /user/followers (the `ListFollowers` operationId).
+func (c *Client) ListFollowers(ctx context.Context, params *ListFollowersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFollowersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListFollowing List whom you follow
+//
+// Newest first. Only you see this list.
+//
+// Corresponds with GET /user/following (the `ListFollowing` operationId).
+func (c *Client) ListFollowing(ctx context.Context, params *ListFollowingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFollowingRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnfollowUser Stop following someone
+//
+// Corresponds with DELETE /user/following/{login} (the `UnfollowUser` operationId).
+func (c *Client) UnfollowUser(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnfollowUserRequest(c.Server, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckFollowing See whether you follow someone
+//
+// Corresponds with GET /user/following/{login} (the `CheckFollowing` operationId).
+func (c *Client) CheckFollowing(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckFollowingRequest(c.Server, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FollowUser Follow someone
+//
+// A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+//
+// Corresponds with PUT /user/following/{login} (the `FollowUser` operationId).
+func (c *Client) FollowUser(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFollowUserRequest(c.Server, login)
 	if err != nil {
 		return nil, err
 	}
@@ -84709,6 +84870,18 @@ func NewListMyActivityRequest(server string, params *ListMyActivityParams) (*htt
 
 		}
 
+		if params.Following != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "following", *params.Following, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -85471,6 +85644,240 @@ func NewAddDirectConversationPersonRequestWithBody(server string, conversationId
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListFollowersRequest constructs an http.Request for the ListFollowers method
+func NewListFollowersRequest(server string, params *ListFollowersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/followers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListFollowingRequest constructs an http.Request for the ListFollowing method
+func NewListFollowingRequest(server string, params *ListFollowingParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/following"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnfollowUserRequest constructs an http.Request for the UnfollowUser method
+func NewUnfollowUserRequest(server string, login string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/following/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCheckFollowingRequest constructs an http.Request for the CheckFollowing method
+func NewCheckFollowingRequest(server string, login string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/following/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFollowUserRequest constructs an http.Request for the FollowUser method
+func NewFollowUserRequest(server string, login string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/following/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -96415,6 +96822,47 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
 	AddDirectConversationPersonWithResponse(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDirectConversationPersonResponse, error)
+
+	// ListFollowersWithResponse List who follows you
+	//
+	// Newest first. Only you see this list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/followers (the `ListFollowers` operationId).
+	ListFollowersWithResponse(ctx context.Context, params *ListFollowersParams, reqEditors ...RequestEditorFn) (*ListFollowersResponse, error)
+
+	// ListFollowingWithResponse List whom you follow
+	//
+	// Newest first. Only you see this list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/following (the `ListFollowing` operationId).
+	ListFollowingWithResponse(ctx context.Context, params *ListFollowingParams, reqEditors ...RequestEditorFn) (*ListFollowingResponse, error)
+
+	// UnfollowUserWithResponse Stop following someone
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/following/{login} (the `UnfollowUser` operationId).
+	UnfollowUserWithResponse(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*UnfollowUserResponse, error)
+
+	// CheckFollowingWithResponse See whether you follow someone
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/following/{login} (the `CheckFollowing` operationId).
+	CheckFollowingWithResponse(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*CheckFollowingResponse, error)
+
+	// FollowUserWithResponse Follow someone
+	//
+	// A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/following/{login} (the `FollowUser` operationId).
+	FollowUserWithResponse(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*FollowUserResponse, error)
 
 	// CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
 	//
@@ -137383,6 +137831,281 @@ func (r AddDirectConversationPersonResponse) ContentType() string {
 	return ""
 }
 
+type ListFollowersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FollowPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFollowersResponse) GetJSON200() *FollowPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListFollowersResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListFollowersResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListFollowersResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFollowersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFollowersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFollowersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFollowersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListFollowingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FollowPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFollowingResponse) GetJSON200() *FollowPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListFollowingResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListFollowingResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListFollowingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFollowingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFollowingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFollowingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFollowingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnfollowUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnfollowUserResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnfollowUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnfollowUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnfollowUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnfollowUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnfollowUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CheckFollowingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CheckFollowingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CheckFollowingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CheckFollowingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckFollowingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckFollowingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CheckFollowingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FollowUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FollowUserResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FollowUserResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FollowUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FollowUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FollowUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FollowUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FollowUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateGitTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -154223,6 +154946,77 @@ func (c *ClientWithResponses) AddDirectConversationPersonWithResponse(ctx contex
 		return nil, err
 	}
 	return ParseAddDirectConversationPersonResponse(rsp)
+}
+
+// ListFollowersWithResponse List who follows you
+//
+// Newest first. Only you see this list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/followers (the `ListFollowers` operationId).
+func (c *ClientWithResponses) ListFollowersWithResponse(ctx context.Context, params *ListFollowersParams, reqEditors ...RequestEditorFn) (*ListFollowersResponse, error) {
+	rsp, err := c.ListFollowers(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFollowersResponse(rsp)
+}
+
+// ListFollowingWithResponse List whom you follow
+//
+// Newest first. Only you see this list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/following (the `ListFollowing` operationId).
+func (c *ClientWithResponses) ListFollowingWithResponse(ctx context.Context, params *ListFollowingParams, reqEditors ...RequestEditorFn) (*ListFollowingResponse, error) {
+	rsp, err := c.ListFollowing(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFollowingResponse(rsp)
+}
+
+// UnfollowUserWithResponse Stop following someone
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/following/{login} (the `UnfollowUser` operationId).
+func (c *ClientWithResponses) UnfollowUserWithResponse(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*UnfollowUserResponse, error) {
+	rsp, err := c.UnfollowUser(ctx, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnfollowUserResponse(rsp)
+}
+
+// CheckFollowingWithResponse See whether you follow someone
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/following/{login} (the `CheckFollowing` operationId).
+func (c *ClientWithResponses) CheckFollowingWithResponse(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*CheckFollowingResponse, error) {
+	rsp, err := c.CheckFollowing(ctx, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckFollowingResponse(rsp)
+}
+
+// FollowUserWithResponse Follow someone
+//
+// A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/following/{login} (the `FollowUser` operationId).
+func (c *ClientWithResponses) FollowUserWithResponse(ctx context.Context, login string, reqEditors ...RequestEditorFn) (*FollowUserResponse, error) {
+	rsp, err := c.FollowUser(ctx, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFollowUserResponse(rsp)
 }
 
 // CreateGitTokenWithBodyWithResponse Get a short-lived token for git over HTTPS
@@ -187104,6 +187898,215 @@ func ParseAddDirectConversationPersonResponse(rsp *http.Response) (*AddDirectCon
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListFollowersResponse parses an HTTP response from a ListFollowersWithResponse call
+func ParseListFollowersResponse(rsp *http.Response) (*ListFollowersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFollowersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FollowPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListFollowingResponse parses an HTTP response from a ListFollowingWithResponse call
+func ParseListFollowingResponse(rsp *http.Response) (*ListFollowingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFollowingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FollowPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnfollowUserResponse parses an HTTP response from a UnfollowUserWithResponse call
+func ParseUnfollowUserResponse(rsp *http.Response) (*UnfollowUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnfollowUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCheckFollowingResponse parses an HTTP response from a CheckFollowingWithResponse call
+func ParseCheckFollowingResponse(rsp *http.Response) (*CheckFollowingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckFollowingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFollowUserResponse parses an HTTP response from a FollowUserWithResponse call
+func ParseFollowUserResponse(rsp *http.Response) (*FollowUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FollowUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

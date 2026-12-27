@@ -26,7 +26,8 @@ Notification:
   required: [id, subject, reason, state, event, actor, updated_at, repository, number, title, pull_request, merged, draft]
   properties:
     id: {type: string, format: uuid, description: "The issue's or pull request's id, or the conversation's: what markNotification takes."}
-    subject: {type: string, enum: [issue, conversation, access], x-enum-varnames: [SubjectIssue, SubjectConversation, SubjectAccess]}
+    subject: {type: string, enum: [issue, conversation, access, release], x-enum-varnames: [SubjectIssue, SubjectConversation, SubjectAccess, SubjectRelease]}
+    release_tag: {type: string, description: "A release's: its tag. Its repository is in repository, and its title in title."}
     access_kind:
       type: string
       enum: [org, team, repo, agent, token]
@@ -90,10 +91,11 @@ RepoSubscription:
       description: |
         participating, the default: you're told when you're named, assigned
         or asked for a review, and of threads you take part in. watching:
-        of every thread. ignored: of nothing here, except threads you
+        of every thread, and of releases. releases: as participating, and
+        of releases. ignored: of nothing here, except threads you
         subscribed to.
-      enum: [participating, watching, ignored]
-      x-enum-varnames: [RepoParticipating, RepoWatching, RepoIgnored]
+      enum: [participating, watching, releases, ignored]
+      x-enum-varnames: [RepoParticipating, RepoWatching, RepoReleases, RepoIgnored]
 IssueSubscription:
   type: object
   required: [level]

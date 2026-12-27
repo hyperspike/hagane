@@ -6,7 +6,7 @@ import type { RepoRef } from "@/lib/links";
 import { call } from "@/lib/load";
 import { callSettled, failure } from "@/lib/mutate";
 
-type Level = "participating" | "watching" | "ignored";
+type Level = "participating" | "watching" | "releases" | "ignored";
 const props = defineProps<{ repo: RepoRef }>();
 const level = ref<Level>();
 const busy = ref(false);
@@ -46,6 +46,7 @@ async function set(e: Event) {
     <select id="watch-repo" class="input input-small" :value="level" :disabled="busy" title="Notifications from this repository" @change="set">
       <option value="participating">Not watching</option>
       <option value="watching">Watching</option>
+      <option value="releases">Releases only</option>
       <option value="ignored">Ignoring</option>
     </select>
     <span v-if="error" class="small text-danger" role="alert">{{ error }}</span>

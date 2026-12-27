@@ -80,3 +80,45 @@ JOIN issues i ON i.id = f.issue_id AND i.deleted_at IS NULL
 JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
 JOIN orgs o ON o.id = r.org_id
 WHERE f.repo_id = sqlc.arg(repo_id) AND f.number = sqlc.arg(number);
+
+-- name: Follow :exec
+INSERT INTO follows (follower_id, followee_id, at) VALUES (hagane_current_principal(), sqlc.arg(followee_id), sqlc.arg(at))
+ON CONFLICT DO NOTHING;
+
+-- name: Unfollow :exec
+DELETE FROM follows WHERE follower_id = hagane_current_principal() AND followee_id = sqlc.arg(followee_id);
+
+-- name: Following :many
+-- Whom the caller follows, newest first.
+SELECT p.id, p.login, p.kind, f.at FROM follows f JOIN principals p ON p.id = f.followee_id AND p.deleted_at IS NULL
+WHERE f.follower_id = hagane_current_principal()
+  AND (sqlc.narg(before_at)::timestamptz IS NULL OR (f.at, f.followee_id) < (sqlc.narg(before_at), sqlc.narg(before_id)::uuid))
+ORDER BY f.at DESC, f.followee_id DESC LIMIT sqlc.arg(lim);
+
+-- name: Followers :many
+-- Who follows the caller, newest first.
+SELECT p.id, p.login, p.kind, f.at FROM follows f JOIN principals p ON p.id = f.follower_id AND p.deleted_at IS NULL
+WHERE f.followee_id = hagane_current_principal()
+  AND (sqlc.narg(before_at)::timestamptz IS NULL OR (f.at, f.follower_id) < (sqlc.narg(before_at), sqlc.narg(before_id)::uuid))
+ORDER BY f.at DESC, f.follower_id DESC LIMIT sqlc.arg(lim);
+
+-- name: Follows :one
+SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = hagane_current_principal() AND followee_id = sqlc.arg(followee_id))::boolean;
+
+-- name: FollowedActivity :many
+SELECT a.enterprise_id::uuid AS enterprise_id, a.seq::bigint AS seq, coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS id,
+  coalesce(a.type, '')::text AS type, coalesce(a.org_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS org_id,
+  coalesce(a.repo_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS repo_id, coalesce(a.actor_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS actor_id,
+  coalesce(a.actor_login, '')::text AS actor_login, coalesce(a.actor_kind, '')::text AS actor_kind,
+  coalesce(a.on_behalf_of, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS on_behalf_of, coalesce(a.on_behalf_login, '')::text AS on_behalf_login,
+  coalesce(a.payload, 'null'::jsonb)::jsonb AS payload, a.at::timestamptz AS at, a.readable::boolean AS readable
+FROM hagane_activity_followed(sqlc.arg(types)::text[], sqlc.narg(before_at)::timestamptz, sqlc.narg(before_ent)::uuid, sqlc.narg(before_seq)::bigint,
+  sqlc.arg(lim)::integer) a;
+
+-- name: CountDownload :exec
+SELECT hagane_count_download(sqlc.arg(repo_id)::uuid, sqlc.arg(tag)::text, sqlc.arg(archive)::boolean, sqlc.arg(what)::text);
+
+-- name: ReleaseDownloads :many
+-- Each release's downloads, all time: its files' by name, its source's by format.
+SELECT release_id, archive, what, sum(count)::bigint AS count FROM release_downloads
+WHERE release_id = ANY(sqlc.arg(ids)::uuid[]) GROUP BY release_id, archive, what;

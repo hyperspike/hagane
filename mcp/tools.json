@@ -14952,6 +14952,10 @@
           "maxLength": 200,
           "type": "string"
         },
+        "following": {
+          "description": "The people you follow instead, wherever they acted and you can see it (followUser).",
+          "type": "boolean"
+        },
         "limit": {
           "default": 30,
           "maximum": 100,
@@ -14978,6 +14982,10 @@
         "before": {
           "in": "query",
           "name": "before"
+        },
+        "following": {
+          "in": "query",
+          "name": "following"
         },
         "limit": {
           "in": "query",

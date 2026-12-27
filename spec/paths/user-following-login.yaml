@@ -1,0 +1,42 @@
+parameters:
+  - name: login
+    in: path
+    required: true
+    schema: {type: string, minLength: 1, maxLength: 100}
+get:
+  operationId: checkFollowing
+  summary: See whether you follow someone
+  tags: [users]
+  x-permission: user.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '204': {description: You follow them.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: followUser
+  summary: Follow someone
+  description: A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+  tags: [users]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.follow.added}
+  responses:
+    '204': {description: You follow them.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unfollowUser
+  summary: Stop following someone
+  tags: [users]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.follow.removed}
+  responses:
+    '204': {description: You don't follow them.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

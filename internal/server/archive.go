@@ -70,6 +70,7 @@ func (s *Server) GetArchive(ctx context.Context, req api.GetArchiveRequestObject
 		return nil, gitError(err)
 	}
 	s.signal(ctx, nil, signals.ArchiveDownload, r, map[string]any{"kind": "source", "ref": ref, "commit": commit, "format": string(format)})
+	s.countDownload(ctx, true, strings.TrimPrefix(ref, "refs/tags/"), string(format))
 	return archiveBody{ctx: ctx, body: body, etag: etag, name: name + "." + string(format)}, nil
 }
 

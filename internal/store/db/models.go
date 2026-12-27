@@ -770,6 +770,12 @@ type ExternalIdentity struct {
 	Email       string
 }
 
+type Follow struct {
+	FollowerID uuid.UUID
+	FolloweeID uuid.UUID
+	At         time.Time
+}
+
 type GitdbCursor struct {
 	Name      string
 	Cursor    string
@@ -1436,6 +1442,7 @@ type Notification struct {
 	AccessRepoID          *uuid.UUID
 	AccessAgentID         *uuid.UUID
 	AccessTokenApprovalID *uuid.UUID
+	ReleaseID             *uuid.UUID
 }
 
 type NotificationCursor struct {
@@ -2040,6 +2047,14 @@ type ReleaseAsset struct {
 	Sha256     string
 	BlobKey    string
 	CreatedAt  time.Time
+}
+
+type ReleaseDownload struct {
+	ReleaseID uuid.UUID
+	What      string
+	Archive   bool
+	Day       pgtype.Date
+	Count     int64
 }
 
 type Repo struct {

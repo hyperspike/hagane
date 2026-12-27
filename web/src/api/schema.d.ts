@@ -4505,6 +4505,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List whom you follow
+         * @description Newest first. Only you see this list.
+         */
+        get: operations["listFollowing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/following/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        /** See whether you follow someone */
+        get: operations["checkFollowing"];
+        /**
+         * Follow someone
+         * @description A person of your enterprise. What they do, where you can see it, is in your dashboard's Following feed (listMyActivity with following). They see that you follow them; nobody else does.
+         */
+        put: operations["followUser"];
+        post?: never;
+        /** Stop following someone */
+        delete: operations["unfollowUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who follows you
+         * @description Newest first. Only you see this list.
+         */
+        get: operations["listFollowers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/saved-replies": {
         parameters: {
             query?: never;
@@ -15305,6 +15369,18 @@ export interface components {
              */
             repository: string;
         };
+        Follow: {
+            user: components["schemas"]["PrincipalRef"];
+            /**
+             * Format: date-time
+             * @description Since when.
+             */
+            at: string;
+        };
+        FollowPage: {
+            items: components["schemas"]["Follow"][];
+            next_cursor?: string | null;
+        };
         PinnedIssueList: {
             /** @description In their order on the list. */
             items: components["schemas"]["Issue"][];
@@ -16329,7 +16405,9 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            subject: "issue" | "conversation" | "access";
+            subject: "issue" | "conversation" | "access" | "release";
+            /** @description A release's: its tag. Its repository is in repository, and its title in title. */
+            release_tag?: string;
             /**
              * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
              * @enum {string}
@@ -16444,11 +16522,12 @@ export interface components {
             /**
              * @description participating, the default: you're told when you're named, assigned
              *     or asked for a review, and of threads you take part in. watching:
-             *     of every thread. ignored: of nothing here, except threads you
+             *     of every thread, and of releases. releases: as participating, and
+             *     of releases. ignored: of nothing here, except threads you
              *     subscribed to.
              * @enum {string}
              */
-            level: "participating" | "watching" | "ignored";
+            level: "participating" | "watching" | "releases" | "ignored";
         };
         IssueSubscription: {
             /**
@@ -17880,6 +17959,11 @@ export interface components {
             /** Format: date-time */
             published_at?: string | null;
             assets: components["schemas"]["ReleaseAsset"][];
+            /**
+             * Format: int64
+             * @description How often its source was downloaded as an archive, zip and tar.gz together.
+             */
+            source_downloads?: number;
         };
         ReleasePage: {
             items: components["schemas"]["Release"][];
@@ -17895,6 +17979,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             uploader: components["schemas"]["PrincipalRef"];
+            /**
+             * Format: int64
+             * @description How often it was downloaded.
+             */
+            download_count?: number;
         };
         CreateRelease: {
             tag: string;
@@ -29687,6 +29776,127 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listFollowing: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    checkFollowing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description You follow them. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    followUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description You follow them. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unfollowUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description You don't follow them. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listFollowers: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listSavedReplies: {
         parameters: {
             query?: never;
@@ -38486,6 +38696,8 @@ export interface operations {
                 limit?: components["parameters"]["LimitParam"];
                 /** @description Categories, comma-separated: push, issues, pulls, reviews, comments, repos, members, releases. All when absent. */
                 types?: components["parameters"]["ActivityTypesParam"];
+                /** @description The people you follow instead, wherever they acted and you can see it (followUser). */
+                following?: boolean;
             };
             header?: never;
             path?: never;
