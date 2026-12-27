@@ -109,3 +109,15 @@ SELECT coalesce(hagane_registry_window(sqlc.arg(now)::timestamptz), 'epoch')::ti
 
 -- name: RegistryWindowSet :one
 SELECT coalesce(hagane_registry_window_set(sqlc.narg(until)::timestamptz, sqlc.arg(by)::text, sqlc.arg(now)::timestamptz), 'epoch')::timestamptz AS was;
+
+-- name: PackageLease :one
+SELECT hagane_package_lease(sqlc.arg(repo)::uuid, sqlc.arg(digests)::text[], sqlc.arg(now)::timestamptz)::bigint[] AS ids;
+
+-- name: PackageUnlease :exec
+SELECT hagane_package_unlease(sqlc.arg(ids)::bigint[], sqlc.arg(now)::timestamptz);
+
+-- name: PackageUnnamed :one
+SELECT hagane_package_unnamed(sqlc.arg(digests)::text[], sqlc.arg(freed_since)::timestamptz, sqlc.arg(now)::timestamptz)::text[] AS digests;
+
+-- name: PackageCollect :one
+SELECT hagane_package_collect(sqlc.arg(digest)::text, sqlc.arg(freed_since)::timestamptz, sqlc.arg(now)::timestamptz)::boolean AS unnamed;

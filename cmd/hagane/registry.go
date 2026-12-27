@@ -10,10 +10,12 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/clientip"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/issuer"
@@ -65,7 +67,25 @@ func registryOptions(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Poo
 	if o.Keys, err = registryIssuer(ctx, seal, pool); err != nil {
 		return o, err
 	}
-	slog.Info("registry", "storage", o.Storage.Redacted(), "keys", o.Keys.Backend())
+	// distribution's own storage, for collecting while it runs (R4).
+	switch u := os.Getenv("HAGANE_REGISTRY_BUCKET_URL"); {
+	case strings.HasPrefix(u, "s3://"):
+		if o.Bucket, err = blobstore.NewS3(ctx, blobstore.S3Options{URL: u, Endpoint: os.Getenv("HAGANE_REGISTRY_BUCKET_S3_ENDPOINT"),
+			PathStyle: os.Getenv("HAGANE_REGISTRY_BUCKET_S3_PATH_STYLE") == "1"}); err != nil {
+			return o, err
+		}
+	case strings.HasPrefix(u, "file://"):
+		if o.Bucket, err = blobstore.NewDir(strings.TrimPrefix(u, "file://")); err != nil {
+			return o, err
+		}
+	case u != "":
+		return o, fmt.Errorf("HAGANE_REGISTRY_BUCKET_URL %q is neither s3:// nor file://", u)
+	}
+	bucket := "none: distribution's garbage-collect frees bytes"
+	if o.Bucket != nil {
+		bucket = o.Bucket.Name()
+	}
+	slog.Info("registry", "storage", o.Storage.Redacted(), "keys", o.Keys.Backend(), "bucket", bucket)
 	return o, nil
 }
 

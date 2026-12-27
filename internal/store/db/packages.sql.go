@@ -129,6 +129,23 @@ func (q *Queries) PackageCheck(ctx context.Context, arg PackageCheckParams) (str
 	return column_1, err
 }
 
+const packageCollect = `-- name: PackageCollect :one
+SELECT hagane_package_collect($1::text, $2::timestamptz, $3::timestamptz)::boolean AS unnamed
+`
+
+type PackageCollectParams struct {
+	Digest     string
+	FreedSince time.Time
+	Now        time.Time
+}
+
+func (q *Queries) PackageCollect(ctx context.Context, arg PackageCollectParams) (bool, error) {
+	row := q.db.QueryRow(ctx, packageCollect, arg.Digest, arg.FreedSince, arg.Now)
+	var unnamed bool
+	err := row.Scan(&unnamed)
+	return unnamed, err
+}
+
 const packageDelete = `-- name: PackageDelete :one
 SELECT refused::text AS refused, digests::text[] AS digests, tags::text[] AS tags
 FROM hagane_package_delete($1::uuid, $2::text, $3::text, $4::timestamptz)
@@ -240,6 +257,23 @@ func (q *Queries) PackageGarbageNext(ctx context.Context, now time.Time) (Packag
 	var i PackageGarbageNextRow
 	err := row.Scan(&i.RepoID, &i.Image, &i.Digest)
 	return i, err
+}
+
+const packageLease = `-- name: PackageLease :one
+SELECT hagane_package_lease($1::uuid, $2::text[], $3::timestamptz)::bigint[] AS ids
+`
+
+type PackageLeaseParams struct {
+	Repo    uuid.UUID
+	Digests []string
+	Now     time.Time
+}
+
+func (q *Queries) PackageLease(ctx context.Context, arg PackageLeaseParams) ([]int64, error) {
+	row := q.db.QueryRow(ctx, packageLease, arg.Repo, arg.Digests, arg.Now)
+	var ids []int64
+	err := row.Scan(&ids)
+	return ids, err
 }
 
 const packageList = `-- name: PackageList :many
@@ -595,6 +629,37 @@ func (q *Queries) PackageTags(ctx context.Context, arg PackageTagsParams) ([]str
 		return nil, err
 	}
 	return items, nil
+}
+
+const packageUnlease = `-- name: PackageUnlease :exec
+SELECT hagane_package_unlease($1::bigint[], $2::timestamptz)
+`
+
+type PackageUnleaseParams struct {
+	Ids []int64
+	Now time.Time
+}
+
+func (q *Queries) PackageUnlease(ctx context.Context, arg PackageUnleaseParams) error {
+	_, err := q.db.Exec(ctx, packageUnlease, arg.Ids, arg.Now)
+	return err
+}
+
+const packageUnnamed = `-- name: PackageUnnamed :one
+SELECT hagane_package_unnamed($1::text[], $2::timestamptz, $3::timestamptz)::text[] AS digests
+`
+
+type PackageUnnamedParams struct {
+	Digests    []string
+	FreedSince time.Time
+	Now        time.Time
+}
+
+func (q *Queries) PackageUnnamed(ctx context.Context, arg PackageUnnamedParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, packageUnnamed, arg.Digests, arg.FreedSince, arg.Now)
+	var digests []string
+	err := row.Scan(&digests)
+	return digests, err
 }
 
 const packageUntag = `-- name: PackageUntag :one

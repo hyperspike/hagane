@@ -20,11 +20,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
 	"github.com/hyperspike/hagane/internal/fixture"
@@ -90,6 +92,13 @@ type ociRig struct {
 
 func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 	t.Helper()
+	return newOCIWith(t, h, quota, "")
+}
+
+// newOCIWith is newOCI with distribution's storage in bucket, a directory
+// here, when it isn't "": the collector's (R4), which deletes there.
+func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
+	t.Helper()
 	// Storage checks the door's tokens by the real clock.
 	keys := issuer.New(h.srv.DB.App, issuer.Options{URL: server.RegistryIssuer, Trail: true,
 		Keys: issuer.NewDBKeysFor(h.srv.DB.App, nil, issuer.PurposeRegistry, "ES256")})
@@ -105,12 +114,19 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 	if image == "" {
 		image = "registry:3.1.5"
 	}
-	ctr, err := testcontainers.Run(ctx, image, testcontainers.WithCmd("serve", "/config.yml"),
+	opts := []testcontainers.ContainerCustomizer{}
+	if bucket != "" {
+		// As this user, so that the files it writes are ours to delete.
+		opts = append(opts, testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
+			hc.Binds = append(hc.Binds, bucket+":/var/lib/registry")
+		}), testcontainers.WithConfigModifier(func(c *container.Config) { c.User = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()) }))
+	}
+	ctr, err := testcontainers.Run(ctx, image, append(opts, testcontainers.WithCmd("serve", "/config.yml"),
 		testcontainers.WithFiles(
 			testcontainers.ContainerFile{Reader: strings.NewReader(distributionConfig), ContainerFilePath: "/config.yml", FileMode: 0o644},
 			testcontainers.ContainerFile{Reader: bytes.NewReader(jwks), ContainerFilePath: "/jwks.json", FileMode: 0o644}),
 		testcontainers.WithExposedPorts("5000/tcp"),
-		testcontainers.WithWaitStrategy(wait.ForHTTP("/").WithPort("5000/tcp").WithStartupTimeout(2*time.Minute)))
+		testcontainers.WithWaitStrategy(wait.ForHTTP("/").WithPort("5000/tcp").WithStartupTimeout(2*time.Minute)))...)
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		if os.Getenv("CI") != "" {
@@ -131,6 +147,12 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 		t.Fatal(err)
 	}
 	f := &faults{RoundTripper: &http.Transport{DisableCompression: true}}
+	var dir blobstore.Store
+	if bucket != "" {
+		if dir, err = blobstore.NewDir(bucket); err != nil {
+			t.Fatal(err)
+		}
+	}
 	o := &ociRig{harness: h, t: t, storage: storage, keys: keys, faults: f}
 	mux := http.NewServeMux()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +165,7 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 	t.Cleanup(ts.Close)
 	o.url = ts.URL
 	o.srv = server.NewServer(&store.Store{Pool: h.srv.DB.App}, h.srv.Git, server.Options{Now: func() time.Time { return fixture.Now }, BaseURL: ts.URL,
-		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f}})
+		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f, Bucket: dir, CollectGrace: -1}})
 	mux.Handle(server.RegistryTokenPath, o.srv.RegistryToken())
 	mux.Handle("/api/", checkPerms(t, h.srv.DB, newConformance(t).wrap(server.New(o.srv))))
 	return o
@@ -954,4 +976,136 @@ func TestRegistryAddresses(t *testing.T) {
 	}
 	o.want("a push", o.send(b, "PUT", "/v2/"+ociW+"/manifests/v2", mtImage, m), 403)
 	o.want("a new token", o.send(o.tok(fixture.TokenBob, pushTo(ociW)), "GET", "/v2/"+ociW+"/manifests/v1", "", ""), 403)
+}
+
+// TestRegistryCollect: the collector deletes from distribution's bucket
+// the blobs nothing names, and only those, while pushes of the same blobs
+// go on (R4).
+func TestRegistryCollect(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bucket := t.TempDir()
+	o := newOCIWith(t, h, 0, bucket)
+	alice := o.as(fixture.TokenAlice)
+	name := ociW + "/gc"
+	b := o.tok(fixture.TokenBob, pushTo(name))
+	data := func(content string) string {
+		hex := strings.TrimPrefix(digestOf(content), "sha256:")
+		return bucket + "/docker/registry/v2/blobs/sha256/" + hex[:2] + "/" + hex + "/data"
+	}
+	there := func(content string) bool {
+		_, err := os.Stat(data(content))
+		return err == nil
+	}
+	// forget deletes m, as people do, and ages what it freed past the
+	// collector's day.
+	forget := func(m string) {
+		t.Helper()
+		r, err := alice.DeletePackageVersionWithResponse(ctx, "acme", "widgets", digestOf(m), &client.DeletePackageVersionParams{Image: imageParam("gc")})
+		want(t, "delete", r, err, 204)
+		o.exec(`UPDATE package_garbage SET due_at = due_at - interval '2 hours'`)
+		if err := o.srv.PackageGarbage(ctx); err != nil {
+			t.Fatal(err)
+		}
+		o.exec(`UPDATE package_blobs SET freed_at = freed_at - interval '2 days' WHERE freed_at IS NOT NULL`)
+	}
+	collect := func() server.Collected {
+		t.Helper()
+		c, err := o.srv.CollectStorage(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	kept := o.push(b, name, "v1", "kept")
+	gone := o.push(b, name, "", "gone")
+	if !there("gone") || !there(gone) {
+		t.Fatal("distribution's layout isn't what the collector reads")
+	}
+	if c := collect(); c.Deleted != 0 || c.Blobs < 4 {
+		t.Fatalf("everything is named, yet %+v", c)
+	}
+	forget(gone)
+	if c := collect(); c.Deleted != 2 {
+		t.Fatalf("collected %+v, not the layer and the manifest", c)
+	}
+	if there("gone") || there(gone) || !there("kept") || !there(kept) || !there("{}") {
+		t.Fatal("the wrong blobs went")
+	}
+	got := o.want("a pull", o.send(b, "GET", "/v2/"+name+"/blobs/"+digestOf("kept"), "", ""), 200)
+	if got.body != "kept" {
+		t.Fatalf("pulled %q", got.body)
+	}
+	// A push of the same image again stores it again.
+	again := o.push(b, name, "", "gone")
+	if !there("gone") || o.want("pulled", o.send(b, "GET", "/v2/"+name+"/blobs/"+digestOf("gone"), "", ""), 200).body != "gone" {
+		t.Fatal("pushed again, but not there")
+	}
+
+	// The race at its worst: the collector runs just after distribution
+	// has answered a push that reused the blob's bytes, before Hagane has
+	// recorded it. The push's lease keeps the bytes.
+	forget(again)
+	var ran int
+	o.faults.set(func(r *http.Request, res *http.Response) error {
+		if r.Method == http.MethodPut && res.StatusCode == http.StatusCreated {
+			ran++
+			if _, err := o.srv.CollectStorage(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	again = o.push(b, name, "", "gone")
+	o.faults.set(nil)
+	if ran < 3 { // the config, the layer and the manifest
+		t.Fatalf("the collector ran %d times", ran)
+	}
+	if !there("gone") || !there(again) {
+		t.Fatal("collected while a push was recording it")
+	}
+
+	// And by timing: a blob nothing names is pushed again while the
+	// collector runs. Whichever wins, a push that succeeded can be pulled whole.
+	for i := range 12 {
+		forget(again)
+		var wg sync.WaitGroup
+		var pushed string
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if a := o.blob(b, name, "{}"); a.code != 201 {
+				return
+			}
+			if a := o.blob(b, name, "gone"); a.code != 201 {
+				return
+			}
+			m := imageOf("{}", "gone")
+			if a := o.send(b, "PUT", "/v2/"+name+"/manifests/"+digestOf(m), mtImage, m); a.code == 201 {
+				pushed = m
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if _, err := o.srv.CollectStorage(ctx); err != nil {
+				t.Error(err)
+			}
+		}()
+		wg.Wait()
+		if pushed == "" {
+			t.Fatalf("round %d: the push failed", i)
+		}
+		for _, c := range []string{"gone", "{}"} {
+			if a := o.send(b, "GET", "/v2/"+name+"/blobs/"+digestOf(c), "", ""); a.code != 200 || a.body != c {
+				t.Fatalf("round %d: %q pulled %d %q", i, c, a.code, a.body)
+			}
+		}
+		if a := o.send(b, "GET", "/v2/"+name+"/manifests/"+digestOf(pushed), "", ""); a.code != 200 {
+			t.Fatalf("round %d: the manifest: %d %s", i, a.code, a.body)
+		}
+		again = pushed
+	}
+	if n := o.n(`SELECT count(*) FROM package_leases`); n != 0 {
+		t.Errorf("%d leases left", n)
+	}
 }

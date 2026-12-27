@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/signals"
@@ -72,6 +73,14 @@ type RegistryOptions struct {
 	// (HAGANE_BACKUP_WINDOW; docs/design/backup-restore.md §4). Zero
 	// deletes it when it's due.
 	Window time.Duration
+	// Bucket is distribution's own storage, its rootdirectory, for
+	// collecting while it runs (R4): nil leaves the bytes to its
+	// garbage-collect. It must list (blobstore.Lister).
+	Bucket blobstore.Store
+	// CollectGrace is how old a blob in Bucket must be before it's
+	// collected: an hour when zero, none when negative. Leases are what
+	// make it safe; the grace is a margin.
+	CollectGrace time.Duration
 }
 
 type registry struct {
@@ -431,6 +440,29 @@ func (q *registryRequest) txOn(n packageName, act string, f func(ctx context.Con
 	})
 }
 
+// leased runs f with a lease on digests, so the collector leaves their
+// bytes in Storage until what f stores or names is recorded (R4, 00229).
+// Every door takes them, whether or not this one collects.
+func (q *registryRequest) leased(repoID string, digests []string, f func() error) error {
+	var ids []int64
+	err := q.tx(actPush, func(ctx context.Context, qs *db.Queries, _ *repoRow) error {
+		var err error
+		ids, err = qs.PackageLease(ctx, db.PackageLeaseParams{Repo: uuid.MustParse(repoID), Digests: digests, Now: q.s.now()})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(q.r.Context()), 10*time.Second)
+		defer cancel()
+		if err := q.s.store.Queries().PackageUnlease(ctx, db.PackageUnleaseParams{Ids: ids, Now: q.s.now()}); err != nil {
+			slog.WarnContext(ctx, "registry: dropping a lease; it lapses in a day", "err", err)
+		}
+	}()
+	return f()
+}
+
 // forward passes the request on to path below the package's name in
 // Storage, with a token for act there and for also.
 func (q *registryRequest) forward(repo, act, path string, query url.Values, then func(*http.Response) error, also ...registryAccess) error {
@@ -675,12 +707,14 @@ func (q *registryRequest) startUpload() error {
 	if err != nil || size < 0 {
 		return q.forward(repoID, actPush, "/blobs/uploads/", nil, nil)
 	}
-	return q.forward(repoID, actPush, "/blobs/uploads/", url.Values{"mount": {digest}, "from": {source}}, func(res *http.Response) error {
-		if res.StatusCode != http.StatusCreated {
-			return nil
-		}
-		return q.addBlob(digest, size)
-	}, storageAccess(source, actPull))
+	return q.leased(repoID, []string{digest}, func() error {
+		return q.forward(repoID, actPush, "/blobs/uploads/", url.Values{"mount": {digest}, "from": {source}}, func(res *http.Response) error {
+			if res.StatusCode != http.StatusCreated {
+				return nil
+			}
+			return q.addBlob(digest, size)
+		}, storageAccess(source, actPull))
+	})
 }
 
 // uploadQuery is what of the client's query Storage gets: the state of the
@@ -785,11 +819,13 @@ func (q *registryRequest) finishUpload() error {
 		return err
 	}
 	query.Set("digest", digest)
-	return q.forward(repoID, actPush, "/blobs/uploads/"+q.ref, query, func(res *http.Response) error {
-		if res.StatusCode != http.StatusCreated {
-			return nil
-		}
-		return q.addBlob(digest, before+body.n.Load())
+	return q.leased(repoID, []string{digest}, func() error {
+		return q.forward(repoID, actPush, "/blobs/uploads/"+q.ref, query, func(res *http.Response) error {
+			if res.StatusCode != http.StatusCreated {
+				return nil
+			}
+			return q.addBlob(digest, before+body.n.Load())
+		})
 	})
 }
 
@@ -983,66 +1019,70 @@ func (q *registryRequest) putManifest() error {
 	if err != nil {
 		return err
 	}
-	// Under a private tag, always: distribution's collector, told to
-	// delete untagged manifests (-m), would take every layer (§8).
-	res, err := q.ask(http.MethodPut, repoID, actPush, "/manifests/m-"+hex.EncodeToString(sum[:]), nil, m.mediaType, b)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusCreated {
-		why, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
-		slog.WarnContext(q.r.Context(), "registry: a manifest the storage registry refused", "status", res.Status, "body", string(why))
-		return registryErr(http.StatusBadRequest, "MANIFEST_INVALID", "The storage registry refused the manifest: a layer is missing from this package, or it's malformed.")
-	}
-	err = q.tx(actPush, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
-		row, err := qs.PackagePut(ctx, db.PackagePutParams{Repo: uuid.MustParse(repo.ID), Image: q.n.image, Digest: digest, MediaType: m.mediaType,
-			ArtifactType: m.artifactType, Subject: m.subject, Size: int64(len(b)), Annotations: m.annotations, Layers: m.layers,
-			Children: m.children, Platforms: m.platforms, Tag: tag, Quota: q.g.Quota, Now: q.s.now()})
+	// The manifest's bytes are a blob in Storage too: leased until it's
+	// recorded, as a layer's are.
+	return q.leased(repoID, []string{digest}, func() error {
+		// Under a private tag, always: distribution's collector, told to
+		// delete untagged manifests (-m), would take every layer (§8).
+		res, err := q.ask(http.MethodPut, repoID, actPush, "/manifests/m-"+hex.EncodeToString(sum[:]), nil, m.mediaType, b)
 		if err != nil {
 			return err
 		}
-		if err := refusedPut(row.Refused); err != nil {
+		defer func() { _ = res.Body.Close() }()
+		if res.StatusCode != http.StatusCreated {
+			why, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
+			slog.WarnContext(q.r.Context(), "registry: a manifest the storage registry refused", "status", res.Status, "body", string(why))
+			return registryErr(http.StatusBadRequest, "MANIFEST_INVALID", "The storage registry refused the manifest: a layer is missing from this package, or it's malformed.")
+		}
+		err = q.tx(actPush, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
+			row, err := qs.PackagePut(ctx, db.PackagePutParams{Repo: uuid.MustParse(repo.ID), Image: q.n.image, Digest: digest, MediaType: m.mediaType,
+				ArtifactType: m.artifactType, Subject: m.subject, Size: int64(len(b)), Annotations: m.annotations, Layers: m.layers,
+				Children: m.children, Platforms: m.platforms, Tag: tag, Quota: q.g.Quota, Now: q.s.now()})
+			if err != nil {
+				return err
+			}
+			if err := refusedPut(row.Refused); err != nil {
+				return err
+			}
+			pushed := func(event string, detail map[string]any) error {
+				detail["package"] = map[string]any{"name": q.n.full, "image": q.n.image}
+				detail["digest"] = digest
+				emit(ctx, event, packagesRead, detail)
+				return q.s.record(ctx, AuditRecord{Event: event, Operation: "registryPush", Resource: "repo:" + repo.ID, Detail: detail}, "")
+			}
+			if row.Published {
+				d := map[string]any{"media_type": m.mediaType, "artifact_type": m.artifactType, "size": len(b)}
+				if m.subject != "" {
+					d["subject"] = m.subject
+				}
+				if err := pushed("package.published", d); err != nil {
+					return err
+				}
+			}
+			if row.Tagged {
+				d := map[string]any{"tag": tag}
+				if row.Previous != "" {
+					d["previous"] = row.Previous
+				}
+				if err := pushed("package.tagged", d); err != nil {
+					return err
+				}
+			}
+			// After the audit records: the audit lock, then the outbox's.
+			return q.s.writeEvents(ctx, stateFrom(ctx).events)
+		})
+		if err != nil {
 			return err
 		}
-		pushed := func(event string, detail map[string]any) error {
-			detail["package"] = map[string]any{"name": q.n.full, "image": q.n.image}
-			detail["digest"] = digest
-			emit(ctx, event, packagesRead, detail)
-			return q.s.record(ctx, AuditRecord{Event: event, Operation: "registryPush", Resource: "repo:" + repo.ID, Detail: detail}, "")
+		h := q.w.Header()
+		h.Set("Location", "/v2/"+q.n.full+"/manifests/"+digest)
+		h.Set("Docker-Content-Digest", digest)
+		if m.subject != "" {
+			h.Set("OCI-Subject", m.subject)
 		}
-		if row.Published {
-			d := map[string]any{"media_type": m.mediaType, "artifact_type": m.artifactType, "size": len(b)}
-			if m.subject != "" {
-				d["subject"] = m.subject
-			}
-			if err := pushed("package.published", d); err != nil {
-				return err
-			}
-		}
-		if row.Tagged {
-			d := map[string]any{"tag": tag}
-			if row.Previous != "" {
-				d["previous"] = row.Previous
-			}
-			if err := pushed("package.tagged", d); err != nil {
-				return err
-			}
-		}
-		// After the audit records: the audit lock, then the outbox's.
-		return q.s.writeEvents(ctx, stateFrom(ctx).events)
+		q.w.WriteHeader(http.StatusCreated)
+		return nil
 	})
-	if err != nil {
-		return err
-	}
-	h := q.w.Header()
-	h.Set("Location", "/v2/"+q.n.full+"/manifests/"+digest)
-	h.Set("Docker-Content-Digest", digest)
-	if m.subject != "" {
-		h.Set("OCI-Subject", m.subject)
-	}
-	q.w.WriteHeader(http.StatusCreated)
-	return nil
 }
 
 // --- deleted packages ---

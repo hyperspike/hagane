@@ -1199,6 +1199,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
 	go srv.RunPackageRetention(ctx, time.Hour)
+	go srv.RunPackageCollect(ctx, 6*time.Hour)
 	go srv.RunProjectArchives(ctx, time.Hour)
 
 	proxies, err := clientip.Parse(os.Getenv("HAGANE_TRUSTED_PROXIES"))

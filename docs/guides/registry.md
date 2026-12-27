@@ -69,6 +69,15 @@ To stop trusting a key at once, do both steps twice.
 
 ### Collecting garbage
 
+With `HAGANE_REGISTRY_BUCKET_URL` set to distribution's own storage
+(`file:///var/lib/registry`, or `s3://bucket/prefix` with
+`HAGANE_REGISTRY_BUCKET_S3_ENDPOINT` and `HAGANE_REGISTRY_BUCKET_S3_PATH_STYLE=1`
+for MinIO), Hagane deletes the bytes nothing names every six hours while
+pushes go on, and nothing below is needed. Hagane must be able to list and
+delete there. Leave distribution's blob descriptor cache off
+(`storage.cache.blobdescriptor` unset). Without the bucket URL, the bytes
+wait for distribution's collector:
+
 What people delete is gone for them at once, and stops counting towards the
 quota. Hagane deletes it from distribution an hour later (a purged repo's
 images at once), so that a push of the same image meanwhile finds it whole.

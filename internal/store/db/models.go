@@ -1455,6 +1455,12 @@ type PackageLayer struct {
 	LayerDigest    string
 }
 
+type PackageLease struct {
+	ID      int64
+	Digest  string
+	TakenAt time.Time
+}
+
 type PackageManifest struct {
 	PackageID    uuid.UUID
 	Digest       string
