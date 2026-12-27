@@ -141,7 +141,7 @@ If the door dies between 2 and 3, distribution holds a manifest nobody can see, 
 
 ## 7. What Hagane adds
 
-**Provenance.** Each manifest has the server's own record: who pushed it, for whom if an agent, with which credential, and for a job its run, workflow and commit. An image's `org.opencontainers.image.revision` label is a claim by whoever built it; this is a fact, and the pages show them apart. It says which run *pushed* the image. It can't prove what was in it, which is what signed attestations are for.
+**Provenance.** Each manifest has the server's own record: who pushed it, for whom if an agent, with which credential, and for a job its run, workflow and commit. An image's `org.opencontainers.image.revision` label is a claim by whoever built it; this is a fact, and the pages show them apart. It says which run *pushed* the image. It can't prove what was in it. [Signed attestations](attestations.md) carry the same record, signed, to verifiers outside Hagane.
 
 **Audit and events.** `package.published`, `package.tagged` and `package.deleted` go to the audit log and the outbox. A pull is a log line (`package.pulled`), one per manifest: Hagane has no high-volume audit class yet, and the audit log's records are chained one by one, which kubelets would make a bottleneck.
 
@@ -213,7 +213,8 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 | **R2** | **Built** (00126). Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
 | **R3** | **Built** (00228). Retention rules, the collection window | Old untagged images go by themselves | R2 |
 | **R4** | **Built** (00229). Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
-| **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
+| **Attestations** | **Built** (00300). Signed SLSA provenance and a job's attest API: [attestations.md](attestations.md) | `cosign verify-attestation --key` passes on a job's image | R2 |
+| **Later** | `on: registry_package`, pull-through caching, other package formats over the same door | | |
 
 **Checked in R1,** with the real binary, distribution v3.1.5 on MinIO, and TLS before it: Docker 29.10, Helm and ORAS; BuildKit's own push of two platforms with provenance, an SBOM and a registry cache; a k3s 1.34 kubelet with a pull secret, and refused without; a workflow's job on forgejo-runner pushing, and one without `packages: write` refused; Hagane killed twice during a 400 MB push, which left no tag, and a retry that worked; `garbage-collect -m`, after which every image was still pulled; and each recorded size against the bucket's. **Not checked:** AWS's own S3.
 
