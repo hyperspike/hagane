@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/hyperspike/hagane/internal/actions/jobparser"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -209,7 +210,8 @@ func permsOr(p []string) []string {
 }
 
 // StepNames are a job's steps' names, in order, from its payload: each
-// one's name, or as GitHub names a step without one.
+// one's name, or as GitHub names a step without one, Run and the action
+// it uses or its command's first line.
 func StepNames(payload []byte) []string {
 	if len(payload) == 0 {
 		return nil
@@ -224,7 +226,15 @@ func StepNames(payload []byte) []string {
 	}
 	names := make([]string, 0, len(job.Steps))
 	for _, st := range job.Steps {
-		names = append(names, st.String())
+		switch {
+		case st.Name != "":
+			names = append(names, st.Name)
+		case st.Uses != "":
+			names = append(names, "Run "+st.Uses)
+		default:
+			line, _, _ := strings.Cut(strings.TrimSpace(st.Run), "\n")
+			names = append(names, "Run "+line)
+		}
 	}
 	return names
 }

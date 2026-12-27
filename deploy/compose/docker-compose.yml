@@ -280,7 +280,14 @@ services:
             --token "$$(cat /state/runner-token)" --name demo-runner \
             --labels ubuntu-latest:docker://node:24-bookworm,linux:docker://node:24-bookworm
         fi
-        exec forgejo-runner --config config.yaml daemon
+        # Hagane removes a runner it hasn't heard from in 24 hours, as when
+        # the stack was stopped for a day: then register again.
+        rm -f /tmp/err.fifo && mkfifo /tmp/err.fifo
+        tee /tmp/daemon.err < /tmp/err.fifo >&2 &
+        code=0; forgejo-runner --config config.yaml daemon 2> /tmp/err.fifo || code=$$?
+        wait
+        if grep -q "unknown runner" /tmp/daemon.err; then rm -f .runner; fi
+        exit $$code
     volumes: ["state:/state:ro", "runner:/runner", "/var/run/docker.sock:/var/run/docker.sock"]
     restart: unless-stopped
     depends_on:

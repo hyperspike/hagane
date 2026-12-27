@@ -534,7 +534,7 @@ jobs:
 		t.Fatalf("jobs %s", jobs.Body)
 	}
 	// Steps are named from the workflow: the runner sends no names.
-	if st := jobs.JSON200.Items[0].Steps; st == nil || len(*st) != 2 || deref((*st)[0].Name) != "Build" || deref((*st)[1].Name) != "echo two" {
+	if st := jobs.JSON200.Items[0].Steps; st == nil || len(*st) != 2 || deref((*st)[0].Name) != "Build" || deref((*st)[1].Name) != "Run echo two" {
 		t.Fatalf("steps %s", jobs.Body)
 	}
 	jobA := jobs.JSON200.Items[0].Id

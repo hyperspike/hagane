@@ -16206,7 +16206,7 @@ type WorkflowStep struct {
 	LogIndex  *int64 `json:"log_index,omitempty"`
 	LogLength *int64 `json:"log_length,omitempty"`
 
-	// Name Its name in the workflow, or as GitHub names a step without one: the action it uses, or Run and its command's first line.
+	// Name Its name in the workflow, or as GitHub names a step without one: Run and the action it uses or its command's first line. None for jobs from before step names were kept.
 	Name      *string    `json:"name,omitempty"`
 	Result    *string    `json:"result,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
