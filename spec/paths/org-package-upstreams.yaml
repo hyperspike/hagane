@@ -1,0 +1,22 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listPackageUpstreams
+  summary: List an org's package upstreams
+  description: |
+    The registries the org's dependency proxy pulls through
+    (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
+    (`docker.io`), which is off until an owner turns it on, and the bytes
+    the org's cache holds. Passwords are never shown. For the org's owners.
+  tags: [packages]
+  x-permission: org.packages.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The upstreams.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PackageUpstreamList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

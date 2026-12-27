@@ -258,6 +258,12 @@
 //	HAGANE_REGISTRY_URL          where clients find the registry, when it has a
 //	                             host of its own (default HAGANE_BASE_URL)
 //	HAGANE_PACKAGE_QUOTA         a repo's package bytes (default 50 GiB)
+//	HAGANE_PROXY_QUOTA           an org's dependency proxy cache bytes
+//	                             (default 50 GiB; docs/design/dependency-proxy.md)
+//	HAGANE_UPSTREAM_ALLOW        comma-separated private ranges (CIDRs) the
+//	                             dependency proxy's upstreams may be in
+//	HAGANE_PROXY_DOCKER_HUB      where docker.io is pulled from (default
+//	                             https://registry-1.docker.io), such as a mirror
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
@@ -1334,12 +1340,15 @@ func serve(ctx context.Context, args []string) error {
 
 // importAllow is HAGANE_IMPORT_ALLOW: the private networks imports may
 // reach, such as a forge or another Hagane on the company's own.
-func importAllow() ([]netip.Prefix, error) {
+func importAllow() ([]netip.Prefix, error) { return cidrsFrom("HAGANE_IMPORT_ALLOW") }
+
+// cidrsFrom is the comma-separated ranges (CIDRs) in the variable name.
+func cidrsFrom(name string) ([]netip.Prefix, error) {
 	var allow []netip.Prefix
-	for _, v := range strings.FieldsFunc(os.Getenv("HAGANE_IMPORT_ALLOW"), func(r rune) bool { return r == ',' || r == ' ' }) {
+	for _, v := range strings.FieldsFunc(os.Getenv(name), func(r rune) bool { return r == ',' || r == ' ' }) {
 		p, err := netip.ParsePrefix(v)
 		if err != nil {
-			return nil, fmt.Errorf("HAGANE_IMPORT_ALLOW: %w", err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		allow = append(allow, p.Masked())
 	}

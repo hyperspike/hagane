@@ -30,6 +30,7 @@ import (
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	pullthrough "github.com/hyperspike/hagane/internal/upstream"
 )
 
 // The OCI registry (00122, docs/design/registry.md): the door at /v2/.
@@ -81,11 +82,15 @@ type RegistryOptions struct {
 	// collected: an hour when zero, none when negative. Leases are what
 	// make it safe; the grace is a margin.
 	CollectGrace time.Duration
+	// Proxy is the dependency proxy's (registry_proxy.go).
+	Proxy ProxyOptions
 }
 
 type registry struct {
 	RegistryOptions
 	proxy *httputil.ReverseProxy
+	// up reaches the dependency proxy's upstreams; nil reaches none.
+	up *pullthrough.Client
 	// collecting is the collection window, as last read (retention.go).
 	collecting collectionWindow
 }
@@ -101,6 +106,7 @@ func newRegistry(s *Server, o RegistryOptions) *registry {
 		o.Transport = t
 	}
 	g := &registry{RegistryOptions: o}
+	g.up = newProxy(&g.Proxy)
 	g.proxy = &httputil.ReverseProxy{
 		Transport:     o.Transport,
 		FlushInterval: -1,
@@ -350,6 +356,11 @@ func (s *Server) serveRegistry(w http.ResponseWriter, r *http.Request) error {
 			act = actPush
 		}
 		return signIn(r, n, act)
+	}
+	if kind != "" {
+		if handled, err := q.proxy(kind, read); handled {
+			return err
+		}
 	}
 	switch {
 	case kind == "manifest" && read:
