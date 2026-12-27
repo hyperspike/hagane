@@ -72,9 +72,9 @@ func TestCycloneDX(t *testing.T) {
 		t.Fatal("not deterministic")
 	}
 	var bom struct {
-		Format                            string `json:"bomFormat"`
-		SpecVersion, SerialNumber         string
-		Components                        []struct {
+		Format                    string `json:"bomFormat"`
+		SpecVersion, SerialNumber string
+		Components                []struct {
 			BOMRef  string `json:"bom-ref"`
 			Name    string
 			Group   string

@@ -30,9 +30,13 @@ type Doc struct {
 	Created time.Time
 	// Tool is Hagane's version.
 	Tool string
-	Deps  []Dep
+	Deps []Dep
 	// Edges say Deps[i] depends on Deps[j], by Key.
 	Edges []Edge
+	// Vulns are the advisories that match its dependencies, for VEX;
+	// Truncated says there were more than it lists.
+	Vulns     []Vuln
+	Truncated bool
 }
 
 // Dep is one dependency.

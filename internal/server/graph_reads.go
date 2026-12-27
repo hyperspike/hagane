@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -415,13 +414,7 @@ func (s *Server) ListGraphAdvisories(ctx context.Context, req api.ListGraphAdvis
 	p := req.Params
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-advisories", p.IfNoneMatch, func(repo GraphRepo) (api.GraphAdvisories, error) {
 		b, err := s.graph.Advisories(ctx, repo, p)
-		var asked []string
-		for _, m := range b.Matches {
-			if m.Pending && !slices.Contains(asked, m.Dependency+"@"+m.Version) {
-				asked = append(asked, m.Dependency+"@"+m.Version)
-			}
-		}
-		if err == nil && len(asked) > 0 {
+		if asked := pendingAsked(b); err == nil && len(asked) > 0 {
 			requested(ctx, asked)
 		}
 		return b, err

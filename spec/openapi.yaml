@@ -1065,6 +1065,8 @@ paths:
     $ref: paths/graph-advisories.yaml
   /repos/{owner}/{repo}/graph/sbom:
     $ref: paths/graph-sbom.yaml
+  /repos/{owner}/{repo}/graph/vex:
+    $ref: paths/graph-vex.yaml
   /repos/{owner}/{repo}/graph/grep:
     $ref: paths/graph-grep.yaml
   /repos/{owner}/{repo}/graph/search:

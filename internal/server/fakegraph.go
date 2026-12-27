@@ -35,6 +35,8 @@ type FakeGraphData struct {
 	// SBOM is what the SBOM read answers: its deps, edges, commit and
 	// time (the server fills in the rest).
 	SBOM sbom.Doc
+	// Advisories is what the advisories read answers.
+	Advisories api.GraphAdvisories
 }
 
 // FakeEdge is an edge between two nodes, by key.
@@ -87,6 +89,17 @@ func (g *FakeGraph) SBOM(_ context.Context, repo GraphRepo, branch string) (sbom
 	d, err := g.get(repo, branch)
 	out := d.SBOM
 	out.Ref = branch
+	return out, err
+}
+
+// Advisories are the advisories Put for the branch, up to the limit.
+func (g *FakeGraph) Advisories(_ context.Context, repo GraphRepo, p api.ListGraphAdvisoriesParams) (api.GraphAdvisories, error) {
+	d, err := g.get(repo, p.Ref)
+	out := d.Advisories
+	out.Ref = p.Ref
+	if p.Limit > 0 && len(out.Matches) > p.Limit {
+		out.Matches, out.Truncated = out.Matches[:p.Limit], true
+	}
 	return out, err
 }
 

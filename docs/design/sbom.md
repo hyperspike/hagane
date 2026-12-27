@@ -13,9 +13,12 @@ A buyer asks for an SBOM of what they build, and the CRA will ask for one of wha
    - Hagane's own facts as CycloneDX properties (`hagane:direct`, `hagane:scope`, `hagane:registry`, `hagane:version-source`), and as a comment in SPDX.
 4. **The graph of dependencies.** The repository, at the graph's commit, is the root and depends on its direct dependencies. A dependency depends on what the lockfile says it does. The graph knows that per dependency, not per version, so when one is at two versions, each version depends on each version of the other. That over-states, and never misses an edge.
 5. **Deterministic.** The same graph gives the same bytes: components are sorted by package URL, the timestamp is the graph's build time, and the document's id is a UUID derived from the repo, commit and format.
-6. **Not yet.**
+6. **VEX is a read of its own.** `GET /repos/{owner}/{repo}/graph/vex?ref=&format=` returns the advisories' matches (`listGraphAdvisories`, at most 500, worst first) with their reachability. It is either CycloneDX 1.6 (`cyclonedx`, the default: the SBOM above with its `vulnerabilities`) or OpenVEX 0.2.0 (`openvex`: one statement per advisory and dependency version, with the repository at the graph's commit as the product and the dependency's package URL as the subcomponent).
+   - **Why not an option on the SBOM read.** It needs `repo.findings.read`, as the advisories do. Only an operation of its own carries that permission in its metadata, so agents' trust boundary treats it as a secret read, as it does findings. The SBOM read stays anyone-who-reads-the-code's and unaudited. VEX is audited as the advisories are, `graph.dependency.requested`, when a match asks for dependency code Hagane lacks.
+   - **Only reachable is exploitable.** A `reachable` match is `exploitable` (OpenVEX `affected`, with the upgrade as its action). Every other match is `in_triage` (`under_investigation`), never `not_affected`. Reachability reads only the dependency code Hagane has fetched, so "nothing reaches it" can be a gap in what it read. Scanners that read a VEX hide what it says is not affected. The analysis's detail says the level and why the match went no further, for a person to decide.
+   - Ratings are OSV's severity word plus each CVSS vector. References are the aliases (CVE to NVD, GHSA to GitHub). The recommendation is the first fixed version. The serial differs from the plain SBOM's, and the output is as deterministic as the SBOM's.
+7. **Not yet.**
    - **Licences:** the graph doesn't store them yet, so both formats say `NOASSERTION`. The advisories decision describes how to add them.
-   - **Vulnerabilities (VEX):** an SBOM with the advisories' matches, and reachability as the analysis, would need `repo.findings.read`, as the advisories do. It's a second slice, an option on this read.
    - **An org's SBOMs in one go** belongs to the org export (#12).
    - **Container images:** the registry already stores SBOMs pushed as referrers. Generating them from images is the job of the build tool that made the image.
 
@@ -24,4 +27,5 @@ A buyer asks for an SBOM of what they build, and the CRA will ask for one of wha
 - `internal/codeboard/codegraph/sbom.go`: `Dependencies` reads the branch's dependency nodes and the edges between them.
 - `internal/sbom`: package URLs, checksums and the two formats, with no database.
 - `internal/graphsvc/sbom.go` and `internal/server/sbom.go`: the read.
-- The SPA: the graph's overview page has a "Software bill of materials" box with both downloads.
+- `internal/sbom/vex.go`: the advisories as CycloneDX vulnerabilities and as OpenVEX.
+- The SPA: the graph's overview page has a "Software bill of materials" box with both downloads. Those who read findings also get the two VEX downloads.

@@ -58,7 +58,7 @@ func SPDX(d Doc) ([]byte, error) {
 		Packages      []pkg          `json:"packages"`
 		Relationships []rel          `json:"relationships"`
 	}{Version: "SPDX-2.3", DataLicense: "CC0-1.0", ID: "SPDXRef-DOCUMENT", Name: d.Repo + "@" + d.Commit,
-		Namespace: strings.TrimSuffix(d.URL, "/") + "/sbom/spdx/" + d.Commit + "-" + d.serial("spdx").String(),
+		Namespace:    strings.TrimSuffix(d.URL, "/") + "/sbom/spdx/" + d.Commit + "-" + d.serial("spdx").String(),
 		CreationInfo: map[string]any{"created": d.Created.UTC().Format(time.RFC3339), "creators": []string{"Tool: hagane-" + d.Tool}},
 		Packages:     []pkg{root}, Relationships: []rel{{"SPDXRef-DOCUMENT", "DESCRIBES", root.ID}}}
 	ids := make([]string, len(comps))

@@ -12,6 +12,12 @@ import (
 // dependency graph from the repo to its direct dependencies and between
 // dependencies.
 func CycloneDX(d Doc) ([]byte, error) {
+	return cycloneDX(d, "cyclonedx", nil)
+}
+
+// cycloneDX is CycloneDX, with vulns as the BOM's vulnerabilities when
+// they aren't nil, under the serial of format.
+func cycloneDX(d Doc, format string, vulns *[]cdxVuln) ([]byte, error) {
 	comps, byKey := d.components()
 	type hash struct {
 		Alg     string `json:"alg"`
@@ -39,20 +45,24 @@ func CycloneDX(d Doc) ([]byte, error) {
 	root := comp{Type: "application", BOMRef: "repo:" + d.Repo, Name: d.Repo, Version: d.Commit,
 		Properties: []prop{{"hagane:ref", d.Ref}}}
 	out := struct {
-		Format       string `json:"bomFormat"`
-		Spec         string `json:"specVersion"`
-		Serial       string `json:"serialNumber"`
-		Version      int    `json:"version"`
-		Metadata     any    `json:"metadata"`
-		Components   []comp `json:"components"`
-		Dependencies []dep  `json:"dependencies"`
-	}{Format: "CycloneDX", Spec: "1.6", Serial: "urn:uuid:" + d.serial("cyclonedx").String(), Version: 1,
-		Components: []comp{}, Dependencies: []dep{}}
+		Format       string     `json:"bomFormat"`
+		Spec         string     `json:"specVersion"`
+		Serial       string     `json:"serialNumber"`
+		Version      int        `json:"version"`
+		Metadata     any        `json:"metadata"`
+		Components   []comp     `json:"components"`
+		Dependencies []dep      `json:"dependencies"`
+		Vulns        *[]cdxVuln `json:"vulnerabilities,omitempty"`
+	}{Format: "CycloneDX", Spec: "1.6", Serial: "urn:uuid:" + d.serial(format).String(), Version: 1,
+		Components: []comp{}, Dependencies: []dep{}, Vulns: vulns}
 	out.Metadata = map[string]any{
-		"timestamp": d.Created.UTC().Format(time.RFC3339),
-		"tools":     map[string]any{"components": []map[string]string{{"type": "application", "name": "hagane", "version": d.Tool}}},
-		"component": root,
+		"timestamp":  d.Created.UTC().Format(time.RFC3339),
+		"tools":      map[string]any{"components": []map[string]string{{"type": "application", "name": "hagane", "version": d.Tool}}},
+		"component":  root,
 		"lifecycles": []map[string]string{{"phase": "build"}},
+	}
+	if vulns != nil && d.Truncated {
+		out.Metadata.(map[string]any)["properties"] = []prop{{"hagane:vulnerabilities-truncated", "true"}}
 	}
 	for _, c := range comps {
 		x := comp{Type: "library", BOMRef: c.ref, Name: c.name, Version: c.version, Scope: scope(c.dep), PURL: c.purl}

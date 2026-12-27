@@ -65,7 +65,7 @@ const state = computed(() => (report.data ? reportState(report.data) : "ready"))
       </div>
       <GraphSurprises v-if="report.data.surprises.length" :repo="repoRef" :git-ref="gitRef" :surprises="report.data.surprises" />
       <GraphCycles v-if="report.data.cycles.length" :repo="repoRef" :git-ref="gitRef" :cycles="report.data.cycles" :total="report.data.import_cycles" :more="report.data.import_cycles > report.data.cycles.length ? graphListLink(repoRef, 'cycles', gitRef) : undefined" />
-      <GraphSBOM :repo="repoRef" :git-ref="gitRef" />
+      <GraphSBOM :repo="repoRef" :git-ref="gitRef" :vex="!!repo.data?.viewer_permissions?.includes('repo.findings.read')" />
     </template>
   </div>
 </template>

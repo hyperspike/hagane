@@ -15,7 +15,7 @@ get:
     they depend on. Go, Cargo, npm, PyPI, Maven and NuGet.
 
     Licences aren't known yet (`NOASSERTION`), and it lists no
-    vulnerabilities: `listGraphAdvisories` has those. The same graph gives
+    vulnerabilities: `getGraphVEX` and `listGraphAdvisories` have those. The same graph gives
     the same document. It's an attachment, `<repo>-<commit>.cdx.json` or
     `.spdx.json`.
   tags: [graph]

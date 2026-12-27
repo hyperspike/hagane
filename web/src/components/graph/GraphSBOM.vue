@@ -1,17 +1,23 @@
 <script setup lang="ts">
 // Downloading the branch's dependencies as a software bill of materials
-// (getGraphSBOM): plain links, as the server sends an attachment.
+// (getGraphSBOM), and, for those who read findings, its advisories as VEX
+// (getGraphVEX): plain links, as the server sends an attachment.
 import { computed } from "vue";
 import Icon from "@/components/Icon.vue";
 import type { RepoRef } from "@/lib/links";
 
-const props = defineProps<{ repo: RepoRef; gitRef: string }>();
-const href = (format: "cyclonedx" | "spdx") => {
+const props = defineProps<{ repo: RepoRef; gitRef: string; vex?: boolean }>();
+const href = (doc: "sbom" | "vex", format: string) => {
   const q = new URLSearchParams({ format });
   if (props.gitRef) q.set("ref", props.gitRef);
-  return `/api/ui/repos/${encodeURIComponent(props.repo.owner)}/${encodeURIComponent(props.repo.repo)}/graph/sbom?${q}`;
+  return `/api/ui/repos/${encodeURIComponent(props.repo.owner)}/${encodeURIComponent(props.repo.repo)}/graph/${doc}?${q}`;
 };
-const links = computed(() => ({ cyclonedx: href("cyclonedx"), spdx: href("spdx") }));
+const links = computed(() => ({
+  cyclonedx: href("sbom", "cyclonedx"),
+  spdx: href("sbom", "spdx"),
+  vexCyclonedx: href("vex", "cyclonedx"),
+  openvex: href("vex", "openvex"),
+}));
 </script>
 
 <template>
@@ -24,6 +30,13 @@ const links = computed(() => ({ cyclonedx: href("cyclonedx"), spdx: href("spdx")
       </p>
       <a :href="links.cyclonedx" class="btn btn-small" download><Icon name="download" />CycloneDX</a>
       <a :href="links.spdx" class="btn btn-small" download><Icon name="download" />SPDX</a>
+    </div>
+    <div v-if="vex" class="pad row">
+      <p class="small grow">
+        The advisories that match these dependencies, as VEX: only those whose vulnerable code the branch reaches are marked exploitable; the rest are under investigation.
+      </p>
+      <a :href="links.vexCyclonedx" class="btn btn-small" download><Icon name="download" />CycloneDX VEX</a>
+      <a :href="links.openvex" class="btn btn-small" download><Icon name="download" />OpenVEX</a>
     </div>
   </section>
 </template>
