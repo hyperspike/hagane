@@ -305,6 +305,10 @@ func (h exportHarness) seedEveryday() {
 		`INSERT INTO webhooks (enterprise_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
 		VALUES ($1, $3, 'https://hooks.slack.com/services/T0/B0/hunter2-slack', 'hgs1:', '{push}', true, 'slack', $5, $4, $4)`,
 		`UPDATE repos SET wiki_enabled = false WHERE id = $9`,
+		// Slack and Jira, bound to their credentials, which an export leaves out.
+		`INSERT INTO slack_workspaces (org_id, team_id, team_name, bot_token, installed_by, installed_at) VALUES ($2, 'T0ACME', 'Acme', 'hunter2-xoxb', $5, $4)`,
+		`INSERT INTO jira_connections (org_id, enterprise_id, site_url, cloud_id, client_id, secret, created_by, created_at, seq, next_at)
+		VALUES ($2, $1, 'https://acme.atlassian.net', 'cloud-1', 'client-1', 'hunter2-jira', $5, $4, 0, $4)`,
 	} {
 		params := `params AS (SELECT $1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::uuid, $6::uuid, $7::bigint, $8::uuid, $9::uuid, $10::bigint)`
 		if rest, ok := strings.CutPrefix(q, "WITH "); ok {
@@ -555,6 +559,9 @@ func TestOrgExport(t *testing.T) {
 	}
 	if _, ok := u["repos/site/wiki.bundle"]; ok {
 		t.Errorf("site has no wiki, and a wiki bundle")
+	}
+	if l := m.LeftOut; l["slack_workspaces"].Count != 1 || l["jira_connections"].Count != 1 || l["jira_connections"].Why == "" {
+		t.Errorf("the manifest's left out: %v", l)
 	}
 	if rs := u.lines(t, "audit/records.jsonl"); len(rs) == 0 {
 		t.Errorf("no audit records")
@@ -934,7 +941,7 @@ func TestOrgExportRoundTrip(t *testing.T) {
 		}
 	}
 	for k, n := range map[string]int64{"secrets": 2, "runners": 1, "webhooks": 2, "deploy_keys": 1, "schedules": 1, "freezes": 1,
-		"mirrors": 1, "slack_webhooks": 1} {
+		"mirrors": 1, "slack_webhooks": 1, "slack_workspaces": 1, "jira_connections": 1} {
 		if left[k] != n {
 			t.Errorf("left out %d %s, want %d (%v)", left[k], k, n, g.JSON200.LeftOut)
 		}

@@ -409,6 +409,20 @@ BEGIN
   RETURN (SELECT r.wiki_gitdb_id FROM repos r WHERE r.id = rid);
 END $$;
 
+-- What an org has that its export leaves out, and why, as an import's
+-- left_out: integrations bound to another service's credentials (00260,
+-- 00261). A Slack workspace installs into one org only, so it can't be in
+-- two; neither is any use without its secret.
+CREATE FUNCTION hagane_export_left_out(oid uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_worker_only();
+  RETURN hagane_org_import_left('slack_workspaces', (SELECT count(*) FROM slack_workspaces w WHERE w.org_id = oid),
+      'a Slack workspace is installed for one org, with its bot''s token, which never leaves Hagane: connect Slack again in the new org')
+    || hagane_org_import_left('jira_connections', (SELECT count(*) FROM jira_connections c WHERE c.org_id = oid),
+      'a Jira connection holds its OAuth secret, which never leaves Hagane: connect Jira again in the new org');
+END $$;
+
 -- --- Writers ---
 
 CREATE FUNCTION hagane_org_import_org_labels(iid uuid, recs jsonb) RETURNS jsonb
@@ -572,14 +586,14 @@ END $$;
 
 REVOKE ALL ON FUNCTION hagane_export_org_labels(uuid), hagane_export_cadences(uuid), hagane_export_autolinks(uuid, uuid),
   hagane_export_edits(uuid), hagane_export_pins(uuid), hagane_export_forwards(uuid), hagane_export_estimates(uuid),
-  hagane_export_time_entries(uuid), hagane_export_mirrors(uuid), hagane_export_wiki(uuid),
+  hagane_export_time_entries(uuid), hagane_export_mirrors(uuid), hagane_export_wiki(uuid), hagane_export_left_out(uuid),
   hagane_org_import_org_labels(uuid, jsonb), hagane_org_import_cadences(uuid, jsonb), hagane_org_import_autolinks(uuid, uuid, jsonb),
   hagane_org_import_edits(uuid, uuid, jsonb), hagane_org_import_pins(uuid, uuid, jsonb), hagane_org_import_forwards(uuid, uuid, jsonb),
   hagane_org_import_estimates(uuid, uuid, jsonb), hagane_org_import_time_entries(uuid, uuid, jsonb), hagane_org_import_mirrors(uuid, uuid, jsonb),
   hagane_org_import_wiki(uuid, uuid), hagane_org_import_wiki_made(uuid, uuid, bigint), hagane_org_import_repo_settings(uuid, uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_export_org_labels(uuid), hagane_export_cadences(uuid), hagane_export_autolinks(uuid, uuid),
   hagane_export_edits(uuid), hagane_export_pins(uuid), hagane_export_forwards(uuid), hagane_export_estimates(uuid),
-  hagane_export_time_entries(uuid), hagane_export_mirrors(uuid), hagane_export_wiki(uuid),
+  hagane_export_time_entries(uuid), hagane_export_mirrors(uuid), hagane_export_wiki(uuid), hagane_export_left_out(uuid),
   hagane_org_import_org_labels(uuid, jsonb), hagane_org_import_cadences(uuid, jsonb), hagane_org_import_autolinks(uuid, uuid, jsonb),
   hagane_org_import_edits(uuid, uuid, jsonb), hagane_org_import_pins(uuid, uuid, jsonb), hagane_org_import_forwards(uuid, uuid, jsonb),
   hagane_org_import_estimates(uuid, uuid, jsonb), hagane_org_import_time_entries(uuid, uuid, jsonb), hagane_org_import_mirrors(uuid, uuid, jsonb),
@@ -598,6 +612,7 @@ DROP FUNCTION hagane_org_import_edits(uuid, uuid, jsonb);
 DROP FUNCTION hagane_org_import_autolinks(uuid, uuid, jsonb);
 DROP FUNCTION hagane_org_import_cadences(uuid, jsonb);
 DROP FUNCTION hagane_org_import_org_labels(uuid, jsonb);
+DROP FUNCTION hagane_export_left_out(uuid);
 DROP FUNCTION hagane_export_wiki(uuid);
 DROP FUNCTION hagane_export_mirrors(uuid);
 DROP FUNCTION hagane_export_time_entries(uuid);

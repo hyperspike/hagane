@@ -106,10 +106,7 @@ type imp struct {
 	left           map[string]leftOut
 }
 
-type leftOut struct {
-	Count int64  `json:"count"`
-	Why   string `json:"why"`
-}
+type leftOut = LeftOut
 
 // Once does the work of one import, if one is due, and says whether there
 // was one. A failure is recorded on its row.
@@ -531,6 +528,13 @@ func (j *imp) people(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (j *imp) orgUnit(ctx context.Context, tx pgx.Tx) error {
+	// What the export itself left out, as Slack's and Jira's connections.
+	for k, v := range j.manifest.LeftOut {
+		l := j.left[k]
+		l.Count += v.Count
+		l.Why = v.Why
+		j.left[k] = l
+	}
 	b, err := os.ReadFile(filepath.Join(j.dir, "org.json"))
 	if err != nil {
 		return fatal{fmt.Errorf("org.json: %w", err)}

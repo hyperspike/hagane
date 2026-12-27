@@ -293,7 +293,7 @@ func (j *job) work(ctx context.Context) error {
 		}
 		if j.part.size() >= j.w.o.PartSize || i == len(j.units)-1 {
 			if i == len(j.units)-1 {
-				if err := j.manifest(); err != nil {
+				if err := j.manifest(ctx); err != nil {
 					return err
 				}
 			}
@@ -753,12 +753,30 @@ type Manifest struct {
 	Parts      int              `json:"parts"`
 	Counts     map[string]int64 `json:"counts"`
 	Missing    []Missing        `json:"missing"`
-	Files      []File           `json:"files"`
+	// LeftOut is what the org has that the export doesn't, by kind, with
+	// why: an import adds it to its own left_out.
+	LeftOut map[string]LeftOut `json:"left_out"`
+	Files   []File             `json:"files"`
 }
 
-func (j *job) manifest() error {
+// LeftOut is a kind of record not brought, how many, and why.
+type LeftOut struct {
+	Count int64  `json:"count"`
+	Why   string `json:"why"`
+}
+
+func (j *job) manifest(ctx context.Context) error {
 	m := Manifest{Format: Format, Version: Version, ID: j.id, Kind: j.kind, Org: j.org, Host: j.w.o.Host, Enterprise: j.eid, Created: j.created.UTC(), Finished: j.w.o.Now().UTC(),
-		Include: j.include, Parts: j.n, Counts: j.counts, Missing: j.missing, Files: append(slices.Clone(j.files), j.part.files...)}
+		Include: j.include, Parts: j.n, Counts: j.counts, Missing: j.missing, LeftOut: map[string]LeftOut{}, Files: append(slices.Clone(j.files), j.part.files...)}
+	if j.kind != KindDirect {
+		var left []byte
+		if err := j.w.o.Pool.QueryRow(ctx, `SELECT hagane_export_left_out($1)`, j.oid).Scan(&left); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(left, &m.LeftOut); err != nil {
+			return err
+		}
+	}
 	if m.Include == nil {
 		m.Include = []string{}
 	}

@@ -10,7 +10,7 @@ Conventions:
 - **People** are logins. `ghost` is an account since deleted. A field `x_was` next to `x` is who did it on the forge the text was imported from: `{host, id, login, url}`, where `id` is that forge's own id for them.
 - **Ids** (`id`, `comment`, `review`, `in_reply_to`, `review_comment`, a field's `cadence`) are uuids, unique in the export. They exist to link records, and change on a round trip: an export imported and exported again differs only in these, and in `id`, `created_at` and `finished_at` of the manifest.
 - **Files** are under `blobs/sha256/<hex>`, each once, named by the SHA-256 of their bytes.
-- **Not in an export:** secrets' values, tokens, credentials (a mirror's, and a Slack webhook's URL, which is its secret), sessions, notifications (a release's among them) and watch settings (watching a repo for its releases too), follows, saved replies, search indexes, code graphs, caches, webhook deliveries, drafts (pending reviews and their comments), deleted issues and comments.
+- **Not in an export:** secrets' values, tokens, credentials (a mirror's, and a Slack webhook's URL, which is its secret), sessions, notifications (a release's among them) and watch settings (watching a repo for its releases too), follows, saved replies, an org's Slack workspace and Jira connection (each bound to the other service's credentials, and a Slack workspace to one org: connect Slack or Jira again in the new org; counted in the manifest's `left_out`), people's links to their Slack accounts, Slack sign-ins under way, search indexes, code graphs, caches, webhook deliveries, drafts (pending reviews and their comments), deleted issues and comments.
 - **Readers** must ignore fields they don't know: version 1 gains fields. A field changed or removed is version 2.
 
 ## `manifest.json`
@@ -32,6 +32,7 @@ In the last part.
 | `parts` | how many tar files |
 | `counts` | records by kind: `repos`, `issues`, `comments`, … `blobs` and `blob_bytes` for files, `missing` for files storage didn't have |
 | `missing` | each file a record names but storage didn't have: `{kind, repo, name}`. The record is in the export, the file isn't |
+| `left_out` | what the org has that the export doesn't, by kind: `{count, why}`; `slack_workspaces` and `jira_connections`. An import adds these to its own |
 | `files` | every other file: `{path, size, sha256, part}` |
 
 ## `org.json`
