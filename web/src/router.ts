@@ -80,6 +80,7 @@ export const router = createRouter({
         { path: "imports", name: "org-imports", component: () => import("@/pages/org/OrgImports.vue") },
         { path: "imports/new", name: "org-import-new", component: () => import("@/pages/org/OrgImportNew.vue") },
         { path: "imports/:id", name: "org-import", component: () => import("@/pages/org/OrgImport.vue") },
+        { path: "export", name: "org-export", component: () => import("@/pages/org/OrgExports.vue") },
         { path: "deleted-repositories", name: "org-deleted", component: () => import("@/pages/org/OrgDeletedRepos.vue") },
         { path: "issue-types", name: "org-issue-types", component: () => import("@/pages/org/OrgIssueTypes.vue") },
         { path: "teams", name: "org-teams", component: () => import("@/pages/org/OrgTeams.vue") },

@@ -35,6 +35,9 @@
 //	                 each database's WAL archive and the cuts inside the
 //	                 backup window (docs/design/backup-restore.md); fails
 //	                 unless every database can be restored
+//	hagane audit verify <dir>
+//	                 checks the audit log of an org export unpacked in dir,
+//	                 without Hagane (docs/reference/export-format.md)
 //	hagane restore save-tail --cut <name> [--out <file>]
 //	                 before a restore, while the damaged databases can still
 //	                 be read: keep their audit records, signals and counters
@@ -401,6 +404,8 @@ func main() {
 		err = backupCmd(ctx, os.Args[2:])
 	case "restore":
 		err = restoreCmd(ctx, os.Args[2:])
+	case "audit":
+		err = auditCmd(ctx, os.Args[2:])
 	case "idp":
 		switch {
 		case len(os.Args) >= 3 && os.Args[2] == "add":
@@ -1202,7 +1207,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAttachments(ctx, 10*time.Minute)
 	// Org exports (#12): written to the blob store in parts, kept 7 days.
 	if bundles, ok := git.(export.Bundles); ok && blobs != nil {
-		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, Packages: srv, TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
 	}
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)

@@ -27,7 +27,7 @@ Dan, 2026-12-27:
 | Attachments | every file a comment, issue or message links | yes |
 | Projects | fields, items and their values, views and their order, workflows, links to repos | yes |
 | Chat | the org's channels and threads, messages, reactions, attachments; who was in each. **Not** direct conversations: those go out only through the enterprise's legal-hold export ([chat](chat.md)) | yes |
-| Security | findings and their states, rule settings, baselines, appeals, freezes | yes |
+| Security | the org's findings and their states, and freezes. Rule settings and baselines are the enterprise's, not the org's, and stay out | yes |
 | Actions | workflows' settings, schedules, variables, environments and their reviewers and rules, runners' names and labels; secrets' names and when they changed | yes |
 | Webhooks | their URLs, events and settings, without their secrets; not their deliveries | yes |
 | The audit log | every record of the org's, with the hash chain's start and the anchors that cover it, so the copy can be checked without Hagane | yes |
@@ -90,10 +90,10 @@ blobs/sha256/<hex>             each file once, whoever links it
 | Slice | What | Migration |
 |---|---|---|
 | **E1** | The export job, the format, the parts and downloads, `org.export` with its audit events; the org, people, repos with bundles and LFS, issues and pull requests and all their parts, releases, attachments; the reference for those | 00232 |
-| | Moved from E1 to E2 when E1 was built: rulesets, commit statuses, deploy keys, avatars, and fixing the audit sequence and gitdb generations in the manifest | |
+| | Moved from E1 to E2 when E1 was built: rulesets, commit statuses, deploy keys, avatars, and fixing the audit sequence | |
 | **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00233 |
 | **E3** | The importer for `kind: hagane`, gitdb's `ImportBundle`, the round-trip test | 00234, and gitdb's next |
-| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | in 00233 or 00234 |
+| **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | in 00234 |
 
 E1 is useful by itself: code and everything said about it, which is most of a customer's way out.
 
@@ -107,4 +107,14 @@ E1 is useful by itself: code and everything said about it, which is most of a cu
 - **The API:** `listOrgExports`, `createOrgExport`, `getOrgExport`, `deleteOrgExport` and `downloadOrgExportPart`, under `org.export` (owners, and the `org:export` scope), agents refused. Creating, deleting and each download are audited. Exports need the blob store: `503 not_configured` without one.
 - **Kept 7 days:** the worker deletes the parts of exports expired, deleted or failed.
 - **The reference** describes every file and field. `TestOrgExport` fails on a field it doesn't describe, and `TestOrgExportParts` stops an export partway and checks that it carries on without writing a part twice.
+
+**E2**, 2026-12-27 (00233; no operations):
+
+- **More units:** after the repos come `projects`, `chat`, `security` and `audit`, so an export has 4 more units than repos plus one. The audit sequence is fixed with the units: the log is exported up to the enterprise's last record when the export began, so it holds what the rest saw.
+- **The org and each repo:** secrets by name, variables, webhooks without their secrets (`has_secret`), rulesets, runners by name and labels. The org's avatar. Each repo's environments with their reviewers, variables and secrets' names; deploy keys' public halves; commit statuses and check runs; workflows' settings and schedules; who may run without approval; agent tasks.
+- **Projects** with fields, items, values, views and workflows. A project's item from another org's repository is left out, not named.
+- **Chat:** channels and threads with members, messages with edits and reactions, and their attachments. Direct conversations are not in it (E4).
+- **The audit log:** each of the org's records carries its canonical text, `prev_hash` and `hash`. `audit/chain.json` holds Hagane's check of the enterprise's whole chain at export time, its restarts, and the anchors. `hagane audit verify <dir>` recomputes every hash, compares each record with its text, checks links between consecutive records and the anchors that fall on the org's records, and says plainly that the links through other orgs' records rest on Hagane's check. A changed event, text or hash fails it (`TestOrgExport`).
+- **The opt-ins:** runs with jobs, tries and each try's log as a file; artifacts not yet expired, their blocks joined into one file; packages' manifests and tags, and each manifest's and layer's bytes, fetched from the storage registry with a pull token (`Server.PackageContent`). Without a registry, or for bytes it doesn't have, they go in `missing`. Tested with a run, a two-block artifact and an image the registry lacks; fetching from a real registry is untested.
+- **The SPA:** Org settings › Export, for owners: start one with the opt-ins, watch it, download its parts with their hashes, delete it.
 

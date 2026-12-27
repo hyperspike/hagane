@@ -59,11 +59,20 @@ type Bundles interface {
 	Bundle(ctx context.Context, repo string, gitdbID int64) (io.ReadCloser, error)
 }
 
+// Packages gives a package's manifest or blob from the registry, by
+// digest ("sha256:..."): the opt-in packages. repo is Hagane's id.
+type Packages interface {
+	PackageContent(ctx context.Context, repo, image, digest string, manifest bool) (io.ReadCloser, error)
+}
+
 // Options are the Worker's.
 type Options struct {
 	Pool    *pgxpool.Pool
 	Blobs   blobstore.Store
 	Bundles Bundles
+	// Packages is nil without a registry: the opt-in then lists packages
+	// without their bytes, each in the manifest's missing.
+	Packages Packages
 	// PartSize is where a part ends: after the unit that passes it.
 	PartSize int64
 	// Keep is how long a finished export is kept.
@@ -316,6 +325,7 @@ func (j *job) plan(ctx context.Context) error {
 		for _, id := range ids {
 			units = append(units, "repo:"+id.String())
 		}
+		units = append(units, "projects", "chat", "security", "audit")
 		b, _ := json.Marshal(units)
 		var fixed []byte
 		if err := j.w.o.Pool.QueryRow(ctx, `SELECT hagane_export_units($1, $2, $3)`, j.id, j.lease, b).Scan(&fixed); err != nil {
@@ -358,8 +368,17 @@ func (j *job) unit(ctx context.Context, u string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if u == "org" {
+	switch u {
+	case "org":
 		return j.orgUnit(ctx, tx)
+	case "projects":
+		return j.projectsUnit(ctx, tx)
+	case "chat":
+		return j.chatUnit(ctx, tx)
+	case "security":
+		return j.securityUnit(ctx, tx)
+	case "audit":
+		return j.auditUnit(ctx, tx)
 	}
 	id, ok := strings.CutPrefix(u, "repo:")
 	if !ok {
@@ -384,11 +403,40 @@ func (j *job) orgUnit(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
+	if err := j.settings(ctx, tx, "", nil); err != nil {
+		return err
+	}
+	var avatar []byte
+	if err := tx.QueryRow(ctx, `SELECT hagane_export_avatar($1)`, j.oid).Scan(&avatar); err != nil {
+		return err
+	}
+	if avatar != nil {
+		s, err := j.w.spool(bytes.NewReader(avatar))
+		if err != nil {
+			return err
+		}
+		defer s.remove()
+		if err := j.add("avatar", s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// settings are what an org and each repo have alike: rid nil is the org's
+// own, written at the top; a repo's are in dir.
+func (j *job) settings(ctx context.Context, tx pgx.Tx, dir string, rid *uuid.UUID) error {
+	for _, k := range []string{"secrets", "variables", "webhooks", "rulesets", "runners"} {
+		if err := j.lines(ctx, tx, dir+k+".jsonl", k, k, j.oid, rid); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // kinds are a repo's records, file by file, each from its reader.
-var kinds = []string{"labels", "milestones", "issues", "comments", "events", "refs", "reactions", "reviews", "review_comments", "releases"}
+var kinds = []string{"labels", "milestones", "issues", "comments", "events", "refs", "reactions", "reviews", "review_comments", "releases",
+	"environments", "deploy_keys", "statuses", "checks", "workflows", "trusted", "agent_tasks"}
 
 func (j *job) repoUnit(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
 	var repo []byte
@@ -418,7 +466,28 @@ func (j *job) repoUnit(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
 			return err
 		}
 	}
-	return j.repoFiles(ctx, tx, name, rid)
+	if err := j.settings(ctx, tx, dir, &rid); err != nil {
+		return err
+	}
+	if err := j.blobFiles(ctx, tx, dir, `hagane_export_files($1)`, []string{"assets", "attachments", "lfs"}, rid); err != nil {
+		return err
+	}
+	if slices.Contains(j.include, "runs") {
+		if err := j.runs(ctx, tx, dir, rid); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(j.include, "artifacts") {
+		if err := j.artifacts(ctx, tx, dir, rid); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(j.include, "packages") {
+		if err := j.packages(ctx, tx, dir, rid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bundle spools the repo's bundle, for its size and hash, and adds it.
@@ -440,8 +509,12 @@ func (j *job) bundle(ctx context.Context, path string, rid uuid.UUID, gid int64)
 }
 
 // lines writes a reader's records as JSON Lines, counted as kind.
-func (j *job) lines(ctx context.Context, tx pgx.Tx, path, fn, kind string, arg uuid.UUID) error {
-	rows, err := tx.Query(ctx, `SELECT r FROM hagane_export_`+fn+`($1) r`, arg)
+func (j *job) lines(ctx context.Context, tx pgx.Tx, path, fn, kind string, args ...any) error {
+	ph := make([]string, len(args))
+	for i := range args {
+		ph[i] = "$" + strconv.Itoa(i+1)
+	}
+	rows, err := tx.Query(ctx, `SELECT r FROM hagane_export_`+fn+`(`+strings.Join(ph, ", ")+`) r`, args...)
 	if err != nil {
 		return err
 	}
@@ -467,10 +540,11 @@ func (j *job) lines(ctx context.Context, tx pgx.Tx, path, fn, kind string, arg u
 	return j.add(path, s)
 }
 
-// repoFiles writes the repo's release assets, attachments and Git LFS
-// files: each record, and its blob once in the export.
-func (j *job) repoFiles(ctx context.Context, tx pgx.Tx, repo string, rid uuid.UUID) error {
-	rows, err := tx.Query(ctx, `SELECT kind, j, blob_key, size, sha256 FROM hagane_export_files($1)`, rid)
+// blobFiles writes the records from reader from, of each kind in kinds, to
+// dir: each record, and its blob once in the export.
+func (j *job) blobFiles(ctx context.Context, tx pgx.Tx, dir, from string, kinds []string, arg uuid.UUID) error {
+	repo := strings.TrimSuffix(strings.TrimPrefix(dir, "repos/"), "/")
+	rows, err := tx.Query(ctx, `SELECT kind, j, blob_key, size, sha256 FROM `+from, arg)
 	if err != nil {
 		return err
 	}
@@ -492,7 +566,7 @@ func (j *job) repoFiles(ctx context.Context, tx pgx.Tx, repo string, rid uuid.UU
 			s.remove()
 		}
 	}()
-	for _, k := range []string{"assets", "attachments", "lfs"} {
+	for _, k := range kinds {
 		s, err := j.w.newSpool()
 		if err != nil {
 			return err
@@ -531,8 +605,8 @@ func (j *job) repoFiles(ctx context.Context, tx pgx.Tx, repo string, rid uuid.UU
 		}
 		j.counts[x.kind]++
 	}
-	for _, k := range []string{"assets", "attachments", "lfs"} {
-		if err := j.add("repos/"+repo+"/"+k+".jsonl", out[k]); err != nil {
+	for _, k := range kinds {
+		if err := j.add(dir+k+".jsonl", out[k]); err != nil {
 			return err
 		}
 	}
@@ -554,28 +628,35 @@ func (j *job) blob(ctx context.Context, key string, size int64, want string) (st
 		return "", false, err
 	}
 	defer rc.Close()
-	s, err := j.w.spool(rc)
+	sum, err := j.put(ctx, key, rc, size, want)
+	return sum, err == nil, err
+}
+
+// put adds a file's bytes under blobs/sha256/, unless the export has them,
+// checking its size and, when want isn't empty, its hash.
+func (j *job) put(ctx context.Context, what string, r io.Reader, size int64, want string) (string, error) {
+	s, err := j.w.spool(r)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	defer s.remove()
-	if s.n != size {
-		return "", false, fatal{fmt.Errorf("%s is %d bytes, not %d", key, s.n, size)}
+	if size >= 0 && s.n != size {
+		return "", fatal{fmt.Errorf("%s is %d bytes, not %d", what, s.n, size)}
 	}
 	sum := s.sum()
 	if want != "" && sum != want {
-		return "", false, fatal{fmt.Errorf("%s's SHA-256 is %s, not %s", key, sum, want)}
+		return "", fatal{fmt.Errorf("%s's SHA-256 is %s, not %s", what, sum, want)}
 	}
 	if j.has(ctx, sum) {
-		return sum, true, nil
+		return sum, nil
 	}
 	if err := j.add("blobs/sha256/"+sum, s); err != nil {
-		return "", false, err
+		return "", err
 	}
 	j.part.blobs = append(j.part.blobs, sum)
 	j.counts["blobs"]++
 	j.counts["blob_bytes"] += s.n
-	return sum, true, nil
+	return sum, nil
 }
 
 // has says whether the export holds the blob: in a finished part, or in
@@ -825,4 +906,303 @@ func (s *spool) sum() string { return hex.EncodeToString(s.h.Sum(nil)) }
 func (s *spool) remove() {
 	_ = s.f.Close()
 	_ = os.Remove(s.f.Name())
+}
+
+// projectsUnit writes the org's projects, each in a directory of its own.
+func (j *job) projectsUnit(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT id, number, j FROM hagane_export_projects($1)`, j.oid)
+	if err != nil {
+		return err
+	}
+	type project struct {
+		id     uuid.UUID
+		number int64
+		j      []byte
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (project, error) {
+		var p project
+		return p, r.Scan(&p.id, &p.number, &p.j)
+	})
+	if err != nil {
+		return err
+	}
+	for _, p := range all {
+		dir := "projects/" + strconv.FormatInt(p.number, 10) + "/"
+		if err := j.json(dir+"project.json", p.j); err != nil {
+			return err
+		}
+		j.counts["projects"]++
+		if err := j.lines(ctx, tx, dir+"items.jsonl", "project_items", "project_items", p.id); err != nil {
+			return err
+		}
+		if err := j.lines(ctx, tx, dir+"views.jsonl", "project_views", "project_views", p.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// chatUnit writes the org's channels and threads, and their files.
+func (j *job) chatUnit(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT id, j FROM hagane_export_conversations($1)`, j.oid)
+	if err != nil {
+		return err
+	}
+	type conv struct {
+		id uuid.UUID
+		j  []byte
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (conv, error) {
+		var c conv
+		return c, r.Scan(&c.id, &c.j)
+	})
+	if err != nil {
+		return err
+	}
+	list, err := j.w.newSpool()
+	if err != nil {
+		return err
+	}
+	defer list.remove()
+	for _, c := range all {
+		if err := list.line(c.j); err != nil {
+			return err
+		}
+		j.counts["conversations"]++
+		if err := j.lines(ctx, tx, "chat/"+c.id.String()+"/messages.jsonl", "messages", "messages", c.id); err != nil {
+			return err
+		}
+	}
+	if err := j.add("chat/conversations.jsonl", list); err != nil {
+		return err
+	}
+	return j.blobFiles(ctx, tx, "chat/", `hagane_export_chat_files($1)`, []string{"attachments"}, j.oid)
+}
+
+func (j *job) securityUnit(ctx context.Context, tx pgx.Tx) error {
+	if err := j.lines(ctx, tx, "security/findings.jsonl", "findings", "findings", j.oid); err != nil {
+		return err
+	}
+	return j.lines(ctx, tx, "security/freezes.jsonl", "freezes", "freezes", j.oid)
+}
+
+// auditUnit writes the org's audit records, and what proves them.
+func (j *job) auditUnit(ctx context.Context, tx pgx.Tx) error {
+	if err := j.lines(ctx, tx, "audit/records.jsonl", "audit", "audit", j.id); err != nil {
+		return err
+	}
+	var chain []byte
+	if err := tx.QueryRow(ctx, `SELECT hagane_export_audit_chain($1)`, j.id).Scan(&chain); err != nil {
+		return err
+	}
+	return j.json("audit/chain.json", chain)
+}
+
+// runs writes the repo's Actions runs, and each try's log beside them.
+func (j *job) runs(ctx context.Context, tx pgx.Tx, dir string, rid uuid.UUID) error {
+	if err := j.lines(ctx, tx, dir+"runs.jsonl", "runs", "runs", rid); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT task_id, path FROM hagane_export_run_logs($1)`, rid)
+	if err != nil {
+		return err
+	}
+	type log struct {
+		task int64
+		path string
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (log, error) {
+		var l log
+		return l, r.Scan(&l.task, &l.path)
+	})
+	if err != nil {
+		return err
+	}
+	for _, l := range all {
+		if err := j.log(ctx, tx, dir+l.path, l.task); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// log writes a try's log as the runner sent it: a line each, with its time.
+func (j *job) log(ctx context.Context, tx pgx.Tx, path string, task int64) error {
+	rows, err := tx.Query(ctx, `SELECT at, content FROM hagane_export_log_lines($1)`, task)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	s, err := j.w.newSpool()
+	if err != nil {
+		return err
+	}
+	defer s.remove()
+	for rows.Next() {
+		var at time.Time
+		var line string
+		if err := rows.Scan(&at, &line); err != nil {
+			return err
+		}
+		if err := s.write([]byte(at.UTC().Format(time.RFC3339Nano) + " " + line + "\n")); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	j.counts["logs"]++
+	return j.add(path, s)
+}
+
+// artifacts writes the repo's Actions artifacts: each record, and its file
+// from its blocks in order.
+func (j *job) artifacts(ctx context.Context, tx pgx.Tx, dir string, rid uuid.UUID) error {
+	rows, err := tx.Query(ctx, `SELECT j, coalesce(keys, '{}'), size FROM hagane_export_artifacts($1, $2)`, rid, j.w.o.Now())
+	if err != nil {
+		return err
+	}
+	type artifact struct {
+		j    []byte
+		keys []string
+		size int64
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (artifact, error) {
+		var a artifact
+		return a, r.Scan(&a.j, &a.keys, &a.size)
+	})
+	if err != nil {
+		return err
+	}
+	out, err := j.w.newSpool()
+	if err != nil {
+		return err
+	}
+	defer out.remove()
+	for _, a := range all {
+		var v map[string]any
+		if err := decode(a.j, &v); err != nil {
+			return err
+		}
+		sum, err := j.blocks(ctx, a.keys, a.size)
+		if errors.Is(err, blobstore.ErrNotFound) {
+			j.missing = append(j.missing, Missing{Kind: "artifacts", Repo: strings.TrimSuffix(strings.TrimPrefix(dir, "repos/"), "/"),
+				Name: fmt.Sprint(v["run"], "/", v["name"])})
+			j.counts["missing"]++
+		} else if err != nil {
+			return err
+		} else {
+			v["sha256"] = sum
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if err := out.line(b); err != nil {
+			return err
+		}
+		j.counts["artifacts"]++
+	}
+	return j.add(dir+"artifacts.jsonl", out)
+}
+
+// blocks puts the blocks' bytes together as one file.
+func (j *job) blocks(ctx context.Context, keys []string, size int64) (string, error) {
+	pr, pw := io.Pipe()
+	go func() {
+		for _, k := range keys {
+			rc, err := j.w.o.Blobs.Get(ctx, k)
+			if err != nil {
+				_ = pw.CloseWithError(err)
+				return
+			}
+			_, err = io.Copy(pw, rc)
+			_ = rc.Close()
+			if err != nil {
+				_ = pw.CloseWithError(err)
+				return
+			}
+		}
+		_ = pw.Close()
+	}()
+	sum, err := j.put(ctx, "an artifact", pr, size, "")
+	_ = pr.CloseWithError(io.ErrClosedPipe) // ends the copy when put stopped early
+	return sum, err
+}
+
+// packages writes the repo's images: their manifests and tags, and the
+// manifests' and layers' bytes from the registry.
+func (j *job) packages(ctx context.Context, tx pgx.Tx, dir string, rid uuid.UUID) error {
+	rows, err := tx.Query(ctx, `SELECT r FROM hagane_export_packages($1) r`, rid)
+	if err != nil {
+		return err
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return err
+	}
+	out, err := j.w.newSpool()
+	if err != nil {
+		return err
+	}
+	defer out.remove()
+	repo := strings.TrimSuffix(strings.TrimPrefix(dir, "repos/"), "/")
+	for _, b := range all {
+		var p struct {
+			Image     string `json:"image"`
+			Manifests []struct {
+				Digest string   `json:"digest"`
+				Size   int64    `json:"size"`
+				Layers []string `json:"layers"`
+			} `json:"manifests"`
+		}
+		if err := json.Unmarshal(b, &p); err != nil {
+			return err
+		}
+		for _, m := range p.Manifests {
+			if err := j.content(ctx, repo, rid, p.Image, m.Digest, m.Size, true); err != nil {
+				return err
+			}
+			for _, l := range m.Layers {
+				if err := j.content(ctx, repo, rid, p.Image, l, -1, false); err != nil {
+					return err
+				}
+			}
+		}
+		if err := out.line(b); err != nil {
+			return err
+		}
+		j.counts["packages"]++
+	}
+	return j.add(dir+"packages.jsonl", out)
+}
+
+// content adds a manifest's or a layer's bytes, named by its digest.
+func (j *job) content(ctx context.Context, repo string, rid uuid.UUID, image, digest string, size int64, manifest bool) error {
+	want, ok := strings.CutPrefix(digest, "sha256:")
+	if !ok {
+		return fatal{fmt.Errorf("export: %s's digest %q", image, digest)}
+	}
+	if j.has(ctx, want) {
+		return nil
+	}
+	gone := func() {
+		j.missing = append(j.missing, Missing{Kind: "packages", Repo: repo, Name: image + "@" + digest})
+		j.counts["missing"]++
+	}
+	if j.w.o.Packages == nil {
+		gone()
+		return nil
+	}
+	rc, err := j.w.o.Packages.PackageContent(ctx, rid.String(), image, digest, manifest)
+	if errors.Is(err, blobstore.ErrNotFound) {
+		gone()
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	_, err = j.put(ctx, image+"@"+digest, rc, size, want)
+	return err
 }

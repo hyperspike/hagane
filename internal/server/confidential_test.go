@@ -478,6 +478,9 @@ var checkedFunctions = map[string]string{
 	"hagane_export_reviews":         "a worker's: the org export, for org.export",
 	"hagane_export_review_comments": "a worker's: the org export, for org.export",
 	"hagane_export_files":           "a worker's: the org export, for org.export",
+	"hagane_export_agent_tasks":     "a worker's: the org export, for org.export; issue numbers of the org's own repos",
+	"hagane_export_conversations":   "a worker's: the org export, for org.export; issue numbers of the org's own repos",
+	"hagane_export_project_items":   "a worker's: the org export, for org.export; only issues in the org's own repos",
 	// It excludes confidential issues, at either end of a link.
 	"hagane_graph_planning": "checks",
 	// It refuses an issue the caller can't see (hagane_sees_issue).

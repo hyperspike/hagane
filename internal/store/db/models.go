@@ -1429,6 +1429,7 @@ type OrgExport struct {
 	DeletedAt    *time.Time
 	DeletedBy    *uuid.UUID
 	SweptAt      *time.Time
+	AuditSeq     *int64
 }
 
 type OrgExportBlob struct {
