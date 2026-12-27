@@ -7,13 +7,13 @@ SELECT hagane_delete_runner(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.ar
 
 -- name: ListRepoRunners :many
 -- A repo's own runners (RLS: by repo.runners.write).
-SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at,
+SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at, r.jit,
   hagane_runner_busy(r.id)::boolean AS busy
 FROM runners r WHERE r.repo_id = sqlc.arg(repo)::uuid AND r.id > sqlc.arg(after)::bigint
 ORDER BY r.id LIMIT sqlc.arg(lim);
 
 -- name: ListOrgRunners :many
-SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at,
+SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at, r.jit,
   hagane_runner_busy(r.id)::boolean AS busy
 FROM runners r WHERE r.org_id = sqlc.arg(org)::uuid AND r.id > sqlc.arg(after)::bigint
 ORDER BY r.id LIMIT sqlc.arg(lim);
@@ -26,7 +26,9 @@ SELECT id::bigint AS id, uuid::uuid AS uuid FROM hagane_runner_register(sqlc.arg
 -- name: RunnerByUUID :one
 SELECT id::bigint AS id, enterprise_id::uuid AS enterprise_id, org_id::uuid AS org_id, repo_id::uuid AS repo_id,
   class::text AS class, name::text AS name, labels::text[] AS labels, version::text AS version, ephemeral::boolean AS ephemeral,
-  token_hash::bytea AS token_hash
+  token_hash::bytea AS token_hash,
+  -- A just-in-time runner that didn't start in time.
+  (start_by IS NOT NULL AND last_seen_at IS NULL AND start_by < sqlc.arg(now)::timestamptz)::boolean AS late
 FROM hagane_runner_by_uuid(sqlc.arg(uuid)::uuid);
 
 -- name: RunnerSeen :exec
@@ -461,3 +463,22 @@ FROM hagane_actions_fork_source(sqlc.arg(enterprise)::uuid, sqlc.arg(fork)::uuid
 -- name: ActionsShaPulls :many
 SELECT number::bigint AS number, head_ref::text AS head_ref, base_ref::text AS base_ref, base_sha::text AS base_sha
 FROM hagane_actions_sha_pulls(sqlc.arg(repo)::uuid, sqlc.arg(sha)::text);
+
+-- name: RunnerDemand :many
+SELECT runs_on::text[] AS runs_on, queued::bigint AS queued, held::bigint AS held, running::bigint AS running,
+  coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at -- epoch when none is queued
+FROM hagane_runner_demand(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(class)::text, sqlc.narg(labels)::text[]);
+
+-- name: RunnerSupply :one
+SELECT busy::bigint AS busy, idle::bigint AS idle, offline::bigint AS offline, unstarted::bigint AS unstarted
+FROM hagane_runner_supply(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(class)::text, sqlc.narg(labels)::text[],
+  sqlc.arg(online_since)::timestamptz);
+
+-- name: CreateJitRunner :one
+SELECT id::bigint AS id, uuid::uuid AS uuid FROM hagane_create_jit_runner(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid,
+  sqlc.arg(class)::text, sqlc.arg(name)::text, sqlc.arg(labels)::text[], sqlc.arg(token_hash)::bytea, sqlc.arg(now)::timestamptz,
+  sqlc.arg(start_by)::timestamptz);
+
+-- name: DeleteIdleRunner :one
+SELECT hagane_delete_idle_runner(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(runner)::bigint,
+  sqlc.arg(now)::timestamptz)::text AS result;

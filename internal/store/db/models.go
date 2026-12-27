@@ -2316,6 +2316,8 @@ type Runner struct {
 	CreatedAt    time.Time
 	LastSeenAt   *time.Time
 	DeletedAt    *time.Time
+	Jit          bool
+	StartBy      *time.Time
 }
 
 type RunnerToken struct {

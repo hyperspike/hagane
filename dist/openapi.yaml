@@ -12018,6 +12018,73 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners/demand:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getRepoRunnerDemand
+      summary: How much work is waiting for the repo's runners, for a scaler
+      description: |
+        As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/RunnerClassParam'
+        - $ref: '#/components/parameters/RunnerLabelParam'
+      responses:
+        '200':
+          description: The demand, as of now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerDemand'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners/generate-jitconfig:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: createRepoJitRunner
+      summary: Make a one-job runner for the repo, just in time
+      description: |
+        As `createOrgJitRunner`, for a runner of the repo's own.
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.jit.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJitRunner'
+      responses:
+        '201':
+          description: The runner, and its credential this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JitRunner'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/runners/{runner_id}:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -12026,7 +12093,10 @@ paths:
     delete:
       operationId: deleteRepoRunner
       summary: Remove an Actions runner
-      description: Its running tasks are cancelled, and it can't fetch any more.
+      description: |
+        Its running tasks are cancelled, and it can't fetch any more. With
+        `if_idle`, it's removed only if it isn't running a task (409 if it is),
+        as a scaler removes a runner it no longer needs.
       tags:
         - actions
       x-permission: repo.runners.write
@@ -12034,11 +12104,15 @@ paths:
       x-agent: deny
       x-audit:
         event: runner.deleted
+      parameters:
+        - $ref: '#/components/parameters/IfIdleParam'
       responses:
         '204':
           description: Removed.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/runners:
@@ -13942,6 +14016,83 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners/demand:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgRunnerDemand
+      summary: How much work is waiting for the org's runners, for a scaler
+      description: |
+        The org's repos' jobs that are queued or running, by their `runs-on`
+        label set, and the org's own runners by state. With `label`, only the
+        jobs a runner carrying those labels could take, and the runners that
+        carry them. A queued job is `held` while its concurrency group or its
+        deployment's approval keeps it from any runner. Poll it, or follow the
+        `workflow_job` webhook events, to scale one-job runners
+        (`createOrgJitRunner`).
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/RunnerClassParam'
+        - $ref: '#/components/parameters/RunnerLabelParam'
+      responses:
+        '200':
+          description: The demand, as of now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerDemand'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners/generate-jitconfig:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: createOrgJitRunner
+      summary: Make a one-job runner for the org, just in time
+      description: |
+        The runner itself, not a registration token: ephemeral (it takes one
+        job), its labels pinned to these whatever it declares, and refused
+        unless it first connects before `start_within` seconds pass. Its
+        credential is shown this once, as the flags of `forgejo-runner one-job`
+        and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+        it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+        at most 1000 that haven't started.
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.jit.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJitRunner'
+      responses:
+        '201':
+          description: The runner, and its credential this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JitRunner'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/runners/{runner_id}:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -13949,7 +14100,10 @@ paths:
     delete:
       operationId: deleteOrgRunner
       summary: Remove an Actions runner
-      description: Its running tasks are cancelled, and it can't fetch any more.
+      description: |
+        Its running tasks are cancelled, and it can't fetch any more. With
+        `if_idle`, it's removed only if it isn't running a task (409 if it is),
+        as a scaler removes a runner it no longer needs.
       tags:
         - actions
       x-permission: org.runners.write
@@ -13957,11 +14111,15 @@ paths:
       x-agent: deny
       x-audit:
         event: runner.deleted
+      parameters:
+        - $ref: '#/components/parameters/IfIdleParam'
       responses:
         '204':
           description: Removed.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/hooks:
@@ -25635,6 +25793,31 @@ components:
       schema:
         type: integer
         format: int64
+    RunnerClassParam:
+      name: class
+      in: query
+      description: The runners' class; standard by default.
+      schema:
+        $ref: '#/components/schemas/RunnerClass'
+    RunnerLabelParam:
+      name: label
+      in: query
+      style: form
+      explode: true
+      description: A label a runner carries (its name, before any colon). Repeat it for several.
+      schema:
+        type: array
+        maxItems: 64
+        items:
+          type: string
+          minLength: 1
+          maxLength: 255
+    IfIdleParam:
+      name: if_idle
+      in: query
+      description: Only if it isn't running a task.
+      schema:
+        type: boolean
     RunNumberParam:
       name: run_number
       in: path
@@ -28171,6 +28354,9 @@ components:
         ephemeral:
           type: boolean
           description: It takes one task, then goes.
+        jit:
+          type: boolean
+          description: Made just in time by a scaler (createOrgJitRunner), its labels pinned.
         status:
           type: string
           description: active while it runs a task, idle when seen in the last minute, else offline.
@@ -28232,6 +28418,154 @@ components:
         expires_at:
           type: string
           format: date-time
+    RunnerDemand:
+      type: object
+      required:
+        - class
+        - labels
+        - queued
+        - held
+        - running
+        - runners
+        - sets
+      properties:
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        labels:
+          type: array
+          items:
+            type: string
+          description: The labels asked about; empty for every job.
+        queued:
+          type: integer
+          format: int64
+          description: Jobs queued that a runner could take now.
+        held:
+          type: integer
+          format: int64
+          description: Jobs queued but held by their concurrency group or deployment approval.
+        running:
+          type: integer
+          format: int64
+        oldest_queued_at:
+          type: string
+          format: date-time
+          description: When the longest-waiting takeable job was queued; absent when none is.
+        runners:
+          $ref: '#/components/schemas/RunnerSupply'
+        sets:
+          type: array
+          description: By runs-on label set, the most queued first; at most 100.
+          items:
+            $ref: '#/components/schemas/RunnerDemandSet'
+    RunnerDemandSet:
+      type: object
+      required:
+        - runs_on
+        - queued
+        - held
+        - running
+      properties:
+        runs_on:
+          type: array
+          items:
+            type: string
+        queued:
+          type: integer
+          format: int64
+        held:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+        oldest_queued_at:
+          type: string
+          format: date-time
+    RunnerSupply:
+      type: object
+      description: The scope's own runners of the class that carry the labels.
+      required:
+        - active
+        - idle
+        - offline
+        - unstarted
+      properties:
+        active:
+          type: integer
+          format: int64
+          description: Running a task.
+        idle:
+          type: integer
+          format: int64
+          description: Seen in the last minute and not running a task.
+        offline:
+          type: integer
+          format: int64
+        unstarted:
+          type: integer
+          format: int64
+          description: Just-in-time runners that have never connected (counted in offline too).
+    CreateJitRunner:
+      type: object
+      required:
+        - name
+        - labels
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        labels:
+          type: array
+          minItems: 1
+          maxItems: 64
+          description: 'As a runner declares them: a name, or name:scheme://image (forgejo-runner''s ubuntu-latest:docker://node:24).'
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        start_within:
+          type: integer
+          description: Seconds it has to first connect; ten minutes by default, a day at most.
+          minimum: 60
+          maximum: 86400
+    JitRunner:
+      type: object
+      required:
+        - runner
+        - uuid
+        - token
+        - url
+        - labels
+        - start_by
+        - encoded_jit_config
+      properties:
+        runner:
+          $ref: '#/components/schemas/Runner'
+        uuid:
+          type: string
+          format: uuid
+          description: forgejo-runner one-job --uuid
+        token:
+          type: string
+          description: The runner's own credential (one-job --token-url file://...).
+        url:
+          type: string
+          description: Hagane's URL for runners (one-job --url).
+        labels:
+          type: array
+          items:
+            type: string
+          description: The labels as given, for one-job --label.
+        start_by:
+          type: string
+          format: date-time
+        encoded_jit_config:
+          type: string
+          description: Base64 of a gitea-runner .runner file for it, ephemeral.
     WorkflowRun:
       type: object
       required:

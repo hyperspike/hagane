@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hyperspike/hagane/internal/actions"
@@ -70,7 +72,7 @@ func (s *Server) createRunnerToken(ctx context.Context, l layer, body *api.Creat
 
 func (s *Server) runnerAPI(r db.ListRepoRunnersRow) api.Runner {
 	out := api.Runner{Id: r.ID, Name: r.Name, Class: api.RunnerClass(r.Class), Labels: r.Labels, Version: r.Version,
-		Ephemeral: r.Ephemeral, CreatedAt: r.CreatedAt, Scope: api.RunnerScopeEnterprise, Status: api.RunnerOffline}
+		Ephemeral: r.Ephemeral, Jit: r.Jit, CreatedAt: r.CreatedAt, Scope: api.RunnerScopeEnterprise, Status: api.RunnerOffline}
 	switch {
 	case r.RepoID != nil:
 		out.Scope = api.RunnerScopeRepo
@@ -128,14 +130,31 @@ func (s *Server) listRunners(ctx context.Context, l layer, cursor api.CursorPara
 	return page, nil
 }
 
-func (s *Server) deleteRunner(ctx context.Context, l layer, id int64) error {
-	p := db.DeleteRunnerParams{Runner: id, Now: s.now()}
-	if l.rid != nil {
-		p.Repo = l.rid
+func (s *Server) deleteRunner(ctx context.Context, l layer, id int64, ifIdle bool) error {
+	var ok bool
+	var err error
+	if ifIdle {
+		p := db.DeleteIdleRunnerParams{Runner: id, Now: s.now()}
+		if l.rid != nil {
+			p.Repo = l.rid
+		} else {
+			p.Org = l.oid
+		}
+		var res string
+		res, err = q(ctx).DeleteIdleRunner(ctx, p)
+		if res == "busy" {
+			return problem(http.StatusConflict, "runner_busy", "The runner is running a task, so it wasn't removed.")
+		}
+		ok = res == "removed"
 	} else {
-		p.Org = l.oid
+		p := db.DeleteRunnerParams{Runner: id, Now: s.now()}
+		if l.rid != nil {
+			p.Repo = l.rid
+		} else {
+			p.Org = l.oid
+		}
+		ok, err = q(ctx).DeleteRunner(ctx, p)
 	}
-	ok, err := q(ctx).DeleteRunner(ctx, p)
 	if err != nil {
 		return internalError(err)
 	}
@@ -144,7 +163,7 @@ func (s *Server) deleteRunner(ctx context.Context, l layer, id int64) error {
 	}
 	st := stateFrom(ctx)
 	st.resource = "runner:" + strconv.FormatInt(id, 10)
-	st.detail = map[string]any{"runner_id": id, "scope": l.level}
+	st.detail = map[string]any{"runner_id": id, "scope": l.level, "if_idle": ifIdle}
 	return nil
 }
 
@@ -189,7 +208,7 @@ func (s *Server) CreateOrgRunnerToken(ctx context.Context, req api.CreateOrgRunn
 }
 
 func (s *Server) DeleteRepoRunner(ctx context.Context, req api.DeleteRepoRunnerRequestObject) (api.DeleteRepoRunnerResponseObject, error) {
-	if err := s.deleteRunner(ctx, s.repoLayer(ctx), req.RunnerId); err != nil {
+	if err := s.deleteRunner(ctx, s.repoLayer(ctx), req.RunnerId, req.Params.IfIdle); err != nil {
 		return nil, err
 	}
 	return api.DeleteRepoRunner204Response{}, nil
@@ -200,8 +219,184 @@ func (s *Server) DeleteOrgRunner(ctx context.Context, req api.DeleteOrgRunnerReq
 	if err != nil {
 		return nil, err
 	}
-	if err := s.deleteRunner(ctx, l, req.RunnerId); err != nil {
+	if err := s.deleteRunner(ctx, l, req.RunnerId, req.Params.IfIdle); err != nil {
 		return nil, err
 	}
 	return api.DeleteOrgRunner204Response{}, nil
+}
+
+// Autoscaling (docs/design/runner-autoscaling.md): a scope's demand, and
+// one-job runners made just in time by a scaler.
+
+const (
+	jitStartWithin    = 10 * time.Minute
+	jitStartWithinMax = 24 * time.Hour
+)
+
+// demandLabels are a demand query's labels as runs-on names them: the part
+// before any colon, deduplicated; nil (every job) when there are none.
+func demandLabels(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, l := range in {
+		name, _, _ := strings.Cut(l, ":")
+		if name = strings.TrimSpace(name); name != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClass, labels []string) (api.RunnerDemand, error) {
+	if class == "" {
+		class = api.RunnerStandard
+	}
+	if !class.Valid() {
+		return api.RunnerDemand{}, invalid("class", "standard or agent")
+	}
+	names := demandLabels(labels)
+	dp := db.RunnerDemandParams{Class: string(class), Labels: names}
+	sp := db.RunnerSupplyParams{Class: string(class), Labels: names, OnlineSince: s.now().Add(-runnerOnline)}
+	if l.rid != nil {
+		dp.Repo, sp.Repo = l.rid, l.rid
+	} else {
+		dp.Org, sp.Org = l.oid, l.oid
+	}
+	rows, err := q(ctx).RunnerDemand(ctx, dp)
+	if err != nil {
+		return api.RunnerDemand{}, internalError(err)
+	}
+	sup, err := q(ctx).RunnerSupply(ctx, sp)
+	if err != nil {
+		return api.RunnerDemand{}, internalError(err)
+	}
+	out := api.RunnerDemand{Class: class, Labels: names, Sets: []api.RunnerDemandSet{},
+		Runners: api.RunnerSupply{Active: sup.Busy, Idle: sup.Idle, Offline: sup.Offline, Unstarted: sup.Unstarted}}
+	if out.Labels == nil {
+		out.Labels = []string{}
+	}
+	for _, r := range rows {
+		set := api.RunnerDemandSet{RunsOn: r.RunsOn, Queued: r.Queued, Held: r.Held, Running: r.Running}
+		if r.Queued > 0 {
+			set.OldestQueuedAt = r.OldestQueuedAt
+			if out.OldestQueuedAt.IsZero() || r.OldestQueuedAt.Before(out.OldestQueuedAt) {
+				out.OldestQueuedAt = r.OldestQueuedAt
+			}
+		}
+		out.Queued += r.Queued
+		out.Held += r.Held
+		out.Running += r.Running
+		out.Sets = append(out.Sets, set)
+	}
+	return out, nil
+}
+
+func (s *Server) createJitRunner(ctx context.Context, l layer, body *api.CreateJitRunner) (api.JitRunner, error) {
+	if body == nil {
+		return api.JitRunner{}, invalid("name", "required")
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len(name) > 255 {
+		return api.JitRunner{}, invalid("name", "1 to 255 characters")
+	}
+	class := body.Class
+	if class == "" {
+		class = api.RunnerStandard
+	}
+	if !class.Valid() {
+		return api.JitRunner{}, invalid("class", "standard or agent")
+	}
+	names := demandLabels(body.Labels)
+	if len(names) == 0 || len(body.Labels) > 64 {
+		return api.JitRunner{}, invalid("labels", "1 to 64 labels")
+	}
+	for _, n := range names {
+		if len(n) > 255 {
+			return api.JitRunner{}, invalid("labels", "a label's name is at most 255 characters")
+		}
+	}
+	within := jitStartWithin
+	if body.StartWithin != 0 {
+		within = time.Duration(body.StartWithin) * time.Second
+	}
+	if within < time.Minute || within > jitStartWithinMax {
+		return api.JitRunner{}, invalid("start_within", "from 60 seconds to a day")
+	}
+	tok, hash := actions.NewRunnerToken()
+	now := s.now()
+	startBy := now.Add(within)
+	p := db.CreateJitRunnerParams{Class: string(class), Name: name, Labels: names, TokenHash: hash, Now: now, StartBy: startBy}
+	if l.rid != nil {
+		p.Repo = l.rid
+	} else {
+		p.Org = l.oid
+	}
+	r, err := q(ctx).CreateJitRunner(ctx, p)
+	switch {
+	case store.IsCode(err, "42501"):
+		return api.JitRunner{}, notFound()
+	case store.IsCode(err, "54000"):
+		return api.JitRunner{}, problem(http.StatusConflict, "too_many_runners",
+			"The scope has 1000 just-in-time runners that haven't started; remove some first.")
+	case err != nil:
+		return api.JitRunner{}, internalError(err)
+	}
+	url := strings.TrimSuffix(s.baseURL, "/")
+	st := stateFrom(ctx)
+	st.resource = "runner:" + strconv.FormatInt(r.ID, 10)
+	st.detail = map[string]any{"runner_id": r.ID, "name": name, "class": class, "labels": names, "scope": l.level, "start_by": startBy}
+	scope := api.RunnerScopeOrg
+	if l.rid != nil {
+		scope = api.RunnerScopeRepo
+	}
+	return api.JitRunner{
+		Runner: api.Runner{Id: r.ID, Name: name, Class: class, Labels: names, Ephemeral: true, Jit: true, CreatedAt: now,
+			Scope: scope, Status: api.RunnerOffline},
+		Uuid: r.Uuid, Token: tok, Url: url, Labels: body.Labels, StartBy: startBy,
+		EncodedJitConfig: actions.JitConfig(r.ID, r.Uuid.String(), name, tok, url, body.Labels),
+	}, nil
+}
+
+func (s *Server) GetOrgRunnerDemand(ctx context.Context, req api.GetOrgRunnerDemandRequestObject) (api.GetOrgRunnerDemandResponseObject, error) {
+	l, err := s.runnerAt(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.runnerDemand(ctx, l, req.Params.Class, req.Params.Label)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetOrgRunnerDemand200JSONResponse(d), nil
+}
+
+func (s *Server) GetRepoRunnerDemand(ctx context.Context, req api.GetRepoRunnerDemandRequestObject) (api.GetRepoRunnerDemandResponseObject, error) {
+	d, err := s.runnerDemand(ctx, s.repoLayer(ctx), req.Params.Class, req.Params.Label)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetRepoRunnerDemand200JSONResponse(d), nil
+}
+
+func (s *Server) CreateOrgJitRunner(ctx context.Context, req api.CreateOrgJitRunnerRequestObject) (api.CreateOrgJitRunnerResponseObject, error) {
+	l, err := s.runnerAt(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.createJitRunner(ctx, l, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateOrgJitRunner201JSONResponse(r), nil
+}
+
+func (s *Server) CreateRepoJitRunner(ctx context.Context, req api.CreateRepoJitRunnerRequestObject) (api.CreateRepoJitRunnerResponseObject, error) {
+	r, err := s.createJitRunner(ctx, s.repoLayer(ctx), req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateRepoJitRunner201JSONResponse(r), nil
 }

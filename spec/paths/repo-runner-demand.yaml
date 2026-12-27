@@ -1,0 +1,24 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getRepoRunnerDemand
+  summary: How much work is waiting for the repo's runners, for a scaler
+  description: |
+    As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+  tags: [actions]
+  x-permission: repo.runners.write
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerClassParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerLabelParam'}
+  responses:
+    '200':
+      description: The demand, as of now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerDemand'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

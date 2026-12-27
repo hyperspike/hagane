@@ -5,13 +5,19 @@ parameters:
 delete:
   operationId: deleteRepoRunner
   summary: Remove an Actions runner
-  description: Its running tasks are cancelled, and it can't fetch any more.
+  description: |
+    Its running tasks are cancelled, and it can't fetch any more. With
+    `if_idle`, it's removed only if it isn't running a task (409 if it is),
+    as a scaler removes a runner it no longer needs.
   tags: [actions]
   x-permission: repo.runners.write
   x-surface: both
   x-agent: deny
   x-audit: {event: runner.deleted}
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/IfIdleParam'}
   responses:
     '204': {description: Removed.}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

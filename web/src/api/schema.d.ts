@@ -6652,6 +6652,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runners/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * How much work is waiting for the repo's runners, for a scaler
+         * @description As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+         */
+        get: operations["getRepoRunnerDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runners/generate-jitconfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-job runner for the repo, just in time
+         * @description As `createOrgJitRunner`, for a runner of the repo's own.
+         */
+        post: operations["createRepoJitRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/runners/{runner_id}": {
         parameters: {
             query?: never;
@@ -6669,7 +6717,9 @@ export interface paths {
         post?: never;
         /**
          * Remove an Actions runner
-         * @description Its running tasks are cancelled, and it can't fetch any more.
+         * @description Its running tasks are cancelled, and it can't fetch any more. With
+         *     `if_idle`, it's removed only if it isn't running a task (409 if it is),
+         *     as a scaler removes a runner it no longer needs.
          */
         delete: operations["deleteRepoRunner"];
         options?: never;
@@ -7988,6 +8038,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/actions/runners/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * How much work is waiting for the org's runners, for a scaler
+         * @description The org's repos' jobs that are queued or running, by their `runs-on`
+         *     label set, and the org's own runners by state. With `label`, only the
+         *     jobs a runner carrying those labels could take, and the runners that
+         *     carry them. A queued job is `held` while its concurrency group or its
+         *     deployment's approval keeps it from any runner. Poll it, or follow the
+         *     `workflow_job` webhook events, to scale one-job runners
+         *     (`createOrgJitRunner`).
+         */
+        get: operations["getOrgRunnerDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners/generate-jitconfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-job runner for the org, just in time
+         * @description The runner itself, not a registration token: ephemeral (it takes one
+         *     job), its labels pinned to these whatever it declares, and refused
+         *     unless it first connects before `start_within` seconds pass. Its
+         *     credential is shown this once, as the flags of `forgejo-runner one-job`
+         *     and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+         *     it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+         *     at most 1000 that haven't started.
+         */
+        post: operations["createOrgJitRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/actions/runners/{runner_id}": {
         parameters: {
             query?: never;
@@ -8003,7 +8109,9 @@ export interface paths {
         post?: never;
         /**
          * Remove an Actions runner
-         * @description Its running tasks are cancelled, and it can't fetch any more.
+         * @description Its running tasks are cancelled, and it can't fetch any more. With
+         *     `if_idle`, it's removed only if it isn't running a task (409 if it is),
+         *     as a scaler removes a runner it no longer needs.
          */
         delete: operations["deleteOrgRunner"];
         options?: never;
@@ -14983,6 +15091,8 @@ export interface components {
             version: string;
             /** @description It takes one task, then goes. */
             ephemeral: boolean;
+            /** @description Made just in time by a scaler (createOrgJitRunner), its labels pinned. */
+            jit?: boolean;
             /**
              * @description active while it runs a task, idle when seen in the last minute, else offline.
              * @enum {string}
@@ -15012,6 +15122,88 @@ export interface components {
             class: components["schemas"]["RunnerClass"];
             /** Format: date-time */
             expires_at: string;
+        };
+        RunnerDemand: {
+            class: components["schemas"]["RunnerClass"];
+            /** @description The labels asked about; empty for every job. */
+            labels: string[];
+            /**
+             * Format: int64
+             * @description Jobs queued that a runner could take now.
+             */
+            queued: number;
+            /**
+             * Format: int64
+             * @description Jobs queued but held by their concurrency group or deployment approval.
+             */
+            held: number;
+            /** Format: int64 */
+            running: number;
+            /**
+             * Format: date-time
+             * @description When the longest-waiting takeable job was queued; absent when none is.
+             */
+            oldest_queued_at?: string;
+            runners: components["schemas"]["RunnerSupply"];
+            /** @description By runs-on label set, the most queued first; at most 100. */
+            sets: components["schemas"]["RunnerDemandSet"][];
+        };
+        RunnerDemandSet: {
+            runs_on: string[];
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            held: number;
+            /** Format: int64 */
+            running: number;
+            /** Format: date-time */
+            oldest_queued_at?: string;
+        };
+        /** @description The scope's own runners of the class that carry the labels. */
+        RunnerSupply: {
+            /**
+             * Format: int64
+             * @description Running a task.
+             */
+            active: number;
+            /**
+             * Format: int64
+             * @description Seen in the last minute and not running a task.
+             */
+            idle: number;
+            /** Format: int64 */
+            offline: number;
+            /**
+             * Format: int64
+             * @description Just-in-time runners that have never connected (counted in offline too).
+             */
+            unstarted: number;
+        };
+        CreateJitRunner: {
+            name: string;
+            /** @description As a runner declares them: a name, or name:scheme://image (forgejo-runner's ubuntu-latest:docker://node:24). */
+            labels: string[];
+            class?: components["schemas"]["RunnerClass"];
+            /** @description Seconds it has to first connect; ten minutes by default, a day at most. */
+            start_within?: number;
+        };
+        JitRunner: {
+            runner: components["schemas"]["Runner"];
+            /**
+             * Format: uuid
+             * @description forgejo-runner one-job --uuid
+             */
+            uuid: string;
+            /** @description The runner's own credential (one-job --token-url file://...). */
+            token: string;
+            /** @description Hagane's URL for runners (one-job --url). */
+            url: string;
+            /** @description The labels as given, for one-job --label. */
+            labels: string[];
+            /** Format: date-time */
+            start_by: string;
+            /** @description Base64 of a gitea-runner .runner file for it, ephemeral. */
+            encoded_jit_config: string;
         };
         WorkflowRun: {
             /**
@@ -23260,6 +23452,12 @@ export interface components {
         /** @description Only drafts (true) or only ready ones (false). */
         PullDraftFilterParam: boolean;
         RunnerIDParam: number;
+        /** @description The runners' class; standard by default. */
+        RunnerClassParam: components["schemas"]["RunnerClass"];
+        /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
+        RunnerLabelParam: string[];
+        /** @description Only if it isn't running a task. */
+        IfIdleParam: boolean;
         /** @description The run's number in the repo. */
         RunNumberParam: number;
         /** @description The workflow's file name, such as ci.yml. */
@@ -34532,9 +34730,76 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
-    deleteRepoRunner: {
+    getRepoRunnerDemand: {
+        parameters: {
+            query?: {
+                /** @description The runners' class; standard by default. */
+                class?: components["parameters"]["RunnerClassParam"];
+                /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
+                label?: components["parameters"]["RunnerLabelParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The demand, as of now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerDemand"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoJitRunner: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJitRunner"];
+            };
+        };
+        responses: {
+            /** @description The runner, and its credential this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JitRunner"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoRunner: {
+        parameters: {
+            query?: {
+                /** @description Only if it isn't running a task. */
+                if_idle?: components["parameters"]["IfIdleParam"];
+            };
             header?: never;
             path: {
                 /** @description User or org login. */
@@ -34554,6 +34819,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -36485,9 +36751,72 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
-    deleteOrgRunner: {
+    getOrgRunnerDemand: {
+        parameters: {
+            query?: {
+                /** @description The runners' class; standard by default. */
+                class?: components["parameters"]["RunnerClassParam"];
+                /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
+                label?: components["parameters"]["RunnerLabelParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The demand, as of now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerDemand"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgJitRunner: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJitRunner"];
+            };
+        };
+        responses: {
+            /** @description The runner, and its credential this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JitRunner"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgRunner: {
+        parameters: {
+            query?: {
+                /** @description Only if it isn't running a task. */
+                if_idle?: components["parameters"]["IfIdleParam"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];
@@ -36505,6 +36834,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

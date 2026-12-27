@@ -3,6 +3,7 @@ package actions_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +19,8 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // syncBuffer is a daemon's output, read while it runs.
@@ -314,6 +317,96 @@ func TestRealActionsCache(t *testing.T) {
 				}
 				text := e.awaitLog(t, run, s.want, out)
 				t.Logf("%s (%s):\n%s", s.event, s.trust, text)
+			}
+		})
+	}
+}
+
+// TestRealRunnersJit: a scaler's just-in-time runner, with no registration
+// token, runs one job on each stock runner and exits: forgejo-runner's
+// one-job with the credential as flags, gitea-runner's daemon from the
+// .runner file in encoded_jit_config (docs/design/runner-autoscaling.md).
+func TestRealRunnersJit(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, env string }{
+		{"forgejo-runner", "HAGANE_FORGEJO_RUNNER"},
+		{"gitea-runner", "HAGANE_GITEA_RUNNER"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			bin := os.Getenv(c.env)
+			if bin == "" {
+				t.Skipf("%s is unset (make runners)", c.env)
+			}
+			e := newEnv(t)
+			org := uuid.MustParse(fixture.OrgAcme)
+			tok, hash := actions.NewRunnerToken()
+			tx, q, err := e.st.Tx(ctx, store.Caller{PrincipalID: fixture.Alice}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels := []string{"hagane-jit:host"}
+			r, err := q.CreateJitRunner(ctx, db.CreateJitRunnerParams{Org: &org, Class: "standard", Name: c.name, Labels: []string{"hagane-jit"},
+				TokenHash: hash, Now: time.Now(), StartBy: time.Now().Add(10 * time.Minute)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var args []string
+			switch c.name {
+			case "forgejo-runner":
+				if err := os.WriteFile(dir+"/token", []byte(tok), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = []string{"one-job", "--wait", "--url", e.url, "--uuid", r.Uuid.String(), "--token-url", "file://" + dir + "/token",
+					"--label", labels[0]}
+			default:
+				raw, err := base64.StdEncoding.DecodeString(actions.JitConfig(r.ID, r.Uuid.String(), c.name, tok, e.url, labels))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(dir+"/.runner", raw, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = []string{"daemon"}
+			}
+			rctx, stop := context.WithTimeout(ctx, 3*time.Minute)
+			defer stop()
+			cmd := exec.CommandContext(rctx, bin, args...)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "HOME="+dir)
+			out := &syncBuffer{}
+			cmd.Stdout, cmd.Stderr = out, out
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+
+			marker := "one job on " + c.name
+			run, _, err := e.svc.Enqueue(ctx, actions.Run{Repo: uuid.MustParse(fixture.RepoWidgets), Workflow: ".github/workflows/jit.yml",
+				Name: "jit", Event: "push", Ref: "refs/heads/main", Sha: strings.Repeat("a", 40), Source: strings.Repeat("a", 40), Trust: "trusted",
+				Jobs: []actions.Job{{Key: "jit", Name: "jit", Class: "standard", RunsOn: []string{"hagane-jit"}, Payload: []byte(
+					"name: jit\non: push\njobs:\n  jit:\n    name: jit\n    runs-on: hagane-jit\n    steps:\n      - run: echo \"" + marker + "\"\n")}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("log:\n%s", e.awaitLog(t, run, marker, out))
+			// One job, then the runner exits by itself.
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("the runner exited with %v\n%s", err, out.String())
+				}
+			case <-time.After(time.Minute):
+				t.Fatalf("the runner didn't exit after its one job\n%s", out.String())
 			}
 		})
 	}

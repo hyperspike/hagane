@@ -310,6 +310,7 @@ These are new operations in the spec, each with `x-permission` and `x-audit` as 
 - **The operator's Hagane driver** creates registration tokens through the generated client (`createRunnerToken` with `class: agent` for agent pools), and declares runners as CRs. It drops the three-repo layout for ForgeAgents.
   - That's open question 4 in the architecture, and the escape spike decides it.
 - The operator gets its tokens with SPIFFE (S2 already accepts JWT-SVIDs for bots), so no long-lived admin token is involved.
+- *As built (00292):* the driver's runners scale with demand: [runner autoscaling](runner-autoscaling.md) adds demand by label set, just-in-time one-job runners the scaler makes itself (no registration token reaches a pod), and removal only if idle. forge-operator's `HaganeRunnerScaleSet` uses them, with a bot token scoped `org:runners` in a Secret until SPIFFE.
 
 ## 11. Milestones
 

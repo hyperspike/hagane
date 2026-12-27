@@ -15,6 +15,7 @@ Runner:
       items: {type: string}
     version: {type: string}
     ephemeral: {type: boolean, description: 'It takes one task, then goes.'}
+    jit: {type: boolean, description: 'Made just in time by a scaler (createOrgJitRunner), its labels pinned.'}
     status:
       type: string
       description: active while it runs a task, idle when seen in the last minute, else offline.
@@ -53,6 +54,75 @@ RunnerToken:
     class:
       $ref: '#/RunnerClass'
     expires_at: {type: string, format: date-time}
+RunnerDemand:
+  type: object
+  required: [class, labels, queued, held, running, runners, sets]
+  properties:
+    class: {$ref: '#/RunnerClass'}
+    labels:
+      type: array
+      items: {type: string}
+      description: The labels asked about; empty for every job.
+    queued: {type: integer, format: int64, description: 'Jobs queued that a runner could take now.'}
+    held: {type: integer, format: int64, description: 'Jobs queued but held by their concurrency group or deployment approval.'}
+    running: {type: integer, format: int64}
+    oldest_queued_at: {type: string, format: date-time, description: 'When the longest-waiting takeable job was queued; absent when none is.'}
+    runners: {$ref: '#/RunnerSupply'}
+    sets:
+      type: array
+      description: By runs-on label set, the most queued first; at most 100.
+      items: {$ref: '#/RunnerDemandSet'}
+RunnerDemandSet:
+  type: object
+  required: [runs_on, queued, held, running]
+  properties:
+    runs_on:
+      type: array
+      items: {type: string}
+    queued: {type: integer, format: int64}
+    held: {type: integer, format: int64}
+    running: {type: integer, format: int64}
+    oldest_queued_at: {type: string, format: date-time}
+RunnerSupply:
+  type: object
+  description: The scope's own runners of the class that carry the labels.
+  required: [active, idle, offline, unstarted]
+  properties:
+    active: {type: integer, format: int64, description: Running a task.}
+    idle: {type: integer, format: int64, description: Seen in the last minute and not running a task.}
+    offline: {type: integer, format: int64}
+    unstarted: {type: integer, format: int64, description: 'Just-in-time runners that have never connected (counted in offline too).'}
+CreateJitRunner:
+  type: object
+  required: [name, labels]
+  properties:
+    name: {type: string, minLength: 1, maxLength: 255}
+    labels:
+      type: array
+      minItems: 1
+      maxItems: 64
+      description: 'As a runner declares them: a name, or name:scheme://image (forgejo-runner''s ubuntu-latest:docker://node:24).'
+      items: {type: string, minLength: 1, maxLength: 1024}
+    class: {$ref: '#/RunnerClass'}
+    start_within:
+      type: integer
+      description: Seconds it has to first connect; ten minutes by default, a day at most.
+      minimum: 60
+      maximum: 86400
+JitRunner:
+  type: object
+  required: [runner, uuid, token, url, labels, start_by, encoded_jit_config]
+  properties:
+    runner: {$ref: '#/Runner'}
+    uuid: {type: string, format: uuid, description: 'forgejo-runner one-job --uuid'}
+    token: {type: string, description: 'The runner''s own credential (one-job --token-url file://...).'}
+    url: {type: string, description: 'Hagane''s URL for runners (one-job --url).'}
+    labels:
+      type: array
+      items: {type: string}
+      description: 'The labels as given, for one-job --label.'
+    start_by: {type: string, format: date-time}
+    encoded_jit_config: {type: string, description: 'Base64 of a gitea-runner .runner file for it, ephemeral.'}
 WorkflowRunStatus:
   type: string
   description: waiting is a fork pull request's run waiting for approval.

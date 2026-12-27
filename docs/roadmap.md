@@ -19,7 +19,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
 | 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Done (00131, 00194): token connections, plan, fetch with merge request heads, issues, merge requests, internal notes as confidential comments, LFS, and the SPA. OAuth applications (00202) and a group's epics in a chosen repo (00203). Tested only against a fake GitLab. Left: epics' comments, `&N` references |
-| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
+| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Runners started: Hagane's side of autoscaling built (00292, [design](design/runner-autoscaling.md)), and forge-operator's `HaganeRunnerScaleSet` on its branch `feat/hagane-runner-autoscaling`, unmerged: one-job runner pods made just in time, with the cache pointed at Hagane. Left: deploying Hagane itself, agents' sandboxes, SPIFFE in place of the bot token's Secret, and the upgrade check (U3) |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Done: rate limits (00137), token policy (00145) and token approvals (00146); and notifying a token's owner of a decision in their inbox (00246) ([design](design/token-policy.md)) |
@@ -84,7 +84,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | More triggers: create, delete, label, fork, checks | S | Done (00288): `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with rerequesting a check run |
 | Workflow lockfiles | M | To decide; GitHub made them GA on 2026-10-28 |
 | Environments: wait timers, custom protection rules | S | Built (DP1, 00284): timers up to 30 days; rules are the org's bots, asked by webhook, with timeouts; admins can't bypass them yet ([deployments](design/deployments.md)) |
-| Runner autoscaling | M | With the forge-operator driver (#3) |
+| Runner autoscaling | M | Built (00292, [design](design/runner-autoscaling.md), [guide](guides/runner-autoscaling.md)): demand by label set (API and metrics), just-in-time one-job runners, removal only if idle; forge-operator's scale set is on its branch (#3). Tried only with both stock runners in tests, not on a cluster |
 | Review apps, feature flags | M | When a customer asks |
 
 ### Moving to Hagane

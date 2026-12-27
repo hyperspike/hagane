@@ -84,6 +84,17 @@ var (
 		"Runners seen in the last minute, by class.", []string{"class"}, nil)
 	runnersRegistered = prometheus.NewDesc(ns+"_actions_runners_registered",
 		"Runners registered and not removed, by class.", []string{"class"}, nil)
+	// Runner autoscaling (docs/design/runner-autoscaling.md): the cell's
+	// demand by runs-on label set, for a scaler that reads Prometheus.
+	jobsQueued = prometheus.NewDesc(ns+"_actions_jobs_queued",
+		"Actions jobs queued, by runner class and runs-on label set (sorted, comma-joined; the 50 busiest sets, the rest as (other)).",
+		[]string{"class", "runs_on"}, nil)
+	jobsRunning = prometheus.NewDesc(ns+"_actions_jobs_running",
+		"Actions jobs running, by runner class and runs-on label set.", []string{"class", "runs_on"}, nil)
+	jobsOldest = prometheus.NewDesc(ns+"_actions_jobs_oldest_queued_seconds",
+		"How long the oldest queued job of a runs-on label set has waited; 0 when none is queued.", []string{"class", "runs_on"}, nil)
+	runnersBusy = prometheus.NewDesc(ns+"_actions_runners_busy",
+		"Runners running a task, by class.", []string{"class"}, nil)
 	backlogUp = prometheus.NewDesc(ns+"_queue_scrape_ok",
 		"1 when the queues' last read succeeded.", nil, nil)
 )
@@ -100,6 +111,8 @@ type backlogCollector struct {
 	ok      bool
 	backlog []db.MetricsBacklogRow
 	runners []db.MetricsRunnersRow
+	demand  []db.MetricsRunnerDemandRow
+	busy    []db.MetricsRunnersBusyRow
 }
 
 // Backlogs reports the work queues of the database pool holds (Hagane's
@@ -109,7 +122,8 @@ func Backlogs(pool *pgxpool.Pool) {
 }
 
 func (c *backlogCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{backlogWaiting, backlogOldest, runnersOnline, runnersRegistered, backlogUp} {
+	for _, d := range []*prometheus.Desc{backlogWaiting, backlogOldest, runnersOnline, runnersRegistered,
+		jobsQueued, jobsRunning, jobsOldest, runnersBusy, backlogUp} {
 		ch <- d
 	}
 }
@@ -132,6 +146,14 @@ func (c *backlogCollector) Collect(ch chan<- prometheus.Metric) {
 			ch <- prometheus.MustNewConstMetric(runnersOnline, prometheus.GaugeValue, float64(r.Online), r.Class)
 			ch <- prometheus.MustNewConstMetric(runnersRegistered, prometheus.GaugeValue, float64(r.Registered), r.Class)
 		}
+		for _, r := range c.demand {
+			ch <- prometheus.MustNewConstMetric(jobsQueued, prometheus.GaugeValue, float64(r.Queued), r.Class, r.RunsOn)
+			ch <- prometheus.MustNewConstMetric(jobsRunning, prometheus.GaugeValue, float64(r.Running), r.Class, r.RunsOn)
+			ch <- prometheus.MustNewConstMetric(jobsOldest, prometheus.GaugeValue, max(r.OldestSeconds, 0), r.Class, r.RunsOn)
+		}
+		for _, r := range c.busy {
+			ch <- prometheus.MustNewConstMetric(runnersBusy, prometheus.GaugeValue, float64(r.Busy), r.Class)
+		}
 	}
 	ch <- prometheus.MustNewConstMetric(backlogUp, prometheus.GaugeValue, up)
 }
@@ -142,9 +164,15 @@ func (c *backlogCollector) read(now time.Time) {
 	b, err := c.q.MetricsBacklog(ctx, now)
 	if err == nil {
 		var r []db.MetricsRunnersRow
+		var d []db.MetricsRunnerDemandRow
+		var busy []db.MetricsRunnersBusyRow
 		if r, err = c.q.MetricsRunners(ctx, now); err == nil {
-			c.backlog, c.runners, c.ok = b, r, true
-			return
+			if d, err = c.q.MetricsRunnerDemand(ctx, now); err == nil {
+				if busy, err = c.q.MetricsRunnersBusy(ctx); err == nil {
+					c.backlog, c.runners, c.demand, c.busy, c.ok = b, r, d, busy, true
+					return
+				}
+			}
 		}
 	}
 	c.ok = false

@@ -10,6 +10,7 @@
 - [Upgrading](guides/upgrades.md)
 - [Actions: artifacts](guides/actions-artifacts.md)
 - [Actions: the cache](guides/actions-cache.md)
+- [Actions: autoscaling runners](guides/runner-autoscaling.md)
 - [Git LFS storage](guides/lfs.md)
 - [The OCI registry](guides/registry.md)
 - [Backups and restore](guides/backup-restore.md)
@@ -20,6 +21,7 @@
 # Design
 
 - [S4: Actions](design/s4-actions.md)
+- [Runner autoscaling](design/runner-autoscaling.md)
 - [S5: The code graph](design/s5-graph.md)
 - [Search](design/search.md)
 - [Activity feed](design/activity.md)

@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -348,5 +349,67 @@ func TestIncludeCodeboard(t *testing.T) {
 	}
 	if seen["codeboard_ready"] != 0 {
 		t.Error("codeboard_ready served by Hagane, whose readiness is /readyz")
+	}
+}
+
+// Runner autoscaling's metrics: jobs by class and runs-on label set
+// (sorted, whatever order runs-on named them), and busy runners.
+func TestRunnerDemandMetrics(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	var run int64
+	if err := d.Super.QueryRow(ctx, `INSERT INTO workflow_runs (enterprise_id, repo_id, number, workflow, event, sha, source_sha, trust, created_at)
+		VALUES ($1, $2, 1, 'ci.yml', 'push', 'a', 'a', 'trusted', $3) RETURNING id`, fixture.EnterpriseAcme, fixture.RepoWidgets, now).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	var runner int64
+	if err := d.Super.QueryRow(ctx, `INSERT INTO runners (enterprise_id, class, name, token_hash, created_at, last_seen_at)
+		VALUES ($1, 'standard', 'r', $2, $3, $3) RETURNING id`, fixture.EnterpriseAcme, make([]byte, 32), now).Scan(&runner); err != nil {
+		t.Fatal(err)
+	}
+	for i, j := range []struct {
+		runsOn []string
+		status string
+		ago    time.Duration
+	}{
+		{[]string{"linux", "big"}, "queued", time.Minute},
+		{[]string{"big", "linux"}, "queued", 2 * time.Minute},
+		{[]string{"linux"}, "running", 0},
+	} {
+		var job int64
+		if err := d.Super.QueryRow(ctx, `INSERT INTO workflow_jobs (run_id, enterprise_id, repo_id, job_key, name, payload, runs_on, class, status, created_at, queued_at)
+			VALUES ($1, $2, $3, $4, $4, '', $5, 'standard', $6, $7, $7) RETURNING id`,
+			run, fixture.EnterpriseAcme, fixture.RepoWidgets, fmt.Sprint("j", i), j.runsOn, j.status, now.Add(-j.ago)).Scan(&job); err != nil {
+			t.Fatal(err)
+		}
+		if j.status == "running" {
+			if _, err := d.Super.Exec(ctx, `INSERT INTO job_tasks (job_id, enterprise_id, repo_id, attempt, runner_id, started_at, updated_at)
+				VALUES ($1, $2, $3, 1, $4, $5, $5)`, job, fixture.EnterpriseAcme, fixture.RepoWidgets, runner, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(&backlogCollector{q: db.New(d.App), fresh: time.Hour, now: func() time.Time { return now }})
+	got := gather(t, reg)
+	for k, want := range map[string]float64{
+		"hagane_actions_jobs_queued/standard/big,linux":  2,
+		"hagane_actions_jobs_running/standard/big,linux": 0,
+		"hagane_actions_jobs_running/standard/linux":     1,
+		"hagane_actions_jobs_queued/standard/linux":      0,
+		"hagane_actions_runners_busy/standard":           1,
+		"hagane_actions_runners_busy/agent":              0,
+	} {
+		if v, ok := got[k]; !ok || v != want {
+			t.Errorf("%s = %v (present %v), want %v", k, v, ok, want)
+		}
+	}
+	if v := got["hagane_actions_jobs_oldest_queued_seconds/standard/big,linux"]; v < 119 || v > 121 {
+		t.Errorf("the oldest big,linux job waited %vs, want 120", v)
 	}
 }

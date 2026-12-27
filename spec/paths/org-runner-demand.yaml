@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrgRunnerDemand
+  summary: How much work is waiting for the org's runners, for a scaler
+  description: |
+    The org's repos' jobs that are queued or running, by their `runs-on`
+    label set, and the org's own runners by state. With `label`, only the
+    jobs a runner carrying those labels could take, and the runners that
+    carry them. A queued job is `held` while its concurrency group or its
+    deployment's approval keeps it from any runner. Poll it, or follow the
+    `workflow_job` webhook events, to scale one-job runners
+    (`createOrgJitRunner`).
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerClassParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerLabelParam'}
+  responses:
+    '200':
+      description: The demand, as of now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerDemand'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -665,6 +665,10 @@ paths:
     $ref: paths/repo-runners.yaml
   /repos/{owner}/{repo}/actions/runners/registration-token:
     $ref: paths/repo-runner-token.yaml
+  /repos/{owner}/{repo}/actions/runners/demand:
+    $ref: paths/repo-runner-demand.yaml
+  /repos/{owner}/{repo}/actions/runners/generate-jitconfig:
+    $ref: paths/repo-runner-jit.yaml
   /repos/{owner}/{repo}/actions/runners/{runner_id}:
     $ref: paths/repo-runner.yaml
   /orgs/{org}/actions/runners:
@@ -769,6 +773,10 @@ paths:
     $ref: paths/org-variable.yaml
   /orgs/{org}/actions/runners/registration-token:
     $ref: paths/org-runner-token.yaml
+  /orgs/{org}/actions/runners/demand:
+    $ref: paths/org-runner-demand.yaml
+  /orgs/{org}/actions/runners/generate-jitconfig:
+    $ref: paths/org-runner-jit.yaml
   /orgs/{org}/actions/runners/{runner_id}:
     $ref: paths/org-runner.yaml
   /orgs/{org}/hooks:
@@ -1817,6 +1825,23 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64}
+    RunnerClassParam:
+      name: class
+      in: query
+      description: The runners' class; standard by default.
+      schema: {$ref: '#/components/schemas/RunnerClass'}
+    RunnerLabelParam:
+      name: label
+      in: query
+      style: form
+      explode: true
+      description: 'A label a runner carries (its name, before any colon). Repeat it for several.'
+      schema: {type: array, maxItems: 64, items: {type: string, minLength: 1, maxLength: 255}}
+    IfIdleParam:
+      name: if_idle
+      in: query
+      description: Only if it isn't running a task.
+      schema: {type: boolean}
     RunNumberParam:
       name: run_number
       in: path
@@ -2119,6 +2144,16 @@ components:
       $ref: components/actions.yaml#/CreateRunnerToken
     RunnerToken:
       $ref: components/actions.yaml#/RunnerToken
+    RunnerDemand:
+      $ref: components/actions.yaml#/RunnerDemand
+    RunnerDemandSet:
+      $ref: components/actions.yaml#/RunnerDemandSet
+    RunnerSupply:
+      $ref: components/actions.yaml#/RunnerSupply
+    CreateJitRunner:
+      $ref: components/actions.yaml#/CreateJitRunner
+    JitRunner:
+      $ref: components/actions.yaml#/JitRunner
     WorkflowRun:
       $ref: components/actions.yaml#/WorkflowRun
     WorkflowRunStatus:

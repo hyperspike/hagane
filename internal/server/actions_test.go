@@ -376,7 +376,7 @@ jobs:
 	g, err = reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
 	want(t, "the reader still reads", g, err, 200)
 	// Removing the runner cancels the reader's task, and its token.
-	del, err := alice.DeleteRepoRunnerWithResponse(ctx, "acme", "widgets", reg.Msg.Runner.Id)
+	del, err := alice.DeleteRepoRunnerWithResponse(ctx, "acme", "widgets", reg.Msg.Runner.Id, nil)
 	want(t, "remove the runner", del, err, 204)
 	g, err = reader.GetRepositoryWithResponse(ctx, "acme", "widgets")
 	want(t, "the cancelled reader reads", g, err, 401)
