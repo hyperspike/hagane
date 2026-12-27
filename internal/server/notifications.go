@@ -306,7 +306,7 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 			n.Subject, n.ConversationKind = api.SubjectConversation, api.NotificationConversationKind(r.ConversationKind)
 			n.ConversationName, n.Org = r.ConversationName, r.ConversationOrg
 		case r.AccessKind != "":
-			// Access you were given (00222).
+			// Access you were given (00231).
 			n.Subject, n.AccessKind, n.AccessName = api.SubjectAccess, api.NotificationAccessKind(r.AccessKind), r.AccessName
 		default:
 			n.Repository, n.Number, n.Title = r.Owner+"/"+r.Repo, r.Number, r.Title

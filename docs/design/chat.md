@@ -266,7 +266,7 @@ Retention, the expiry worker, legal holds and purges (00186). The export half wa
 
 ## CH4 plan (2026-12-26)
 
-Two parts, each landing on its own. Migration 00212 for part one; part two is 00221 (routing and your Hagane conversation) and 00222 (`access`), since 00213–00220 went to perms fixes and CH5.
+Two parts, each landing on its own. Migration 00212 for part one; part two is 00230 (routing and your Hagane conversation) and 00231 (`access`), since 00213–00229 went to perms fixes, CH5 and the registry.
 
 ### What's there today
 

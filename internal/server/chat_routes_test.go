@@ -15,7 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/fixture"
 )
 
-// TestChatHaganeConversation: CH4 part two, slice 1 (00221). Your Hagane
+// TestChatHaganeConversation: CH4 part two, slice 1 (00230). Your Hagane
 // conversation is your inbox's entries whose reason you route to chat, the
 // personal ones by default; a change to your inbox tells your sync socket.
 func TestChatHaganeConversation(t *testing.T) {
@@ -107,7 +107,7 @@ func TestChatHaganeConversation(t *testing.T) {
 	}
 }
 
-// TestAccessAnnouncements: CH4 part two, slice 2 (00222). Being added to an
+// TestAccessAnnouncements: CH4 part two, slice 2 (00231). Being added to an
 // org, a team or a repo, or made the human an agent acts for, is an inbox
 // entry with reason access, in your Hagane conversation by default; losing
 // the access takes it away, and access you gave yourself says nothing.

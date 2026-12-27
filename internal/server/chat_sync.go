@@ -104,7 +104,7 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 		defer done()
 		return conn.Write(wctx, websocket.MessageText, b)
 	}
-	// Your inbox changed (00221): the tab reads it again, for your Hagane
+	// Your inbox changed (00230): the tab reads it again, for your Hagane
 	// conversation and the badge. Woken by NOTIFY hagane_chat with your id.
 	me, _ := uuid.Parse(p.ID)
 	go func() {
