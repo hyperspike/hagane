@@ -40,11 +40,13 @@ type Workflow struct {
 // Event is what happened, for matching workflows' on: against.
 type Event struct {
 	// Name is the GitHub event: push, pull_request, pull_request_target,
-	// merge_group, release, issues, issue_comment, workflow_run or
-	// repository_dispatch.
+	// merge_group, release, issues, issue_comment, workflow_run,
+	// repository_dispatch, create, delete, label, fork, check_run or
+	// check_suite.
 	Name string
 	// Action is a pull_request's (opened, synchronize, reopened) or a
-	// merge_group's (checks_requested), or a release's (published).
+	// merge_group's (checks_requested), or a release's (published), or
+	// what the types: of the others match.
 	Action string
 	// Types are the other types: names the event answers to: a release
 	// published is GitHub's created and released, or prereleased, too.
@@ -90,14 +92,14 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 	for _, wf := range wfs {
 		w, err := jobparser.ReadWorkflow(wf.Content)
 		if err != nil {
-			if !OnDefault(ev.Name) {
+			if !quiet(ev.Name) {
 				out = append(out, Planned{Workflow: wf.Path, Name: wf.Path, Err: err})
 			}
 			continue
 		}
 		events, err := jobparser.ParseRawOn(&w.RawOn)
 		if err != nil {
-			if !OnDefault(ev.Name) {
+			if !quiet(ev.Name) {
 				out = append(out, Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path), Err: err})
 			}
 			continue
@@ -134,6 +136,11 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 	}
 	return out, nil
 }
+
+// quiet says a workflow that doesn't parse makes no failed run for event:
+// the push that broke it made one already. A branch or tag's create comes
+// with its push.
+func quiet(event string) bool { return OnDefault(event) || event == "create" }
 
 func workflowName(name, file string) string {
 	if name != "" {
@@ -303,6 +310,10 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 		// No filters: the schedule's or the dispatch's workflow is the one
 		// asked for.
 		return true, nil
+	case "create", "delete", "fork":
+		// No filters, as on GitHub: a workflow sees the ref in
+		// github.event.ref and ref_type, and decides with if:.
+		return true, nil
 	case "push":
 		switch {
 		case isBranch && (hasT || hasTI) && !(hasB || hasBI):
@@ -344,7 +355,7 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 		// every agent's.
 		agents := acts["agents"]
 		return len(agents) == 0 || slices.ContainsFunc(agents, func(a string) bool { return strings.EqualFold(a, ev.Agent) }), nil
-	case "issues", "issue_comment", "repository_dispatch":
+	case "issues", "issue_comment", "repository_dispatch", "label", "check_run", "check_suite":
 		types := acts["types"]
 		return len(types) == 0 || slices.Contains(types, ev.Action), nil
 	case "workflow_run":
@@ -372,7 +383,7 @@ func OnDefault(event string) bool {
 		return true
 	}
 	switch event {
-	case "issues", "issue_comment", "workflow_run", "repository_dispatch":
+	case "issues", "issue_comment", "workflow_run", "repository_dispatch", "delete", "label", "fork", "check_run", "check_suite":
 		return true
 	}
 	return false

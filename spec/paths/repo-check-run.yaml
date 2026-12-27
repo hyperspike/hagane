@@ -27,8 +27,11 @@ patch:
   description: |
     Moves a check run on: its status, conclusion, output and links, and
     more annotations. Only its creator may; an Actions job's follows its
-    job. Each update writes its commit status again. 403 for another's;
-    409 past 1000 annotations, or for one completed that would go back.
+    job. Each update writes its commit status again, and the one that
+    completes it `check_run.completed` (and `check_suite.completed` when
+    it was the last of its creator's on the commit still going) to the
+    outbox. 403 for another's; 409 past 1000 annotations, or for one
+    completed that would go back.
   tags: [code]
   x-permission: repo.statuses.write
   x-surface: both

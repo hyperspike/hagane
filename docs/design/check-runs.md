@@ -26,5 +26,5 @@ Commit statuses (00045) say pass or fail in a context, and nothing more. CI, lin
 
 ## Not doing
 
-- Check suites, rerequesting a check from Hagane, and `actions` (buttons) on a run: they need apps that listen.
+- Check suites as their own resource, and `actions` (buttons) on a run: they need apps that listen. A creator's runs on a commit stand in for a suite in `check_suite.completed` events, and `rerequestCheckRun` asks for a run again by event, for workflows and webhooks (00288, s4-actions.md §4).
 - GitHub's exact paths: Hagane's API is its own, and `/compat/gitea` has no check runs to mimic, as Gitea has none.

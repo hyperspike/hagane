@@ -139,3 +139,50 @@ func TestPlanEnvironment(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanMoreTriggers: create, delete and fork take no filters; label,
+// check_run and check_suite take types; a create doesn't fail a workflow
+// that doesn't parse (its push did), nor do the default branch's events.
+func TestPlanMoreTriggers(t *testing.T) {
+	t.Parallel()
+	wf := func(on string) []Workflow {
+		return []Workflow{{Path: ".github/workflows/x.yml", Content: []byte("on:\n" + on + "\njobs:\n  a:\n    runs-on: linux\n    steps: [{run: echo}]\n")}}
+	}
+	for _, c := range []struct {
+		name, on string
+		ev       Event
+		runs     bool
+	}{
+		{"create a branch", "  create:", Event{Name: "create", Ref: "refs/heads/feat"}, true},
+		{"create a tag", "  [create]", Event{Name: "create", Ref: "refs/tags/v1"}, true},
+		{"create ignores branches", "  create:\n    branches: [main]", Event{Name: "create", Ref: "refs/heads/feat"}, true},
+		{"push isn't create", "  push:", Event{Name: "create", Ref: "refs/heads/feat"}, false},
+		{"delete", "  delete:", Event{Name: "delete", Ref: "refs/heads/main"}, true},
+		{"fork", "  fork:", Event{Name: "fork", Ref: "refs/heads/main"}, true},
+		{"label, any type", "  label:", Event{Name: "label", Action: "edited"}, true},
+		{"label types", "  label:\n    types: [created]", Event{Name: "label", Action: "created"}, true},
+		{"label other type", "  label:\n    types: [created]", Event{Name: "label", Action: "deleted"}, false},
+		{"check_run", "  check_run:", Event{Name: "check_run", Action: "rerequested"}, true},
+		{"check_run types", "  check_run:\n    types: [completed]", Event{Name: "check_run", Action: "completed"}, true},
+		{"check_run other type", "  check_run:\n    types: [completed]", Event{Name: "check_run", Action: "created"}, false},
+		{"check_suite", "  check_suite:\n    types: [completed]", Event{Name: "check_suite", Action: "completed"}, true},
+		{"check_run isn't check_suite", "  check_suite:", Event{Name: "check_run", Action: "completed"}, false},
+	} {
+		ps, err := Plan(wf(c.on), c.ev, "standard", "trusted")
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if (len(ps) == 1) != c.runs {
+			t.Errorf("%s: planned %+v, want runs %v", c.name, ps, c.runs)
+		}
+	}
+	for _, ev := range []string{"create", "delete", "label", "fork", "check_run", "check_suite"} {
+		ps, err := Plan([]Workflow{{Path: "w.yml", Content: []byte("on: [create\n")}}, Event{Name: ev, Ref: "refs/heads/main"}, "standard", "default")
+		if err != nil || len(ps) != 0 {
+			t.Errorf("%s, a broken workflow: %+v %v", ev, ps, err)
+		}
+		if got := OnDefault(ev); got != (ev != "create") {
+			t.Errorf("OnDefault(%s) = %v", ev, got)
+		}
+	}
+}

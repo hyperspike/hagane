@@ -81,7 +81,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Named approval rules, each with its own approvers | M | Done (00280): a repo's rules, with people and teams, counts, branches and paths, on top of the rulesets; org-level rules wait for someone to ask ([design](design/approval-rules.md), [guide](guides/approval-rules.md)) |
 | Pipeline graph; linting a workflow before the push | S each | Later |
 | A deployments API for outside tools | S | Built (DP1, 00284): GitHub's deployments and statuses, protected as jobs' are; deleting one, and `/compat/github`, aren't ([deployments](design/deployments.md), [guide](guides/deployments.md)) |
-| More triggers: create, delete, label, fork, checks | S | Later |
+| More triggers: create, delete, label, fork, checks | S | Done (00288): `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with rerequesting a check run |
 | Workflow lockfiles | M | To decide; GitHub made them GA on 2026-10-28 |
 | Environments: wait timers, custom protection rules | S | Built (DP1, 00284): timers up to 30 days; rules are the org's bots, asked by webhook, with timeouts; admins can't bypass them yet ([deployments](design/deployments.md)) |
 | Runner autoscaling | M | With the forge-operator driver (#3) |
@@ -217,6 +217,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Credentials and repo metadata kept in each process for up to 30 seconds, dropped by `NOTIFY hagane_auth` on any change (cache C8) | 00190 |
 | Chat attachments in channels and direct conversations: their own quotas, kept by holds | 00201 |
 | Deployments from outside tools, with statuses, GitHub's shape; environments' wait timers and protection rules (bots, by webhook) | 00284 |
+| Workflows on `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`; rerequesting a check run; `check_run.*` and `check_suite.completed` events | 00288 |
 
 Earlier closures are in the git history of this file.
 

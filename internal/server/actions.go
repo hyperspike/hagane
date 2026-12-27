@@ -119,8 +119,17 @@ type trigger struct {
 }
 
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
-	if ev.RepoID == uuid.Nil || ev.GitdbID == 0 && ev.DefaultBranch == "" {
-		return nil // not a repo's, or the repo is gone or archived
+	if ev.RepoID == uuid.Nil {
+		return nil // not a repo's
+	}
+	if ev.Type == "repo.forked" {
+		if ev.ActorID == uuid.Nil {
+			return nil
+		}
+		return s.triggerFork(ctx, svc, ev) // the fork's event, the source's run
+	}
+	if ev.GitdbID == 0 && ev.DefaultBranch == "" {
+		return nil // the repo is gone or archived
 	}
 	if ev.Type == "merge_group.checks_requested" {
 		return s.triggerMergeGroup(ctx, svc, ev) // Hagane's, for those who queued
@@ -144,6 +153,18 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 			return nil
 		}
 		ts = []trigger{{event: "push", ref: p.Ref, sha: p.After, before: p.Before}}
+		// A new branch or tag is a push, and then a create, as on GitHub.
+		if ev.Type == "push.created" {
+			t, ok, err := s.createTrigger(ctx, ev, p.Ref, p.After)
+			if err != nil {
+				return err
+			}
+			if ok {
+				ts = append(ts, t)
+			}
+		}
+	case "push.deleted":
+		return s.triggerDelete(ctx, svc, ev)
 	case "pull.merged":
 		// Hagane merges as itself, so the merge's push event has no actor;
 		// the merge's own event carries the push, for the merger (00068).
@@ -189,6 +210,12 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		}
 		if strings.HasPrefix(ev.Type, "issue.") || strings.HasPrefix(ev.Type, "issue_comment.") {
 			return s.triggerIssue(ctx, svc, ev)
+		}
+		if strings.HasPrefix(ev.Type, "label.") {
+			return s.triggerLabel(ctx, svc, ev)
+		}
+		if strings.HasPrefix(ev.Type, "check_run.") || strings.HasPrefix(ev.Type, "check_suite.") {
+			return s.triggerCheck(ctx, svc, ev)
 		}
 		return nil
 	}

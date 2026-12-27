@@ -447,3 +447,17 @@ SELECT coalesce(hagane_actions_repo_path(sqlc.arg(repo)::uuid), '')::text;
 -- name: NotifyJobLog :exec
 -- Tells the servers following task's log that it has more, at commit.
 SELECT pg_notify('hagane_job_log', sqlc.arg(task)::bigint::text);
+
+-- name: ActionsByJob :one
+SELECT coalesce(hagane_actions_by_job(sqlc.arg(enterprise)::uuid, sqlc.arg(actor)::uuid), false)::boolean AS by_job;
+
+-- name: ActionsRepoJSON :one
+SELECT coalesce(hagane_actions_repo_json(sqlc.arg(repo)::uuid), 'null')::jsonb AS repo;
+
+-- name: ActionsForkSource :many
+SELECT repo_id::uuid AS repo_id, gitdb_id::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_fork_source(sqlc.arg(enterprise)::uuid, sqlc.arg(fork)::uuid);
+
+-- name: ActionsShaPulls :many
+SELECT number::bigint AS number, head_ref::text AS head_ref, base_ref::text AS base_ref, base_sha::text AS base_sha
+FROM hagane_actions_sha_pulls(sqlc.arg(repo)::uuid, sqlc.arg(sha)::text);

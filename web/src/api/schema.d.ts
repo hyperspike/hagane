@@ -12399,7 +12399,8 @@ export interface paths {
          *     conclusion once completed, an output (a title, a Markdown summary and
          *     text) and annotations on lines of files. It is also a commit status of
          *     its name, so required status checks, the merge queue and auto-merge
-         *     read it. Writes `status.created` to the outbox. 404 for a commit the
+         *     read it. Writes `status.created` and `check_run.created` to the outbox
+         *     (and `check_run.completed` for one created completed). 404 for a commit the
          *     repo doesn't have; 409 past 1000 statuses or annotations.
          */
         post: operations["createCheckRun"];
@@ -12435,8 +12436,11 @@ export interface paths {
          * Update a check run
          * @description Moves a check run on: its status, conclusion, output and links, and
          *     more annotations. Only its creator may; an Actions job's follows its
-         *     job. Each update writes its commit status again. 403 for another's;
-         *     409 past 1000 annotations, or for one completed that would go back.
+         *     job. Each update writes its commit status again, and the one that
+         *     completes it `check_run.completed` (and `check_suite.completed` when
+         *     it was the last of its creator's on the commit still going) to the
+         *     outbox. 403 for another's; 409 past 1000 annotations, or for one
+         *     completed that would go back.
          */
         patch: operations["updateCheckRun"];
         trace?: never;
@@ -12460,6 +12464,35 @@ export interface paths {
         get: operations["listCheckRunAnnotations"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a check run again
+         * @description Asks whoever made a check run to run it again, as GitHub's re-run
+         *     button does: writes `check_run.rerequested` to the outbox, which
+         *     webhooks deliver and `on: check_run` workflows with that type run for.
+         *     The run itself doesn't change; its creator posts a new one. An Actions
+         *     job's run is 409 `actions_job`: rerun the job.
+         */
+        post: operations["rerequestCheckRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -43725,6 +43758,32 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rerequestCheckRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

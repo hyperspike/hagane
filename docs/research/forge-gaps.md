@@ -128,7 +128,7 @@ Hagane also lacks pinned issues, saved replies and bulk edit. Each is in at leas
 | Pipeline graph | – | – | ✓ | ✓ | ◐ `needs` shown as text |
 | Lint a workflow before pushing it | – | – | ✓ | – | ◐ parse errors shown after the push |
 | Deployments API for outside tools | – | – | ✓ | ✓ | ◐ read-only, and only jobs' deployments |
-| Triggers on create, delete, label, fork and checks | ✓ some | ✓ some | n/a | ✓ | – (11 events) |
+| Triggers on create, delete, label, fork and checks | ✓ some | ✓ some | n/a | ✓ | ✓ all five (17 events, 00288) |
 | Workflow lockfiles | – | – | – | ✓ (GA 2026-10-28) | – |
 | Review apps, feature flags | – | – | ✓ | – | – |
 

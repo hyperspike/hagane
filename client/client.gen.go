@@ -25942,7 +25942,8 @@ type ClientInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes any type of body and a specified content type.
@@ -25956,7 +25957,8 @@ type ClientInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes a body of the `application/json` content type.
@@ -25975,8 +25977,11 @@ type ClientInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -25987,8 +25992,11 @@ type ClientInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -26023,6 +26031,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
 	UploadCheckRunReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RerequestCheckRun Ask for a check run again
+	//
+	// Asks whoever made a check run to run it again, as GitHub's re-run
+	// button does: writes `check_run.rerequested` to the outbox, which
+	// webhooks deliver and `on: check_run` workflows with that type run for.
+	// The run itself doesn't change; its creator posts a new one. An Actions
+	// job's run is 409 `actions_job`: rerun the job.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+	RerequestCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCollaborators List a repository's collaborators
 	//
@@ -40672,7 +40691,8 @@ func (c *Client) SyncForkBranch(ctx context.Context, owner OwnerParam, repo Repo
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes any type of body and a specified content type.
@@ -40696,7 +40716,8 @@ func (c *Client) CreateCheckRunWithBody(ctx context.Context, owner OwnerParam, r
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes a body of the `application/json` content type.
@@ -40735,8 +40756,11 @@ func (c *Client) GetCheckRun(ctx context.Context, owner OwnerParam, repo RepoPar
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes any type of body and a specified content type.
 //
@@ -40757,8 +40781,11 @@ func (c *Client) UpdateCheckRunWithBody(ctx context.Context, owner OwnerParam, r
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -40824,6 +40851,27 @@ func (c *Client) ListCheckRunReports(ctx context.Context, owner OwnerParam, repo
 // Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
 func (c *Client) UploadCheckRunReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUploadCheckRunReportRequestWithBody(c.Server, owner, repo, checkRunId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RerequestCheckRun Ask for a check run again
+//
+// Asks whoever made a check run to run it again, as GitHub's re-run
+// button does: writes `check_run.rerequested` to the outbox, which
+// webhooks deliver and `on: check_run` workflows with that type run for.
+// The run itself doesn't change; its creator posts a new one. An Actions
+// job's run is 409 `actions_job`: rerun the job.
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+func (c *Client) RerequestCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRerequestCheckRunRequest(c.Server, owner, repo, checkRunId)
 	if err != nil {
 		return nil, err
 	}
@@ -71591,6 +71639,54 @@ func NewUploadCheckRunReportRequestWithBody(server string, owner OwnerParam, rep
 	return req, nil
 }
 
+// NewRerequestCheckRunRequest constructs an http.Request for the RerequestCheckRun method
+func NewRerequestCheckRunRequest(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2 + "/rerequest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListCollaboratorsRequest constructs an http.Request for the ListCollaborators method
 func NewListCollaboratorsRequest(server string, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams) (*http.Request, error) {
 	var err error
@@ -98605,7 +98701,8 @@ type ClientWithResponsesInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -98619,7 +98716,8 @@ type ClientWithResponsesInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -98640,8 +98738,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -98652,8 +98753,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -98692,6 +98796,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
 	UploadCheckRunReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadCheckRunReportResponse, error)
+
+	// RerequestCheckRunWithResponse Ask for a check run again
+	//
+	// Asks whoever made a check run to run it again, as GitHub's re-run
+	// button does: writes `check_run.rerequested` to the outbox, which
+	// webhooks deliver and `on: check_run` workflows with that type run for.
+	// The run itself doesn't change; its creator posts a new one. An Actions
+	// job's run is 409 `actions_job`: rerun the job.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+	RerequestCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*RerequestCheckRunResponse, error)
 
 	// ListCollaboratorsWithResponse List a repository's collaborators
 	//
@@ -128600,6 +128717,61 @@ func (r UploadCheckRunReportResponse) ContentType() string {
 	return ""
 }
 
+type RerequestCheckRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RerequestCheckRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RerequestCheckRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RerequestCheckRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RerequestCheckRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RerequestCheckRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RerequestCheckRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RerequestCheckRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCollaboratorsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -158335,7 +158507,8 @@ func (c *ClientWithResponses) SyncForkBranchWithResponse(ctx context.Context, ow
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -158355,7 +158528,8 @@ func (c *ClientWithResponses) CreateCheckRunWithBodyWithResponse(ctx context.Con
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -158388,8 +158562,11 @@ func (c *ClientWithResponses) GetCheckRunWithResponse(ctx context.Context, owner
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -158406,8 +158583,11 @@ func (c *ClientWithResponses) UpdateCheckRunWithBodyWithResponse(ctx context.Con
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -158469,6 +158649,25 @@ func (c *ClientWithResponses) UploadCheckRunReportWithBodyWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseUploadCheckRunReportResponse(rsp)
+}
+
+// RerequestCheckRunWithResponse Ask for a check run again
+//
+// Asks whoever made a check run to run it again, as GitHub's re-run
+// button does: writes `check_run.rerequested` to the outbox, which
+// webhooks deliver and `on: check_run` workflows with that type run for.
+// The run itself doesn't change; its creator posts a new one. An Actions
+// job's run is 409 `actions_job`: rerun the job.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+func (c *ClientWithResponses) RerequestCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*RerequestCheckRunResponse, error) {
+	rsp, err := c.RerequestCheckRun(ctx, owner, repo, checkRunId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRerequestCheckRunResponse(rsp)
 }
 
 // ListCollaboratorsWithResponse List a repository's collaborators
@@ -185101,6 +185300,49 @@ func ParseUploadCheckRunReportResponse(rsp *http.Response) (*UploadCheckRunRepor
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRerequestCheckRunResponse parses an HTTP response from a RerequestCheckRunWithResponse call
+func ParseRerequestCheckRunResponse(rsp *http.Response) (*RerequestCheckRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RerequestCheckRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

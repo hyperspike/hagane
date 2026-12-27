@@ -141,6 +141,22 @@ func (q *Queries) ActionsBotGitdb(ctx context.Context, arg ActionsBotGitdbParams
 	return err
 }
 
+const actionsByJob = `-- name: ActionsByJob :one
+SELECT coalesce(hagane_actions_by_job($1::uuid, $2::uuid), false)::boolean AS by_job
+`
+
+type ActionsByJobParams struct {
+	Enterprise uuid.UUID
+	Actor      uuid.UUID
+}
+
+func (q *Queries) ActionsByJob(ctx context.Context, arg ActionsByJobParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsByJob, arg.Enterprise, arg.Actor)
+	var by_job bool
+	err := row.Scan(&by_job)
+	return by_job, err
+}
+
 const actionsCacheChunk = `-- name: ActionsCacheChunk :one
 SELECT hagane_actions_cache_chunk($1::bigint, $2::bigint, $3::bigint, $4::bigint,
   $5::text, $6::bigint)::text AS problem
@@ -835,6 +851,42 @@ func (q *Queries) ActionsEvents(ctx context.Context, lim int32) ([]ActionsEvents
 	return items, nil
 }
 
+const actionsForkSource = `-- name: ActionsForkSource :many
+SELECT repo_id::uuid AS repo_id, gitdb_id::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_fork_source($1::uuid, $2::uuid)
+`
+
+type ActionsForkSourceParams struct {
+	Enterprise uuid.UUID
+	Fork       uuid.UUID
+}
+
+type ActionsForkSourceRow struct {
+	RepoID        uuid.UUID
+	GitdbID       int64
+	DefaultBranch string
+}
+
+func (q *Queries) ActionsForkSource(ctx context.Context, arg ActionsForkSourceParams) ([]ActionsForkSourceRow, error) {
+	rows, err := q.db.Query(ctx, actionsForkSource, arg.Enterprise, arg.Fork)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsForkSourceRow{}
+	for rows.Next() {
+		var i ActionsForkSourceRow
+		if err := rows.Scan(&i.RepoID, &i.GitdbID, &i.DefaultBranch); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsGit = `-- name: ActionsGit :one
 SELECT bot::uuid AS bot, bot_login::text AS bot_login, bot_gitdb::bigint AS bot_gitdb, bot_issuer::text AS bot_issuer,
   repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, repo_path::text AS repo_path, perms::text[] AS perms
@@ -1221,6 +1273,17 @@ func (q *Queries) ActionsPut(ctx context.Context, arg ActionsPutParams) (string,
 	var made string
 	err := row.Scan(&made)
 	return made, err
+}
+
+const actionsRepoJSON = `-- name: ActionsRepoJSON :one
+SELECT coalesce(hagane_actions_repo_json($1::uuid), 'null')::jsonb AS repo
+`
+
+func (q *Queries) ActionsRepoJSON(ctx context.Context, repo uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, actionsRepoJSON, repo)
+	var repo_2 []byte
+	err := row.Scan(&repo_2)
+	return repo_2, err
 }
 
 const actionsRepoName = `-- name: ActionsRepoName :one
@@ -1669,6 +1732,48 @@ func (q *Queries) ActionsSetDisabled(ctx context.Context, arg ActionsSetDisabled
 	var changed string
 	err := row.Scan(&changed)
 	return changed, err
+}
+
+const actionsShaPulls = `-- name: ActionsShaPulls :many
+SELECT number::bigint AS number, head_ref::text AS head_ref, base_ref::text AS base_ref, base_sha::text AS base_sha
+FROM hagane_actions_sha_pulls($1::uuid, $2::text)
+`
+
+type ActionsShaPullsParams struct {
+	Repo uuid.UUID
+	Sha  string
+}
+
+type ActionsShaPullsRow struct {
+	Number  int64
+	HeadRef string
+	BaseRef string
+	BaseSha string
+}
+
+func (q *Queries) ActionsShaPulls(ctx context.Context, arg ActionsShaPullsParams) ([]ActionsShaPullsRow, error) {
+	rows, err := q.db.Query(ctx, actionsShaPulls, arg.Repo, arg.Sha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsShaPullsRow{}
+	for rows.Next() {
+		var i ActionsShaPullsRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.HeadRef,
+			&i.BaseRef,
+			&i.BaseSha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const actionsUntrust = `-- name: ActionsUntrust :one

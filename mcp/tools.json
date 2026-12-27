@@ -1950,7 +1950,7 @@
   {
     "name": "create_check_run",
     "title": "Create a check run",
-    "description": "Create a check run. What a check says of a commit, as GitHub's check runs do: a status, a\nconclusion once completed, an output (a title, a Markdown summary and\ntext) and annotations on lines of files. It is also a commit status of\nits name, so required status checks, the merge queue and auto-merge\nread it. Writes `status.created` to the outbox. 404 for a commit the\nrepo doesn't have; 409 past 1000 statuses or annotations.",
+    "description": "Create a check run. What a check says of a commit, as GitHub's check runs do: a status, a\nconclusion once completed, an output (a title, a Markdown summary and\ntext) and annotations on lines of files. It is also a commit status of\nits name, so required status checks, the merge queue and auto-merge\nread it. Writes `status.created` and `check_run.created` to the outbox\n(and `check_run.completed` for one created completed). 404 for a commit the\nrepo doesn't have; 409 past 1000 statuses or annotations.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -21963,6 +21963,60 @@
     }
   },
   {
+    "name": "rerequest_check_run",
+    "title": "Ask for a check run again",
+    "description": "Ask for a check run again. Asks whoever made a check run to run it again, as GitHub's re-run\nbutton does: writes `check_run.rerequested` to the outbox, which\nwebhooks deliver and `on: check_run` workflows with that type run for.\nThe run itself doesn't change; its creator posts a new one. An Actions\njob's run is 409 `actions_job`: rerun the job.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_run_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "rerequestCheckRun",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest"
+    }
+  },
+  {
     "name": "rerun_failed_jobs",
     "title": "Run a workflow run's failed jobs again",
     "description": "Run a workflow run's failed jobs again. Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.",
@@ -23998,7 +24052,7 @@
   {
     "name": "update_check_run",
     "title": "Update a check run",
-    "description": "Update a check run. Moves a check run on: its status, conclusion, output and links, and\nmore annotations. Only its creator may; an Actions job's follows its\njob. Each update writes its commit status again. 403 for another's;\n409 past 1000 annotations, or for one completed that would go back.",
+    "description": "Update a check run. Moves a check run on: its status, conclusion, output and links, and\nmore annotations. Only its creator may; an Actions job's follows its\njob. Each update writes its commit status again, and the one that\ncompletes it `check_run.completed` (and `check_suite.completed` when\nit was the last of its creator's on the commit still going) to the\noutbox. 403 for another's; 409 past 1000 annotations, or for one\ncompleted that would go back.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

@@ -88,6 +88,7 @@ The **trigger worker** is a consumer of the event outbox (00035), like webhooks,
    - `schedule`
    - `workflow_dispatch`
    - `workflow_run` and `repository_dispatch`
+   - `label`, `fork`, `check_run` and `check_suite` (00288)
 2. **Read the workflows from gitdb** at the event's source commit (§4 picks which commit). It reads `*.yml` and `*.yaml` in the first of `.forgejo/workflows`, `.gitea/workflows` and `.github/workflows` that exists, with one tree read and one blob read per file. Only blobs under 256 KiB are parsed.
 3. **Filter and plan:**
    - Match `on:` and the filters (`branches`, `tags`, `paths` against the push's or PR's changed paths, `types`).
@@ -114,7 +115,7 @@ Every run is given one **trust level** when it's created. Everything downstream 
 | A **person with write**: push, or a same-repo PR | the head commit | yes | yes | standard | as `permissions:` asks | none |
 | A **fork PR** from a person who is trusted (write on the base, or an `actions_trust` row) | the head commit | no (fork) | no | standard | read | none |
 | A **fork PR**, untrusted poster | the **base** commit | no | no | standard | read | **needed**, with actions.approve: once, always (writes trust), or deny |
-| `pull_request_target`, and default-branch events (`issues*`, `issue_comment`, `workflow_run`, `repository_dispatch`, `schedule`, `delete`, `fork`) | the **default branch** tip | yes | yes | standard | as asked | none |
+| `pull_request_target`, and default-branch events (`issues*`, `issue_comment`, `workflow_run`, `repository_dispatch`, `schedule`, `delete`, `label`, `fork`, `check_run`, `check_suite`) | the **default branch** tip | yes | yes | standard | as asked | none |
 | **A bot or agent**: push, or its PR, from a fork or not (**trusted-workflow policy**) | the **default branch** tip, never the pushed ref | **no** | only if a ruleset grants it | **`agent` class only**, and only org- or repo-scoped | read, unless a ruleset widens it | **none** for review tiers at or below the policy's threshold, else as a fork PR |
 
 Notes:
@@ -134,6 +135,16 @@ Notes:
   - **`repository_dispatch`** comes from `dispatchRepository` (`POST /repos/{owner}/{repo}/dispatches`, `repo.actions.write`), whose `client_payload` is up to 32 KiB of JSON. GitHub's is a little under 64 KiB.
   - `github.event` is cut to fit a run (64 KiB): an edit's `changes` are dropped first, then the texts of the issue and comment are shortened.
   - These runs post no commit status: they aren't checks of the commit the default branch happens to be at. A workflow that doesn't parse makes no failed run for them; the push that broke it did.
+
+- *As built (more triggers, 00288, `actions_more.go`):* `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with GitHub's payloads as far as Hagane has the fields.
+  - **`create`** comes with the push of a new branch or tag, over git or through the API and SPA, and runs at it, as that push does (the same trust; a bot's or agent's reads the default branch's workflows). Its runs post commit statuses, like the push's. GitHub makes no `create` when more than three tags are pushed at once; Hagane makes one for each.
+  - **`delete`** runs the default branch's workflows at its tip, for a branch or tag deleted. Both carry `ref` (the short name), `ref_type` and `pusher_type`; `create` also `master_branch` and `description`. Neither takes filters, as on GitHub: test `github.event.ref_type` in `if:`.
+  - **`label`** is a repo's label created, edited or deleted (not an org's), with `types` and GitHub's `changes` (`name`, `color`, `description`, each with `from`).
+  - **`fork`** runs in the repo forked, for whoever forked it, with the new fork as `forkee`. A fork into another enterprise runs nothing: the fork may be private there.
+  - **`check_run`** has the types `created`, `completed` and `rerequested` (`requested_action` needs buttons, which Hagane has none of). One created completed is `created` and then `completed`. **`check_suite`** has `completed`, as GitHub's workflows do. Hagane has no suites (check-runs.md, decision 1), so a suite is one creator's check runs on a commit, with an id derived from the three, and it completes when the latest run of each of its names has. Its conclusion is the first of `action_required`, `cancelled`, `timed_out` and `failure` any run has, else `skipped` or `neutral` when all are, else `success`. `pull_requests` lists the repo's own open pull requests at that commit.
+  - `rerequestCheckRun` (`repo.statuses.write`) asks a check run's creator to run it again: only the event, for its webhooks and workflows. An Actions job's is a 409: rerun the job.
+  - **No loops.** As on GitHub, an Actions job's own check runs make no `check_run` or `check_suite` events (`workflow_job.*` covers them), and nothing a job does with its own token (the enterprise's Actions bot) runs `create`, `delete`, `label`, `fork`, `check_run` or `check_suite`: a workflow that tags, labels or posts a check can't start itself. Other bots and agents run them with agent trust, on agent runners, as their other events do. A person's token used by a workflow can still loop, as a PAT can on GitHub.
+  - `check_run` and `check_suite` workflows run with secrets for whoever can post a check (`repo.statuses.write`), as `issues` does for whoever opens one; their summaries and text reach `github.event` cut to 10,000 bytes each.
 
 ## 5. Tokens
 

@@ -1,0 +1,23 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/CheckRunIDParam'}
+post:
+  operationId: rerequestCheckRun
+  summary: Ask for a check run again
+  description: |
+    Asks whoever made a check run to run it again, as GitHub's re-run
+    button does: writes `check_run.rerequested` to the outbox, which
+    webhooks deliver and `on: check_run` workflows with that type run for.
+    The run itself doesn't change; its creator posts a new one. An Actions
+    job's run is 409 `actions_job`: rerun the job.
+  tags: [code]
+  x-permission: repo.statuses.write
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: check.rerequested}
+  responses:
+    '204': {description: Asked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

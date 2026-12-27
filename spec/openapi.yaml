@@ -1109,6 +1109,8 @@ paths:
     $ref: paths/repo-check-run.yaml
   /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations:
     $ref: paths/repo-check-run-annotations.yaml
+  /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest:
+    $ref: paths/repo-check-run-rerequest.yaml
   /repos/{owner}/{repo}/merge-queue:
     $ref: paths/repo-merge-queue.yaml
   /repos/{owner}/{repo}/compare:
