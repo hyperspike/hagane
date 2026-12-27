@@ -26,10 +26,10 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
-	"github.com/hyperspike/hagane/internal/attest"
-	"github.com/hyperspike/hagane/internal/blobstore"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
+	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/server"

@@ -202,8 +202,8 @@ func (s *Server) storeReferrer(ctx context.Context, repoID uuid.UUID, image, sub
 	emptyD, bundleD := sha256Digest(empty), sha256Digest(bundle)
 	m, err := json.Marshal(map[string]any{
 		"schemaVersion": 2, "mediaType": ociManifest, "artifactType": attest.BundleMediaType,
-		"config": map[string]any{"mediaType": ociEmpty, "digest": emptyD, "size": len(empty), "data": base64.StdEncoding.EncodeToString(empty)},
-		"layers": []any{map[string]any{"mediaType": attest.BundleMediaType, "digest": bundleD, "size": len(bundle)}},
+		"config":  map[string]any{"mediaType": ociEmpty, "digest": emptyD, "size": len(empty), "data": base64.StdEncoding.EncodeToString(empty)},
+		"layers":  []any{map[string]any{"mediaType": attest.BundleMediaType, "digest": bundleD, "size": len(bundle)}},
 		"subject": map[string]any{"mediaType": subjectType, "digest": subject, "size": subjectSize},
 		"annotations": map[string]string{"dev.sigstore.bundle.content": "dsse-envelope", "dev.sigstore.bundle.predicateType": predicateType,
 			"org.opencontainers.image.created": s.now().UTC().Format(time.RFC3339)},
