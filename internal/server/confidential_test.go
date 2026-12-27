@@ -496,6 +496,7 @@ var checkedFunctions = map[string]string{
 	// thread is hagane_reads_thread, which checks.
 	"hagane_chat_notify_message":     "a worker's: tells only whom hagane_chat_reads_as admits (hagane_reads_thread checks)",
 	"hagane_chat_mention_task":       "reads its thread's issue only after hagane_chat_reads, which checks a confidential one, admits the caller",
+	"hagane_project_issue_notify":    "a trigger's: sends only the ids of the projects an issue is on, nothing of the issue",
 	"hagane_agent_task_conversation": "a trigger's, not granted: makes the row of its own task's issue's thread, read nothing out",
 }
 
