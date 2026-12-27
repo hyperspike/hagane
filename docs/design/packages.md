@@ -132,7 +132,7 @@ Spec operations, for every format (`{format}` is `npm`, later `pypi` and `maven`
 
 ### The seam for an upstream
 
-The dependency proxy (later, another slice) serves packages that aren't here from an upstream, such as npmjs.org, and keeps what it fetched. Reads go through one function per format, `npmResolve`, which finds a package here or says there's none. With an `Options.PackageUpstream`, a name that isn't here, or isn't in the org's scope, falls through to it, and today, without one, that's a 404. It is the only place to change. Publishing never reaches an upstream: a name the org has here is always the org's own, so a proxy can't be used to take over a name (dependency confusion).
+The dependency proxy (later, another slice) serves packages that aren't here from an upstream, such as npmjs.org, and keeps what it fetched. Reads that find nothing here go through one function per format, npm's `npmRequest.upstream`. With an `Options.PackageUpstream`, a name that isn't here, or isn't in the org's scope, falls through to it, and today, without one, that's a 404. It is the only place to change. Publishing never reaches an upstream: a name the org has here is always the org's own, so a proxy can't be used to take over a name (dependency confusion).
 
 ```go
 type PackageUpstream interface {
@@ -174,7 +174,7 @@ At `{host}/api/packages/{org}/npm/`, which is free in the router: `/api/` is the
 | `GET /-/whoami` | `{username}` |
 | `GET /-/ping` | `{}` |
 
-- `dist` is Hagane's: `tarball` on `HAGANE_BASE_URL`, `integrity` (sha512 SRI), `shasum` (sha1), `fileCount`, `unpackedSize` when the client sent them.
+- `dist` is Hagane's: `tarball` on `HAGANE_BASE_URL`, `integrity` (sha512 SRI) and `shasum` (sha1), from the bytes. What the client sent in `dist` isn't kept.
 - Staged versions aren't listed (§1). Tags point only at released versions.
 - The documents carry `ETag` (a hash of the package's last change) and answer `If-None-Match`.
 - The audit endpoints (`/-/npm/v1/security/…`) are a 404: npm warns that it couldn't audit, which is true.
@@ -203,7 +203,8 @@ The same version again is a 403, as npm's registry answers, with a message that 
 | `npm unpublish @acme/widgets@1.0.0` | `GET ?write=true`, `PUT /@acme%2fwidgets/-rev/{rev}` without the version, `DELETE` of its tarball `/-rev/{rev}` | delete |
 | `npm unpublish @acme/widgets --force` | `DELETE /@acme%2fwidgets/-rev/{rev}` | delete |
 
-- A `PUT` of the document without attachments is a change, not a publish. Hagane compares it with what it has, and does only what npm does that way: deprecations, and with `-rev`, versions left out (unpublished). A change to anything else is ignored, and a version it doesn't have is a 400.
+- A `PUT` of the document without attachments is a change, not a publish. One with `-rev` that leaves out every version is refused: npm deletes a whole package with `DELETE`.
+- Hagane compares the document with what it has, and does only what npm does that way: deprecations, and with `-rev`, versions left out (unpublished). A change to anything else is ignored, and a version it doesn't have is a 400.
 - `_rev` is a hash of the package's last change. A `-rev` that isn't the current one is a 409, as in CouchDB, so two unpublishes that crossed don't delete what neither saw.
 - npm finds the tarball to delete from its URL's path, joined again to the registry's, so the path is doubled (`/api/packages/acme/npm/api/packages/acme/npm/@acme/...`). Hagane takes it either way. The version was deleted by the `PUT` already, so this one only answers 200.
 
@@ -230,7 +231,7 @@ steps:
 
 ## 3. PyPI and Maven on the core
 
-What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`, `hagane_pkg_locate`, `hagane_pkg_versions`, `hagane_pkg_file`, `hagane_pkg_delete`, `hagane_pkg_deprecate`, `hagane_pkg_release`, the Go side's `pkgCaller`, `pkgSpool`, `publishPackage`, `pkgAudit` and the management API and pages, whose `{format}` gains a value.
+What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`, `hagane_pkg_locate`, `hagane_pkg_versions`, `hagane_pkg_file`, `hagane_pkg_delete`, `hagane_pkg_deprecate`, `hagane_pkg_release`, `hagane_pkg_id`, `hagane_pkg_tags`; the Go side's `Server.Packages` (a case for the format), `pkgRepo` (who may do what on the package's repo, with the 404 and 403 answers), `pkgSpool` (a file to disk with every digest), `pkgStore` and `pkgUnstore` (the blob store), `publishPackage` (the record, audit and tags), `pkgAudit`, and the management API (`libraries.go`) and pages, whose `{format}` gains a value. A format's own code is its paths, its documents, and the names and versions it accepts.
 
 **PyPI** (an index per org, `{host}/api/packages/{org}/pypi/`):
 - Names normalized by PEP 503 (`[-_.]+` to `-`, lower case) into `name`. The name as uploaded is in the version's `metadata.name`.
