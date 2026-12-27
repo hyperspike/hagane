@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // Org settings › Packages: the default retention rules of the org's repos
-// that have none of their own (getOrgPackageSettings, setOrgPackageSettings).
+// that have none of their own (getOrgPackageSettings, setOrgPackageSettings),
+// and the dependency proxy's upstreams.
 import { ref, watch } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
+import ProxyUpstreams from "@/components/settings/ProxyUpstreams.vue";
 import RetentionFields from "@/components/settings/RetentionFields.vue";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -58,5 +60,6 @@ async function save() {
         </div>
       </form>
     </section>
+    <ProxyUpstreams v-if="can('org.packages.read')" :org="login" :can-write="can('org.packages.write')" />
   </div>
 </template>
