@@ -181,6 +181,11 @@ func registryCmd(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	stopProcess, err := startProcess(ctx, pool, "registry")
+	if err != nil {
+		return err
+	}
+	defer stopProcess()
 	metrics.Pool(pool, "hagane")
 	if err := serveMetrics(ctx, pool); err != nil {
 		return err

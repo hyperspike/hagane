@@ -892,6 +892,11 @@ func serve(ctx context.Context, args []string) error {
 	if err := pool.Ping(ctx); err != nil {
 		return err
 	}
+	stopProcess, err := startProcess(ctx, pool, "serve")
+	if err != nil {
+		return err
+	}
+	defer stopProcess()
 	metrics.Pool(pool, "hagane")
 	metrics.Backlogs(pool)
 	if err := serveMetrics(ctx, pool); err != nil {

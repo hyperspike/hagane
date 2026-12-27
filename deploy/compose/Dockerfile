@@ -32,8 +32,12 @@ COPY --from=web /src/web/dist web/dist
 # Stripped (-s -w): no symbol table or DWARF, about a quarter of each
 # binary. Panics still print their stack traces.
 ENV CGO_ENABLED=0
+# The release, and the oldest it upgrades from (internal/version); a build
+# without them is "dev", which upgrades from anything.
+ARG HAGANE_RELEASE=dev
+ARG HAGANE_UPGRADES_FROM=
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	go build -trimpath -ldflags='-s -w' -o /out/ ./cmd/hagane
+	go build -trimpath -ldflags="-s -w -X github.com/hyperspike/hagane/internal/version.Release=${HAGANE_RELEASE} -X github.com/hyperspike/hagane/internal/version.UpgradesFrom=${HAGANE_UPGRADES_FROM}" -o /out/ ./cmd/hagane
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
 	cd /src/gitdb && go build -trimpath -ldflags='-s -w' -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
 # The stock runner the Actions tests use (Makefile FORGEJO_RUNNER_VERSION).

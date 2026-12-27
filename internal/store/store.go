@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/tracing"
@@ -32,7 +33,10 @@ import (
 var migrations embed.FS
 
 // Migrate applies every pending migration as the connecting role, which
-// becomes the owner of what it creates. It returns the schema version.
+// becomes the owner of what it creates. It returns the schema version. Two
+// at once (two Helm hooks, or serve -fixture beside a job) take turns on a
+// session advisory lock. After them it records the oldest binary the schema
+// admits (schema_compat.min_binary, 00243).
 func Migrate(ctx context.Context, dsn string) (int64, error) {
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
@@ -40,14 +44,31 @@ func Migrate(ctx context.Context, dsn string) (int64, error) {
 	}
 	sqldb := stdlib.OpenDB(*cfg)
 	defer sqldb.Close()
-	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, mustSub(migrations, "migrations"))
+	// Waits up to 10 minutes for another migrate to finish.
+	locker, err := lock.NewPostgresSessionLocker(lock.WithLockTimeout(2, 300))
+	if err != nil {
+		return 0, err
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, mustSub(migrations, "migrations"), goose.WithSessionLocker(locker))
 	if err != nil {
 		return 0, err
 	}
 	if _, err := p.Up(ctx); err != nil {
 		return 0, fmt.Errorf("store: migrate: %w", err)
 	}
-	return p.GetDBVersion(ctx)
+	v, err := p.GetDBVersion(ctx)
+	if err != nil {
+		return 0, err
+	}
+	ms, err := Migrations()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := sqldb.ExecContext(ctx, `UPDATE schema_compat SET min_binary = greatest(min_binary, $1), updated_at = now()`,
+		minBinary(ms, v)); err != nil {
+		return 0, fmt.Errorf("store: migrate: schema_compat: %w", err)
+	}
+	return v, nil
 }
 
 // Role is a built-in role as the spec defines it: a level (repo or org), a

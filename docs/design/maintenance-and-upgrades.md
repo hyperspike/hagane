@@ -170,3 +170,7 @@ Dan, 2026-12-27:
 4. **Upgrades are from the release before only,** online by default, with `contract` and `offline` marked.
 
 Clone auditing keeps writing while its database can (question 5 as proposed).
+
+## Built
+
+**U1** (00243): `internal/version`, set by `-ldflags -X` (the Dockerfile's `HAGANE_RELEASE` and `HAGANE_UPGRADES_FROM`), with the commit from the build's VCS stamp. Migrations' `-- hagane:contract`, `offline` and `rewrites <table>` lines are read by `store.Migrations`, and an unknown one fails the tests. `hagane migrate` takes goose's session lock (waiting up to 10 minutes), then raises `schema_compat.min_binary` to the newest contract migration applied. `serve` and `hagane registry` check the schema at startup (`hagane_schema()`, which hagane_app may call). They refuse one that is behind the binary or that has a contract migration past it, then upsert their `processes` row every 30 seconds and remove it as they stop.
