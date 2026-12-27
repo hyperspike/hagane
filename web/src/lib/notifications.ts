@@ -32,6 +32,7 @@ const REASONS: Record<Notification["reason"], string> = {
   direct: "you're in this conversation",
   review_requested: "your review was requested",
   assigned: "you were assigned",
+  access: "you were given access",
   channel: "the channel was paged",
   here: "the channel was paged with @here",
   author: "you opened it",

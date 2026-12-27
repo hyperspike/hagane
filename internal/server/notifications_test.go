@@ -161,7 +161,7 @@ func TestNotificationsPrivate(t *testing.T) {
 	if got := h.list(bob, client.ListInbox); len(got) != 0 {
 		t.Errorf("bob, without the repo: %+v", got)
 	}
-	n, err := bob.CountNotificationsWithResponse(ctx)
+	n, err := bob.CountNotificationsWithResponse(ctx, nil)
 	want(t, "count", n, err, 200)
 	if n.JSON200.Unread != 0 {
 		t.Errorf("bob counts %d", n.JSON200.Unread)
@@ -256,7 +256,7 @@ func TestMarkNotifications(t *testing.T) {
 	if m := h.mark(bob, now[0], client.MarkRead); m != 1 {
 		t.Errorf("marked %d", m)
 	}
-	c, err := bob.CountNotificationsWithResponse(ctx)
+	c, err := bob.CountNotificationsWithResponse(ctx, nil)
 	want(t, "count", c, err, 200)
 	if c.JSON200.Unread != 2 || c.JSON200.More || len(h.list(bob, client.ListInbox)) != 3 {
 		t.Errorf("count %+v", c.JSON200)

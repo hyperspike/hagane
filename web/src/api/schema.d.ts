@@ -14176,6 +14176,13 @@ export interface components {
              */
             email_delay?: number;
             /**
+             * @description The inbox's entries that your Hagane conversation shows, by why you
+             *     got them: mention, team_mention, direct, review_requested, assigned
+             *     and access by default. Empty shows none. Left out of an update, it
+             *     stays as it is.
+             */
+            chat_reasons?: components["schemas"]["NotificationReason"][];
+            /**
              * @description Who may bring you into a direct conversation at once: people who
              *     share an org with you (orgs, the default), anyone of your
              *     enterprise, or nobody. Anyone else of your enterprise sends an
@@ -15648,13 +15655,14 @@ export interface components {
         /**
          * @description Why you were told, the most personal first: you were named; a team of
          *     yours was; a message in a direct conversation you're in; you, or a team
-         *     of yours, were asked for a review; you were assigned; @channel in a
+         *     of yours, were asked for a review; you were assigned; you were given
+         *     access (to an org, a team, a repo or an agent's management); @channel in a
          *     channel you're in; @here in one (never mailed); you opened it; you
          *     commented, reviewed, wrote in its chat or are assigned; you subscribed
          *     to it; you watch the repo.
          * @enum {string}
          */
-        NotificationReason: "mention" | "team_mention" | "direct" | "review_requested" | "assigned" | "channel" | "here" | "author" | "participating" | "subscribed" | "watching";
+        NotificationReason: "mention" | "team_mention" | "direct" | "review_requested" | "assigned" | "access" | "channel" | "here" | "author" | "participating" | "subscribed" | "watching";
         /** @enum {string} */
         NotificationState: "unread" | "read" | "done";
         /**
@@ -35034,6 +35042,8 @@ export interface operations {
             query?: {
                 /** @description inbox (the default) is what isn't done: unread and read. */
                 state?: "inbox" | "unread" | "done";
+                /** @description chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings). */
+                route?: "chat";
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
@@ -35087,7 +35097,10 @@ export interface operations {
     };
     countNotifications: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings). */
+                route?: "chat";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -35103,6 +35116,7 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationCount"];
                 };
             };
+            400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
             default: components["responses"]["ErrorResponse"];
         };

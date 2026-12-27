@@ -308,7 +308,7 @@ func TestConfidentialNotifications(t *testing.T) {
 	count := func(c *client.ClientWithResponses) int {
 		t.Helper()
 		h.notify()
-		r, err := c.CountNotificationsWithResponse(ctx)
+		r, err := c.CountNotificationsWithResponse(ctx, nil)
 		want(t, "count", r, err, 200)
 		return int(r.JSON200.Unread)
 	}

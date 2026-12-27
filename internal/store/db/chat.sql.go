@@ -785,19 +785,26 @@ func (q *Queries) ChatThreadReads(ctx context.Context, issue uuid.UUID) (bool, e
 const chatUserSettings = `-- name: ChatUserSettings :one
 SELECT coalesce((SELECT s.enter_sends FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), true)::boolean AS enter_sends,
   coalesce((SELECT s.inline_images FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), true)::boolean AS inline_images,
-  coalesce((SELECT s.chat_off FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), false)::boolean AS chat_off
+  coalesce((SELECT s.chat_off FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), false)::boolean AS chat_off,
+  hagane_chat_reasons()::text[] AS chat_reasons
 `
 
 type ChatUserSettingsRow struct {
 	EnterSends   bool
 	InlineImages bool
 	ChatOff      bool
+	ChatReasons  []string
 }
 
 func (q *Queries) ChatUserSettings(ctx context.Context) (ChatUserSettingsRow, error) {
 	row := q.db.QueryRow(ctx, chatUserSettings)
 	var i ChatUserSettingsRow
-	err := row.Scan(&i.EnterSends, &i.InlineImages, &i.ChatOff)
+	err := row.Scan(
+		&i.EnterSends,
+		&i.InlineImages,
+		&i.ChatOff,
+		&i.ChatReasons,
+	)
 	return i, err
 }
 
@@ -857,6 +864,22 @@ type SetChatAttachmentsParams struct {
 
 func (q *Queries) SetChatAttachments(ctx context.Context, arg SetChatAttachmentsParams) error {
 	_, err := q.db.Exec(ctx, setChatAttachments, arg.Message, arg.Named, arg.Seen)
+	return err
+}
+
+const setChatReasons = `-- name: SetChatReasons :exec
+INSERT INTO chat_user_settings (principal_id, chat_reasons, updated_at)
+VALUES (hagane_current_principal(), $1::text[], $2::timestamptz)
+ON CONFLICT (principal_id) DO UPDATE SET chat_reasons = EXCLUDED.chat_reasons, updated_at = EXCLUDED.updated_at
+`
+
+type SetChatReasonsParams struct {
+	Reasons []string
+	At      time.Time
+}
+
+func (q *Queries) SetChatReasons(ctx context.Context, arg SetChatReasonsParams) error {
+	_, err := q.db.Exec(ctx, setChatReasons, arg.Reasons, arg.At)
 	return err
 }
 

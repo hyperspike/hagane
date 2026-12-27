@@ -14883,6 +14883,15 @@ paths:
               - ListInbox
               - ListUnread
               - ListDone
+        - name: route
+          in: query
+          description: 'chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).'
+          schema:
+            type: string
+            enum:
+              - chat
+            x-enum-varnames:
+              - RouteChat
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -14940,6 +14949,16 @@ paths:
       x-permission: user.notifications.read
       x-surface: both
       x-agent: allow
+      parameters:
+        - name: route
+          in: query
+          description: 'chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).'
+          schema:
+            type: string
+            enum:
+              - chat
+            x-enum-varnames:
+              - RouteChat
       responses:
         '200':
           description: How many are unread.
@@ -14947,6 +14966,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationCount'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedResponse'
         default:
@@ -26729,6 +26750,17 @@ components:
             Seconds chat's mail waits before it's sent, and is dropped if you
             read it meanwhile: 120 by default, at most an hour. Left out of an
             update, it stays as it is.
+        chat_reasons:
+          type: array
+          maxItems: 12
+          x-go-type-skip-optional-pointer: false
+          items:
+            $ref: '#/components/schemas/NotificationReason'
+          description: |
+            The inbox's entries that your Hagane conversation shows, by why you
+            got them: mention, team_mention, direct, review_requested, assigned
+            and access by default. Empty shows none. Left out of an update, it
+            stays as it is.
         direct_from:
           type: string
           enum:
@@ -30018,7 +30050,8 @@ components:
       description: |
         Why you were told, the most personal first: you were named; a team of
         yours was; a message in a direct conversation you're in; you, or a team
-        of yours, were asked for a review; you were assigned; @channel in a
+        of yours, were asked for a review; you were assigned; you were given
+        access (to an org, a team, a repo or an agent's management); @channel in a
         channel you're in; @here in one (never mailed); you opened it; you
         commented, reviewed, wrote in its chat or are assigned; you subscribed
         to it; you watch the repo.
@@ -30028,6 +30061,7 @@ components:
         - direct
         - review_requested
         - assigned
+        - access
         - channel
         - here
         - author
@@ -30040,6 +30074,7 @@ components:
         - ReasonDirect
         - ReasonReviewRequested
         - ReasonAssigned
+        - ReasonAccess
         - ReasonChannel
         - ReasonHere
         - ReasonAuthor

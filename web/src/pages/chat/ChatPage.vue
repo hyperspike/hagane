@@ -2,7 +2,7 @@
 // Chat (CH2, CH3): your conversations with what you haven't read, your
 // invitations, starting a direct conversation, the channels of an org you
 // can join, and making a channel.
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -12,7 +12,7 @@ import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
-import { chatSettings, loadChatSettings, parseLogins } from "@/lib/chat";
+import { chatSettings, followInbox, loadChatSettings, parseLogins } from "@/lib/chat";
 import { channelSlug, conversationTitle, totalUnread, validChannel } from "@/lib/chatchannels";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -31,7 +31,15 @@ const list = usePaged<Conversation>(
   () => `${session.user?.login}#${round.value}`,
   (cursor) => call(api.GET("/user/conversations", { params: { query: { limit: 50, ...(cursor ? { cursor } : {}) } } })),
 );
-const unread = computed(() => totalUnread(list.items));
+// Your Hagane conversation (CH4 part two): what you route to chat, unread.
+const haganeRound = ref(0);
+const hagane = useLoad(
+  () => `${session.user?.login}#hagane#${haganeRound.value}`,
+  () => call(api.GET("/user/notifications/count", { params: { query: { route: "chat" } } })),
+);
+const live = followInbox(() => haganeRound.value++);
+onBeforeUnmount(() => live.close());
+const unread = computed(() => totalUnread(list.items) + (hagane.data?.unread ?? 0));
 const invitations = useLoad(
   () => `${session.user?.login}#${round.value}`,
   async () => (await call(api.GET("/user/chat/invitations"))).items,
@@ -162,6 +170,16 @@ const create = () =>
 
       <section aria-labelledby="h-yours" class="stack-sm">
         <h2 id="h-yours" class="h2">Your conversations</h2>
+        <ul class="box rows">
+          <li class="row" :class="{ unread: hagane.data?.unread }">
+            <Icon name="hubot" />
+            <div class="main">
+              <RouterLink :to="{ name: 'chat-hagane' }" class="title">Hagane</RouterLink>
+              <span class="small secondary">Your mentions, review requests, assignments and the like, from your inbox</span>
+            </div>
+            <span v-if="hagane.data?.unread" class="counter" :aria-label="`${hagane.data.unread}${hagane.data.more ? '+' : ''} unread`">{{ hagane.data.unread }}{{ hagane.data.more ? "+" : "" }}</span>
+          </li>
+        </ul>
         <ErrorState v-if="list.error" :error="list.error" />
         <Loading v-else-if="list.loading" />
         <p v-else-if="!list.items.length" class="box box-empty">You aren't in any conversation yet. Start one, join a channel below, or make one.</p>

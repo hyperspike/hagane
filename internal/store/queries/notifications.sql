@@ -30,6 +30,8 @@ LEFT JOIN orgs vo ON vo.id = v.org_id
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY(sqlc.arg(states)::text[])
   AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
     OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
+  -- Your Hagane conversation (00221): only what you route to chat.
+  AND (NOT sqlc.arg(chat_route)::boolean OR n.reason = ANY(hagane_chat_reasons()))
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (n.updated_at, n.subject) < (sqlc.narg(before_at), sqlc.narg(before_id)::uuid))
 ORDER BY n.updated_at DESC, n.subject DESC LIMIT sqlc.arg(lim);
 
@@ -43,6 +45,7 @@ SELECT count(*) FROM (
   WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread'
     AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
       OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
+    AND (NOT sqlc.arg(chat_route)::boolean OR n.reason = ANY(hagane_chat_reasons()))
   LIMIT sqlc.arg(lim)::int) x;
 
 -- name: MarkNotification :execrows

@@ -34,8 +34,10 @@ type Listener = (e: ChatEvent) => void;
  * follow sends each event of convs to on, over one socket, until closed.
  * A dropped socket reconnects after a pause that grows to half a minute,
  * following on from the last cursor, so nothing written meanwhile is lost.
+ * Every socket also hears when your inbox changes (onInbox): it carries no
+ * cursor, so it never moves the conversations' place.
  */
-export function follow(convs: string[], on: Listener, onError?: (code: string) => void): Follow {
+export function follow(convs: string[], on: Listener, onError?: (code: string) => void, onInbox?: () => void): Follow {
   let ws: WebSocket | undefined;
   let cursor = "";
   let closed = false;
@@ -50,7 +52,11 @@ export function follow(convs: string[], on: Listener, onError?: (code: string) =
       ws?.send(JSON.stringify({ type: "follow", conversations: convs, cursor }));
     };
     ws.onmessage = (m) => {
-      const e = JSON.parse(String(m.data)) as ChatEvent | { type: "error"; code: string };
+      const e = JSON.parse(String(m.data)) as ChatEvent | { type: "error"; code: string } | { type: "inbox" };
+      if (e.type === "inbox") {
+        onInbox?.();
+        return;
+      }
       if (e.type === "error") {
         onError?.((e as { code: string }).code);
         return;
@@ -73,4 +79,9 @@ export function follow(convs: string[], on: Listener, onError?: (code: string) =
       ws?.close();
     },
   };
+}
+
+/** followInbox calls on whenever your inbox changes, until closed. */
+export function followInbox(on: () => void): Follow {
+  return follow([], () => {}, undefined, on);
 }

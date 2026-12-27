@@ -438,6 +438,7 @@ type ChatUserSetting struct {
 	UpdatedAt    time.Time
 	DirectFrom   string
 	EmailDelay   int32
+	ChatReasons  []string
 }
 
 type CheckRun struct {

@@ -7,11 +7,17 @@ get:
   x-permission: user.notifications.read
   x-surface: both
   x-agent: allow
+  parameters:
+    - name: route
+      in: query
+      description: 'chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).'
+      schema: {type: string, enum: [chat], x-enum-varnames: [RouteChat]}
   responses:
     '200':
       description: How many are unread.
       content:
         application/json:
           schema: {$ref: '../openapi.yaml#/components/schemas/NotificationCount'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

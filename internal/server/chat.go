@@ -633,8 +633,12 @@ func (s *Server) GetChatSettings(ctx context.Context, _ api.GetChatSettingsReque
 		return nil, internalError(err)
 	}
 	df, d := api.ChatSettingsDirectFrom(from), int(delay)
+	reasons := make([]api.NotificationReason, len(r.ChatReasons))
+	for i, x := range r.ChatReasons {
+		reasons[i] = api.NotificationReason(x)
+	}
 	return api.GetChatSettings200JSONResponse{EnterSends: r.EnterSends, InlineImages: r.InlineImages, ChatOff: r.ChatOff, DirectFrom: &df,
-		EmailDelay: &d}, nil
+		EmailDelay: &d, ChatReasons: &reasons}, nil
 }
 
 func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsRequestObject) (api.SetChatSettingsResponseObject, error) {
@@ -668,6 +672,22 @@ func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsReq
 		}
 		st.detail["email_delay"] = *b.EmailDelay
 	}
+	// CH4 part two: what your Hagane conversation shows; left out, it stays.
+	if b.ChatReasons != nil {
+		names := []string{}
+		for _, r := range *b.ChatReasons {
+			if !r.Valid() {
+				return nil, invalid("chat_reasons", "Notification reasons only.")
+			}
+			if !slices.Contains(names, string(r)) {
+				names = append(names, string(r))
+			}
+		}
+		if err := q(ctx).SetChatReasons(ctx, db.SetChatReasonsParams{Reasons: names, At: s.now()}); err != nil {
+			return nil, internalError(err)
+		}
+		st.detail["chat_reasons"] = names
+	}
 	from, err := q(ctx).ChatDirectFrom(ctx)
 	if err != nil {
 		return nil, internalError(err)
@@ -676,7 +696,16 @@ func (s *Server) SetChatSettings(ctx context.Context, req api.SetChatSettingsReq
 	if err != nil {
 		return nil, internalError(err)
 	}
+	cur, err := q(ctx).ChatUserSettings(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	reasons := make([]api.NotificationReason, len(cur.ChatReasons))
+	for i, x := range cur.ChatReasons {
+		reasons[i] = api.NotificationReason(x)
+	}
 	out := *b
+	out.ChatReasons = &reasons
 	df, d := api.ChatSettingsDirectFrom(from), int(delay)
 	out.DirectFrom, out.EmailDelay = &df, &d
 	return api.SetChatSettings200JSONResponse(out), nil

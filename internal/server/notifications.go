@@ -265,7 +265,10 @@ var notificationStates = map[api.ListNotificationsParamsState][]string{
 
 func (s *Server) ListNotifications(ctx context.Context, req api.ListNotificationsRequestObject) (api.ListNotificationsResponseObject, error) {
 	lim := limitOr(req.Params.Limit)
-	arg := db.ListNotificationsParams{States: notificationStates[req.Params.State], Lim: int32(lim + 1)}
+	if req.Params.Route != "" && !req.Params.Route.Valid() {
+		return nil, invalid("route", "chat, or none")
+	}
+	arg := db.ListNotificationsParams{States: notificationStates[req.Params.State], Lim: int32(lim + 1), ChatRoute: req.Params.Route == api.ListNotificationsParamsRouteRouteChat}
 	if arg.States == nil {
 		return nil, invalid("state", "inbox, unread or done")
 	}
@@ -343,8 +346,11 @@ func decodeNotificationCursor(c string) (time.Time, uuid.UUID, error) {
 // maxUnread is as far as the badge counts.
 const maxUnread = 99
 
-func (s *Server) CountNotifications(ctx context.Context, _ api.CountNotificationsRequestObject) (api.CountNotificationsResponseObject, error) {
-	n, err := q(ctx).CountUnread(ctx, maxUnread+1)
+func (s *Server) CountNotifications(ctx context.Context, req api.CountNotificationsRequestObject) (api.CountNotificationsResponseObject, error) {
+	if req.Params.Route != "" && !req.Params.Route.Valid() {
+		return nil, invalid("route", "chat, or none")
+	}
+	n, err := q(ctx).CountUnread(ctx, db.CountUnreadParams{Lim: maxUnread + 1, ChatRoute: req.Params.Route == api.CountNotificationsParamsRouteRouteChat})
 	if err != nil {
 		return nil, internalError(err)
 	}

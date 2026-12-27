@@ -3,12 +3,13 @@ NotificationReason:
   description: |
     Why you were told, the most personal first: you were named; a team of
     yours was; a message in a direct conversation you're in; you, or a team
-    of yours, were asked for a review; you were assigned; @channel in a
+    of yours, were asked for a review; you were assigned; you were given
+    access (to an org, a team, a repo or an agent's management); @channel in a
     channel you're in; @here in one (never mailed); you opened it; you
     commented, reviewed, wrote in its chat or are assigned; you subscribed
     to it; you watch the repo.
-  enum: [mention, team_mention, direct, review_requested, assigned, channel, here, author, participating, subscribed, watching]
-  x-enum-varnames: [ReasonMention, ReasonTeamMention, ReasonDirect, ReasonReviewRequested, ReasonAssigned, ReasonChannel, ReasonHere,
+  enum: [mention, team_mention, direct, review_requested, assigned, access, channel, here, author, participating, subscribed, watching]
+  x-enum-varnames: [ReasonMention, ReasonTeamMention, ReasonDirect, ReasonReviewRequested, ReasonAssigned, ReasonAccess, ReasonChannel, ReasonHere,
                     ReasonAuthor, ReasonParticipating, ReasonSubscribed, ReasonWatching]
 NotificationState:
   type: string

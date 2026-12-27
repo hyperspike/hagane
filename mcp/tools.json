@@ -1597,7 +1597,15 @@
     "description": "Count your unread notifications. For a badge. It counts to 99.",
     "inputSchema": {
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "route": {
+          "description": "chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).",
+          "enum": [
+            "chat"
+          ],
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "annotations": {
@@ -1607,7 +1615,12 @@
     },
     "x-operation": {
       "agent": "allow",
-      "args": {},
+      "args": {
+        "route": {
+          "in": "query",
+          "name": "route"
+        }
+      },
       "id": "countNotifications",
       "method": "GET",
       "path": "/user/notifications/count"
@@ -14720,6 +14733,13 @@
           "minimum": 1,
           "type": "integer"
         },
+        "route": {
+          "description": "chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).",
+          "enum": [
+            "chat"
+          ],
+          "type": "string"
+        },
         "state": {
           "default": "inbox",
           "description": "inbox (the default) is what isn't done: unread and read.",
@@ -14748,6 +14768,10 @@
         "limit": {
           "in": "query",
           "name": "limit"
+        },
+        "route": {
+          "in": "query",
+          "name": "route"
         },
         "state": {
           "in": "query",

@@ -190,6 +190,16 @@ ChatSettings:
         Seconds chat's mail waits before it's sent, and is dropped if you
         read it meanwhile: 120 by default, at most an hour. Left out of an
         update, it stays as it is.
+    chat_reasons:
+      type: array
+      maxItems: 12
+      x-go-type-skip-optional-pointer: false
+      items: {$ref: 'notifications.yaml#/NotificationReason'}
+      description: |
+        The inbox's entries that your Hagane conversation shows, by why you
+        got them: mention, team_mention, direct, review_requested, assigned
+        and access by default. Empty shows none. Left out of an update, it
+        stays as it is.
     direct_from:
       type: string
       enum: [orgs, enterprise, nobody]

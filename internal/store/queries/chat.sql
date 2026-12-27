@@ -113,7 +113,13 @@ SELECT hagane_set_org_chat(sqlc.arg(org_id)::uuid, sqlc.arg(enabled)::boolean)::
 -- name: ChatUserSettings :one
 SELECT coalesce((SELECT s.enter_sends FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), true)::boolean AS enter_sends,
   coalesce((SELECT s.inline_images FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), true)::boolean AS inline_images,
-  coalesce((SELECT s.chat_off FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), false)::boolean AS chat_off;
+  coalesce((SELECT s.chat_off FROM chat_user_settings s WHERE s.principal_id = hagane_current_principal()), false)::boolean AS chat_off,
+  hagane_chat_reasons()::text[] AS chat_reasons;
+
+-- name: SetChatReasons :exec
+INSERT INTO chat_user_settings (principal_id, chat_reasons, updated_at)
+VALUES (hagane_current_principal(), sqlc.arg(reasons)::text[], sqlc.arg(at)::timestamptz)
+ON CONFLICT (principal_id) DO UPDATE SET chat_reasons = EXCLUDED.chat_reasons, updated_at = EXCLUDED.updated_at;
 
 -- name: SetChatUserSettings :exec
 INSERT INTO chat_user_settings (principal_id, enter_sends, inline_images, chat_off, updated_at)

@@ -182,12 +182,18 @@ SELECT count(*) FROM (
   WHERE n.principal_id = hagane_current_principal() AND n.state = 'unread'
     AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
       OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
-  LIMIT $1::int) x
+    AND (NOT $1::boolean OR n.reason = ANY(hagane_chat_reasons()))
+  LIMIT $2::int) x
 `
 
+type CountUnreadParams struct {
+	ChatRoute bool
+	Lim       int32
+}
+
 // At most lim.
-func (q *Queries) CountUnread(ctx context.Context, lim int32) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnread, lim)
+func (q *Queries) CountUnread(ctx context.Context, arg CountUnreadParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnread, arg.ChatRoute, arg.Lim)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -228,15 +234,18 @@ LEFT JOIN orgs vo ON vo.id = v.org_id
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY($1::text[])
   AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
     OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id)))
-  AND ($2::timestamptz IS NULL OR (n.updated_at, n.subject) < ($2, $3::uuid))
-ORDER BY n.updated_at DESC, n.subject DESC LIMIT $4
+  -- Your Hagane conversation (00221): only what you route to chat.
+  AND (NOT $2::boolean OR n.reason = ANY(hagane_chat_reasons()))
+  AND ($3::timestamptz IS NULL OR (n.updated_at, n.subject) < ($3, $4::uuid))
+ORDER BY n.updated_at DESC, n.subject DESC LIMIT $5
 `
 
 type ListNotificationsParams struct {
-	States   []string
-	BeforeAt *time.Time
-	BeforeID *uuid.UUID
-	Lim      int32
+	States    []string
+	ChatRoute bool
+	BeforeAt  *time.Time
+	BeforeID  *uuid.UUID
+	Lim       int32
 }
 
 type ListNotificationsRow struct {
@@ -268,6 +277,7 @@ type ListNotificationsRow struct {
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listNotifications,
 		arg.States,
+		arg.ChatRoute,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.Lim,

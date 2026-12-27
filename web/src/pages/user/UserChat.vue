@@ -15,10 +15,25 @@ const saved = useLoad(
   () => "chat",
   async () => {
     const s = await call(api.GET("/user/chat/settings"));
-    chosen.value = { ...s };
+    chosen.value = { ...s, chat_reasons: [...(s.chat_reasons ?? [])] };
     return s;
   },
 );
+type Reason = components["schemas"]["NotificationReason"];
+const ROUTABLE: { reason: Reason; label: string }[] = [
+  { reason: "mention", label: "You're mentioned" },
+  { reason: "team_mention", label: "A team of yours is mentioned" },
+  { reason: "direct", label: "Direct messages" },
+  { reason: "review_requested", label: "Your review is requested" },
+  { reason: "assigned", label: "You're assigned" },
+  { reason: "access", label: "You're given access: to an organization, a team, a repository or an agent" },
+  { reason: "channel", label: "@channel in your channels" },
+  { reason: "here", label: "@here in your channels" },
+  { reason: "author", label: "Activity on what you opened" },
+  { reason: "participating", label: "Activity where you took part" },
+  { reason: "subscribed", label: "Activity on what you subscribed to" },
+  { reason: "watching", label: "Activity in repositories you watch" },
+];
 const form = ref({ busy: false, error: "", done: false });
 async function save() {
   form.value = { busy: true, error: "", done: false };
@@ -88,6 +103,14 @@ async function setBlock(login: string, on: boolean) {
           <label class="choice">
             <input v-model="chosen.direct_from" type="radio" value="nobody" />
             <span>Nobody at once<span class="help small secondary">Everyone sends an invitation first. Agents and bots never message you directly.</span></span>
+          </label>
+        </fieldset>
+        <fieldset class="plain stack-sm">
+          <legend class="choice-legend">What your Hagane conversation shows</legend>
+          <p class="help small secondary">Your inbox has everything. These also show in your Hagane conversation, at the top of your chat list.</p>
+          <label v-for="r in ROUTABLE" :key="r.reason" class="choice">
+            <input v-model="chosen.chat_reasons" type="checkbox" :value="r.reason" />
+            <span>{{ r.label }}</span>
           </label>
         </fieldset>
         <div class="form-actions">

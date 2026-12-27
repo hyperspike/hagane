@@ -1955,6 +1955,7 @@ func (e NotificationSubject) Valid() bool {
 
 // Defines values for NotificationReason.
 const (
+	ReasonAccess          NotificationReason = "access"
 	ReasonAssigned        NotificationReason = "assigned"
 	ReasonAuthor          NotificationReason = "author"
 	ReasonChannel         NotificationReason = "channel"
@@ -1971,6 +1972,8 @@ const (
 // Valid indicates whether the value is a known member of the NotificationReason enum.
 func (e NotificationReason) Valid() bool {
 	switch e {
+	case ReasonAccess:
+		return true
 	case ReasonAssigned:
 		return true
 	case ReasonAuthor:
@@ -5673,6 +5676,36 @@ func (e ListNotificationsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListNotificationsParamsRoute.
+const (
+	ListNotificationsParamsRouteRouteChat ListNotificationsParamsRoute = "chat"
+)
+
+// Valid indicates whether the value is a known member of the ListNotificationsParamsRoute enum.
+func (e ListNotificationsParamsRoute) Valid() bool {
+	switch e {
+	case ListNotificationsParamsRouteRouteChat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CountNotificationsParamsRoute.
+const (
+	CountNotificationsParamsRouteRouteChat CountNotificationsParamsRoute = "chat"
+)
+
+// Valid indicates whether the value is a known member of the CountNotificationsParamsRoute enum.
+func (e CountNotificationsParamsRoute) Valid() bool {
+	switch e {
+	case CountNotificationsParamsRouteRouteChat:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListMySignalsParamsOutcome.
 const (
 	ListMySignalsParamsOutcomeAllowed ListMySignalsParamsOutcome = "allowed"
@@ -6967,6 +7000,12 @@ type ChatReply struct {
 type ChatSettings struct {
 	// ChatOff Hide chat from your screens. Threads stay readable through the API.
 	ChatOff bool `json:"chat_off"`
+
+	// ChatReasons The inbox's entries that your Hagane conversation shows, by why you
+	// got them: mention, team_mention, direct, review_requested, assigned
+	// and access by default. Empty shows none. Left out of an update, it
+	// stays as it is.
+	ChatReasons *[]NotificationReason `json:"chat_reasons,omitempty"`
 
 	// DirectFrom Who may bring you into a direct conversation at once: people who
 	// share an org with you (orgs, the default), anyone of your
@@ -11495,7 +11534,8 @@ type Notification struct {
 
 	// Reason Why you were told, the most personal first: you were named; a team of
 	// yours was; a message in a direct conversation you're in; you, or a team
-	// of yours, were asked for a review; you were assigned; @channel in a
+	// of yours, were asked for a review; you were assigned; you were given
+	// access (to an org, a team, a repo or an agent's management); @channel in a
 	// channel you're in; @here in one (never mailed); you opened it; you
 	// commented, reviewed, wrote in its chat or are assigned; you subscribed
 	// to it; you watch the repo.
@@ -11545,7 +11585,8 @@ type NotificationPage struct {
 
 // NotificationReason Why you were told, the most personal first: you were named; a team of
 // yours was; a message in a direct conversation you're in; you, or a team
-// of yours, were asked for a review; you were assigned; @channel in a
+// of yours, were asked for a review; you were assigned; you were given
+// access (to an org, a team, a repo or an agent's management); @channel in a
 // channel you're in; @here in one (never mailed); you opened it; you
 // commented, reviewed, wrote in its chat or are assigned; you subscribed
 // to it; you watch the repo.
@@ -18312,6 +18353,9 @@ type ListNotificationsParams struct {
 	// State inbox (the default) is what isn't done: unread and read.
 	State *ListNotificationsParamsState `form:"state,omitempty" json:"state,omitempty"`
 
+	// Route chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).
+	Route *ListNotificationsParamsRoute `form:"route,omitempty" json:"route,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -18319,6 +18363,18 @@ type ListNotificationsParams struct {
 
 // ListNotificationsParamsState defines parameters for ListNotifications.
 type ListNotificationsParamsState string
+
+// ListNotificationsParamsRoute defines parameters for ListNotifications.
+type ListNotificationsParamsRoute string
+
+// CountNotificationsParams defines parameters for CountNotifications.
+type CountNotificationsParams struct {
+	// Route chat: only what your Hagane conversation shows, the reasons you route to chat (chat_reasons in your chat settings).
+	Route *CountNotificationsParamsRoute `form:"route,omitempty" json:"route,omitempty"`
+}
+
+// CountNotificationsParamsRoute defines parameters for CountNotifications.
+type CountNotificationsParamsRoute string
 
 // ListAuthenticatedUserOrgsParams defines parameters for ListAuthenticatedUserOrgs.
 type ListAuthenticatedUserOrgsParams struct {
@@ -27044,7 +27100,7 @@ type ClientInterface interface {
 	// For a badge. It counts to 99.
 	//
 	// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
-	CountNotifications(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CountNotifications(ctx context.Context, params *CountNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEmailSettings See which notifications are mailed to you
 	//
@@ -43702,8 +43758,8 @@ func (c *Client) MarkNotifications(ctx context.Context, body MarkNotificationsJS
 // For a badge. It counts to 99.
 //
 // Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
-func (c *Client) CountNotifications(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCountNotificationsRequest(c.Server)
+func (c *Client) CountNotifications(ctx context.Context, params *CountNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCountNotificationsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -82548,6 +82604,18 @@ func NewListNotificationsRequest(server string, params *ListNotificationsParams)
 
 		}
 
+		if params.Route != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "route", *params.Route, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Cursor != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -82627,7 +82695,7 @@ func NewMarkNotificationsRequestWithBody(server string, contentType string, body
 }
 
 // NewCountNotificationsRequest constructs an http.Request for the CountNotifications method
-func NewCountNotificationsRequest(server string) (*http.Request, error) {
+func NewCountNotificationsRequest(server string, params *CountNotificationsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -82643,6 +82711,33 @@ func NewCountNotificationsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Route != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "route", *params.Route, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -92749,7 +92844,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
-	CountNotificationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error)
+	CountNotificationsWithResponse(ctx context.Context, params *CountNotificationsParams, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error)
 
 	// GetEmailSettingsWithResponse See which notifications are mailed to you
 	//
@@ -132445,6 +132540,8 @@ type CountNotificationsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *NotificationCount
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *UnauthorizedResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
@@ -132454,6 +132551,11 @@ type CountNotificationsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r CountNotificationsResponse) GetJSON200() *NotificationCount {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CountNotificationsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
@@ -148089,8 +148191,8 @@ func (c *ClientWithResponses) MarkNotificationsWithResponse(ctx context.Context,
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /user/notifications/count (the `CountNotifications` operationId).
-func (c *ClientWithResponses) CountNotificationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error) {
-	rsp, err := c.CountNotifications(ctx, reqEditors...)
+func (c *ClientWithResponses) CountNotificationsWithResponse(ctx context.Context, params *CountNotificationsParams, reqEditors ...RequestEditorFn) (*CountNotificationsResponse, error) {
+	rsp, err := c.CountNotifications(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -179807,6 +179909,13 @@ func ParseCountNotificationsResponse(rsp *http.Response) (*CountNotificationsRes
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedResponse
