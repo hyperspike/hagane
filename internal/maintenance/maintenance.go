@@ -72,6 +72,7 @@ const (
 	FromOperator Source = "operator"         // the maintenance row
 	FromEnv      Source = "HAGANE_READ_ONLY" // the process's environment
 	FromDatabase Source = "database"         // Postgres can't be written
+	FromLicence  Source = "licence"          // an expired licence (AddSource)
 )
 
 // State is the mode in force, why, and until when.
@@ -82,6 +83,17 @@ type State struct {
 	StartedAt  time.Time `json:"started_at,omitzero"`
 	DrainUntil time.Time `json:"drain_until,omitzero"`
 	Until      time.Time `json:"until,omitzero"` // a promise to people; it ends nothing
+	// KeepDatabase is set when the only sources refusing writes leave the
+	// database writable (a source added with keepDatabase): the gates
+	// refuse writes, the pool's connections don't, and the writes marked
+	// x-maintenance with the source's name still go through.
+	KeepDatabase bool `json:"-"`
+}
+
+// Exempts says whether an operation marked x-maintenance: tag may write in
+// this state: the only thing refusing writes is the source named tag.
+func (s State) Exempts(tag string) bool {
+	return tag != "" && s.KeepDatabase && string(s.Source) == tag
 }
 
 // MarshalJSON gives the mode by name.
@@ -110,6 +122,9 @@ func (s State) RetryAfter(now time.Time) time.Duration {
 
 // Message is what a refusal says.
 func (s State) Message() string {
+	if s.Source == FromLicence && s.Reason != "" {
+		return s.Reason + " Reading, cloning and pulling go on."
+	}
 	m := "Hagane is in maintenance"
 	switch {
 	case s.Source == FromDatabase:
@@ -150,12 +165,24 @@ func (r row) effective(now time.Time) State {
 	return s
 }
 
-// strictest of the three sources.
+// strictest of two sources: the higher mode, and of two read-only ones,
+// one that doesn't leave the database writable.
 func strictest(a, b State) State {
-	if b.Mode > a.Mode {
+	if b.Mode > a.Mode || (b.Mode == a.Mode && a.KeepDatabase && !b.KeepDatabase) {
 		return b
 	}
 	return a
+}
+
+// SourceFunc says, at now, whether a source keeps the cell read-only, and
+// why (shown to people as it is). It's asked every Poll, under the
+// watcher's lock: it must be quick and must not block.
+type SourceFunc func(now time.Time) (reason string, readOnly bool)
+
+type source struct {
+	name         Source
+	keepDatabase bool
+	f            SourceFunc
 }
 
 // Poll is how often a process re-reads the row, and asks Postgres whether
@@ -180,6 +207,18 @@ type Watcher struct {
 	state     atomic.Pointer[State]
 	gen       atomic.Uint64
 	subs      []func(State)
+	sources   []source
+}
+
+// AddSource adds a source of read-only, such as an expired licence (#16).
+// With keepDatabase, it refuses writes at the gates only, leaving the
+// database writable for the operations marked x-maintenance: name, for
+// signing in and out, and for the workers WorkerMay lets run.
+func (w *Watcher) AddSource(name Source, keepDatabase bool, f SourceFunc) {
+	w.mu.Lock()
+	w.sources = append(w.sources, source{name: name, keepDatabase: keepDatabase, f: f})
+	w.mu.Unlock()
+	w.recompute()
 }
 
 // New is a watcher for a process, readOnly being HAGANE_READ_ONLY. It is
@@ -228,7 +267,8 @@ func (w *Watcher) ReadOnly() (bool, uint64) {
 	if w == nil {
 		return false, 0
 	}
-	return w.State().Mode == ReadOnly, w.gen.Load()
+	st := w.State()
+	return st.Mode == ReadOnly && !st.KeepDatabase, w.gen.Load()
 }
 
 // OnChange calls f, in its own goroutine's order, after each change of
@@ -248,10 +288,10 @@ func (w *Watcher) Refused(err error) bool {
 	if !errors.As(err, &pe) || pe.Code != "25006" {
 		return false
 	}
-	if w == nil || w.pool == nil {
+	if w == nil {
 		return true
 	}
-	if st := w.State(); st.Mode == ReadOnly && st.Source != FromDatabase {
+	if st := w.State(); st.Mode == ReadOnly && st.Source != FromDatabase && !st.KeepDatabase {
 		return true // the process made its connections read-only itself
 	}
 	w.mu.Lock()
@@ -369,9 +409,14 @@ func (w *Watcher) recompute() {
 	} else {
 		w.refusedAt = time.Time{}
 	}
+	for _, src := range w.sources {
+		if reason, on := src.f(now); on {
+			s = strictest(s, State{Mode: ReadOnly, Source: src.name, Reason: reason, KeepDatabase: src.keepDatabase})
+		}
+	}
 	old := w.State()
 	changed := old.Mode != s.Mode || old.Reason != s.Reason || !old.Until.Equal(s.Until) ||
-		!old.DrainUntil.Equal(s.DrainUntil) || old.Source != s.Source
+		!old.DrainUntil.Equal(s.DrainUntil) || old.Source != s.Source || old.KeepDatabase != s.KeepDatabase
 	if !changed {
 		w.mu.Unlock()
 		return

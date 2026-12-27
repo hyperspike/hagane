@@ -16,14 +16,26 @@ var drainingWorkers = map[string]bool{
 	"actions_housekeeping": true,
 }
 
+// licenceWorkers keep running while only an expired licence keeps the cell
+// read-only: the audit log's, and backup cuts. (Clone auditing isn't paused
+// here at all, and an org export runs in its own request's goroutine.)
+var licenceWorkers = map[string]bool{
+	"audit_anchor":  true,
+	"audit_deliver": true,
+	"audit_prune":   true,
+	"backup":        true,
+}
+
 // WorkerMay says whether the worker name (as metrics.Run knows it) may run
-// a pass in mode m.
-func WorkerMay(name string, m Mode) bool {
-	switch m {
-	case Off:
+// a pass in state st.
+func WorkerMay(name string, st State) bool {
+	switch {
+	case st.Mode == Off:
 		return true
-	case Draining:
+	case st.Mode == Draining:
 		return drainingWorkers[name]
+	case st.KeepDatabase && st.Source == FromLicence:
+		return licenceWorkers[name]
 	}
 	return false
 }

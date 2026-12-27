@@ -29,6 +29,7 @@ post:
     the background, as tar parts to download once it finishes, and kept 7 days. One runs at a time.
   tags: [exports]
   x-permission: org.export
+  x-maintenance: licence
   x-surface: both
   x-agent: deny
   x-audit: {event: org.export.created}

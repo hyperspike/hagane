@@ -6,6 +6,7 @@ delete:
   description: It stops working at once. It may be the one asking.
   tags: [users]
   x-permission: user.tokens.write
+  x-maintenance: licence
   x-surface: ui
   x-agent: deny
   x-audit: {event: user.session.revoked}

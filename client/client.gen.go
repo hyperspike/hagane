@@ -1901,19 +1901,22 @@ func (e MaintenanceMode) Valid() bool {
 
 // Defines values for MaintenanceSource.
 const (
-	Database       MaintenanceSource = "database"
-	HAGANEREADONLY MaintenanceSource = "HAGANE_READ_ONLY"
-	Operator       MaintenanceSource = "operator"
+	MaintenanceSourceDatabase       MaintenanceSource = "database"
+	MaintenanceSourceHAGANEREADONLY MaintenanceSource = "HAGANE_READ_ONLY"
+	MaintenanceSourceLicence        MaintenanceSource = "licence"
+	MaintenanceSourceOperator       MaintenanceSource = "operator"
 )
 
 // Valid indicates whether the value is a known member of the MaintenanceSource enum.
 func (e MaintenanceSource) Valid() bool {
 	switch e {
-	case Database:
+	case MaintenanceSourceDatabase:
 		return true
-	case HAGANEREADONLY:
+	case MaintenanceSourceHAGANEREADONLY:
 		return true
-	case Operator:
+	case MaintenanceSourceLicence:
+		return true
+	case MaintenanceSourceOperator:
 		return true
 	default:
 		return false

@@ -19,7 +19,7 @@ Maintenance:
         is written.
     source:
       type: string
-      enum: [operator, HAGANE_READ_ONLY, database]
+      enum: [operator, HAGANE_READ_ONLY, database, licence]
       description: What put the server in this mode; absent when off.
     reason:
       type: string

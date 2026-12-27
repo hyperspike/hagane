@@ -13,6 +13,7 @@ get:
     getOrgExport.
   tags: [exports]
   x-permission: org.export
+  x-maintenance: licence
   x-surface: both
   x-agent: deny
   x-audit: {event: org.export.downloaded}

@@ -145,3 +145,34 @@ func TestReadOnlyServesReads(t *testing.T) {
 type alwaysReadOnly struct{}
 
 func (alwaysReadOnly) ReadOnly() (bool, uint64) { return true, 1 }
+
+// TestLicenceReadOnly: while only an expired licence refuses writes, a
+// write marked x-maintenance: licence (revoking a token) goes through and
+// others don't; under the operator's read-only, it doesn't.
+func TestLicenceReadOnly(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ui := h.ui(fixture.SessionBob)
+	mk := func() client.NewWorkloadToken {
+		t.Helper()
+		r, err := ui.CreateUserTokenWithResponse(ctx, client.CreateUserToken{Name: "t" + strconv.Itoa(int(time.Now().UnixNano()%1e6)), Scopes: &[]string{"repo:read"}})
+		if err != nil || r.JSON201 == nil {
+			t.Fatalf("a token: %v %d %s", err, r.StatusCode(), r.Body)
+		}
+		return *r.JSON201
+	}
+	first, second := mk(), mk()
+	h.srv.SetMaintenance(maintenance.Fixed(maintenance.State{Mode: maintenance.ReadOnly, Source: maintenance.FromLicence,
+		Reason: "The licence expired on 2026-03-01.", KeepDatabase: true}))
+	w, err := h.as(fixture.TokenBob).CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "no"})
+	if err != nil || w.StatusCode() != http.StatusServiceUnavailable || code(t, w.Body) != "maintenance" {
+		t.Fatalf("a write: %v %d %s", err, w.StatusCode(), w.Body)
+	}
+	if r, err := ui.RevokeUserTokenWithResponse(ctx, first.Id); err != nil || r.StatusCode() >= 300 {
+		t.Errorf("revoking a token: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+	h.srv.SetMaintenance(maintenance.Fixed(maintenance.State{Mode: maintenance.ReadOnly, Source: maintenance.FromOperator, Reason: "x"}))
+	if r, err := ui.RevokeUserTokenWithResponse(ctx, second.Id); err != nil || r.StatusCode() != http.StatusServiceUnavailable {
+		t.Errorf("revoking under the operator's read-only: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+}

@@ -68,6 +68,7 @@ type op struct {
 	ID, Method, Path, Summary            string
 	Permission, Resource, Surface, Agent string
 	AuditEvent, Taint                    string
+	Maintenance                          string // x-maintenance: licence, or empty
 	op                                   *openapi3.Operation
 	pathParams                           openapi3.Parameters
 }
@@ -312,6 +313,16 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 			if write && !eventPattern.MatchString(x.AuditEvent) {
 				bad("%s: write operation without x-audit.event", where)
 			}
+			// x-maintenance (docs/design/maintenance-and-upgrades.md): a
+			// write still allowed while the only thing keeping the cell
+			// read-only is an expired licence.
+			x.Maintenance = str("x-maintenance")
+			if !slices.Contains([]string{"", "licence"}, x.Maintenance) {
+				bad("%s: x-maintenance %q is licence or nothing", where, x.Maintenance)
+			}
+			if x.Maintenance != "" && x.AuditEvent == "" {
+				bad("%s: x-maintenance is for writes (audited operations)", where)
+			}
 
 			// The resource kind must be findable in the path.
 			params := append(slices.Clone(item.Parameters), o.Parameters...)
@@ -383,6 +394,7 @@ type Operation struct {
 	AuditEvent       string // empty for reads
 	Agent            string // allow, approve or deny
 	Taint            string // x-agent-taint: untrusted, none or empty
+	Maintenance      string // x-maintenance: licence, or empty
 	Scopes           []string // OAuth scopes that grant Permission
 }
 
@@ -390,8 +402,8 @@ type Operation struct {
 var Operations = map[string]Operation{
 `)
 	for _, o := range ops {
-		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Scopes: %#v},\n",
-			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Scopes)
+		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, Scopes: %#v},\n",
+			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.Scopes)
 	}
 	b.WriteString("}\n\n// ByHandler maps the name oapi-codegen passes to strict middleware (the\n// operationId with its first letter upper-cased) to the operation.\nvar ByHandler = map[string]Operation{\n")
 	for _, o := range ops {

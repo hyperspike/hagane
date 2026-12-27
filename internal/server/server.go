@@ -533,6 +533,7 @@ func savepoint(ctx context.Context, f func(ctx context.Context) error) error {
 // persist); everything else rolls back.
 func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	audited := specmeta.ByHandler[operationID].AuditEvent != ""
+	exempt := specmeta.ByHandler[operationID].Maintenance
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
 		var c store.Caller
 		if p := principalFrom(ctx); p != nil {
@@ -546,7 +547,7 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 		// Every write is audited (specgen sees to it), so in maintenance
 		// none starts.
 		if !readOnly {
-			if p := s.refuseInMaintenance(); p != nil {
+			if p := s.refuseInMaintenance(exempt); p != nil {
 				return nil, p
 			}
 		}

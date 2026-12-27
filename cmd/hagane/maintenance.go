@@ -37,8 +37,17 @@ func startMaintenance(ctx context.Context, w *maintenance.Watcher, pool *pgxpool
 	w.Attach(ctx, pool)
 	st := w.State()
 	metrics.Maintenance(int(st.Mode), st.Until)
-	metrics.SetWorkerGate(func(name string) bool { return maintenance.WorkerMay(name, w.State().Mode) })
+	metrics.SetWorkerGate(func(name string) bool { return maintenance.WorkerMay(name, w.State()) })
 	go w.Run(ctx)
+}
+
+// refusingUnlessKept is refusing, except while the database is kept
+// writable (an expired licence): for signing in and out.
+func refusingUnlessKept(w *maintenance.Watcher) func() (string, bool) {
+	return func() (string, bool) {
+		st := w.State()
+		return st.Message(), !st.Writable() && !st.KeepDatabase
+	}
 }
 
 // refusing is a surface's question: are writes refused just now, and why.

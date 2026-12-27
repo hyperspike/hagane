@@ -21218,7 +21218,7 @@ export interface components {
              * @description What put the server in this mode; absent when off.
              * @enum {string}
              */
-            source?: "operator" | "HAGANE_READ_ONLY" | "database";
+            source?: "operator" | "HAGANE_READ_ONLY" | "database" | "licence";
             /** @description Why, as the operator said. */
             reason?: string;
             /** Format: date-time */

@@ -1126,10 +1126,12 @@ func serve(ctx context.Context, args []string) error {
 		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow, Maintenance: maint})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
-	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: refusing(maint)}).Register(mux)
+	// Signing in and out, and SCIM's provisioning (deprovisioning above
+	// all), go on while only an expired licence refuses writes.
+	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: refusingUnlessKept(maint)}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base, Refusing: func() (string, time.Duration, bool) {
 		st := maint.State()
-		return st.Message(), st.RetryAfter(time.Now()), !st.Writable()
+		return st.Message(), st.RetryAfter(time.Now()), !st.Writable() && !st.KeepDatabase
 	}}
 	if g, ok := git.(*gitdb.Git); ok {
 		so.Gitdb = g

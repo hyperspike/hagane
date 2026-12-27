@@ -1536,6 +1536,7 @@ paths:
       tags:
         - workloads
       x-permission: org.bots.write
+      x-maintenance: licence
       x-surface: both
       x-agent: deny
       x-audit:
@@ -2103,6 +2104,7 @@ paths:
       tags:
         - workloads
       x-permission: org.agents.create
+      x-maintenance: licence
       x-surface: both
       x-agent: deny
       x-audit:
@@ -6379,6 +6381,7 @@ paths:
       tags:
         - exports
       x-permission: org.export
+      x-maintenance: licence
       x-surface: both
       x-agent: deny
       x-audit:
@@ -6468,6 +6471,7 @@ paths:
       tags:
         - exports
       x-permission: org.export
+      x-maintenance: licence
       x-surface: both
       x-agent: deny
       x-audit:
@@ -7235,6 +7239,7 @@ paths:
       tags:
         - workloads
       x-permission: enterprise.bots.write
+      x-maintenance: licence
       x-surface: both
       x-agent: deny
       x-audit:
@@ -22615,6 +22620,7 @@ paths:
       tags:
         - users
       x-permission: user.tokens.write
+      x-maintenance: licence
       x-surface: both
       x-agent: deny
       x-audit:
@@ -22656,6 +22662,7 @@ paths:
       tags:
         - users
       x-permission: user.tokens.write
+      x-maintenance: licence
       x-surface: ui
       x-agent: deny
       x-audit:
@@ -22679,6 +22686,7 @@ paths:
       tags:
         - users
       x-permission: user.tokens.write
+      x-maintenance: licence
       x-surface: ui
       x-agent: deny
       x-audit:
@@ -42185,6 +42193,7 @@ components:
             - operator
             - HAGANE_READ_ONLY
             - database
+            - licence
           description: What put the server in this mode; absent when off.
         reason:
           type: string

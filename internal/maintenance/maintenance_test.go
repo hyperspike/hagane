@@ -45,15 +45,22 @@ func TestState(t *testing.T) {
 	if !(maintenance.State{}).Writable() || st.Writable() {
 		t.Error("Writable")
 	}
-	for name, m := range map[string]maintenance.Mode{"audit_anchor": maintenance.Draining, "auto_merge": maintenance.Off} {
-		if !maintenance.WorkerMay(name, m) {
-			t.Errorf("%s may not run in %s", name, m)
-		}
-	}
-	for name, m := range map[string]maintenance.Mode{"auto_merge": maintenance.Draining, "audit_anchor": maintenance.ReadOnly,
-		"backup": maintenance.ReadOnly} {
-		if maintenance.WorkerMay(name, m) {
-			t.Errorf("%s may run in %s", name, m)
+	licence := maintenance.State{Mode: maintenance.ReadOnly, Source: maintenance.FromLicence, KeepDatabase: true}
+	for _, tc := range []struct {
+		name string
+		st   maintenance.State
+		may  bool
+	}{
+		{"auto_merge", maintenance.State{}, true},
+		{"audit_anchor", maintenance.State{Mode: maintenance.Draining}, true},
+		{"auto_merge", maintenance.State{Mode: maintenance.Draining}, false},
+		{"audit_anchor", maintenance.State{Mode: maintenance.ReadOnly}, false},
+		{"backup", maintenance.State{Mode: maintenance.ReadOnly}, false},
+		{"backup", licence, true},
+		{"auto_merge", licence, false},
+	} {
+		if got := maintenance.WorkerMay(tc.name, tc.st); got != tc.may {
+			t.Errorf("%s in %+v: %v, want %v", tc.name, tc.st, got, tc.may)
 		}
 	}
 	var nilW *maintenance.Watcher
@@ -163,5 +170,50 @@ func TestSetAndFollow(t *testing.T) {
 	w.Refused(&pgconn.PgError{Code: "25006"})
 	if s := w.State(); s.Mode != maintenance.ReadOnly || s.Source != maintenance.FromDatabase {
 		t.Errorf("after an unexpected 25006: %+v", s)
+	}
+}
+
+// TestLicenceSource: a source added with keepDatabase refuses writes at the
+// gates but leaves the pool writable, exempts what's marked with its name,
+// and gives way to the operator's read-only.
+func TestLicenceSource(t *testing.T) {
+	t.Parallel()
+	expired := true
+	w := maintenance.New(false)
+	w.AddSource(maintenance.FromLicence, true, func(time.Time) (string, bool) {
+		return "The licence expired on 2026-03-01.", expired
+	})
+	st := w.State()
+	if st.Mode != maintenance.ReadOnly || st.Source != maintenance.FromLicence || !st.KeepDatabase {
+		t.Fatalf("state %+v", st)
+	}
+	if ro, _ := w.ReadOnly(); ro {
+		t.Error("the licence made the database read-only")
+	}
+	if !st.Exempts("licence") || st.Exempts("") || st.Exempts("other") {
+		t.Error("Exempts")
+	}
+	if m := st.Message(); !strings.HasPrefix(m, "The licence expired") {
+		t.Errorf("Message %q", m)
+	}
+	if !w.Refused(&pgconn.PgError{Code: "25006"}) || w.State().Source != maintenance.FromDatabase || w.State().KeepDatabase {
+		t.Errorf("a 25006 under the licence: %+v", w.State())
+	}
+
+	// HAGANE_READ_ONLY with the licence: the stricter, so the database too.
+	w2 := maintenance.New(true)
+	w2.AddSource(maintenance.FromLicence, true, func(time.Time) (string, bool) { return "x", true })
+	if st := w2.State(); st.Source != maintenance.FromEnv || st.KeepDatabase || st.Exempts("licence") {
+		t.Errorf("env and licence: %+v", st)
+	}
+	if ro, _ := w2.ReadOnly(); !ro {
+		t.Error("env and licence: the database isn't read-only")
+	}
+
+	expired = false
+	w3 := maintenance.New(false)
+	w3.AddSource(maintenance.FromLicence, true, func(time.Time) (string, bool) { return "", expired })
+	if w3.State().Mode != maintenance.Off {
+		t.Errorf("a valid licence: %+v", w3.State())
 	}
 }

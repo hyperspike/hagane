@@ -194,3 +194,10 @@ Where M1 differs from the decisions above:
 - **Sign-in is refused until M2,** and signing out clears only the browser's cookie, saying so. M2 brings both through Valkey (decision 11).
 - **Sessions' idle clocks aren't moved while read-only,** so a long window can end idle sessions sooner.
 - **A JWT-SVID not seen before can't be registered while read-only;** it gets the 503.
+
+**Other sources of read-only** (for #16, the licence). `Watcher.AddSource(name, keepDatabase, f)` adds a source asked every 5 seconds. With `keepDatabase`, as an expired licence's is, the gates refuse writes but the pool's connections stay writable, and three things still go through:
+- the operations marked `x-maintenance: licence` in the spec (specgen checks the value and that the operation writes): creating an org export and downloading its parts, and revoking sessions and tokens;
+- signing in and out, and SCIM, so that deprovisioning still works;
+- the audit log's workers and backup cuts.
+
+A stricter source (the operator's row, `HAGANE_READ_ONLY`, the database) wins over a licence and makes the database read-only too. `/meta` gives the source as `licence`, with its own reason and no `until`.

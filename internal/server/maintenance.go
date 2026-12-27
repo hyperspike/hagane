@@ -22,19 +22,24 @@ import (
 // maintenanceState is the mode in force.
 func (s *Server) maintenanceState() maintenance.State { return s.maint.State() }
 
-// writable is whether the database may be written at all: not read-only.
-// Draining still writes what work already started reports.
-func (s *Server) writable() bool { return s.maintenanceState().Mode != maintenance.ReadOnly }
+// writable is whether the database may be written at all: not read-only,
+// or read-only with the database kept (an expired licence). Draining still
+// writes what work already started reports.
+func (s *Server) writable() bool {
+	st := s.maintenanceState()
+	return st.Mode != maintenance.ReadOnly || st.KeepDatabase
+}
 
 // acceptingWrites is whether people's and agents' writes, and new work,
 // may start: the mode is off.
 func (s *Server) acceptingWrites() bool { return s.maintenanceState().Writable() }
 
 // refuseInMaintenance is the 503 for a write while the mode isn't off, or
-// nil.
-func (s *Server) refuseInMaintenance() *Problem {
+// nil. exempt is the operation's x-maintenance: a write it names the
+// state exempts goes through.
+func (s *Server) refuseInMaintenance(exempt ...string) *Problem {
 	st := s.maintenanceState()
-	if st.Writable() {
+	if st.Writable() || len(exempt) > 0 && st.Exempts(exempt[0]) {
 		return nil
 	}
 	return maintenanceProblem(st, s.now())
