@@ -95,7 +95,7 @@ A Hagane export is brought into an **empty org**, one with no repositories, as i
 | **E2** | Projects, chat channels, security, Actions settings, environments, webhooks, rulesets, the audit log with its chain and `hagane audit verify <dir>`, which recomputes it and checks it against the anchors; the opt-ins (runs and logs, artifacts, packages); the SPA screen | 00233 |
 | **E3** | The importer, gitdb's `ImportBundle`, the round-trip test | 00241, and gitdb's next |
 | **E4** | Chat's other half: the enterprise's export of direct conversations for a legal hold, with a reason and audited ([chat](chat.md) CH6), in the same format | 00242 |
-| **E5** | The everyday tables ([everyday](everyday.md) D4–D11) out and back in: org labels, cadences, autolinks, pins, edit history, forwards, time, download counts, mirrors, the wiki | 00290 (renumbered at landing) |
+| **E5** | The everyday tables ([everyday](everyday.md) D4–D11) out and back in: org labels, cadences, autolinks, pins, edit history, forwards, time, download counts, mirrors, the wiki | 00277 (renumbered at landing) |
 
 E1 is useful by itself: code and everything said about it, which is most of a customer's way out.
 
@@ -138,7 +138,7 @@ E1 is useful by itself: code and everything said about it, which is most of a cu
 - **The SPA:** under each user or enterprise hold in Enterprise settings › Retention and legal holds: ask for one with a reason (and whose, for an enterprise hold), watch it, download its parts with their hashes, delete it.
 - **Found while building the SPA:** the export lists left out a finished export's parts, so the Export page (E2) offered nothing to download; both lists now carry them.
 
-**E5**, 2026-12-27 (00290, a placeholder renumbered above the everyday block when it lands; no operations):
+**E5**, 2026-12-27 (00277; no operations):
 
 - **The org's files:** `labels.jsonl` (org labels; a repo's copy of one is its label with `org_label`), `cadences.jsonl`, `autolinks.jsonl`, written before any repo is made on import, so each new repo takes the org's labels; the repo's own copies then take the place of those the trigger made, as they were, and a repo's own label of an org label's name stays its own.
 - **A repo's:** `edits.jsonl` (issues' and comments' edit history, deleted versions without their text), `pins.jsonl`, `forwards.jsonl`, `estimates.jsonl`, `time_entries.jsonl` (in the order recorded, which the import keeps), `autolinks.jsonl`, `mirrors.jsonl` without their secret, and `wiki.bundle` beside `git.bundle`; `repo.json` gains `wiki_enabled`, a release its `downloads` by day.
