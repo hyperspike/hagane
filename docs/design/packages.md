@@ -1,0 +1,263 @@
+# Package registries: the core, and npm
+
+*Design, 2026-12-27. The core and npm (P1) are built (00310); PyPI and Maven come next, on the same core. It follows [the OCI registry](registry.md) wherever a format doesn't force otherwise, and says where one does.*
+
+npm packages, and later PyPI's and Maven's, kept by Hagane, at one address per org per format. Hagane keeps the record in Postgres and the files in the blob store (`HAGANE_BLOB_URL`), as release files and LFS objects are. There's no second server behind it, as there is for images: these formats are documents and files over plain HTTP, and Hagane serves both itself.
+
+**The main choices:**
+
+1. **Each package belongs to a repo** (Dan, 2026-12-27). The repo's permissions, visibility, quota and agents' rules are the package's.
+2. **One address per org per format**: npm's `@acme` scope at `{host}/api/packages/acme/npm/`. The repo is found from the package, not from the address.
+3. **The first publish links the package to a repo**: the one its own metadata names, or the job's that publishes it. Moving the link needs the org's owners.
+4. **Versions are immutable**: a version, or a file, is never replaced, not even after it's deleted.
+5. **One quota per repo for all its packages**, images included.
+6. **An agent's publish is staged**: it's kept, but not listed, until a person releases it.
+
+## 1. The core
+
+### Tables
+
+```
+pkg_packages  id, org_id, repo_id, format, name, created_at, updated_at,
+              linked_by, linked_at                            UNIQUE (org_id, format, name)
+pkg_versions  id, package_id, version, metadata, released_at, staged_tags, deprecated,
+              published_by, on_behalf_of, credential_id, task_id, run_number, workflow,
+              commit_sha, created_at                          UNIQUE (package_id, version)
+pkg_files     version_id, filename, blob_key, size, sha1, md5, sha256, sha512,
+              content_type, created_at                        PRIMARY KEY (version_id, filename)
+pkg_tags      package_id, tag, version_id, moved_by, moved_at PRIMARY KEY (package_id, tag)
+pkg_retired   org_id, format, name, version, filename         PRIMARY KEY (all five)
+```
+
+- **`name`** is the format's own canonical name, within the org: npm's without its scope (`widgets` for `@acme/widgets`, since the scope is the org); PyPI's normalized (PEP 503); Maven's `groupId:artifactId`. So an org's rename renames its npm scope, and nothing moves.
+- **`org_id`** is the repo's org, kept here for the unique name. A repo that moves to another org takes its packages along, and the move is refused if the other org already has a package of one of those names.
+- **`metadata`** is what the format says of a version, as the client sent it, less what Hagane computes itself: npm's version document without `dist`, PyPI's core metadata fields, Maven's POM summary. Hagane builds each format's index from it.
+- **Files** have every digest any client checks: `sha512` (npm's SRI), `sha256` (PyPI), `sha1` and `md5` (Maven, and npm's old `shasum`). All are computed while the file is spooled, never taken from the client. A client's claim is compared with them.
+- **Tags** are npm's dist-tags, and the core's generic name for "this version is `latest`". PyPI has none. Maven's `latest` and `release` in `maven-metadata.xml` are computed, not tagged.
+- **A version can have more than one file.** PyPI uploads an sdist and each wheel in its own request, and Maven a jar, its POM, sources and javadoc. npm has exactly one tarball a version. So publishing names a version and some files. A version is new only if `fresh` is asked for (npm). Otherwise the files join the version, but a filename that's there already is always refused.
+- **`pkg_retired`** remembers each deleted version (`filename` '') and file. Publishing one again is refused, as npm's registry and PyPI refuse it, so that a cache or a lockfile never meets two different files under one name. The row has no key to the package, so deleting a whole package keeps it too.
+
+As everywhere, the tables have RLS and no policies, and `hagane_pkg_*` definer functions are the only way in. Each checks the caller's permissions on the package's repo, once a call.
+
+### The repo link
+
+On a package's first publish, Hagane looks for its repo:
+
+1. **The job's repo**, when the credential is a job token (`hgj_`). A workflow can only publish to its own repo's packages, so the link can't be wrong.
+2. **The repo its metadata names**, when that's a repo of this org on this Hagane. For npm, `repository` (a string or `{url}`): `https://host/acme/widgets`, `git+https://host/acme/widgets.git`, `git+ssh://git@host/acme/widgets.git`, and `git@host:acme/widgets.git`.
+3. **Otherwise it's refused**, with a message saying what to put in `repository`.
+
+The caller needs `repo.packages.write` on that repo. From then on the link decides: publishing needs `repo.packages.write` on the linked repo, whatever later metadata says. Moving the link is `movePackage`, with `org.packages.write` (the org's owners), to a repo of the same org. It's audited (`package.moved`).
+
+A rename of the repo keeps its packages: they name its id. A deleted repo's packages can't be read or published until it's restored. A purged repo's packages go with it, and their files go to `blob_garbage`.
+
+### Permissions, tokens and visibility
+
+The same as images' (registry.md §4, §5):
+
+| Permission | Allows |
+|---|---|
+| `repo.packages.read` | fetch metadata and files, list versions and tags |
+| `repo.packages.write` | publish, deprecate, set a tag, release a staged version |
+| `repo.packages.delete` | unpublish a version or a package, delete a tag |
+
+- Scopes `packages:read`, `packages:write`, `packages:delete`. A token without them gets nothing here, even with `repo:write`.
+- **Visibility is the repo's**: a public repo's packages are fetched by anyone. A private repo's package is a 404 to whoever may not read it, signed in or not, so nobody learns its name exists.
+- **Credentials**: API tokens, job tokens and SVIDs, as a bearer token or Basic's password. Sessions, git's tokens and gitdb's are refused (`tokenCaller`).
+- **IP allowlists, single sign-on and token policy** apply, through `callerTx`, as for LFS and the registry.
+- An archived repo refuses publishes; a deleted or importing one refuses everything.
+- **Workflows**: `permissions: {packages: write}` lets a job publish to its own repo's packages. npm reads `NODE_AUTH_TOKEN` (§2).
+
+### Agents: a publish is staged
+
+A tag of an image is what gets deployed, so moving one is promotion (registry.md §4). **A version of a library is what gets deployed**: npm, pip and Maven pick the highest version a range allows, with no tag involved. So an agent publishing a version is promotion, and needs a person's approval. `npm publish` can't wait for one, so:
+
+- **An agent's publish, or an agent's run's, is staged**: kept with its files and provenance, but `released_at` is empty. It isn't in the packument or any index, and no tag moves. The tags it asked for are kept (`staged_tags`).
+- Its file can still be fetched by its URL, by whoever may read the package, so the agent's own CI can install and test it: `npm install https://host/api/packages/acme/npm/@acme/widgets/-/widgets-1.2.0.tgz`.
+- **Releasing it** is `releasePackageVersion`, `x-agent: approve`: a person, or the agent itself once a person approves, makes it listed and sets the tags it asked for, or the ones named. Nothing is rebuilt, so what was tested is what ships.
+- As in R2, an agent's run is the Actions bot to the API, so the database refuses it the release, and refuses it any tag but `agent-*`, through the protocol or the API.
+- An agent may deprecate (it's undone as easily), and may set `agent-*` tags on released versions.
+
+Rejected: refusing agents' publishes outright, or letting them publish only prereleases (`1.2.0-agent.1`) for a person to publish again as `1.2.0`. The version is inside the tarball, so that rebuilds what was tested.
+
+### Provenance
+
+Each version records, as each image does: who published it, for whom if an agent, with which credential, and for a job its run's number, workflow and commit. What the metadata claims (npm's `gitHead`, its `repository`) is shown apart as the publisher's claim. The packument also carries `_npmUser` as Hagane knows it, so `npm view` shows who.
+
+### Deleting, legal holds
+
+- **Unpublishing** a version deletes it and its files, with `repo.packages.delete`. Its tags go too. The version and its filenames go into `pkg_retired`. A package with no versions left is deleted.
+- **A legal hold** on the repo refuses deletion (`HGHLD`): `hagane_package_deletes`, the images' check, is reused, and a trigger refuses deleting a held repo's packages any other way.
+- **Bytes** go through `blob_garbage`, which the blob store's worker deletes after the backup window (`HAGANE_BACKUP_WINDOW`), as release files' do.
+
+### Quota and retention
+
+**One quota for the repo's packages, shared with images**: `HAGANE_PACKAGE_QUOTA`, 50 GiB by default. Dan decided packages use "its quota", the repo's. Two quotas would let a repo hold twice the bytes, and a person setting one would have to know which kind was full. `hagane_package_bytes`, which images' pushes check, counts the files too, and a publish checks the same total. It's set from `HAGANE_PACKAGE_QUOTA` whether or not there's an image registry. The repo's package settings show the one figure.
+
+**Retention: none yet.** R3's rules delete untagged images, and an untagged image is unused. An old library version is not: lockfiles pin it, and deleting it breaks builds that worked. So the images' rules don't touch these. Later, perhaps: delete staged versions nobody released after some days, and prereleases older than some days. Both are left.
+
+### Audit and events
+
+The images' events, with `format`, `name` and `version` in `package`:
+
+| Event | When |
+|---|---|
+| `package.published` | a version is published; `staged: true` for an agent's |
+| `package.released` | a staged version is released |
+| `package.tagged`, `package.untagged` | a tag is set or deleted |
+| `package.deprecated` | a version's deprecation is set or cleared (`message`) |
+| `package.deleted` | a version, or the package, is unpublished |
+| `package.moved` | its link moves to another repo |
+
+Protocol requests are audited as the registry's are: `Server.record` in the request's transaction, operation `npmPublish` etc., and the outbox after. A download is a security signal (`registry.pull`, `format: npm`), not an audit record, as an image pull is.
+
+### API and pages
+
+Spec operations, for every format (`{format}` is `npm`, later `pypi` and `maven`):
+
+| Operation | |
+|---|---|
+| `listRepoLibraries` `GET /repos/{owner}/{repo}/packages/{format}` | the repo's packages of a format, with `q` to search names |
+| `listOrgLibraries` `GET /orgs/{org}/packages/{format}` | the org's, that the caller may read |
+| `getLibrary` `GET /repos/{owner}/{repo}/packages/{format}/{name}` | the package: its tags, its address, the install command |
+| `deleteLibrary` | unpublish all of it |
+| `listLibraryVersions` `…/{name}/versions` | versions, staged ones included, the newest first |
+| `getLibraryVersion`, `deleteLibraryVersion` `…/versions/{version}` | a version with its files, digests, metadata and provenance |
+| `deprecateLibraryVersion` `PUT …/versions/{version}/deprecation` | set or clear its deprecation |
+| `releaseLibraryVersion` `POST …/versions/{version}/release` | release a staged version, `x-agent: approve` |
+| `setLibraryTag`, `deleteLibraryTag` `…/tags/{tag}` | `x-agent: approve` |
+| `moveLibrary` `PUT /orgs/{org}/packages/{format}/{name}/repo` | move the link, for owners |
+
+"Library" names these apart from images, which the API already calls `Package`. A repo's Packages page lists its images and then its npm packages. A package's page shows its versions, staged ones marked, its tags, the install command and each version's provenance.
+
+### The seam for an upstream
+
+The dependency proxy (later, another slice) serves packages that aren't here from an upstream, such as npmjs.org, and keeps what it fetched. Reads go through one function per format, `npmResolve`, which finds a package here or says there's none. With an `Options.PackageUpstream`, a name that isn't here, or isn't in the org's scope, falls through to it, and today, without one, that's a 404. It is the only place to change. Publishing never reaches an upstream: a name the org has here is always the org's own, so a proxy can't be used to take over a name (dependency confusion).
+
+```go
+type PackageUpstream interface {
+	// Metadata is the upstream's document for name, rewritten to be served from here; ErrNoUpstream when it has none.
+	Metadata(ctx context.Context, org, format, name string, abbreviated bool) ([]byte, error)
+	// File is one of its files, as the document named it.
+	File(ctx context.Context, org, format, name, filename string) (io.ReadCloser, error)
+}
+```
+
+### Export
+
+**Left.** Images are an opt-in of org exports (`include: packages`). Packages will be the same opt-in: `repos/<name>/libraries.jsonl`, one line a package with its versions, tags, metadata and provenance, and each file in `blobs/` by its sha256's hex, read from the blob store. An import puts them back linked to the imported repo, and keeps `pkg_retired`. Until then an export doesn't have them, and the export's README should say so.
+
+## 2. npm
+
+At `{host}/api/packages/{org}/npm/`, which is free in the router: `/api/` is the API's, and its own paths are all under `/api/v1/`. It's the address Gitea uses, so what's written for Gitea's works. Clients name it per scope:
+
+```
+@acme:registry=https://hagane.example/api/packages/acme/npm/
+//hagane.example/api/packages/acme/npm/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+### Names
+
+- **Scoped only**, `@{org}/{name}`, and the scope must be the org's login in lower case. An unscoped name, or another scope, can't be published (400). Read, it's a 404, or later the upstream's.
+- `{name}` follows npm's rules: at most 214 characters with the scope, lower case, URL-safe, not starting with `.` or `_`.
+- npm sends `@acme%2fwidgets` with the slash escaped, and some tools `@acme/widgets`: both are read.
+
+### Reading
+
+| Request | Answer |
+|---|---|
+| `GET /@acme%2fwidgets` | the packument: `name`, `dist-tags`, `versions`, `time`, `readme`, `description`, `repository`, and each version's document with `dist` and `deprecated` |
+| the same with `Accept: application/vnd.npm.install-v1+json` | the abbreviated document (`modified`, and per version only what installing needs) |
+| `GET /@acme/widgets/-/widgets-1.0.0.tgz` | the tarball |
+| `GET /-/package/@acme%2fwidgets/dist-tags` | the tags |
+| `GET /-/v1/search?text=…&size=…&from=…` | the org's packages that the caller may read, whose name has the text; `searchScore` is 1 |
+| `GET /-/whoami` | `{username}` |
+| `GET /-/ping` | `{}` |
+
+- `dist` is Hagane's: `tarball` on `HAGANE_BASE_URL`, `integrity` (sha512 SRI), `shasum` (sha1), `fileCount`, `unpackedSize` when the client sent them.
+- Staged versions aren't listed (§1). Tags point only at released versions.
+- The documents carry `ETag` (a hash of the package's last change) and answer `If-None-Match`.
+- The audit endpoints (`/-/npm/v1/security/…`) are a 404: npm warns that it couldn't audit, which is true.
+
+### Publishing
+
+`npm publish` is `PUT /@acme%2fwidgets` with the package document: one version under `versions`, its tags under `dist-tags`, and the tarball under `_attachments`, base64.
+
+1. The caller is found from the bearer token, as above.
+2. The document is read, at most 64 MiB of tarball (`maxNpmTarball`), and must have exactly one version and one attachment.
+3. The tarball is decoded and spooled to a temporary file, and its digests computed. `dist.integrity` must be its sha512 SRI when given, and `dist.shasum` its sha1, and `length` its size: otherwise 400.
+4. Its `package/package.json` must name the same package and version as the document. So what installs is what the page says.
+5. The version must be semver 2.0, without build metadata (npm can't tell `1.0.0+a` from `1.0.0+b`).
+6. The link is found or made (§1), and the caller checked against it.
+7. The tarball goes to the blob store, and then one transaction records the version, its file, its tags (or its staging), the audit record and the events. If it fails, the blob is deleted.
+
+The same version again is a 403, as npm's registry answers, with a message that versions can't be replaced, deleted ones included. Past the quota is a 403 too. `--tag beta` publishes with `beta` instead of `latest`.
+
+### Changing
+
+| Client command | Requests | Needs |
+|---|---|---|
+| `npm dist-tag add @acme/widgets@1.0.0 beta` | `PUT /-/package/@acme%2fwidgets/dist-tags/beta`, body `"1.0.0"` | write |
+| `npm dist-tag rm @acme/widgets beta` | `DELETE …/dist-tags/beta` | delete |
+| `npm deprecate @acme/widgets@"<2" "use 2"` | `GET /@acme%2fwidgets?write=true`, then `PUT /@acme%2fwidgets` with every version's `deprecated` | write |
+| `npm unpublish @acme/widgets@1.0.0` | `GET ?write=true`, `PUT /@acme%2fwidgets/-rev/{rev}` without the version, `DELETE` of its tarball `/-rev/{rev}` | delete |
+| `npm unpublish @acme/widgets --force` | `DELETE /@acme%2fwidgets/-rev/{rev}` | delete |
+
+- A `PUT` of the document without attachments is a change, not a publish. Hagane compares it with what it has, and does only what npm does that way: deprecations, and with `-rev`, versions left out (unpublished). A change to anything else is ignored, and a version it doesn't have is a 400.
+- `_rev` is a hash of the package's last change. A `-rev` that isn't the current one is a 409, as in CouchDB, so two unpublishes that crossed don't delete what neither saw.
+- npm finds the tarball to delete from its URL's path, joined again to the registry's, so the path is doubled (`/api/packages/acme/npm/api/packages/acme/npm/@acme/...`). Hagane takes it either way. The version was deleted by the `PUT` already, so this one only answers 200.
+
+### Signing in
+
+- **A token**: `npm config set //host/api/packages/acme/npm/:_authToken hgt_…`, with `packages:write` to publish.
+- **`npm login`** (`--auth-type=legacy`) sends a username and password to `PUT /-/user/org.couchdb.user:{name}`. The password must be a Hagane API token, which is answered as the token, so npm saves it. Nothing else is accepted: Hagane has no passwords. The web flow (`/-/v1/login`) is a 404, and npm then falls back to the legacy one.
+- **Actions**: `actions/setup-node` writes the `.npmrc` with `${NODE_AUTH_TOKEN}`. The job sets `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`, the job token, and `permissions: {packages: write}`.
+
+```yaml
+permissions: {contents: read, packages: write}
+steps:
+  - uses: actions/setup-node@v4
+    with: {registry-url: 'https://hagane.example/api/packages/acme/npm/', scope: '@acme'}
+  - run: npm publish
+    env: {NODE_AUTH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
+```
+
+### Not done
+
+- `npm star`, `owner`, `access`, `team` and `org`: 404. Who may publish is the repo's roles.
+- Provenance statements (`npm publish --provenance`): the bundle npm sends is kept by no one yet, and `npm audit signatures` finds none. Hagane's own provenance (§1) is shown instead.
+- Two-factor (`npm-otp`): ignored. A token is what's checked.
+
+## 3. PyPI and Maven on the core
+
+What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`, `hagane_pkg_locate`, `hagane_pkg_versions`, `hagane_pkg_file`, `hagane_pkg_delete`, `hagane_pkg_deprecate`, `hagane_pkg_release`, the Go side's `pkgCaller`, `pkgSpool`, `publishPackage`, `pkgAudit` and the management API and pages, whose `{format}` gains a value.
+
+**PyPI** (an index per org, `{host}/api/packages/{org}/pypi/`):
+- Names normalized by PEP 503 (`[-_.]+` to `-`, lower case) into `name`. The name as uploaded is in the version's `metadata.name`.
+- Versions are PEP 440. Their order needs a PEP 440 comparison in Go. The table only keeps the text.
+- Upload is `twine upload`'s form `POST /legacy/` (`:action=file_upload`, `content`, `sha256_digest`, the core metadata fields). Each file is its own request, with `fresh` false: an sdist and wheels join one version. The form's `sha256_digest` and `md5_digest` are checked against the spooled file.
+- `metadata` holds the core metadata fields (`requires_python`, `requires_dist`, `summary`, …). The simple index (PEP 503 HTML, and PEP 691 JSON) is built from the files, with `#sha256=` fragments, `data-requires-python`, and `data-yanked` from `deprecated`.
+- Yanking (PEP 592) is `deprecated`: `''` for a yank without a reason. Only the API yanks: PyPI's own yank isn't part of the upload protocol.
+- No tags. Basic auth with `__token__` and a Hagane token as the password works already (`headerSecret`).
+- First publish: the job's repo, or the `Project-URL` metadata named `Source` or `Repository`, or `Home-page`, that names a repo of the org here.
+
+**Maven** (a repository per org, `{host}/api/packages/{org}/maven/`):
+- `name` is `groupId:artifactId`. The path is `group/as/dirs/artifact/version/file`.
+- Deploying is a `PUT` per file. Each `PUT` of a jar, POM, sources or javadoc adds a file to its version (`fresh` false). `.sha1`, `.md5`, `.sha256` and `.sha512` `PUT`s aren't kept: they're checked against the digests the file has, and a GET of one is answered from them.
+- `maven-metadata.xml` at the artifact's path is built from the released versions (latest, release, the list), and its own checksums computed. One that a client `PUT`s is ignored.
+- Release versions are immutable, as everywhere here. **SNAPSHOTs** are the one exception the format forces: `1.0-SNAPSHOT` takes new timestamped files (`app-1.0-20261227.101010-3.jar`), each immutable, and its own `maven-metadata.xml` names the newest. They're one version row that keeps gaining files, and retention for old snapshot files is wanted soon after.
+- `metadata` holds the POM's coordinates, packaging, name, description, licences and `scm`. The first publish links to the job's repo, or to the repo the POM's `scm.url` or `scm.connection` names.
+- No tags.
+
+## 4. Slices
+
+| | What | Needs |
+|---|---|---|
+| **P1** | **Built** (00310). The core, npm, the API and pages | |
+| P2 | PyPI | P1 |
+| P3 | Maven, with snapshots | P1 |
+| P4 | The upstream proxy, through `PackageUpstream` | P1 |
+| P5 | Export and import of packages; retention of staged versions and snapshots | P1 |
+| Later | npm provenance bundles, `on: registry_package` for these, the SBOM and the graph's reference tier reading published versions | |
+
+**Checked in P1**, in the Go tests that drive the protocol as npm does: a publish, the packument and the abbreviated one, the tarball and its sha512, dist-tags, deprecation, unpublishing a version and then the package, a version published again after its deletion refused; refused with no token, with a token without `packages:`, for a member without write, for another scope, for the same version again, for an agent's `latest`; a public repo's package fetched anonymously and a private one a 404 to an outsider; a repo's rename keeping its packages; a job's first publish linked to its repo. The real npm CLI (`npm publish`, `npm install`, `npm dist-tag`, `npm deprecate`, `npm unpublish`) is run against the test server when `npm` is on the `PATH`.
