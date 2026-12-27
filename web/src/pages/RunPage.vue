@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // One workflow run: what ran it and how it went, its jobs (and what each
-// waits on), and the chosen job's log. Until it finishes it's read again
-// every few seconds. Writers can cancel it, or run it (or only its
-// failed jobs) again.
+// waits on, drawn as a graph), and the chosen job's log. Until it finishes
+// it's read again every few seconds. Writers can cancel it, or run it (or
+// only its failed jobs) again.
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { WorkflowJob, WorkflowRun } from "@/api/types";
 import JobLog from "@/components/actions/JobLog.vue";
+import PipelineGraph from "@/components/actions/PipelineGraph.vue";
 import RunArtifacts from "@/components/actions/RunArtifacts.vue";
 import RunSummaries from "@/components/actions/RunSummaries.vue";
 import Avatar from "@/components/Avatar.vue";
@@ -79,6 +80,8 @@ const job = computed(() => {
   );
 });
 const tree = computed(() => jobTree(jobs.value));
+// The graph says more than the list once there's more than one key.
+const graphed = computed(() => new Set(jobs.value.filter((j) => !j.parent_id).map((j) => j.key)).size > 1);
 const called = computed(() => jobs.value.filter((j) => j.parent_id === job.value?.id));
 const attempt = ref(0);
 watch(
@@ -246,6 +249,7 @@ async function decide(what: "approve" | "always" | "deny") {
         </div>
       </section>
 
+      <PipelineGraph v-if="graphed" :repo="repoRef" :run="run.number" :jobs="jobs" :selected="job?.id" />
       <div class="body">
         <nav class="box jobs" aria-label="Jobs">
           <h3 class="box-header hh">Jobs</h3>
