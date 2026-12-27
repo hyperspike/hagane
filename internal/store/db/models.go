@@ -399,6 +399,7 @@ type ChatMessage struct {
 	EditedAt       *time.Time
 	DeletedAt      *time.Time
 	DeletedBy      *uuid.UUID
+	Notice         bool
 }
 
 type ChatMessageEdit struct {

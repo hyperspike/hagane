@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -115,5 +116,92 @@ func TestChatTaskThreads(t *testing.T) {
 	}
 	if r, _ := tok2.ListConversationMessagesWithResponse(ctx, task.Id, nil); r.StatusCode() == 200 {
 		t.Errorf("one task's token reads another task's thread")
+	}
+}
+
+// TestChatMentionTasks: agents in chat, slice 2 (CH5, 00219). Naming an
+// agent in a thread or a channel starts a task in the post request, and
+// the message says which; a channel without a default repo gets a notice
+// instead, which nobody edits or replies to.
+func TestChatMentionTasks(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+
+	post := func(c *client.ClientWithResponses, conv uuid.UUID, body string) client.ChatMessage {
+		t.Helper()
+		r, err := c.CreateConversationMessageWithResponse(ctx, conv, nil, client.CreateChatMessage{Body: body})
+		want(t, "post "+body, r, err, 201)
+		return *r.JSON201
+	}
+	task := func(n int64) client.AgentTask {
+		t.Helper()
+		r, err := bob.GetRepoAgentTaskWithResponse(ctx, "acme", "widgets", n)
+		want(t, "task", r, err, 200)
+		return *r.JSON200
+	}
+
+	// In an issue's thread: the task is about the issue, its prompt the
+	// message.
+	ir, err := bob.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "Slow search"})
+	want(t, "issue", ir, err, 201)
+	n := ir.JSON201.Number
+	im, err := bob.CreateIssueChatMessageWithResponse(ctx, "acme", "widgets", n, nil, client.CreateChatMessage{Body: "@agent-bob can you profile it?"})
+	want(t, "mention", im, err, 201)
+	m := im.JSON201
+	if m.AgentTask == nil || m.AgentTask.Repository != "acme/widgets" {
+		t.Fatalf("the message says which task: %+v", m.AgentTask)
+	}
+	got := task(m.AgentTask.Number)
+	if got.Source != client.AgentTaskSourceMention || deref(got.Issue) != n || got.Prompt != "@agent-bob can you profile it?" ||
+		deref(got.ConversationId) != m.ConversationId || got.RequestedBy != "bob" {
+		t.Errorf("the thread's task: %+v", got)
+	}
+	thread := m.ConversationId
+	// Not another while it's open, nor for an agent's own message.
+	if again := post(alice, thread, "@agent-bob and the indexer"); again.AgentTask != nil {
+		t.Errorf("a second task while one is open: %+v", again.AgentTask)
+	}
+	if mine := post(agent, thread, "@agent-bob note to self"); mine.AgentTask != nil {
+		t.Errorf("an agent's message started a task")
+	}
+
+	// A channel without a default repo: a notice says why.
+	ops, err := bob.CreateOrgChannelWithResponse(ctx, "acme", client.CreateChannel{Name: "ops"})
+	want(t, "ops", ops, err, 201)
+	if x := post(bob, ops.JSON201.Id, "@agent-bob restart the runners"); x.AgentTask != nil {
+		t.Errorf("a task without a repo")
+	}
+	ms, err := bob.ListConversationMessagesWithResponse(ctx, ops.JSON201.Id, nil)
+	want(t, "ops messages", ms, err, 200)
+	var notice *client.ChatMessage
+	for i := range ms.JSON200.Items {
+		if deref(ms.JSON200.Items[i].Notice) {
+			notice = &ms.JSON200.Items[i]
+		}
+	}
+	if notice == nil || !strings.Contains(notice.Body, "no default repository") || notice.Author.Login != "ghost" {
+		t.Fatalf("the notice: %+v", notice)
+	}
+	if r, _ := bob.CreateConversationMessageWithResponse(ctx, ops.JSON201.Id, nil, client.CreateChatMessage{Body: "ok", ReplyTo: &notice.Id}); r.StatusCode() != 400 {
+		t.Errorf("a reply to a notice: %d", r.StatusCode())
+	}
+	if r, _ := bob.UpdateConversationMessageWithResponse(ctx, ops.JSON201.Id, notice.Id, nil, client.EditChatMessage{Body: "mine now"}); r.StatusCode() != 403 {
+		t.Errorf("bob, who manages ops, edits a notice: %d", r.StatusCode())
+	}
+
+	// With one: on its repo, the channel's messages the prompt, in a
+	// thread of its own.
+	builds, err := bob.CreateOrgChannelWithResponse(ctx, "acme", client.CreateChannel{Name: "builds", Repository: ptr("widgets")})
+	want(t, "builds", builds, err, 201)
+	post(alice, builds.JSON201.Id, "main has been red since noon")
+	bm := post(bob, builds.JSON201.Id, "@agent-bob find out why")
+	if bm.AgentTask == nil {
+		t.Fatalf("no task from the channel")
+	}
+	got = task(bm.AgentTask.Number)
+	if got.Issue != nil || !strings.Contains(got.Prompt, "alice: main has been red since noon") ||
+		!strings.Contains(got.Prompt, "bob: @agent-bob find out why") || deref(got.ConversationId) != got.Id {
+		t.Errorf("the channel's task: %+v", got)
 	}
 }

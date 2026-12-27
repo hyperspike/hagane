@@ -142,12 +142,22 @@ func chatMessagesAPI(ctx context.Context, sc scope, access string, rows []chatRo
 	if err != nil {
 		return nil, err
 	}
+	tasks, err := q(ctx).ChatMessageTasks(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
 	for _, m := range rows {
 		a := api.ChatMessage{Id: m.ID, ConversationId: m.ConversationID, Pos: m.Pos, Author: refOf(names, m.AuthorID),
 			Body: m.Body, CreatedAt: m.CreatedAt, Deleted: m.DeletedAt != nil, Edits: int(m.Edits),
 			Reactions: api.Reactions{Counts: map[string]int{}, Viewer: []api.ReactionContent{}}}
 		if m.OnBehalfOf != nil {
 			a.OnBehalfOf = refOf(names, m.OnBehalfOf)
+		}
+		a.Notice = m.Notice
+		for _, t := range tasks {
+			if t.MessageID == m.ID {
+				a.AgentTask.Number, a.AgentTask.Repository = t.Number, t.Repository
+			}
 		}
 		if steers != nil {
 			v := m.AuthorID != nil && steers[*m.AuthorID]
@@ -284,6 +294,9 @@ func (s *Server) CreateIssueChatMessage(ctx context.Context, req api.CreateIssue
 		return nil, chatRefused(err)
 	}
 	if err := s.setChatAttachments(ctx, m.ID, req.Body.Body); err != nil {
+		return nil, err
+	}
+	if err := s.mentionTask(ctx, m.ID, req.Body.Body); err != nil {
 		return nil, err
 	}
 	out, err := t.messageAPI(ctx, m.ID)
@@ -665,4 +678,18 @@ func chatSteers(ctx context.Context, rows []chatRow) (map[uuid.UUID]bool, error)
 		out[id] = true
 	}
 	return out, nil
+}
+
+// mentionTask starts the agent task a just-posted message asks for by
+// naming an agent, in the same request (CH5, 00219). The message's
+// agent_task then says which.
+func (s *Server) mentionTask(ctx context.Context, message uuid.UUID, body string) error {
+	names := mentionsOf(body)
+	if len(names) == 0 {
+		return nil
+	}
+	if _, err := q(ctx).ChatMentionTask(ctx, db.ChatMentionTaskParams{Message: message, Mentions: names, At: s.now()}); err != nil {
+		return internalError(err)
+	}
+	return nil
 }

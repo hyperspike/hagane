@@ -13932,6 +13932,21 @@ export interface components {
              */
             pos: number;
             /**
+             * @description Written by Hagane, not by anyone: why an agent wasn't asked, say.
+             *     A notice has no author, is never edited and is never replied to.
+             */
+            notice?: boolean;
+            /**
+             * @description The agent task this message started by naming an agent, when you
+             *     read the repository's tasks.
+             */
+            agent_task?: {
+                /** Format: int64 */
+                number: number;
+                /** @description owner/name */
+                repository: string;
+            };
+            /**
              * @description Only for an agent task's token: whether its author could have
              *     started the task (the task's requester, or a person with
              *     repo.agenttasks.write). The agent takes instructions only from

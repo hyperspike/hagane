@@ -352,6 +352,9 @@ func (s *Server) CreateConversationMessage(ctx context.Context, req api.CreateCo
 	if err := s.setConversationAttachments(ctx, c, m.ID, req.Body.Body); err != nil {
 		return nil, err
 	}
+	if err := s.mentionTask(ctx, m.ID, req.Body.Body); err != nil {
+		return nil, err
+	}
 	out, err := c.messageAPI(ctx, m.ID)
 	if err != nil {
 		return nil, err

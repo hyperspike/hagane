@@ -23,6 +23,20 @@ ChatMessage:
     id: {type: string, format: uuid}
     conversation_id: {type: string, format: uuid}
     pos: {type: integer, format: int64, description: 'Its place in the conversation, from 1.'}
+    notice:
+      type: boolean
+      description: |
+        Written by Hagane, not by anyone: why an agent wasn't asked, say.
+        A notice has no author, is never edited and is never replied to.
+    agent_task:
+      type: object
+      description: |
+        The agent task this message started by naming an agent, when you
+        read the repository's tasks.
+      required: [number, repository]
+      properties:
+        number: {type: integer, format: int64}
+        repository: {type: string, description: owner/name}
     steers:
       type: boolean
       x-go-type-skip-optional-pointer: false

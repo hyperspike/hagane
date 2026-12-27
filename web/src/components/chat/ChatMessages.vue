@@ -12,6 +12,7 @@ import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
 import Reactions from "@/components/issues/Reactions.vue";
 import { nameOf } from "@/lib/byline";
+import { agentTaskLink } from "@/lib/links";
 import { chatSettings, follow, mergeMessage, sendsOn, type ChatMessage, type Follow } from "@/lib/chat";
 import type { ChatOps } from "@/lib/chatops";
 import { failure } from "@/lib/mutate";
@@ -23,6 +24,11 @@ const messages = ref<ChatMessage[]>([]);
 const more = ref(false);
 const draft = ref("");
 const replyTo = ref<ChatMessage>();
+/** owner/name as a route's repo. */
+const repoOf = (full: string) => {
+  const [owner = "", repo = ""] = full.split("/");
+  return { owner, repo };
+};
 const editing = ref<{ id: string; body: string }>();
 const error = ref("");
 const busy = ref(false);
@@ -221,7 +227,12 @@ watch(() => props.conversationId, load, { immediate: true });
     <div ref="list" class="messages" :class="{ tall }" role="log" aria-live="polite" :aria-label="label">
       <button v-if="more" type="button" class="link-button small" @click="earlier">Earlier messages</button>
       <p v-if="!messages.length" class="small secondary"><slot name="empty">Nothing yet.</slot></p>
-      <article v-for="m in messages" :id="`chat-${m.pos}`" :key="m.id" class="message">
+      <article v-for="m in messages" :id="`chat-${m.pos}`" :key="m.id" class="message" :class="{ notice: m.notice }">
+        <p v-if="m.notice && !m.deleted" class="small secondary">
+          <Icon name="info" /> <strong>Hagane</strong> <RelTime :at="m.created_at" />: {{ m.body }}
+          <button v-if="m.viewer_can.delete" type="button" class="link-button" @click="remove(m)">Delete</button>
+        </p>
+        <template v-else>
         <header class="small">
           <Avatar :name="m.author?.login ?? 'ghost'" :src="m.author?.avatar_url" :size="16" />
           <strong>{{ nameOf(m.author) }}</strong>
@@ -245,11 +256,16 @@ watch(() => props.conversationId, load, { immediate: true });
           <p v-else class="body plain">{{ m.body }}</p>
           <Reactions :counts="m.reactions.counts" :viewer="m.reactions.viewer" :can-react="canWrite" @toggle="(c, on) => react(m, c, on)" />
           <div class="row-actions small">
-            <button v-if="canWrite" type="button" class="link-button" @click="replyTo = m">Reply</button>
+            <button v-if="canWrite && !m.notice" type="button" class="link-button" @click="replyTo = m">Reply</button>
             <button v-if="m.viewer_can.edit" type="button" class="link-button" @click="editing = { id: m.id, body: m.body }">Edit</button>
             <button v-if="m.viewer_can.delete" type="button" class="link-button" @click="remove(m)">Delete</button>
             <slot name="actions" :message="m" />
           </div>
+          <p v-if="m.agent_task" class="small secondary">
+            Started
+            <RouterLink :to="agentTaskLink(repoOf(m.agent_task.repository), m.agent_task.number)">{{ m.agent_task.repository }} task {{ m.agent_task.number }}</RouterLink>
+          </p>
+        </template>
         </template>
       </article>
     </div>

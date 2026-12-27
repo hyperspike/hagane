@@ -21,7 +21,7 @@ SELECT coalesce((SELECT v.last_pos FROM conversations v WHERE v.id = sqlc.arg(co
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 WHERE m.conversation_id = sqlc.arg(conversation)::uuid AND (sqlc.arg(before)::bigint = 0 OR m.pos < sqlc.arg(before)::bigint)
 ORDER BY m.pos DESC LIMIT sqlc.arg(lim)::int;
@@ -31,7 +31,7 @@ ORDER BY m.pos DESC LIMIT sqlc.arg(lim)::int;
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 WHERE m.conversation_id = sqlc.arg(conversation)::uuid AND m.pos > sqlc.arg(after)::bigint
 ORDER BY m.pos LIMIT sqlc.arg(lim)::int;
@@ -40,7 +40,7 @@ ORDER BY m.pos LIMIT sqlc.arg(lim)::int;
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 WHERE m.id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY m.pos;
@@ -51,7 +51,7 @@ ORDER BY m.pos;
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 JOIN unnest(sqlc.arg(conversations)::uuid[]) WITH ORDINALITY AS c(id, n)
   ON m.conversation_id = c.id AND m.seq > (sqlc.arg(afters)::bigint[])[c.n]
@@ -149,3 +149,13 @@ SELECT x::uuid AS id FROM hagane_chat_steerers(sqlc.arg(authors)::uuid[]) AS x;
 -- name: ChatTaskNumber :one
 -- A task thread's task's number in its repo.
 SELECT coalesce((SELECT x.number FROM hagane_chat_task_of(sqlc.arg(task)::uuid) x), 0)::bigint AS number;
+
+-- name: ChatMentionTask :one
+-- Starts the task a just-posted message asks for, if any (00219).
+SELECT coalesce(x.task_id, '00000000-0000-0000-0000-000000000000')::uuid AS task_id,
+  coalesce(x.notice_id, '00000000-0000-0000-0000-000000000000')::uuid AS notice_id
+FROM hagane_chat_mention_task(sqlc.arg(message)::uuid, sqlc.arg(mentions)::text[], sqlc.arg(at)::timestamptz) x;
+
+-- name: ChatMessageTasks :many
+SELECT x.message_id::uuid AS message_id, x.number::bigint AS number, x.repository::text AS repository
+FROM hagane_chat_message_tasks(sqlc.arg(ids)::uuid[]) x;

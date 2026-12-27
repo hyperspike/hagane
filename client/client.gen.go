@@ -6756,6 +6756,15 @@ type ChatInvitationList struct {
 
 // ChatMessage defines model for ChatMessage.
 type ChatMessage struct {
+	// AgentTask The agent task this message started by naming an agent, when you
+	// read the repository's tasks.
+	AgentTask *struct {
+		Number int64 `json:"number"`
+
+		// Repository owner/name
+		Repository string `json:"repository"`
+	} `json:"agent_task,omitempty"`
+
 	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Author *PrincipalRef `json:"author,omitempty"`
 
@@ -6772,6 +6781,10 @@ type ChatMessage struct {
 	// Edits How many times it was edited: listIssueChatMessageEdits says what it said.
 	Edits int                `json:"edits"`
 	Id    openapi_types.UUID `json:"id"`
+
+	// Notice Written by Hagane, not by anyone: why an agent wasn't asked, say.
+	// A notice has no author, is never edited and is never replied to.
+	Notice *bool `json:"notice,omitempty"`
 
 	// OnBehalfOf Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	OnBehalfOf *PrincipalRef `json:"on_behalf_of,omitempty"`

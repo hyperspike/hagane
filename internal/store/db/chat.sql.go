@@ -16,7 +16,7 @@ const chatChanges = `-- name: ChatChanges :many
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 JOIN unnest($1::uuid[]) WITH ORDINALITY AS c(id, n)
   ON m.conversation_id = c.id AND m.seq > ($2::bigint[])[c.n]
@@ -42,6 +42,7 @@ type ChatChangesRow struct {
 	EditedAt       *time.Time
 	DeletedAt      *time.Time
 	Edits          int32
+	Notice         bool
 }
 
 // What changed in each conversation after its cursor: messages new,
@@ -68,6 +69,7 @@ func (q *Queries) ChatChanges(ctx context.Context, arg ChatChangesParams) ([]Cha
 			&i.EditedAt,
 			&i.DeletedAt,
 			&i.Edits,
+			&i.Notice,
 		); err != nil {
 			return nil, err
 		}
@@ -223,6 +225,31 @@ func (q *Queries) ChatMarkers(ctx context.Context, conversations []uuid.UUID) ([
 	return items, nil
 }
 
+const chatMentionTask = `-- name: ChatMentionTask :one
+SELECT coalesce(x.task_id, '00000000-0000-0000-0000-000000000000')::uuid AS task_id,
+  coalesce(x.notice_id, '00000000-0000-0000-0000-000000000000')::uuid AS notice_id
+FROM hagane_chat_mention_task($1::uuid, $2::text[], $3::timestamptz) x
+`
+
+type ChatMentionTaskParams struct {
+	Message  uuid.UUID
+	Mentions []string
+	At       time.Time
+}
+
+type ChatMentionTaskRow struct {
+	TaskID   uuid.UUID
+	NoticeID uuid.UUID
+}
+
+// Starts the task a just-posted message asks for, if any (00219).
+func (q *Queries) ChatMentionTask(ctx context.Context, arg ChatMentionTaskParams) (ChatMentionTaskRow, error) {
+	row := q.db.QueryRow(ctx, chatMentionTask, arg.Message, arg.Mentions, arg.At)
+	var i ChatMentionTaskRow
+	err := row.Scan(&i.TaskID, &i.NoticeID)
+	return i, err
+}
+
 const chatMessageEdits = `-- name: ChatMessageEdits :many
 SELECT e.body, e.replaced_at FROM chat_message_edits e
 WHERE e.message_id = $1::uuid ORDER BY e.replaced_at
@@ -254,11 +281,42 @@ func (q *Queries) ChatMessageEdits(ctx context.Context, message uuid.UUID) ([]Ch
 	return items, nil
 }
 
+const chatMessageTasks = `-- name: ChatMessageTasks :many
+SELECT x.message_id::uuid AS message_id, x.number::bigint AS number, x.repository::text AS repository
+FROM hagane_chat_message_tasks($1::uuid[]) x
+`
+
+type ChatMessageTasksRow struct {
+	MessageID  uuid.UUID
+	Number     int64
+	Repository string
+}
+
+func (q *Queries) ChatMessageTasks(ctx context.Context, ids []uuid.UUID) ([]ChatMessageTasksRow, error) {
+	rows, err := q.db.Query(ctx, chatMessageTasks, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMessageTasksRow{}
+	for rows.Next() {
+		var i ChatMessageTasksRow
+		if err := rows.Scan(&i.MessageID, &i.Number, &i.Repository); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chatMessagesAfter = `-- name: ChatMessagesAfter :many
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 WHERE m.conversation_id = $1::uuid AND m.pos > $2::bigint
 ORDER BY m.pos LIMIT $3::int
@@ -283,6 +341,7 @@ type ChatMessagesAfterRow struct {
 	EditedAt       *time.Time
 	DeletedAt      *time.Time
 	Edits          int32
+	Notice         bool
 }
 
 // The messages after pos, oldest first.
@@ -308,6 +367,7 @@ func (q *Queries) ChatMessagesAfter(ctx context.Context, arg ChatMessagesAfterPa
 			&i.EditedAt,
 			&i.DeletedAt,
 			&i.Edits,
+			&i.Notice,
 		); err != nil {
 			return nil, err
 		}
@@ -323,7 +383,7 @@ const chatMessagesBefore = `-- name: ChatMessagesBefore :many
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 WHERE m.conversation_id = $1::uuid AND ($2::bigint = 0 OR m.pos < $2::bigint)
 ORDER BY m.pos DESC LIMIT $3::int
@@ -348,6 +408,7 @@ type ChatMessagesBeforeRow struct {
 	EditedAt       *time.Time
 	DeletedAt      *time.Time
 	Edits          int32
+	Notice         bool
 }
 
 // The newest messages before pos (0: the newest of all), newest first.
@@ -373,6 +434,7 @@ func (q *Queries) ChatMessagesBefore(ctx context.Context, arg ChatMessagesBefore
 			&i.EditedAt,
 			&i.DeletedAt,
 			&i.Edits,
+			&i.Notice,
 		); err != nil {
 			return nil, err
 		}
@@ -388,7 +450,7 @@ const chatMessagesByID = `-- name: ChatMessagesByID :many
 SELECT m.id, m.conversation_id, m.author_id, m.on_behalf_of,
   CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END::text AS body,
   m.reply_to, m.pos, m.seq, m.created_at, m.edited_at, m.deleted_at,
-  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits
+  (SELECT count(*) FROM chat_message_edits e WHERE e.message_id = m.id)::int AS edits, m.notice
 FROM chat_messages m
 WHERE m.id = ANY($1::uuid[])
 ORDER BY m.pos
@@ -407,6 +469,7 @@ type ChatMessagesByIDRow struct {
 	EditedAt       *time.Time
 	DeletedAt      *time.Time
 	Edits          int32
+	Notice         bool
 }
 
 func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]ChatMessagesByIDRow, error) {
@@ -431,6 +494,7 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 			&i.EditedAt,
 			&i.DeletedAt,
 			&i.Edits,
+			&i.Notice,
 		); err != nil {
 			return nil, err
 		}
