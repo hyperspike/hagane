@@ -33,7 +33,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 11 | Consistent backup and restore across Hagane, gitdb and S3 | A buyer's first question, and DORA evidence | M | Design agreed 2026-12-26 ([backup and restore](design/backup-restore.md)). Built (00200, 00210, 00211; gitdb 0045): hourly cuts across the four databases, checked against each database's base backups (WAL-G, pgBackRest or the archive's history files), `hagane backup status`, the RPO metric and alerts, deleted blobs and images kept for the 14-day window, `hagane restore save-tail` and `reconcile`, which signs everyone out, retires every key, replays security decisions and moves numbers past the lost ones, and `make restore-drill` (RPO 77 s, RTO 14 s on the demo) ([guide](guides/backup-restore.md)). Done |
 | 12 | Full export of an org | The way out, which DORA customers must have | M | Missing (the audit log and code graph export) |
 | 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144). Security signals built on it: sightings and refusals (00151), findings and freezes with built-in rules (00159), your own security page, org and enterprise security pages with works-council mode (00174), refusals, sign-ins and findings in the audit streams (00181), custom detection rules with Sigma (00182), agents' trust boundary and fan-out limit (00183), and city geo with impossible travel. Step-up at the IdP, OpenID SSF and DBSC left ([signals](design/security-signals.md)) |
-| 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration; licences and vulnerabilities (VEX) next |
+| 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration. VEX (`getGraphVEX`, CycloneDX or OpenVEX, only reachable is exploitable) and declared licences (codeboard 00072) done too; licence policy not built |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | Done (00178, 00179): encrypted assertions, signed requests, IdP-initiated sign-in (opt-in), single logout; enterprise-trusted SSH CAs, through gitdb's AddSSHCA ([design](design/saml-and-ssh-certificates.md)) |
 | 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Open |
 | 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | C1–C8 done ([caching](design/caching.md)): the replica fixes, a shared cache keyed by commit and blob ids, compare views and highlighting, trees, blame and languages, settings seen at once (00163), graph reads, Markdown and verifications, pollers woken by `NOTIFY` (00180), and credentials and repo metadata kept in each process and dropped by `NOTIFY` (C8, 00190) |
@@ -99,7 +99,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| Registry R3 and R4: retention, collecting while running | M | Later |
+| Registry R3 and R4: retention, collecting while running | M | Done (00228, 00229): retention off until set, org defaults, the collection window, and Hagane deleting unnamed blobs under leases; S3 unchecked |
 | Signed attestations | M | After R2, which is on main (00126) |
 | A dependency proxy | M | Later |
 | npm, PyPI, Maven and the rest | L | When a customer asks (decided 2026-12-23) |
@@ -108,7 +108,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
-| SBOM export | S | Done; licences and VEX next (#14) |
+| SBOM export | S | Done, with VEX and declared licences (#14) |
 | Private vulnerability reports, repo advisories | M | Later; confidential issues cover part of it |
 | Licence compliance | M | Later |
 | A security overview across an org | M | Later. The org and enterprise security pages (00174) cover behaviour findings and freezes, not vulnerabilities |
