@@ -191,7 +191,7 @@ Where M1 differs from the decisions above:
 - **Backup cuts pause while read-only.** Decision 6 kept them. They need writes, and a window with no writes loses nothing to the next cut.
 - **Search nodes' heartbeats fail while read-only,** so after their TTL, searches are answered by Postgres.
 - **The process heartbeat is the one write a read-only process makes** (a `READ WRITE` transaction), so the pre-flight check sees the fleet during a window.
-- **Sign-in is refused until M2,** and signing out clears only the browser's cookie, saying so. M2 brings both through Valkey (decision 11).
+- **Sign-in is refused until M2,** and signing out clears only the browser's cookie, saying so. M2 brings both through Valkey (decision 11), and keeps this as the fallback when there's no Valkey.
 - **Sessions' idle clocks aren't moved while read-only,** so a long window can end idle sessions sooner.
 - **A JWT-SVID not seen before can't be registered while read-only;** it gets the 503.
 
@@ -201,3 +201,25 @@ Where M1 differs from the decisions above:
 - the audit log's workers and backup cuts.
 
 A stricter source (the operator's row, `HAGANE_READ_ONLY`, the database) wins over a licence and makes the database read-only too. `/meta` gives the source as `licence`, with its own reason and no `until`.
+
+**M2** (00245). `internal/window` holds the window in Valkey under `hagane:win:`, rather than the `hagane:sess:` and `hagane:deny:` named in decision 11:
+- sign-ins begun (`login:`, 10 minutes, taken once) and SAML assertions seen (`once:`);
+- sessions (`sess:`, until they expire), plus a copy of each as it was made (`sessions`), so an expired one is still written: its audit records name it;
+- the deny list (`deny`), the audit records (`audit`, in order), and `pending`.
+
+While the database can't be written (read-only and not kept, so not while draining), sign-in goes through the window:
+- `hagane_login_lookup` reads who the identity is and the provider's lifetimes, and provisions nobody;
+- the session gets its credential id at once, and the flush writes it under that id (`hagane_window_session`, a worker's function);
+- logout and the six operations marked `x-maintenance: window` put credentials on the deny list. They read in a read-only transaction and queue their audit record. `window` implies `licence`.
+
+A window session has no `credentials` row until the flush. The request says its provider in `hagane.session_provider`. Then `hagane_window_credential(c)` lets the four permission functions that refuse an unknown credential (repo, project, projects and enterprise perms) take it as a session, and `hagane_sso_satisfied` checks the provider in place of the row's.
+
+`lookup` asks Valkey only while the window is open: while the database can't be written, or while anything waits for the flush. A deny list Valkey can't answer refuses the credential. `RunWindow` flushes on the leader (`maintenance.flush`, the `maintenance_flush` worker), sessions first, then revocations, then records, each removed once written.
+
+The SPA watches `Hagane-Maintenance` on every answer and reads `/meta` when it changes (`lib/readonly.ts`). It shows a banner on every page, makes `MarkdownInput` read-only and disables `CommitForm`'s button. Other write buttons get the 503 and show its message.
+
+Where M2 differs:
+- **Sign-in during the window is for linked identities only;** the kept email isn't updated.
+- **Settings › Sessions doesn't list window sessions until the flush.**
+- **IdP-initiated SAML single logout waits for writes.**
+- **Sign-in while draining writes to Postgres as ever:** the database can still be written then.

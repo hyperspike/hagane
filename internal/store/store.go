@@ -249,6 +249,10 @@ type Caller struct {
 	// ClientIP is the request's address, for IP allowlists (00117); empty
 	// for work that isn't a request.
 	ClientIP string
+	// SessionProvider is the identity provider a session made during a
+	// maintenance window signed in through (internal/window): such a
+	// session has no credentials row yet for the SSO rule to read (00245).
+	SessionProvider string
 }
 
 // Tx begins the request transaction and sets the caller for RLS. Read-only
@@ -263,7 +267,8 @@ func (s *Store) Tx(ctx context.Context, c Caller, readOnly bool) (pgx.Tx, *db.Qu
 		return nil, nil, err
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('hagane.principal_id', $1, true), set_config('hagane.credential_id', $2, true),
-		set_config('hagane.client_ip', $3, true)`, c.PrincipalID, c.CredentialID, c.ClientIP); err != nil {
+		set_config('hagane.client_ip', $3, true), set_config('hagane.session_provider', $4, true)`,
+		c.PrincipalID, c.CredentialID, c.ClientIP, c.SessionProvider); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, nil, err
 	}

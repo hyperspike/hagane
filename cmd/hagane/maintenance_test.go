@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -69,5 +70,18 @@ func TestMaintenanceWatcherEnv(t *testing.T) {
 	t.Setenv("HAGANE_READ_ONLY", "yes")
 	if _, err := maintenanceWatcher(); err == nil {
 		t.Error("yes: no error")
+	}
+}
+
+func TestAOFWarning(t *testing.T) {
+	t.Parallel()
+	if w := aofWarning(map[string]string{"appendonly": "yes"}, nil); w != "" {
+		t.Errorf("AOF on: %q", w)
+	}
+	if w := aofWarning(map[string]string{"appendonly": "no"}, nil); !strings.Contains(w, "appendonly is off") {
+		t.Errorf("AOF off: %q", w)
+	}
+	if w := aofWarning(nil, errors.New("unknown command")); !strings.Contains(w, "couldn't read") {
+		t.Errorf("CONFIG refused: %q", w)
 	}
 }

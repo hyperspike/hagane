@@ -14,16 +14,19 @@ var drainingWorkers = map[string]bool{
 	"backup":               true,
 	"notifications":        true,
 	"actions_housekeeping": true,
+	"maintenance_flush":    true,
 }
 
 // licenceWorkers keep running while only an expired licence keeps the cell
-// read-only: the audit log's, and backup cuts. (Clone auditing isn't paused
+// read-only: the audit log's, backup cuts, and the maintenance window's
+// flush (both these lists have it: the database can be written). (Clone auditing isn't paused
 // here at all, and an org export runs in its own request's goroutine.)
 var licenceWorkers = map[string]bool{
-	"audit_anchor":  true,
-	"audit_deliver": true,
-	"audit_prune":   true,
-	"backup":        true,
+	"audit_anchor":      true,
+	"audit_deliver":     true,
+	"audit_prune":       true,
+	"backup":            true,
+	"maintenance_flush": true,
 }
 
 // WorkerMay says whether the worker name (as metrics.Run knows it) may run

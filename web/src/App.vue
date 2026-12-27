@@ -2,12 +2,14 @@
 import AppFooter from "@/components/AppFooter.vue";
 import AppHeader from "@/components/AppHeader.vue";
 import LicenceBanner from "@/components/licence/LicenceBanner.vue";
+import MaintenanceBanner from "@/components/MaintenanceBanner.vue";
 </script>
 
 <template>
   <a class="sr-only skip" href="#main">Skip to content</a>
   <AppHeader />
   <LicenceBanner />
+  <MaintenanceBanner />
   <main id="main" class="main">
     <RouterView />
   </main>

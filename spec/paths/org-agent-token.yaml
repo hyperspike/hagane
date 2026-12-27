@@ -7,7 +7,7 @@ delete:
   summary: Revoke an agent's token
   tags: [workloads]
   x-permission: org.agents.create
-  x-maintenance: licence
+  x-maintenance: window
   x-surface: both
   x-agent: deny
   x-audit: {event: agent.token.revoked}

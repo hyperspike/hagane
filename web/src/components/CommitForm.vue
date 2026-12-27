@@ -2,6 +2,8 @@
 // The end of every file change made here: a message, and whether it goes on
 // the branch or on a new one with a pull request. Where a ruleset wants a
 // pull request, only the second is offered.
+import { refusesWrites } from "@/lib/maintenance";
+import { maintenance } from "@/lib/readonly";
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -113,7 +115,7 @@ async function submit() {
       </div>
     </fieldset>
     <div class="form-actions">
-      <button type="submit" class="btn btn-primary" :disabled="busy || !!blocked">
+      <button type="submit" class="btn btn-primary" :disabled="busy || !!blocked || refusesWrites(maintenance)">
         <Icon :name="form.where === 'new' ? 'git-pull-request' : 'git-commit'" />{{ busy ? "Committing…" : "Commit" }}
       </button>
       <slot name="cancel" />

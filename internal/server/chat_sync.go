@@ -86,7 +86,8 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), mountKey, "/api/ui"), syncFor)
 	defer cancel()
 	context.AfterFunc(ctx, func() { conn.Close(websocket.StatusGoingAway, "reconnect") })
-	caller := store.Caller{PrincipalID: p.ID, CredentialID: cr.ID, ClientIP: clientIP(r)}
+	caller := store.Caller{PrincipalID: p.ID, ClientIP: clientIP(r)}
+	caller.CredentialID, caller.SessionProvider = cr.dbIDs()
 
 	// The session ends: the socket goes.
 	go func() {

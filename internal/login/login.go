@@ -43,6 +43,7 @@ import (
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
+	"github.com/hyperspike/hagane/internal/window"
 )
 
 // Options configure sign-in.
@@ -59,8 +60,11 @@ type Options struct {
 	Secrets secrets.Sealer
 	// Refusing, when set, says whether sign-in is refused just now
 	// (maintenance mode), and why: a session is a write. Signing out then
-	// clears the browser's cookie only, and says so.
+	// clears the browser's cookie only, and says so, unless Window is set.
 	Refusing func() (string, bool)
+	// Window, when set, keeps sign-ins and sign-outs while Refusing
+	// refuses (window.go): only single logout is refused then.
+	Window *window.Window
 }
 
 // Handler serves the sign-in routes.
@@ -95,12 +99,12 @@ const (
 
 // Register adds the routes to mux.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /login/{idp}", h.refusing(h.begin))
-	mux.HandleFunc("GET /login/{idp}/callback", h.refusing(h.callback))
+	mux.HandleFunc("GET /login/{idp}", h.refusingUnlessWindow(h.begin))
+	mux.HandleFunc("GET /login/{idp}/callback", h.refusingUnlessWindow(h.callback))
 	// SAML's answer is a cross-site form post by design: no
 	// cross-origin protection here; the state cookie and the signed,
 	// once-only assertion are what make it safe.
-	mux.HandleFunc("POST /login/{idp}/saml/acs", h.refusing(h.samlACS))
+	mux.HandleFunc("POST /login/{idp}/saml/acs", h.refusingUnlessWindow(h.samlACS))
 	mux.HandleFunc("GET /login/{idp}/saml/metadata", h.samlMetadata)
 	// Single logout is cross-site too, a redirect or a form post: the IdP's
 	// requests are signed and once-only, and its answers must answer this
@@ -114,14 +118,23 @@ func (h *Handler) Register(mux *http.ServeMux) {
 // refusing answers 503 with the reason while sign-in is refused.
 func (h *Handler) refusing(f http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.opt.Refusing != nil {
-			if why, refused := h.opt.Refusing(); refused {
-				w.Header().Set("Retry-After", "60")
-				http.Error(w, why+" Signing in waits until then.", http.StatusServiceUnavailable)
-				return
-			}
+		if why, refused := h.refused(); refused {
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, why+" Signing in waits until then.", http.StatusServiceUnavailable)
+			return
 		}
 		f(w, r)
+	}
+}
+
+// refusingUnlessWindow is refusing, but for a sign-in the window keeps.
+func (h *Handler) refusingUnlessWindow(f http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.opt.Window != nil {
+			f(w, r)
+			return
+		}
+		h.refusing(f)(w, r)
 	}
 }
 
@@ -184,7 +197,7 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, nonce, verifier := random(), random(), oauth2.GenerateVerifier()
-	if err := h.q.LoginBegin(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
+	if err := h.beginState(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
 		Nonce: nonce, Verifier: verifier, ReturnTo: returnTo(r.URL.Query().Get("return_to")),
 		ExpiresAt: h.now().Add(stateTTL)}); err != nil {
 		fail(w, err)
@@ -238,7 +251,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		ev.failed(w, "state_mismatch", "", "This sign-in was not started in this browser. Start again.")
 		return
 	}
-	st, err := h.q.LoginTake(r.Context(), db.LoginTakeParams{StateHash: hash(ck.Value), At: h.now()})
+	st, err := h.takeState(r.Context(), hash(ck.Value))
 	if store.NotFound(err) || (err == nil && st.ProviderID != idp.ID) {
 		ev.failed(w, "state_expired", "", "This sign-in expired. Start again.")
 		return
@@ -327,6 +340,10 @@ type profile struct {
 // the email to mail them at, the audit record and the cookie, then back to
 // returnTo.
 func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp db.IdentityProviderRow, returnTo string, p profile, redirect int) {
+	if h.inWindow() {
+		h.finishWindow(w, r, ev, idp, returnTo, p, redirect)
+		return
+	}
 	secret := random()
 	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: p.subject,
 		Login: p.login, DisplayName: p.name, SecretHash: hash(secret), Amr: nonNil(p.amr), Acr: p.acr, At: h.now()})
@@ -397,17 +414,19 @@ func subjectOf(idt *oidc.IDToken, all map[string]any, claim string) (string, boo
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	if h.opt.Refusing != nil {
-		if why, refused := h.opt.Refusing(); refused {
-			w.Header().Set("Retry-After", "60")
-			http.Error(w, why+" This browser no longer has the session, but the session stays valid until it's ended: "+
-				"end it under Settings › Sessions once Hagane writes again.", http.StatusServiceUnavailable)
-			return
-		}
+	if why, refused := h.refused(); refused && h.opt.Window == nil {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, why+" This browser no longer has the session, but the session stays valid until it's ended: "+
+			"end it under Settings › Sessions once Hagane writes again.", http.StatusServiceUnavailable)
+		return
 	}
 	ck, err := r.Cookie(sessionCookie)
 	if err != nil {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if h.inWindow() {
+		h.logoutWindow(w, r, ck.Value)
 		return
 	}
 	who, err := h.q.Authenticate(r.Context(), db.AuthenticateParams{SecretHash: hash(ck.Value), At: h.now()})
@@ -488,6 +507,9 @@ func (e *event) record(name string, detail map[string]any) error {
 	}
 	if e.credential != uuid.Nil {
 		arg.CredentialID = &e.credential
+	}
+	if e.h.inWindow() {
+		return e.h.opt.Window.Audit(e.r.Context(), window.AuditAuth, arg)
 	}
 	return e.h.q.AuditAuth(e.r.Context(), arg)
 }

@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -49,6 +51,23 @@ type Credential struct {
 	// DormantDays is how long it had gone unused, when that was 30 days or
 	// more before this use.
 	DormantDays int
+	// Window is the identity provider of a session made during a
+	// maintenance window, kept in Valkey until the flush writes it
+	// (internal/window); empty for every other credential.
+	Window string
+}
+
+// dbIDs are the credential's id and window provider as the request's
+// transaction knows them (store.Caller): a window session has no
+// credentials row until the flush, and its provider stands in for the row
+// in the permission functions (00245).
+func (c *Credential) dbIDs() (id, provider string) { return c.ID, c.Window }
+
+// callerOf is the transaction's caller for p with c, from r.
+func callerOf(p *Principal, c *Credential, r *http.Request) store.Caller {
+	caller := store.Caller{PrincipalID: p.ID, ClientIP: clientIP(r)}
+	caller.CredentialID, caller.SessionProvider = c.dbIDs()
+	return caller
 }
 
 type ctxKey int
@@ -65,6 +84,7 @@ const (
 	viewerKey // the caller's effective permissions on the request's repo or org
 	mountKey  // the API's path prefix: /api/v1 or /api/ui
 	authKey   // the secret RateLimit looked up (authResult)
+	windowKey // the request writes through the maintenance window (window.go)
 	rateKey   // the request's take from its rate limit (rateInfo)
 	orgIDKey  // an org operation's org id (uuid.UUID)
 )
@@ -344,6 +364,9 @@ func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string)
 	if cred != nil {
 		arg.CredentialID = uuidPtr(cred.ID)
 	}
+	if inWindow(ctx) {
+		return s.queueAudit(ctx, arg)
+	}
 	return q(ctx).InsertAudit(ctx, arg)
 }
 
@@ -403,9 +426,20 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID
 		}
 		if err := s.record(ctx, rec, approvedBy); err != nil {
+			var p *Problem
+			if errors.As(err, &p) {
+				return nil, p
+			}
 			return nil, internalError(err)
 		}
 		s.auditSignals(ctx, r, meta.AuditEvent, st)
+		if inWindow(ctx) {
+			// Revoking through the window has no events to send.
+			if len(st.events) > 0 {
+				slog.Error("maintenance window: events dropped", "operation", meta.ID, "count", len(st.events))
+			}
+			return resp, nil
+		}
 		// After the audit record: the audit lock, then the outbox's.
 		if err := s.writeEvents(ctx, st.events); err != nil {
 			return nil, internalError(err)

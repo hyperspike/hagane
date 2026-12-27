@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/metrics"
 )
@@ -41,12 +42,14 @@ func startMaintenance(ctx context.Context, w *maintenance.Watcher, pool *pgxpool
 	go w.Run(ctx)
 }
 
-// refusingUnlessKept is refusing, except while the database is kept
-// writable (an expired licence): for signing in and out.
-func refusingUnlessKept(w *maintenance.Watcher) func() (string, bool) {
+// signInRefused is sign-in's question: can the database not be written
+// just now? Then signing in and out goes through the maintenance window
+// (or, without Valkey, is refused). Draining, or with the database kept
+// writable (an expired licence), sign-in writes as ever.
+func signInRefused(w *maintenance.Watcher) func() (string, bool) {
 	return func() (string, bool) {
 		st := w.State()
-		return st.Message(), !st.Writable() && !st.KeepDatabase
+		return st.Message(), st.Mode == maintenance.ReadOnly && !st.KeepDatabase
 	}
 }
 
@@ -124,6 +127,9 @@ func runMaintenance(ctx context.Context, pool *pgxpool.Pool, args []string, out 
 		return err
 	}
 	printMaintenance(out, st, now())
+	if w := windowWarning(ctx); w != "" {
+		fmt.Fprintln(out, "warning:", w)
+	}
 	if !*wait || st.Effective(now()) == maintenance.ReadOnly {
 		return nil
 	}
@@ -195,4 +201,33 @@ func operatorName() string {
 		return u.Username
 	}
 	return "operator"
+}
+
+// windowWarning is what to tell the operator about signing in during the
+// window (decision 11), or "": without Valkey nobody new signs in, and
+// without AOF a Valkey restart forgets who signed out.
+func windowWarning(ctx context.Context) string {
+	cfg := cache.ConfigFromEnv()
+	if cfg.URL == "" {
+		return "HAGANE_VALKEY_URL is unset: nobody can sign in while the cell is read-only."
+	}
+	c, err := cache.Open(ctx, cfg)
+	if err != nil {
+		return "Valkey is unreachable (" + err.Error() + "): nobody can sign in while the cell is read-only."
+	}
+	defer c.Close()
+	return aofWarning(c.Client.Do(ctx, c.Client.B().ConfigGet().Parameter("appendonly").Build()).AsStrMap())
+}
+
+// aofWarning reads CONFIG GET appendonly's answer.
+func aofWarning(cfg map[string]string, err error) string {
+	switch {
+	case err != nil:
+		return "couldn't read Valkey's appendonly setting (" + err.Error() + "): make sure Valkey persists with AOF, " +
+			"or a restart during maintenance makes sign-outs made then undone."
+	case cfg["appendonly"] != "yes":
+		return "Valkey's appendonly is off: a restart during maintenance makes sign-outs made then undone. " +
+			"Turn it on (CONFIG SET appendonly yes) for the window."
+	}
+	return ""
 }

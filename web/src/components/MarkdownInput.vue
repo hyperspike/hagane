@@ -12,6 +12,8 @@ import { bytes } from "@/lib/format";
 import { call } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
+import { refusesWrites } from "@/lib/maintenance";
+import { maintenance } from "@/lib/readonly";
 import { session } from "@/lib/session";
 
 defineOptions({ inheritAttrs: false });
@@ -158,6 +160,8 @@ function onPick(e: Event) {
       ref="field"
       v-model="text"
       class="input"
+      :readonly="refusesWrites(maintenance) || undefined"
+      :title="refusesWrites(maintenance) ? 'Changes are paused while Hagane is in maintenance.' : undefined"
       role="combobox"
       aria-autocomplete="list"
       aria-multiline="true"

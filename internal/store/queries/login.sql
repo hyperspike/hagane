@@ -72,3 +72,30 @@ FROM hagane_session_saml(sqlc.arg(secret_hash)::bytea);
 SELECT credential_id::uuid AS credential_id, login::text AS login
 FROM hagane_saml_logout(sqlc.arg(provider_id)::uuid, sqlc.arg(name_id)::text, sqlc.arg(session_indexes)::text[],
   sqlc.arg(at)::timestamptz);
+
+-- name: LoginLookup :one
+-- Signing in during a maintenance window (00245): who the identity is,
+-- written nowhere.
+SELECT outcome::text AS outcome,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(principal_login, '')::text AS principal_login, enterprise_id::uuid AS enterprise_id,
+  session_ttl::interval AS session_ttl, coalesce(idle_timeout, '0')::interval AS idle_timeout
+FROM hagane_login_lookup(sqlc.arg(provider_id)::uuid, sqlc.arg(subject)::text);
+
+-- name: WindowPrincipal :one
+SELECT login::text AS login, kind::text AS kind, enterprise_id::uuid AS enterprise_id,
+  gitdb_user::text AS gitdb_user, frozen::text AS frozen, frozen_reason::text AS frozen_reason
+FROM hagane_window_principal(sqlc.arg(principal_id)::uuid);
+
+-- name: WindowSession :exec
+SELECT hagane_window_session(sqlc.arg(id)::uuid, sqlc.arg(principal_id)::uuid, sqlc.arg(provider_id)::uuid,
+  sqlc.arg(secret_hash)::bytea, sqlc.arg(created_at)::timestamptz, sqlc.arg(expires_at)::timestamptz,
+  sqlc.narg(idle_timeout)::interval, sqlc.arg(last_used_at)::timestamptz, sqlc.arg(amr)::text[],
+  sqlc.arg(acr)::text, sqlc.arg(source_ip)::text, sqlc.arg(user_agent)::text, sqlc.arg(saml_name_id)::text,
+  sqlc.arg(saml_session_index)::text, sqlc.narg(revoked_at)::timestamptz);
+
+-- name: WindowRevoke :exec
+SELECT hagane_window_revoke(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz);
+
+-- name: SAMLProviderSlug :one
+SELECT slug::text FROM hagane_saml_provider_slug(sqlc.arg(provider_id)::uuid) AS slug WHERE slug IS NOT NULL;

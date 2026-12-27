@@ -118,7 +118,7 @@ func (h *Handler) samlBegin(w http.ResponseWriter, r *http.Request, idp db.Ident
 	}
 	state := random()
 	// The request's ID is kept as the nonce: the Response must answer it.
-	if err := h.q.LoginBegin(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
+	if err := h.beginState(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
 		Nonce: req.ID, Verifier: "", ReturnTo: returnTo(r.URL.Query().Get("return_to")),
 		ExpiresAt: h.now().Add(stateTTL)}); err != nil {
 		fail(w, err)
@@ -169,7 +169,7 @@ func (h *Handler) samlACS(w http.ResponseWriter, r *http.Request) {
 		ev.idpInitiated = true
 		st = db.LoginTakeRow{ProviderID: idp.ID, ReturnTo: relayReturn(relay)}
 	default:
-		st, err = h.q.LoginTake(r.Context(), db.LoginTakeParams{StateHash: hash(ck.Value), At: h.now()})
+		st, err = h.takeState(r.Context(), hash(ck.Value))
 		if store.NotFound(err) || (err == nil && st.ProviderID != idp.ID) {
 			ev.failed(w, "state_expired", "", "This sign-in expired. Start again.")
 			return
@@ -280,8 +280,7 @@ type replayCache struct {
 }
 
 func (c replayCache) Consume(id string, expires time.Time) error {
-	fresh, err := c.h.q.SAMLConsume(c.ctx, db.SAMLConsumeParams{ProviderID: c.provider, IDHash: hash(id),
-		ExpiresAt: expires.UTC(), At: c.h.now()})
+	fresh, err := c.h.consumeAssertion(c.ctx, c.provider, id, expires)
 	if err != nil {
 		return err
 	}

@@ -48,6 +48,7 @@ type harness struct {
 	db    *pgtest.DB
 	ts    *httptest.Server
 	clock *clock
+	key   secrets.Sealer
 }
 
 // newHarness is Hagane (sign-in and /api) on the fixture, with one IdP for
@@ -84,7 +85,7 @@ func newHarness(t *testing.T) *harness {
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
 	login.New(d.App, login.Options{BaseURL: ts.URL, HTTPClient: idp.Client(), Now: c.now, Secrets: key}).Register(mux)
-	return &harness{t: t, idp: idp, db: d, ts: ts, clock: c}
+	return &harness{t: t, idp: idp, db: d, ts: ts, clock: c, key: key}
 }
 
 // browser is a cookie-keeping client that trusts both servers.

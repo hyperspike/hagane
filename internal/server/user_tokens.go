@@ -122,7 +122,16 @@ func (s *Server) RevokeUserToken(ctx context.Context, req api.RevokeUserTokenReq
 	if _, err := userHome(ctx); err != nil {
 		return nil, err
 	}
-	ok, err := q(ctx).RevokeUserToken(ctx, db.RevokeUserTokenParams{TokenID: req.TokenId, At: s.now()})
+	var ok bool
+	var err error
+	if inWindow(ctx) {
+		ok, err = s.windowRevokeUserToken(ctx, req.TokenId)
+	} else {
+		ok, err = q(ctx).RevokeUserToken(ctx, db.RevokeUserTokenParams{TokenID: req.TokenId, At: s.now()})
+	}
+	if p, isP := err.(*Problem); isP {
+		return nil, p
+	}
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -133,4 +142,22 @@ func (s *Server) RevokeUserToken(ctx context.Context, req api.RevokeUserTokenReq
 	st.resource = "principal:" + principalFrom(ctx).ID
 	st.detail = map[string]any{"token_id": req.TokenId.String()}
 	return api.RevokeUserToken204Response{}, nil
+}
+
+// windowRevokeUserToken is RevokeUserToken through the maintenance window.
+func (s *Server) windowRevokeUserToken(ctx context.Context, id uuid.UUID) (bool, error) {
+	p := principalFrom(ctx)
+	if p == nil || p.Kind != "user" {
+		return false, nil
+	}
+	rows, err := q(ctx).UserTokens(ctx, uuid.MustParse(p.ID))
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if r.ID == id && !r.Revoked && !s.denied(ctx, id) {
+			return true, s.windowRevoke(ctx, id)
+		}
+	}
+	return false, nil
 }

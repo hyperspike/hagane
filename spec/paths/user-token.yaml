@@ -6,7 +6,7 @@ delete:
   description: It stops working at once. A token may revoke itself.
   tags: [users]
   x-permission: user.tokens.write
-  x-maintenance: licence
+  x-maintenance: window
   x-surface: both
   x-agent: deny
   x-audit: {event: user.token.revoked}

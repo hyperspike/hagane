@@ -181,7 +181,7 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 		}
 		taskRepo = rows[0].RepoID
 	}
-	tx, qs, err := s.store.Tx(ctx, store.Caller{PrincipalID: p.ID, CredentialID: c.ID, ClientIP: clientIP(r)}, true)
+	tx, qs, err := s.store.Tx(ctx, callerOf(p, c, r), true)
 	if err != nil {
 		return "", err
 	}

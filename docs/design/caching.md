@@ -46,6 +46,7 @@ Key prefixes, one per use, so that a key's owner and its lifetime can be read fr
 | `hagane:rl:` | rate-limit buckets | state, `HAGANE_VALKEY_URL` |
 | `hagane:sig:` | security signals' detection counters (signals slice 3) | state, `HAGANE_VALKEY_URL` |
 | `hagane:ver:` | version counters for settings and cached kinds | state, `HAGANE_VALKEY_URL` |
+| `hagane:win:` | the maintenance window: sessions, sign-outs and audit records kept while the database can't be written (maintenance-and-upgrades.md, M2); needs AOF | state, `HAGANE_VALKEY_URL` |
 | `hagane:wake:` | pub/sub wake-ups, if Valkey is switched on for them | `HAGANE_VALKEY_URL` |
 | `hagane:c:` | read-through cache, `hagane:c:<kind>:v<n>:<parts>` | cache, `HAGANE_VALKEY_CACHE_URL` or else `HAGANE_VALKEY_URL` |
 

@@ -7,7 +7,7 @@ delete:
   summary: Revoke a bot's token
   tags: [workloads]
   x-permission: org.bots.write
-  x-maintenance: licence
+  x-maintenance: window
   x-surface: both
   x-agent: deny
   x-audit: {event: bot.token.revoked}

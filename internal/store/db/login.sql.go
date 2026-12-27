@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const auditAuth = `-- name: AuditAuth :exec
@@ -161,6 +162,44 @@ func (q *Queries) LoginBegin(ctx context.Context, arg LoginBeginParams) error {
 	return err
 }
 
+const loginLookup = `-- name: LoginLookup :one
+SELECT outcome::text AS outcome,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(principal_login, '')::text AS principal_login, enterprise_id::uuid AS enterprise_id,
+  session_ttl::interval AS session_ttl, coalesce(idle_timeout, '0')::interval AS idle_timeout
+FROM hagane_login_lookup($1::uuid, $2::text)
+`
+
+type LoginLookupParams struct {
+	ProviderID uuid.UUID
+	Subject    string
+}
+
+type LoginLookupRow struct {
+	Outcome        string
+	PrincipalID    uuid.UUID
+	PrincipalLogin string
+	EnterpriseID   uuid.UUID
+	SessionTtl     pgtype.Interval
+	IdleTimeout    pgtype.Interval
+}
+
+// Signing in during a maintenance window (00245): who the identity is,
+// written nowhere.
+func (q *Queries) LoginLookup(ctx context.Context, arg LoginLookupParams) (LoginLookupRow, error) {
+	row := q.db.QueryRow(ctx, loginLookup, arg.ProviderID, arg.Subject)
+	var i LoginLookupRow
+	err := row.Scan(
+		&i.Outcome,
+		&i.PrincipalID,
+		&i.PrincipalLogin,
+		&i.EnterpriseID,
+		&i.SessionTtl,
+		&i.IdleTimeout,
+	)
+	return i, err
+}
+
 const loginTake = `-- name: LoginTake :one
 SELECT provider_id::uuid AS provider_id, nonce::text AS nonce, verifier::text AS verifier,
   return_to::text AS return_to
@@ -303,6 +342,17 @@ func (q *Queries) SAMLOptions(ctx context.Context, slug string) (SAMLOptionsRow,
 	var i SAMLOptionsRow
 	err := row.Scan(&i.AllowIdpInitiated, &i.RequireEncrypted)
 	return i, err
+}
+
+const sAMLProviderSlug = `-- name: SAMLProviderSlug :one
+SELECT slug::text FROM hagane_saml_provider_slug($1::uuid) AS slug WHERE slug IS NOT NULL
+`
+
+func (q *Queries) SAMLProviderSlug(ctx context.Context, providerID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, sAMLProviderSlug, providerID)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
 }
 
 const sAMLSPKeyInit = `-- name: SAMLSPKeyInit :one
@@ -452,4 +502,94 @@ func (q *Queries) SignInProviders(ctx context.Context) ([]SignInProvidersRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const windowPrincipal = `-- name: WindowPrincipal :one
+SELECT login::text AS login, kind::text AS kind, enterprise_id::uuid AS enterprise_id,
+  gitdb_user::text AS gitdb_user, frozen::text AS frozen, frozen_reason::text AS frozen_reason
+FROM hagane_window_principal($1::uuid)
+`
+
+type WindowPrincipalRow struct {
+	Login        string
+	Kind         string
+	EnterpriseID uuid.UUID
+	GitdbUser    string
+	Frozen       string
+	FrozenReason string
+}
+
+func (q *Queries) WindowPrincipal(ctx context.Context, principalID uuid.UUID) (WindowPrincipalRow, error) {
+	row := q.db.QueryRow(ctx, windowPrincipal, principalID)
+	var i WindowPrincipalRow
+	err := row.Scan(
+		&i.Login,
+		&i.Kind,
+		&i.EnterpriseID,
+		&i.GitdbUser,
+		&i.Frozen,
+		&i.FrozenReason,
+	)
+	return i, err
+}
+
+const windowRevoke = `-- name: WindowRevoke :exec
+SELECT hagane_window_revoke($1::uuid, $2::timestamptz)
+`
+
+type WindowRevokeParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+func (q *Queries) WindowRevoke(ctx context.Context, arg WindowRevokeParams) error {
+	_, err := q.db.Exec(ctx, windowRevoke, arg.ID, arg.At)
+	return err
+}
+
+const windowSession = `-- name: WindowSession :exec
+SELECT hagane_window_session($1::uuid, $2::uuid, $3::uuid,
+  $4::bytea, $5::timestamptz, $6::timestamptz,
+  $7::interval, $8::timestamptz, $9::text[],
+  $10::text, $11::text, $12::text, $13::text,
+  $14::text, $15::timestamptz)
+`
+
+type WindowSessionParams struct {
+	ID               uuid.UUID
+	PrincipalID      uuid.UUID
+	ProviderID       uuid.UUID
+	SecretHash       []byte
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+	IdleTimeout      pgtype.Interval
+	LastUsedAt       time.Time
+	Amr              []string
+	Acr              string
+	SourceIp         string
+	UserAgent        string
+	SamlNameID       string
+	SamlSessionIndex string
+	RevokedAt        *time.Time
+}
+
+func (q *Queries) WindowSession(ctx context.Context, arg WindowSessionParams) error {
+	_, err := q.db.Exec(ctx, windowSession,
+		arg.ID,
+		arg.PrincipalID,
+		arg.ProviderID,
+		arg.SecretHash,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.IdleTimeout,
+		arg.LastUsedAt,
+		arg.Amr,
+		arg.Acr,
+		arg.SourceIp,
+		arg.UserAgent,
+		arg.SamlNameID,
+		arg.SamlSessionIndex,
+		arg.RevokedAt,
+	)
+	return err
 }

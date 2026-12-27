@@ -335,6 +335,7 @@ import (
 	"github.com/hyperspike/hagane/internal/restore"
 	"github.com/hyperspike/hagane/internal/tracing"
 	"github.com/hyperspike/hagane/internal/wake"
+	"github.com/hyperspike/hagane/internal/window"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -1087,6 +1088,12 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Signing in and out while the cell can't write keeps to Valkey
+	// (docs/design/maintenance-and-upgrades.md, decision 11).
+	var win *window.Window
+	if valkeyState != nil {
+		win = window.New(valkeyState.Client)
+	}
 	limiter, err := rateLimits(valkeyState)
 	if err != nil {
 		return err
@@ -1105,7 +1112,7 @@ func serve(ctx context.Context, args []string) error {
 	wakes := wake.New()
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1128,7 +1135,7 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	// Signing in and out, and SCIM's provisioning (deprovisioning above
 	// all), go on while only an expired licence refuses writes.
-	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: refusingUnlessKept(maint)}).Register(mux)
+	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: signInRefused(maint), Window: win}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base, Refusing: func() (string, time.Duration, bool) {
 		st := maint.State()
 		return st.Message(), st.RetryAfter(time.Now()), !st.Writable() && !st.KeepDatabase
@@ -1255,6 +1262,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAgentTaskTriggers(ctx, 2*time.Second)
 	// Email: those notifications, to who wants them mailed.
 	go srv.RunEmails(ctx, 10*time.Second)
+	go srv.RunWindow(ctx, 5*time.Second)
 	// Actions: workflows run for pushes and pull requests.
 	go srv.RunActions(ctx, runs, 2*time.Second)
 	// Actions housekeeping: zombie and timed-out tasks, abandoned jobs,

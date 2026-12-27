@@ -40,10 +40,35 @@ within 5 seconds at most.
 - `git push` is refused with the reason, over HTTP and SSH. LFS uploads,
   locks and image pushes are refused with 503, which their clients retry.
   SCIM gets 503 with `Retry-After`, which IdPs retry.
-- Signing in is refused until writes are back. Signing out only clears the
-  browser's cookie, and the response says so.
+- The web UI shows a banner on every page with the reason and `--until`.
+  Comment boxes are read-only, and commit buttons are disabled. Other
+  buttons get the 503 and show its message.
+- Signing in and out work throughout, through Valkey (next section).
+- Revoking a session or a token works throughout too, in the UI and the API,
+  and takes effect on every replica at once.
 - Search falls back to Postgres while the search nodes can't record their
   heartbeats.
+
+## Signing in during the window
+
+While the database can't be written, signing in keeps the new session in
+Valkey (`hagane:win:`), and every replica reads it there. Signing out and
+revoking go on a deny list there, which every request checks. When the cell
+can write again, one replica writes it all to Postgres within a few seconds:
+the sessions, the revocations, and their audit records, in order. A flush
+cut off part way is resumed.
+
+- Only people already linked to the provider can sign in. Nobody new is
+  provisioned until writes are back, and the email kept for them isn't
+  updated.
+- The deny list must survive a Valkey restart, so Valkey needs AOF
+  (`appendonly yes`) for the window. `hagane maintenance on` warns when it
+  isn't set, or when there's no Valkey (`HAGANE_VALKEY_URL`). Without Valkey,
+  signing in is refused until writes are back, and signing out only clears
+  the browser's cookie.
+- Sessions made during the window don't appear under Settings › Sessions
+  until the flush. They end by signing out in their own browser.
+- SAML single logout started by the IdP waits until writes are back.
 
 ## Without the row: HAGANE_READ_ONLY, and the database itself
 
@@ -72,5 +97,4 @@ fires when `--until` has passed. `/readyz` stays ready, while
 
 - gitdb's own read-only, for gitdb-native tokens and SVIDs, which don't
   ask Hagane (M3).
-- Signing in during the window, with sessions kept in Valkey (M2).
-- The SPA's banner (M2).
+- `hagane upgrade check` (U2).

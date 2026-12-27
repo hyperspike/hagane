@@ -31,7 +31,16 @@ func (s *Server) ListUserSessions(ctx context.Context, _ api.ListUserSessionsReq
 }
 
 func (s *Server) RevokeUserSession(ctx context.Context, req api.RevokeUserSessionRequestObject) (api.RevokeUserSessionResponseObject, error) {
-	ok, err := q(ctx).RevokeSession(ctx, db.RevokeSessionParams{SessionID: req.SessionId, At: s.now()})
+	var ok bool
+	var err error
+	if inWindow(ctx) {
+		ok, err = s.windowRevokeSessions(ctx, func(r db.SessionsRow) bool { return r.ID == req.SessionId })
+	} else {
+		ok, err = q(ctx).RevokeSession(ctx, db.RevokeSessionParams{SessionID: req.SessionId, At: s.now()})
+	}
+	if p, isP := err.(*Problem); isP {
+		return nil, p
+	}
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -45,7 +54,16 @@ func (s *Server) RevokeUserSession(ctx context.Context, req api.RevokeUserSessio
 }
 
 func (s *Server) RevokeOtherUserSessions(ctx context.Context, _ api.RevokeOtherUserSessionsRequestObject) (api.RevokeOtherUserSessionsResponseObject, error) {
-	n, err := q(ctx).RevokeOtherSessions(ctx, s.now())
+	var n int32
+	var err error
+	if inWindow(ctx) {
+		n, err = s.windowRevokeOthers(ctx)
+	} else {
+		n, err = q(ctx).RevokeOtherSessions(ctx, s.now())
+	}
+	if p, isP := err.(*Problem); isP {
+		return nil, p
+	}
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -56,4 +74,43 @@ func (s *Server) RevokeOtherUserSessions(ctx context.Context, _ api.RevokeOtherU
 	st.resource = "principal:" + principalFrom(ctx).ID
 	st.detail = map[string]any{"count": n}
 	return api.RevokeOtherUserSessions204Response{}, nil
+}
+
+// windowRevokeSessions revokes, through the maintenance window, the
+// caller's sessions that match: false when none does. Only sessions
+// Postgres knows are listed; one signed in during the window ends by
+// signing out in its browser.
+func (s *Server) windowRevokeSessions(ctx context.Context, match func(db.SessionsRow) bool) (bool, error) {
+	rows, err := q(ctx).Sessions(ctx, s.now())
+	if err != nil {
+		return false, err
+	}
+	found := false
+	for _, r := range rows {
+		if match(r) && !s.denied(ctx, r.ID) {
+			if err := s.windowRevoke(ctx, r.ID); err != nil {
+				return false, err
+			}
+			found = true
+		}
+	}
+	return found, nil
+}
+
+// windowRevokeOthers is RevokeOtherSessions through the window: -1 when
+// the caller isn't signed in with a session.
+func (s *Server) windowRevokeOthers(ctx context.Context) (int32, error) {
+	cred := credentialFrom(ctx)
+	if cred == nil || cred.Kind != "session" {
+		return -1, nil
+	}
+	var n int32
+	_, err := s.windowRevokeSessions(ctx, func(r db.SessionsRow) bool {
+		if r.Current || r.ID.String() == cred.ID {
+			return false
+		}
+		n++
+		return true
+	})
+	return n, err
 }

@@ -48,7 +48,7 @@ func (s *Server) callerTx(r *http.Request, p *Principal, cred *Credential, f fun
 		ctx = context.WithValue(ctx, principalKey, p)
 	}
 	if cred != nil {
-		caller.CredentialID = cred.ID
+		caller.CredentialID, caller.SessionProvider = cred.dbIDs()
 		ctx = context.WithValue(ctx, credentialKey, cred)
 	}
 	tx, qs, err := s.store.Tx(ctx, caller, false)

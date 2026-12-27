@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -91,8 +92,13 @@ type State struct {
 }
 
 // Exempts says whether an operation marked x-maintenance: tag may write in
-// this state: the only thing refusing writes is the source named tag.
+// this state: the only thing refusing writes is the source named tag. A
+// window operation is a licence one too (and, where the database can't be
+// written, goes through the maintenance window instead: internal/window).
 func (s State) Exempts(tag string) bool {
+	if tag == "window" {
+		tag = string(FromLicence)
+	}
 	return tag != "" && s.KeepDatabase && string(s.Source) == tag
 }
 
@@ -247,6 +253,18 @@ func Fixed(s State) *Watcher {
 	w := &Watcher{now: time.Now}
 	w.state.Store(&s)
 	return w
+}
+
+// Pin makes a Fixed watcher s from now, as a change of mode: for tests.
+func (w *Watcher) Pin(s State) {
+	w.state.Store(&s)
+	w.gen.Add(1)
+	w.mu.Lock()
+	subs := slices.Clone(w.subs)
+	w.mu.Unlock()
+	for _, f := range subs {
+		f(s)
+	}
 }
 
 // State is the mode in force.

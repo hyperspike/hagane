@@ -21,7 +21,7 @@ delete:
   description: Ends every session of yours but the one asking, at once. Your tokens and keys keep working.
   tags: [users]
   x-permission: user.tokens.write
-  x-maintenance: licence
+  x-maintenance: window
   x-surface: ui
   x-agent: deny
   x-audit: {event: user.sessions.revoked}

@@ -46,6 +46,7 @@ import (
 	"github.com/hyperspike/hagane/internal/taint"
 	"github.com/hyperspike/hagane/internal/wag"
 	"github.com/hyperspike/hagane/internal/wake"
+	"github.com/hyperspike/hagane/internal/window"
 )
 
 type (
@@ -58,6 +59,9 @@ type Server struct {
 	store *store.Store
 	// maint is the maintenance mode (maintenance.go); nil is always off.
 	maint *maintenance.Watcher
+	// win keeps what the window must while the database can't be written
+	// (window.go); nil without Valkey.
+	win *window.Window
 	// logs wakes the streams following job logs (streamJobLogs).
 	logs   feed[int64]
 	chat   feed[uuid.UUID] // NOTIFY hagane_chat's followers
@@ -201,6 +205,9 @@ type Options struct {
 	Licence LicenceOptions
 	// Maintenance is the cell's maintenance mode; nil is always off.
 	Maintenance *maintenance.Watcher
+	// Window keeps sessions, revocations and their audit records while
+	// the database can't be written (window.go); nil without Valkey.
+	Window *window.Window
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -238,6 +245,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		s.lic.opt.Keys = licence.Keys
 	}
 	s.maint = opts.Maintenance
+	s.win = opts.Window
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {
 		s.sigStore, s.signals = opts.Signals, signals.NewWriter(opts.Signals, 10000)
@@ -382,10 +390,16 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 		row, err = s.authenticateRow(ctx, hash, s.now())
 	}
 	if store.NotFound(err) {
+		if s.windowOpen() {
+			return s.windowLookup(ctx, hash)
+		}
 		return nil, nil, nil
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	if s.windowOpen() && s.denied(ctx, row.CredentialID) {
+		return nil, nil, nil
 	}
 	p := &Principal{ID: row.PrincipalID.String(), Login: row.Login, Kind: row.Kind, Enterprise: row.EnterpriseID.String(),
 		GitdbUser: row.GitdbUser, Frozen: row.Frozen, FrozenReason: row.FrozenReason}
@@ -540,13 +554,18 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 			c.PrincipalID = p.ID
 		}
 		if cr := credentialFrom(ctx); cr != nil {
-			c.CredentialID = cr.ID
+			c.CredentialID, c.SessionProvider = cr.dbIDs()
 		}
 		c.ClientIP = clientIP(r)
 		readOnly := (r.Method == http.MethodGet || r.Method == http.MethodHead) && !audited
 		// Every write is audited (specgen sees to it), so in maintenance
 		// none starts.
-		if !readOnly {
+		if !readOnly && s.throughWindow(exempt) {
+			// Revoking mustn't wait: it reads here and writes to the
+			// window (window.go).
+			readOnly = true
+			ctx = context.WithValue(ctx, windowKey, true)
+		} else if !readOnly {
 			if p := s.refuseInMaintenance(exempt); p != nil {
 				return nil, p
 			}

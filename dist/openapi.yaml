@@ -1536,7 +1536,7 @@ paths:
       tags:
         - workloads
       x-permission: org.bots.write
-      x-maintenance: licence
+      x-maintenance: window
       x-surface: both
       x-agent: deny
       x-audit:
@@ -2104,7 +2104,7 @@ paths:
       tags:
         - workloads
       x-permission: org.agents.create
-      x-maintenance: licence
+      x-maintenance: window
       x-surface: both
       x-agent: deny
       x-audit:
@@ -7239,7 +7239,7 @@ paths:
       tags:
         - workloads
       x-permission: enterprise.bots.write
-      x-maintenance: licence
+      x-maintenance: window
       x-surface: both
       x-agent: deny
       x-audit:
@@ -22620,7 +22620,7 @@ paths:
       tags:
         - users
       x-permission: user.tokens.write
-      x-maintenance: licence
+      x-maintenance: window
       x-surface: both
       x-agent: deny
       x-audit:
@@ -22662,7 +22662,7 @@ paths:
       tags:
         - users
       x-permission: user.tokens.write
-      x-maintenance: licence
+      x-maintenance: window
       x-surface: ui
       x-agent: deny
       x-audit:
@@ -22686,7 +22686,7 @@ paths:
       tags:
         - users
       x-permission: user.tokens.write
-      x-maintenance: licence
+      x-maintenance: window
       x-surface: ui
       x-agent: deny
       x-audit:

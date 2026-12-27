@@ -695,9 +695,27 @@ func (s *Server) revokeToken(ctx context.Context, h home, kind, login string, ti
 	if err != nil {
 		return err
 	}
-	ok, err := q(ctx).RevokeWorkloadToken(ctx, db.RevokeWorkloadTokenParams{ID: w.ID, TokenID: tid, At: s.now()})
-	if err != nil {
-		return internalError(err)
+	var ok bool
+	if inWindow(ctx) {
+		// Through the maintenance window: managed has checked the caller
+		// may; the token must be the workload's and live.
+		rows, err := q(ctx).WorkloadTokens(ctx, w.ID)
+		if err != nil {
+			return internalError(err)
+		}
+		for _, r := range rows {
+			if r.ID == tid && !r.Revoked && !s.denied(ctx, tid) {
+				if err := s.windowRevoke(ctx, tid); err != nil {
+					return err
+				}
+				ok = true
+			}
+		}
+	} else {
+		var err error
+		if ok, err = q(ctx).RevokeWorkloadToken(ctx, db.RevokeWorkloadTokenParams{ID: w.ID, TokenID: tid, At: s.now()}); err != nil {
+			return internalError(err)
+		}
 	}
 	if !ok {
 		return problem(http.StatusNotFound, "not_found", "It has no live token with that id.")
