@@ -12344,6 +12344,18 @@ type NotificationReason string
 // NotificationState defines model for NotificationState.
 type NotificationState string
 
+// OauthFinish defines model for OauthFinish.
+type OauthFinish struct {
+	Code  string `json:"code"`
+	State string `json:"state"`
+}
+
+// OauthStart defines model for OauthStart.
+type OauthStart struct {
+	AuthorizeUrl string `json:"authorize_url"`
+	RedirectUri  string `json:"redirect_uri"`
+}
+
 // OrgChatRetention How long an org keeps its chat messages, separately for its channels
 // and its threads. Null keeps them for ever, the default. A number of
 // days deletes messages (deleted ones included), their edits and their
@@ -12536,6 +12548,22 @@ type OrgSSO struct {
 	// IdentityProvider The provider the org requires; "" for none.
 	IdentityProvider string `json:"identity_provider"`
 	Org              string `json:"org"`
+}
+
+// OrgSlack defines model for OrgSlack.
+type OrgSlack struct {
+	// Available This server has a Slack app: without one, nothing can be installed.
+	Available   bool       `json:"available"`
+	Connected   bool       `json:"connected"`
+	InstalledAt *time.Time `json:"installed_at,omitempty"`
+
+	// InstalledBy Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	InstalledBy *PrincipalRef `json:"installed_by,omitempty"`
+
+	// RedirectUri Where Slack sends an install back to: the Slack app's redirect URL.
+	RedirectUri *string `json:"redirect_uri,omitempty"`
+	TeamId      *string `json:"team_id,omitempty"`
+	TeamName    *string `json:"team_name,omitempty"`
 }
 
 // Organization defines model for Organization.
@@ -15336,6 +15364,16 @@ type SimilarIssueList struct {
 
 	// Pending The issue hasn't been embedded yet, so nothing is listed. It will be shortly.
 	Pending bool `json:"pending"`
+}
+
+// SlackLink defines model for SlackLink.
+type SlackLink struct {
+	State string `json:"state"`
+}
+
+// SlackLinked defines model for SlackLinked.
+type SlackLinked struct {
+	TeamName string `json:"team_name"`
 }
 
 // StackStop The pull request whose merge failed, and why; it and those above it are open.
@@ -19875,6 +19913,9 @@ type CreateImportJSONRequestBody = CreateImport
 // UpdateImportJSONRequestBody defines body for UpdateImport for application/json ContentType.
 type UpdateImportJSONRequestBody = UpdateImport
 
+// FinishOrgSlackInstallJSONRequestBody defines body for FinishOrgSlackInstall for application/json ContentType.
+type FinishOrgSlackInstallJSONRequestBody = OauthFinish
+
 // SetOrgIPAllowlistJSONRequestBody defines body for SetOrgIPAllowlist for application/json ContentType.
 type SetOrgIPAllowlistJSONRequestBody = IPAllowlist
 
@@ -20339,6 +20380,9 @@ type AddSigningKeyJSONRequestBody = AddSigningKey
 
 // ConfirmSigningKeyJSONRequestBody defines body for ConfirmSigningKey for application/json ContentType.
 type ConfirmSigningKeyJSONRequestBody = ConfirmSigningKey
+
+// LinkSlackUserJSONRequestBody defines body for LinkSlackUser for application/json ContentType.
+type LinkSlackUserJSONRequestBody = SlackLink
 
 // AddSSHKeyJSONRequestBody defines body for AddSSHKey for application/json ContentType.
 type AddSSHKeyJSONRequestBody = AddSSHKey
@@ -23541,6 +23585,45 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 	SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DisconnectOrgSlack Disconnect the org's Slack workspace
+	//
+	// Its token is forgotten and its people's links go; uninstall the app in Slack too.
+	//
+	// Corresponds with DELETE /orgs/{org}/integrations/slack (the `DisconnectOrgSlack` operationId).
+	DisconnectOrgSlack(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgSlack Read the org's Slack connection
+	//
+	// Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+	//
+	// Corresponds with GET /orgs/{org}/integrations/slack (the `GetOrgSlack` operationId).
+	GetOrgSlack(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartOrgSlackInstall Begin installing the Slack app
+	//
+	// Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+	//
+	// Corresponds with POST /orgs/{org}/integrations/slack/install (the `StartOrgSlackInstall` operationId).
+	StartOrgSlackInstall(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishOrgSlackInstallWithBody Finish installing the Slack app
+	//
+	// With the code and state Slack sent back. 409 when the workspace is another org's already.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+	FinishOrgSlackInstallWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishOrgSlackInstall Finish installing the Slack app
+	//
+	// With the code and state Slack sent back. 409 when the workspace is another org's already.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+	FinishOrgSlackInstall(ctx context.Context, org OrgParam, body FinishOrgSlackInstallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOrgIPAllowlist Get the org's IP allowlist
 	//
@@ -29276,6 +29359,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
 	ConfirmSigningKey(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LinkSlackUserWithBody Link your Slack user to your account
+	//
+	// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+	LinkSlackUserWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LinkSlackUser Link your Slack user to your account
+	//
+	// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+	LinkSlackUser(ctx context.Context, body LinkSlackUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSSHKeys List your SSH keys
 	//
@@ -35680,6 +35781,95 @@ func (c *Client) StartImport(ctx context.Context, org OrgParam, importId ImportP
 // Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 func (c *Client) SyncImport(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSyncImportRequest(c.Server, org, importId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DisconnectOrgSlack Disconnect the org's Slack workspace
+//
+// Its token is forgotten and its people's links go; uninstall the app in Slack too.
+//
+// Corresponds with DELETE /orgs/{org}/integrations/slack (the `DisconnectOrgSlack` operationId).
+func (c *Client) DisconnectOrgSlack(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisconnectOrgSlackRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgSlack Read the org's Slack connection
+//
+// Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+//
+// Corresponds with GET /orgs/{org}/integrations/slack (the `GetOrgSlack` operationId).
+func (c *Client) GetOrgSlack(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgSlackRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartOrgSlackInstall Begin installing the Slack app
+//
+// Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+//
+// Corresponds with POST /orgs/{org}/integrations/slack/install (the `StartOrgSlackInstall` operationId).
+func (c *Client) StartOrgSlackInstall(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartOrgSlackInstallRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishOrgSlackInstallWithBody Finish installing the Slack app
+//
+// With the code and state Slack sent back. 409 when the workspace is another org's already.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+func (c *Client) FinishOrgSlackInstallWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishOrgSlackInstallRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishOrgSlackInstall Finish installing the Slack app
+//
+// With the code and state Slack sent back. 409 when the workspace is another org's already.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+func (c *Client) FinishOrgSlackInstall(ctx context.Context, org OrgParam, body FinishOrgSlackInstallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishOrgSlackInstallRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -47795,6 +47985,44 @@ func (c *Client) ConfirmSigningKeyWithBody(ctx context.Context, keyId openapi_ty
 // Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
 func (c *Client) ConfirmSigningKey(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewConfirmSigningKeyRequest(c.Server, keyId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LinkSlackUserWithBody Link your Slack user to your account
+//
+// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+func (c *Client) LinkSlackUserWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkSlackUserRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LinkSlackUser Link your Slack user to your account
+//
+// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+func (c *Client) LinkSlackUser(ctx context.Context, body LinkSlackUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkSlackUserRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -60286,6 +60514,155 @@ func NewSyncImportRequest(server string, org OrgParam, importId ImportParam) (*h
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDisconnectOrgSlackRequest constructs an http.Request for the DisconnectOrgSlack method
+func NewDisconnectOrgSlackRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/slack"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgSlackRequest constructs an http.Request for the GetOrgSlack method
+func NewGetOrgSlackRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/slack"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartOrgSlackInstallRequest constructs an http.Request for the StartOrgSlackInstall method
+func NewStartOrgSlackInstallRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/slack/install"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFinishOrgSlackInstallRequest calls the generic FinishOrgSlackInstall builder with application/json body
+func NewFinishOrgSlackInstallRequest(server string, org OrgParam, body FinishOrgSlackInstallJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishOrgSlackInstallRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewFinishOrgSlackInstallRequestWithBody constructs an http.Request for the FinishOrgSlackInstall method, with any body, and a specified content type
+func NewFinishOrgSlackInstallRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/integrations/slack/install/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -90483,6 +90860,46 @@ func NewConfirmSigningKeyRequestWithBody(server string, keyId openapi_types.UUID
 	return req, nil
 }
 
+// NewLinkSlackUserRequest calls the generic LinkSlackUser builder with application/json body
+func NewLinkSlackUserRequest(server string, body LinkSlackUserJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLinkSlackUserRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLinkSlackUserRequestWithBody constructs an http.Request for the LinkSlackUser method, with any body, and a specified content type
+func NewLinkSlackUserRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/slack-links"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListSSHKeysRequest constructs an http.Request for the ListSSHKeys method
 func NewListSSHKeysRequest(server string) (*http.Request, error) {
 	var err error
@@ -94433,6 +94850,51 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/imports/{import_id}/sync (the `SyncImport` operationId).
 	SyncImportWithResponse(ctx context.Context, org OrgParam, importId ImportParam, reqEditors ...RequestEditorFn) (*SyncImportResponse, error)
+
+	// DisconnectOrgSlackWithResponse Disconnect the org's Slack workspace
+	//
+	// Its token is forgotten and its people's links go; uninstall the app in Slack too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/integrations/slack (the `DisconnectOrgSlack` operationId).
+	DisconnectOrgSlackWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DisconnectOrgSlackResponse, error)
+
+	// GetOrgSlackWithResponse Read the org's Slack connection
+	//
+	// Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/integrations/slack (the `GetOrgSlack` operationId).
+	GetOrgSlackWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgSlackResponse, error)
+
+	// StartOrgSlackInstallWithResponse Begin installing the Slack app
+	//
+	// Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/integrations/slack/install (the `StartOrgSlackInstall` operationId).
+	StartOrgSlackInstallWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*StartOrgSlackInstallResponse, error)
+
+	// FinishOrgSlackInstallWithBodyWithResponse Finish installing the Slack app
+	//
+	// With the code and state Slack sent back. 409 when the workspace is another org's already.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+	FinishOrgSlackInstallWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishOrgSlackInstallResponse, error)
+
+	// FinishOrgSlackInstallWithResponse Finish installing the Slack app
+	//
+	// With the code and state Slack sent back. 409 when the workspace is another org's already.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+	FinishOrgSlackInstallWithResponse(ctx context.Context, org OrgParam, body FinishOrgSlackInstallJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishOrgSlackInstallResponse, error)
 
 	// GetOrgIPAllowlistWithResponse Get the org's IP allowlist
 	//
@@ -100816,6 +101278,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/signing-keys/{key_id}/confirm (the `ConfirmSigningKey` operationId).
 	ConfirmSigningKeyWithResponse(ctx context.Context, keyId openapi_types.UUID, body ConfirmSigningKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmSigningKeyResponse, error)
+
+	// LinkSlackUserWithBodyWithResponse Link your Slack user to your account
+	//
+	// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+	LinkSlackUserWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LinkSlackUserResponse, error)
+
+	// LinkSlackUserWithResponse Link your Slack user to your account
+	//
+	// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+	LinkSlackUserWithResponse(ctx context.Context, body LinkSlackUserJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkSlackUserResponse, error)
 
 	// ListSSHKeysWithResponse List your SSH keys
 	//
@@ -115598,6 +116078,247 @@ func (r SyncImportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SyncImportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DisconnectOrgSlackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DisconnectOrgSlackResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DisconnectOrgSlackResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DisconnectOrgSlackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisconnectOrgSlackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisconnectOrgSlackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisconnectOrgSlackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgSlackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSlack
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgSlackResponse) GetJSON200() *OrgSlack {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgSlackResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgSlackResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgSlackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgSlackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgSlackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgSlackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartOrgSlackInstallResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OauthStart
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartOrgSlackInstallResponse) GetJSON200() *OauthStart {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartOrgSlackInstallResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StartOrgSlackInstallResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartOrgSlackInstallResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartOrgSlackInstallResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartOrgSlackInstallResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartOrgSlackInstallResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartOrgSlackInstallResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishOrgSlackInstallResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSlack
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishOrgSlackInstallResponse) GetJSON200() *OrgSlack {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r FinishOrgSlackInstallResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FinishOrgSlackInstallResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r FinishOrgSlackInstallResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r FinishOrgSlackInstallResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishOrgSlackInstallResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishOrgSlackInstallResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishOrgSlackInstallResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishOrgSlackInstallResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishOrgSlackInstallResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -145457,6 +146178,61 @@ func (r ConfirmSigningKeyResponse) ContentType() string {
 	return ""
 }
 
+type LinkSlackUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SlackLinked
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LinkSlackUserResponse) GetJSON200() *SlackLinked {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r LinkSlackUserResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LinkSlackUserResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LinkSlackUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LinkSlackUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LinkSlackUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LinkSlackUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListSSHKeysResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -151406,6 +152182,81 @@ func (c *ClientWithResponses) SyncImportWithResponse(ctx context.Context, org Or
 		return nil, err
 	}
 	return ParseSyncImportResponse(rsp)
+}
+
+// DisconnectOrgSlackWithResponse Disconnect the org's Slack workspace
+//
+// Its token is forgotten and its people's links go; uninstall the app in Slack too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/integrations/slack (the `DisconnectOrgSlack` operationId).
+func (c *ClientWithResponses) DisconnectOrgSlackWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DisconnectOrgSlackResponse, error) {
+	rsp, err := c.DisconnectOrgSlack(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisconnectOrgSlackResponse(rsp)
+}
+
+// GetOrgSlackWithResponse Read the org's Slack connection
+//
+// Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/integrations/slack (the `GetOrgSlack` operationId).
+func (c *ClientWithResponses) GetOrgSlackWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgSlackResponse, error) {
+	rsp, err := c.GetOrgSlack(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgSlackResponse(rsp)
+}
+
+// StartOrgSlackInstallWithResponse Begin installing the Slack app
+//
+// Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/integrations/slack/install (the `StartOrgSlackInstall` operationId).
+func (c *ClientWithResponses) StartOrgSlackInstallWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*StartOrgSlackInstallResponse, error) {
+	rsp, err := c.StartOrgSlackInstall(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartOrgSlackInstallResponse(rsp)
+}
+
+// FinishOrgSlackInstallWithBodyWithResponse Finish installing the Slack app
+//
+// With the code and state Slack sent back. 409 when the workspace is another org's already.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+func (c *ClientWithResponses) FinishOrgSlackInstallWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishOrgSlackInstallResponse, error) {
+	rsp, err := c.FinishOrgSlackInstallWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishOrgSlackInstallResponse(rsp)
+}
+
+// FinishOrgSlackInstallWithResponse Finish installing the Slack app
+//
+// With the code and state Slack sent back. 409 when the workspace is another org's already.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/integrations/slack/install/finish (the `FinishOrgSlackInstall` operationId).
+func (c *ClientWithResponses) FinishOrgSlackInstallWithResponse(ctx context.Context, org OrgParam, body FinishOrgSlackInstallJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishOrgSlackInstallResponse, error) {
+	rsp, err := c.FinishOrgSlackInstall(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishOrgSlackInstallResponse(rsp)
 }
 
 // GetOrgIPAllowlistWithResponse Get the org's IP allowlist
@@ -161617,6 +162468,36 @@ func (c *ClientWithResponses) ConfirmSigningKeyWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseConfirmSigningKeyResponse(rsp)
+}
+
+// LinkSlackUserWithBodyWithResponse Link your Slack user to your account
+//
+// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+func (c *ClientWithResponses) LinkSlackUserWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LinkSlackUserResponse, error) {
+	rsp, err := c.LinkSlackUserWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkSlackUserResponse(rsp)
+}
+
+// LinkSlackUserWithResponse Link your Slack user to your account
+//
+// With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/slack-links (the `LinkSlackUser` operationId).
+func (c *ClientWithResponses) LinkSlackUserWithResponse(ctx context.Context, body LinkSlackUserJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkSlackUserResponse, error) {
+	rsp, err := c.LinkSlackUser(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkSlackUserResponse(rsp)
 }
 
 // ListSSHKeysWithResponse List your SSH keys
@@ -173059,6 +173940,190 @@ func ParseSyncImportResponse(rsp *http.Response) (*SyncImportResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDisconnectOrgSlackResponse parses an HTTP response from a DisconnectOrgSlackWithResponse call
+func ParseDisconnectOrgSlackResponse(rsp *http.Response) (*DisconnectOrgSlackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisconnectOrgSlackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgSlackResponse parses an HTTP response from a GetOrgSlackWithResponse call
+func ParseGetOrgSlackResponse(rsp *http.Response) (*GetOrgSlackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgSlackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSlack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartOrgSlackInstallResponse parses an HTTP response from a StartOrgSlackInstallWithResponse call
+func ParseStartOrgSlackInstallResponse(rsp *http.Response) (*StartOrgSlackInstallResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartOrgSlackInstallResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OauthStart
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishOrgSlackInstallResponse parses an HTTP response from a FinishOrgSlackInstallWithResponse call
+func ParseFinishOrgSlackInstallResponse(rsp *http.Response) (*FinishOrgSlackInstallResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishOrgSlackInstallResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSlack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -196864,6 +197929,46 @@ func ParseConfirmSigningKeyResponse(rsp *http.Response) (*ConfirmSigningKeyRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLinkSlackUserResponse parses an HTTP response from a LinkSlackUserWithResponse call
+func ParseLinkSlackUserResponse(rsp *http.Response) (*LinkSlackUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LinkSlackUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SlackLinked
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

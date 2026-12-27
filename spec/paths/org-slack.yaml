@@ -1,0 +1,31 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrgSlack
+  summary: Read the org's Slack connection
+  description: Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+  tags: [orgs]
+  x-permission: org.integrations.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The connection.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgSlack'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: disconnectOrgSlack
+  summary: Disconnect the org's Slack workspace
+  description: Its token is forgotten and its people's links go; uninstall the app in Slack too.
+  tags: [orgs]
+  x-permission: org.integrations.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.slack.disconnected}
+  responses:
+    '204': {description: Disconnected.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

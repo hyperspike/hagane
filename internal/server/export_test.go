@@ -8,7 +8,11 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/ratelimit"
+	"github.com/hyperspike/hagane/internal/slack"
 )
+
+// SetSlack gives a test's server a Slack app.
+func (s *Server) SetSlack(a slack.App) { s.slack = a }
 
 // SetLimiter gives a test's server rate limits.
 func (s *Server) SetLimiter(l *ratelimit.Limiter) { s.limiter = l }

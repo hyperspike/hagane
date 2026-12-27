@@ -1564,6 +1564,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/slack-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link your Slack user to your account
+         * @description With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+         */
+        post: operations["linkSlackUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/sightings": {
         parameters: {
             query?: never;
@@ -8029,6 +8049,76 @@ export interface paths {
          * @description Puts the delivery back in the queue, with its retries afresh. The event and its webhook-id are the same.
          */
         post: operations["redeliverOrgWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/integrations/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the org's Slack connection
+         * @description Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+         */
+        get: operations["getOrgSlack"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect the org's Slack workspace
+         * @description Its token is forgotten and its people's links go; uninstall the app in Slack too.
+         */
+        delete: operations["disconnectOrgSlack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/integrations/slack/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin installing the Slack app
+         * @description Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+         */
+        post: operations["startOrgSlackInstall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/integrations/slack/install/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish installing the Slack app
+         * @description With the code and state Slack sent back. 409 when the workspace is another org's already.
+         */
+        post: operations["finishOrgSlackInstall"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16127,6 +16217,32 @@ export interface components {
             url_template: string;
             /** @default true */
             is_alphanumeric: boolean;
+        };
+        OrgSlack: {
+            /** @description This server has a Slack app: without one, nothing can be installed. */
+            available: boolean;
+            connected: boolean;
+            team_id?: string;
+            team_name?: string;
+            installed_by?: components["schemas"]["PrincipalRef"];
+            /** Format: date-time */
+            installed_at?: string;
+            /** @description Where Slack sends an install back to: the Slack app's redirect URL. */
+            redirect_uri?: string;
+        };
+        OauthStart: {
+            authorize_url: string;
+            redirect_uri: string;
+        };
+        OauthFinish: {
+            code: string;
+            state: string;
+        };
+        SlackLink: {
+            state: string;
+        };
+        SlackLinked: {
+            team_name: string;
         };
         PinnedIssueList: {
             /** @description In their order on the list. */
@@ -25650,6 +25766,32 @@ export interface operations {
             403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    linkSlackUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlackLink"];
+            };
+        };
+        responses: {
+            /** @description Linked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackLinked"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -36029,6 +36171,108 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgSlack"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    disconnectOrgSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startOrgSlackInstall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OauthStart"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    finishOrgSlackInstall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OauthFinish"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgSlack"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

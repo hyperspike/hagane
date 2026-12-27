@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
-	mdrefs "github.com/hyperspike/hagane/internal/refs"
 	"github.com/hyperspike/hagane/internal/markup"
+	mdrefs "github.com/hyperspike/hagane/internal/refs"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -181,7 +181,9 @@ func newAutolinker(rows []db.AppliedAutolinksRow) *autolinker {
 		re: regexp.MustCompile(`(?i)(?:^|[^\pL\pN_])((?:` + strings.Join(alts, "|") + `))(?:$|[^\pL\pN_])`)}
 }
 
-func digits(s string) bool { return !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' }) }
+func digits(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
+}
 
 // links are text's autolinks. plain is text with all but plain text
 // zeroed (refs.Plain), so offsets are the body's.

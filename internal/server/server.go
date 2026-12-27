@@ -38,6 +38,7 @@ import (
 	"github.com/hyperspike/hagane/internal/ratelimit"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/slack"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
@@ -102,6 +103,7 @@ type Server struct {
 	// issueSem finds issues by meaning; none when nil.
 	issueSem IssueSemantic
 	imports  ImportOptions
+	slack    slack.App
 	registry *registry
 	lic      licenceCache
 
@@ -135,6 +137,8 @@ type Server struct {
 type Options struct {
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
+	// Slack is this server's Slack app (D12), if its operator registered one.
+	Slack slack.App
 	// Issuer signs git tokens; without one, createGitToken is 503.
 	Issuer *issuer.Issuer
 	// SPIFFE verifies bots' JWT-SVIDs; without one, none is accepted.
@@ -214,7 +218,7 @@ type Options struct {
 func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
-		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import,
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import, slack: opts.Slack,
 		planWake: make(chan struct{}, graphPlanningWorkers)}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota

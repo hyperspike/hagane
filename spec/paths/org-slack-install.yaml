@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+post:
+  operationId: startOrgSlackInstall
+  summary: Begin installing the Slack app
+  description: Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+  tags: [orgs]
+  x-permission: org.integrations.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.slack.started}
+  responses:
+    '200':
+      description: Where to send the browser.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OauthStart'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

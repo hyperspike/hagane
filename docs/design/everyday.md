@@ -205,3 +205,25 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - Sent for: pushes (up to five commits' first lines), pull requests opened, closed, reopened, merged or ready, issues opened, closed or reopened, comments, reviews, releases published, and finished workflow runs. Everything else isn't sent (`hagane_webhook_translates`).
   - The URL is the secret, so Slack messages carry none of GitHub's or Gitea's headers.
   - Only tried against a local receiver, never Slack itself.
+
+## As built (D12a, the Slack app, 00260)
+
+- **One Slack app per Hagane**, registered by its operator, who sets `HAGANE_SLACK_CLIENT_ID`, `_CLIENT_SECRET` and `_SIGNING_SECRET`.
+  - Its URLs are the redirect `<base>/settings/slack/installed`, events at `/integrations/slack/events` (`link_shared` for the base's domain), and the `/hagane` command at `/integrations/slack/commands`.
+  - Scopes: `commands`, `links:read`, `links:write`.
+- **Installing.** An org's admins (`org.integrations.write`, a new permission for owners and the `org:webhooks` scope) start the install, and Slack sends the browser back to the SPA.
+  - The state is the org's login, then a random part whose hash is kept for an hour.
+  - `finishOrgSlackInstall` trades the code for the bot token, sealed and bound to the org (`slack_workspaces`). A workspace belongs to one org; another org's attempt gets 409.
+  - `disconnectOrgSlack` forgets the token and the people's links.
+- **Slack's requests** are checked against the signing secret and must be at most five minutes old.
+  - Unfurls show only public repos and their issues and pull requests that aren't confidential. A channel sees the unfurl, so it is what anyone could read, whoever posted the link.
+  - `/hagane` answers ephemerally:
+    - `help`;
+    - `login`, which gives a link for an hour. Opened while signed in to Hagane (`linkSlackUser`), it links the Slack user to that account, if the account is a person in the workspace's enterprise;
+    - `logout`;
+    - `whoami`;
+    - `owner/repo#12` or a link, read as the linked account under RLS.
+- **Left out.**
+  - Channel subscriptions through the bot. Slack webhooks (D11) already post events.
+  - Opening issues from Slack, and interactive buttons.
+  - Tried only against a fake Slack, never the real one.

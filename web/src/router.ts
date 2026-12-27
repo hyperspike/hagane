@@ -23,6 +23,8 @@ export const router = createRouter({
       component: () => import("@/pages/user/UserSettingsLayout.vue"),
       children: [
         { path: "", name: "user-settings", component: () => import("@/pages/user/UserGeneral.vue") },
+        { path: "slack/installed", name: "slack-installed", component: () => import("@/pages/user/SlackReturn.vue"), props: { kind: "installed" } },
+        { path: "slack/link", name: "slack-link", component: () => import("@/pages/user/SlackReturn.vue"), props: { kind: "link" } },
         { path: "appearance", name: "user-appearance", component: () => import("@/pages/user/UserAppearance.vue") },
         { path: "notifications", name: "user-email", component: () => import("@/pages/EmailSettingsPage.vue") },
         { path: "chat", name: "user-chat", component: () => import("@/pages/user/UserChat.vue") },
@@ -88,6 +90,7 @@ export const router = createRouter({
         { path: "labels", name: "org-labels", component: () => import("@/pages/org/OrgLabels.vue") },
         { path: "iterations", name: "org-iterations", component: () => import("@/pages/org/OrgIterations.vue") },
         { path: "autolinks", name: "org-autolinks", component: () => import("@/pages/org/OrgAutolinks.vue") },
+        { path: "slack", name: "org-slack", component: () => import("@/pages/org/OrgSlack.vue") },
         { path: "teams", name: "org-teams", component: () => import("@/pages/org/OrgTeams.vue") },
         { path: "teams/:team", name: "org-team", component: () => import("@/pages/org/OrgTeam.vue") },
         { path: "bots", name: "org-bots", component: () => import("@/pages/org/OrgBots.vue") },

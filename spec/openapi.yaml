@@ -273,6 +273,8 @@ paths:
     $ref: paths/enterprise-signal-settings.yaml
   /enterprises/{enterprise}/sightings:
     $ref: paths/enterprise-sightings.yaml
+  /user/slack-links:
+    $ref: paths/user-slack-links.yaml
   /user/sightings:
     $ref: paths/user-sightings.yaml
   /enterprises/{enterprise}/ssh-certificate-authorities:
@@ -773,6 +775,12 @@ paths:
     $ref: paths/org-hook-deliveries.yaml
   /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver:
     $ref: paths/org-hook-redeliver.yaml
+  /orgs/{org}/integrations/slack:
+    $ref: paths/org-slack.yaml
+  /orgs/{org}/integrations/slack/install:
+    $ref: paths/org-slack-install.yaml
+  /orgs/{org}/integrations/slack/install/finish:
+    $ref: paths/org-slack-install-finish.yaml
   /orgs/{org}/autolinks:
     $ref: paths/org-autolinks.yaml
   /orgs/{org}/autolinks/{autolink_id}:
@@ -2352,6 +2360,16 @@ components:
       $ref: components/everyday.yaml#/AutolinkList
     CreateAutolink:
       $ref: components/everyday.yaml#/CreateAutolink
+    OrgSlack:
+      $ref: components/everyday.yaml#/OrgSlack
+    OauthStart:
+      $ref: components/everyday.yaml#/OauthStart
+    OauthFinish:
+      $ref: components/everyday.yaml#/OauthFinish
+    SlackLink:
+      $ref: components/everyday.yaml#/SlackLink
+    SlackLinked:
+      $ref: components/everyday.yaml#/SlackLinked
     PinnedIssueList:
       $ref: components/everyday.yaml#/PinnedIssueList
     PinIssue:

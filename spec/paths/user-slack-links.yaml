@@ -1,0 +1,24 @@
+post:
+  operationId: linkSlackUser
+  summary: Link your Slack user to your account
+  description: >-
+    With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your
+    account may read. /hagane logout in Slack undoes it.
+  tags: [users]
+  x-permission: user.profile.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.slack.linked}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SlackLink'}
+  responses:
+    '200':
+      description: Linked.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SlackLinked'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

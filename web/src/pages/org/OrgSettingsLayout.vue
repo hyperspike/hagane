@@ -31,6 +31,7 @@ const sections = computed(() =>
     { key: "labels", label: "Labels", icon: "tag", show: can("org.labels.write") },
     { key: "iterations", label: "Iterations", icon: "clock", show: can("org.iterations.write") },
     { key: "autolinks", label: "Autolinks", icon: "link", show: can("org.autolinks.write") },
+    { key: "slack", label: "Slack", icon: "comment-discussion", show: can("org.integrations.write") },
     { key: "issue-types", label: "Issue types and fields", icon: "issue-opened", show: can("org.issues.types.write") || can("org.issues.fields.write") },
     { key: "bots", label: "Bots", icon: "hubot", show: can("org.bots.read") },
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },

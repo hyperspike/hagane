@@ -269,6 +269,12 @@
 //	                             an org's artifact bytes (default 10 GiB)
 //	HAGANE_ACTIONS_CACHE_QUOTA   a repo's Actions cache bytes (default 10 GiB);
 //	                             the cache keeps its entries in the blob store
+//	HAGANE_SLACK_CLIENT_ID       this server's Slack app (D12), registered at
+//	HAGANE_SLACK_CLIENT_SECRET   api.slack.com with the redirect URL
+//	HAGANE_SLACK_SIGNING_SECRET  <base>/settings/slack/installed, events at
+//	                             <base>/integrations/slack/events (link_shared,
+//	                             for the base's domain), and the /hagane
+//	                             command at <base>/integrations/slack/commands
 //	HAGANE_IMPORT_SECRETS        how gitdb is lent the credential of each fetch
 //	                             when importing from another forge: bao
 //	                             (OpenBao's KV v2 at HAGANE_BAO_ADDR; the
@@ -359,6 +365,7 @@ import (
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/mcpgw"
+	"github.com/hyperspike/hagane/internal/notices"
 	"github.com/hyperspike/hagane/internal/purge"
 	"github.com/hyperspike/hagane/internal/scim"
 	"github.com/hyperspike/hagane/internal/search"
@@ -366,8 +373,8 @@ import (
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signals"
+	"github.com/hyperspike/hagane/internal/slack"
 	"github.com/hyperspike/hagane/internal/specmeta"
-	"github.com/hyperspike/hagane/internal/notices"
 	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -1116,7 +1123,9 @@ func serve(ctx context.Context, args []string) error {
 	defer geo.Close()
 	// One listener wakes this process's pollers (NOTIFY hagane_wake).
 	wakes := wake.New()
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
+		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
@@ -1127,6 +1136,8 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle("/api/", native)
 	mux.Handle(webhook.GiteaPath+"/", giteacompat.New(native, srv.NumLookup(), base)) // for tools made for Gitea
 	mux.Handle("/unsubscribe/", srv.Unsubscribe())
+	mux.Handle(server.SlackEventsPath, srv.SlackHandler()) // the Slack app's (D12)
+	mux.Handle(server.SlackCommandsPath, srv.SlackHandler())
 	mux.Handle("/licences.txt", notices.Handler())
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.

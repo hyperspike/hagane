@@ -17,7 +17,7 @@ func TestCadences(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
-	start := openapi_types.Date{Time: fixture.Now.Truncate(24 * time.Hour).AddDate(0, 0, -15)} // into the second of 2-week iterations
+	start := openapi_types.Date{Time: fixture.Now.Truncate(24*time.Hour).AddDate(0, 0, -15)} // into the second of 2-week iterations
 	d, err := dave.CreateOrgCadenceWithResponse(ctx, "acme", client.CreateCadence{Title: "Sprint", StartDate: start, Weeks: 2})
 	want(t, "dave", d, err, 403)
 	c, err := alice.CreateOrgCadenceWithResponse(ctx, "acme", client.CreateCadence{Title: "Sprint", StartDate: start, Weeks: 2})

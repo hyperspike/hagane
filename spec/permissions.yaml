@@ -283,6 +283,9 @@ permissions:
   org.labels.write:
     resource: org
     description: Make, change and delete the org's labels, which show in every repo of the org. A user holds it for their own.
+  org.integrations.write:
+    resource: org
+    description: Connect and disconnect the org's Slack workspace and Jira site, which see what the org's repos do.
   org.autolinks.write:
     resource: org
     description: Make and delete the org's autolinks, which link references such as PROJ-123 in every repo of the org. A user holds it for their own.
@@ -522,7 +525,7 @@ scopes:
   repo:webhooks:
     permissions: [repo.webhooks.read, repo.webhooks.write]
   org:webhooks:
-    permissions: [org.webhooks.read, org.webhooks.write]
+    permissions: [org.webhooks.read, org.webhooks.write, org.integrations.write]
   repo:runners:
     permissions: [repo.runners.write]
   repo:findings:
@@ -684,7 +687,7 @@ roles:
                     org.rulesets.read, org.rulesets.write, org.audit.read, org.bots.write, org.agents.write, org.delete,
                     org.profile.write, org.webhooks.read, org.webhooks.write, org.runners.write, org.secrets.write,
                     org.graph.settings.read, org.graph.settings.write, org.packages.read, org.packages.write, org.email.write, org.imports.read, org.imports.write,
-                    org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write, org.labels.write, org.iterations.write, org.autolinks.write,
+                    org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write, org.labels.write, org.iterations.write, org.autolinks.write, org.integrations.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,
                     org.projects.admin, org.security.read, org.security.write, org.channels.admin, org.export]

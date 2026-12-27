@@ -3306,6 +3306,35 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/slack-links:
+    post:
+      operationId: linkSlackUser
+      summary: Link your Slack user to your account
+      description: With the state from the link /hagane login gave you in Slack. /hagane then answers you, and only you, with what your account may read. /hagane logout in Slack undoes it.
+      tags:
+        - users
+      x-permission: user.profile.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.slack.linked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlackLink'
+      responses:
+        '200':
+          description: Linked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackLinked'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/sightings:
     get:
       operationId: listMySightings
@@ -13991,6 +14020,111 @@ paths:
                 $ref: '#/components/schemas/WebhookDelivery'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/integrations/slack:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgSlack
+      summary: Read the org's Slack connection
+      description: Whether this server has a Slack app (its operator sets HAGANE_SLACK_*), and the workspace it is installed in for the org.
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSlack'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: disconnectOrgSlack
+      summary: Disconnect the org's Slack workspace
+      description: Its token is forgotten and its people's links go; uninstall the app in Slack too.
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.slack.disconnected
+      responses:
+        '204':
+          description: Disconnected.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/integrations/slack/install:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: startOrgSlackInstall
+      summary: Begin installing the Slack app
+      description: Where to send the browser. Slack sends it back to redirect_uri with code and state, for finishOrgSlackInstall, within an hour.
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.slack.started
+      responses:
+        '200':
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OauthStart'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/integrations/slack/install/finish:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: finishOrgSlackInstall
+      summary: Finish installing the Slack app
+      description: With the code and state Slack sent back. 409 when the workspace is another org's already.
+      tags:
+        - orgs
+      x-permission: org.integrations.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.slack.connected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OauthFinish'
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgSlack'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/autolinks:
@@ -30489,6 +30623,69 @@ components:
           type: boolean
           default: true
           x-go-type-skip-optional-pointer: false
+    OrgSlack:
+      type: object
+      required:
+        - available
+        - connected
+      properties:
+        available:
+          type: boolean
+          description: 'This server has a Slack app: without one, nothing can be installed.'
+        connected:
+          type: boolean
+        team_id:
+          type: string
+        team_name:
+          type: string
+        installed_by:
+          $ref: '#/components/schemas/PrincipalRef'
+        installed_at:
+          type: string
+          format: date-time
+        redirect_uri:
+          type: string
+          description: 'Where Slack sends an install back to: the Slack app''s redirect URL.'
+    OauthStart:
+      type: object
+      required:
+        - authorize_url
+        - redirect_uri
+      properties:
+        authorize_url:
+          type: string
+        redirect_uri:
+          type: string
+    OauthFinish:
+      type: object
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        state:
+          type: string
+          minLength: 1
+          maxLength: 200
+    SlackLink:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          minLength: 1
+          maxLength: 200
+    SlackLinked:
+      type: object
+      required:
+        - team_name
+      properties:
+        team_name:
+          type: string
     PinnedIssueList:
       type: object
       required:

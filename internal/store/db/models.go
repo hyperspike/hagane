@@ -2434,6 +2434,33 @@ type SigningKeyFloor struct {
 	MinVersion int32
 }
 
+type SlackFlow struct {
+	StateHash   []byte
+	Kind        string
+	OrgID       *uuid.UUID
+	PrincipalID *uuid.UUID
+	TeamID      *string
+	SlackUserID *string
+	ExpiresAt   time.Time
+}
+
+type SlackUser struct {
+	TeamID      string
+	SlackUserID string
+	PrincipalID uuid.UUID
+	LinkedAt    time.Time
+}
+
+type SlackWorkspace struct {
+	OrgID       uuid.UUID
+	TeamID      string
+	TeamName    string
+	BotUserID   string
+	BotToken    string
+	InstalledBy *uuid.UUID
+	InstalledAt time.Time
+}
+
 type SpiffeTrustDomain struct {
 	ID             uuid.UUID
 	EnterpriseID   uuid.UUID

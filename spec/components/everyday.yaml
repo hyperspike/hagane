@@ -327,3 +327,36 @@ CreateAutolink:
     key_prefix: {type: string, minLength: 1, maxLength: 32, pattern: '^[A-Za-z0-9][A-Za-z0-9._+/#:-]*$'}
     url_template: {type: string, minLength: 12, maxLength: 1000, pattern: '^https?://\S+$', description: 'It has <num>, where the reference goes.'}
     is_alphanumeric: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
+OrgSlack:
+  type: object
+  required: [available, connected]
+  properties:
+    available: {type: boolean, description: "This server has a Slack app: without one, nothing can be installed."}
+    connected: {type: boolean}
+    team_id: {type: string}
+    team_name: {type: string}
+    installed_by: {$ref: 'issues.yaml#/PrincipalRef'}
+    installed_at: {type: string, format: date-time}
+    redirect_uri: {type: string, description: "Where Slack sends an install back to: the Slack app's redirect URL."}
+OauthStart:
+  type: object
+  required: [authorize_url, redirect_uri]
+  properties:
+    authorize_url: {type: string}
+    redirect_uri: {type: string}
+OauthFinish:
+  type: object
+  required: [code, state]
+  properties:
+    code: {type: string, minLength: 1, maxLength: 1000}
+    state: {type: string, minLength: 1, maxLength: 200}
+SlackLink:
+  type: object
+  required: [state]
+  properties:
+    state: {type: string, minLength: 1, maxLength: 200}
+SlackLinked:
+  type: object
+  required: [team_name]
+  properties:
+    team_name: {type: string}
