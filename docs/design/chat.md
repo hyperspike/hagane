@@ -266,7 +266,7 @@ Retention, the expiry worker, legal holds and purges (00186). The export half wa
 
 ## CH4 plan (2026-12-26)
 
-Two parts, each landing on its own. Migration 00212 for part one; part two claims its number when it starts (00213 and 00214 went to perms fixes, 00215 to CH5).
+Two parts, each landing on its own. Migration 00212 for part one; part two is 00221 (routing and your Hagane conversation) and 00222 (`access`), since 00213–00220 went to perms fixes and CH5.
 
 ### What's there today
 
@@ -301,6 +301,13 @@ Two parts, each landing on its own. Migration 00212 for part one; part two claim
 - **Your Hagane conversation:** a `direct` conversation of kind `hagane`, one per person, at the top of the chat list. Its messages are a view of your inbox entries whose reason you routed to chat, read live, so it keeps nothing and adds nothing to retention or holds. Marking read or done there marks the entry.
 - **`access` announcements:** being added to an org, a team or a repo, or given an agent's management, makes an entry with reason `access`. These are new subjects, with a column each, written by the functions that grant access.
 - **Actions in place** (accept and decline an invitation, open the review): links and the same audited calls as the API's.
+
+### Part two as built (2026-12-27)
+
+- **Routing:** email's reasons stay in email preferences, which already route per reason; moving them would break a stable API for nothing. Chat's are `chat_reasons` in your chat settings, beside them. The inbox has everything.
+- **Your Hagane conversation is virtual** (Dan): no conversation row, so nothing to retain, hold, export or purge. It is `listNotifications?route=chat` and `countNotifications?route=chat`, the entries whose reason you route to chat, shown at the top of the chat list. It is live: a change to your inbox wakes the sync hub, which sends your tabs an `inbox` message.
+- **Default chat reasons** (Dan): the personal ones: `mention`, `team_mention`, `direct`, `review_requested`, `assigned` and `access`. Watching, subscribed, participating and authoring stay in the inbox.
+- **`access`** (Dan): being added to an org, a team or a repo (a role on it), or made a manager of an agent.
 
 ### Decided (Dan, 2026-12-26)
 
