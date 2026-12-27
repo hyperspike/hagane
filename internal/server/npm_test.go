@@ -345,6 +345,17 @@ func TestNpm(t *testing.T) {
 	n.want("gone", n.do(alice, "GET", escaped("@acme/site-kit"), nil), 404)
 	n.publish(alice, "@acme/site-kit", "0.1.0", "latest", site, 403) // its versions stay spent
 	n.publish(alice, "@acme/site-kit", "0.3.0", "latest", site, 201)
+
+	// One quota for a repo's packages, images' and npm's.
+	if _, err := n.srv.DB.Super.Exec(ctx, `UPDATE pkg_files SET size = 50::bigint << 30 WHERE filename = 'site-kit-0.3.0.tgz'`); err != nil {
+		t.Fatal(err)
+	}
+	n.publish(alice, "@acme/site-kit", "0.4.0", "latest", site, 403)
+	st, err := n.as(alice).GetPackageSettingsWithResponse(ctx, "acme", "site")
+	want(t, "settings", st, err, 200)
+	if st.JSON200.Used < 50<<30 {
+		t.Errorf("used %d", st.JSON200.Used)
+	}
 }
 
 // TestNpmAgents: an agent's publish is staged, listed only once a person
