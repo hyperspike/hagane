@@ -10,6 +10,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/tracing"
 )
 
@@ -95,6 +96,10 @@ func responseError(w http.ResponseWriter, r *http.Request, err error) {
 
 // internalError logs err and is a 500 that says nothing about it.
 func internalError(err error) *Problem {
+	if errors.Is(err, secrets.ErrTenantKeyUnavailable) {
+		slog.Warn("refused: the enterprise's key is unavailable", "err", err)
+		return tenantKeyUnavailable()
+	}
 	slog.Error("internal error", "err", err)
 	return problem(http.StatusInternalServerError, "internal", "Internal error.")
 }

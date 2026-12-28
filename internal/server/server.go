@@ -35,6 +35,7 @@ import (
 	"github.com/hyperspike/hagane/internal/i18n"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/jira"
+	"github.com/hyperspike/hagane/internal/kms"
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
@@ -96,6 +97,7 @@ type Server struct {
 	spiffe              *spiffe.Verifier
 	wag                 *wag.Verifier
 	seal                secrets.Sealer
+	keys                *kms.Keyring // enterprises' own keys; nil without
 	graph               Graph
 	// policies caches policy files read, by policy repo and commit, in
 	// this process: a parsed ruleset isn't stored elsewhere.
@@ -163,8 +165,13 @@ type Options struct {
 	// one, POST /oauth/token is 503.
 	WAG *wag.Verifier
 	// Secrets seals the secrets the API is given (client secrets, stream
-	// secrets); without one, setting any is 503.
+	// secrets); without one, setting any is 503. With Keys, Keys seals,
+	// with this as its instance store.
 	Secrets secrets.Sealer
+	// Keys keeps enterprises' own keys (docs/design/customer-kms.md): it
+	// seals in their scope, and their requests are refused while their key
+	// is unavailable. Without it, enterprises can't set one.
+	Keys *kms.Keyring
 	// GitURL is where Hagane serves git over HTTPS (its base URL, when it
 	// proxies git to gitdb): repositories' clone_url is under it. Empty
 	// gives none.
@@ -246,7 +253,7 @@ type Options struct {
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, keys: opts.Keys, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import, slack: opts.Slack, jira: opts.Jira, mailLocale: i18n.Default,
 		planWake: make(chan struct{}, graphPlanningWorkers)}
@@ -307,6 +314,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	if opts.IssueIndex != nil {
 		s.search = indexSearch{ix: opts.IssueIndex}
+	}
+	if s.keys != nil {
+		s.seal = s.keys // it seals with Secrets outside enterprises' keys
 	}
 	if s.seal == nil {
 		s.seal = secrets.None{}

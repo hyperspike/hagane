@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -211,7 +212,7 @@ func (s *Service) cacheUpload(w http.ResponseWriter, r *http.Request, t runtimeT
 	rnd := make([]byte, 8)
 	_, _ = rand.Read(rnd)
 	key := fmt.Sprintf("caches/%s/%d/%d-%s", t.RepoID, id, start, hex.EncodeToString(rnd))
-	if err := s.blobs.Put(ctx, key, r.Body, size); err != nil {
+	if err := s.blobs.Put(secrets.ForOrg(ctx, t.OrgID), key, r.Body, size); err != nil {
 		slog.ErrorContext(ctx, "actions: cache: storing a chunk", "cache", id, "err", err)
 		cacheError(w, http.StatusBadRequest, "the chunk wasn't stored: is its body its Content-Range?")
 		return

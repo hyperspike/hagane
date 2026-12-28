@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -242,8 +243,13 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if err != nil {
 				return nil, internalError(err)
 			}
+			// Whoever asks, and from whichever enterprise.
+			if !tenantKeyOps[operationID] && s.tenantLocked(ctx, row.EnterpriseID.String()) {
+				return nil, tenantKeyUnavailable()
+			}
 			ctx = context.WithValue(ctx, repoKey, fromGetRepo(row))
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
+			ctx = secrets.ForOrg(ctx, row.OrgID)
 		case "org":
 			a, err := q(ctx).AuthorizeOrg(ctx, r.PathValue("org"))
 			if store.NotFound(err) {
@@ -260,6 +266,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			}
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 			ctx = context.WithValue(ctx, orgIDKey, a.OrgID)
+			ctx = secrets.ForOrg(ctx, a.OrgID)
 		case "team":
 			a, err := q(ctx).AuthorizeTeam(ctx, db.AuthorizeTeamParams{OrgLogin: r.PathValue("org"), Slug: r.PathValue("team")})
 			if store.NotFound(err) {
@@ -297,6 +304,9 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
 			ctx = context.WithValue(ctx, projectKey, &projectRow{ID: a.ProjectID, OrgID: a.OrgID})
+			if a.OrgID != uuid.Nil {
+				ctx = secrets.ForOrg(ctx, a.OrgID)
+			}
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 		case "enterprise":
 			a, err := q(ctx).AuthorizeEnterprise(ctx, r.PathValue("enterprise"))
@@ -317,6 +327,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				}
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
+			ctx = secrets.ForEnterprise(ctx, a.EnterpriseID)
 		case "anyone":
 			// Signed in or not, whatever the credential's scopes.
 		case "self":
@@ -327,6 +338,12 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, denied(meta, true)
 			}
 		}
+		// An enterprise whose own key is unavailable answers only for the
+		// key and for the caller themselves (customer-kms.md §4).
+		if p != nil && meta.Resource != "self" && meta.Resource != "anyone" && !tenantKeyOps[operationID] && s.tenantLocked(ctx, p.Enterprise) {
+			return nil, tenantKeyUnavailable()
+		}
+		ctx = scoped(ctx, p)
 		if err := s.stepUp(ctx, meta, operationID); err != nil {
 			return nil, err
 		}

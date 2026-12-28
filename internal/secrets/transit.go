@@ -107,7 +107,11 @@ func transitFromEnv(addr, mount, key string, token func() (string, error)) (*Tra
 	return t, nil
 }
 
-var errNotFound = errors.New("secrets: transit: not found")
+// ErrNotFound is OpenBao answering that the key (or path) isn't there.
+var ErrNotFound = errors.New("secrets: transit: not found")
+
+// ErrDenied is OpenBao refusing the token what it asked.
+var ErrDenied = errors.New("secrets: transit: permission denied")
 
 func (t *Transit) call(ctx context.Context, method, path string, in, out any) error {
 	tok, err := t.token()
@@ -137,7 +141,10 @@ func (t *Transit) call(ctx context.Context, method, path string, in, out any) er
 	// Transit answers a missing key with 404, or on encrypt and decrypt
 	// with 400 "... key not found".
 	if resp.StatusCode == http.StatusNotFound || (resp.StatusCode == http.StatusBadRequest && bytes.Contains(b, []byte("key not found"))) {
-		return fmt.Errorf("%w: %s", errNotFound, path)
+		return fmt.Errorf("%w: %s", ErrNotFound, path)
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%w: %s: %s", ErrDenied, path, strings.TrimSpace(string(b)))
 	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("secrets: transit %s: %s: %s", path, resp.Status, strings.TrimSpace(string(b)))
@@ -156,7 +163,7 @@ func (t *Transit) ensure(ctx context.Context) error {
 		return nil
 	}
 	err := t.call(ctx, http.MethodGet, "keys/"+t.key, nil, nil)
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, ErrNotFound) {
 		err = t.call(ctx, http.MethodPost, "keys/"+t.key, map[string]any{"type": "aes256-gcm96"}, nil)
 	}
 	if err != nil {

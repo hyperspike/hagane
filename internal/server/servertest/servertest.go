@@ -16,6 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/kms"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/search"
 	"github.com/hyperspike/hagane/internal/secrets"
@@ -68,7 +69,23 @@ type Fixture struct {
 	// Results is the server's results cache, in memory, so that every test
 	// reads through it (Results.Keys is what it holds).
 	Results *cache.Results
+	// Keys is the server's keyring for enterprises' own keys (NewWithKeys),
+	// on Secrets, its KEKs in KMS; nil for none.
+	Keys *kms.Keyring
+	KMS  *kms.FakeKMS
 }
+
+// NewWithKeys is New with a keyring: an enterprise may set a key of its
+// own, any provider's being a key of KMS, and what the server writes to
+// Blobs in its scope is encrypted under it.
+func NewWithKeys(t testing.TB) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{keys: true})
+	f.Git = git
+	return f
+}
+
 
 // New seeds a fresh database and returns a server on it and the fake
 // gitdb. It skips t when there is no PostgreSQL (see pgtest).
@@ -84,7 +101,7 @@ func New(t testing.TB) *Fixture {
 // The fixture's own repos exist only in the fake.
 func NewWith(t testing.TB, git server.Git, now func() time.Time) *Fixture {
 	t.Helper()
-	return newWith(t, git, now, nil, nil, nil)
+	return newWith(t, git, now, opts{})
 }
 
 // NewWithSignals is New with a signals database of its own, f.Signals.
@@ -92,7 +109,7 @@ func NewWithSignals(t testing.TB) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
 	sig, super := signalstest.New(t)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, nil, sig)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{sig: sig})
 	f.Git, f.Signals, f.SignalsSuper = git, sig, super
 	return f
 }
@@ -102,7 +119,7 @@ func NewWithSignals(t testing.TB) *Fixture {
 func NewWithIssueIndex(t testing.TB, mk func(*pgtest.DB) search.IssueIndex) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, nil, nil, mk)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{index: mk})
 	f.Git = git
 	return f
 }
@@ -111,7 +128,7 @@ func NewWithIssueIndex(t testing.TB, mk func(*pgtest.DB) search.IssueIndex) *Fix
 func NewWithIssueSemantic(t testing.TB, sem server.IssueSemantic) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, nil, sem, nil)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{sem: sem})
 	f.Git = git
 	return f
 }
@@ -121,13 +138,22 @@ func NewWithIssueSemantic(t testing.TB, sem server.IssueSemantic) *Fixture {
 func NewWithGraph(t testing.TB, mk func(server.Git) server.Graph) *Fixture {
 	t.Helper()
 	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
-	f := newWith(t, git, func() time.Time { return fixture.Now }, mk(git), nil, nil)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{graph: mk(git)})
 	f.Git = git
 	return f
 }
 
-func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Graph, sem server.IssueSemantic, sig *signals.Store,
-	index ...func(*pgtest.DB) search.IssueIndex) *Fixture {
+// opts are newWith's choices; the zero value is New's.
+type opts struct {
+	graph server.Graph
+	sem   server.IssueSemantic
+	sig   *signals.Store
+	index func(*pgtest.DB) search.IssueIndex
+	keys  bool // a keyring, on a fake KMS
+}
+
+func newWith(t testing.TB, git server.Git, now func() time.Time, o opts) *Fixture {
+	graph, sem, sig := o.graph, o.sem, o.sig
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(context.Background(), d.Super, specmeta.Scopes); err != nil {
@@ -147,15 +173,23 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 		graph = fake
 	}
 	var ix search.IssueIndex
-	for _, mk := range index {
-		ix = mk(d)
+	var keys *kms.Keyring
+	var fk *kms.FakeKMS
+	var blobs blobstore.Store = bs
+	if o.index != nil {
+		ix = o.index(d)
+	}
+	if o.keys {
+		fk = &kms.FakeKMS{}
+		keys = kms.NewKeyring(sk, db.New(d.App), &kms.Providers{Instance: sk, Fake: fk.Open})
+		blobs = blobstore.NewEncrypted(bs, keys)
 	}
 	mb := &Mailbox{}
 	ho := secrets.FileHandoff{Dir: t.TempDir(), Prefix: "mirrors"}
 	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
 	rc := cache.NewMemoryResults(10000, 0)
-	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: graph, Mail: mb,
-		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc})
+	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: blobs, Graph: graph, Mail: mb,
+		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc, Keys: keys})
 	// HAGANE_TEST_AUTH_CACHE=on runs every test with the credential and
 	// repo caches (C8), as a server runs by default.
 	if os.Getenv("HAGANE_TEST_AUTH_CACHE") == "on" {
@@ -168,7 +202,7 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, graph server.Gr
 			}
 		}
 	}
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc}
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc, Keys: keys, KMS: fk}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

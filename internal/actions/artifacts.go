@@ -28,6 +28,7 @@ import (
 
 	resultsv1 "github.com/hyperspike/hagane/internal/actions/gen/results/v1"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -412,7 +413,7 @@ func (s *Service) uploadArtifact(w http.ResponseWriter, r *http.Request) {
 		rnd := make([]byte, 16)
 		_, _ = rand.Read(rnd)
 		key := fmt.Sprintf("artifacts/%d/%d/%s", t.RunID, artifact, hex.EncodeToString(rnd))
-		if err := s.blobs.Put(ctx, key, r.Body, r.ContentLength); err != nil {
+		if err := s.blobs.Put(secrets.ForOrg(ctx, t.OrgID), key, r.Body, r.ContentLength); err != nil {
 			slog.ErrorContext(ctx, "actions: storing a block", "artifact", artifact, "err", err)
 			http.Error(w, "the block wasn't stored", http.StatusInternalServerError)
 			return

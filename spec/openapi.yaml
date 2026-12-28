@@ -490,6 +490,10 @@ paths:
     $ref: paths/enterprise-ip-allowlist.yaml
   /enterprises/{enterprise}/rate-limits:
     $ref: paths/enterprise-rate-limits.yaml
+  /enterprises/{enterprise}/keys:
+    $ref: paths/enterprise-keys.yaml
+  /enterprises/{enterprise}/keys/rotate:
+    $ref: paths/enterprise-keys-rotate.yaml
   /enterprises/{enterprise}/token-policy:
     $ref: paths/enterprise-token-policy.yaml
   /enterprises/{enterprise}/bots:
@@ -1344,6 +1348,7 @@ components:
             enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
             enterprise:limits: Manage the enterprise's rate limits and who is exempt.
+            enterprise:keys: See and manage the enterprise's own encryption key.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:export: Export an org whole and download it, as its owners may.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
@@ -3059,6 +3064,12 @@ components:
       $ref: components/users.yaml#/TokenApprovalRef
     SetRateLimits:
       $ref: components/users.yaml#/SetRateLimits
+    TenantKey:
+      $ref: components/tenant_keys.yaml#/TenantKey
+    SetTenantKey:
+      $ref: components/tenant_keys.yaml#/SetTenantKey
+    RotateTenantKey:
+      $ref: components/tenant_keys.yaml#/RotateTenantKey
     RateBudget:
       $ref: components/users.yaml#/RateBudget
     RateBudgets:

@@ -107,6 +107,14 @@ func (s *Server) GitProxy(target *url.URL, rt http.RoundTripper) http.Handler {
 			s.writeMaintenance(w, false)
 			return
 		}
+		// An enterprise whose own key is unavailable is locked, git too
+		// (customer-kms.md §4). SSH goes to gitdb, which doesn't know.
+		if s.keys != nil {
+			if eid, err := s.store.Queries().TenantOrgEnterprise(r.Context(), owner); err == nil && s.tenantLocked(r.Context(), eid.String()) {
+				http.Error(w, tenantKeyUnavailable().Detail, http.StatusServiceUnavailable)
+				return
+			}
+		}
 		secret := basicSecret(r)
 		if strings.HasPrefix(secret, actions.JobTokenPrefix) {
 			// An agent's run can't check out a repo that hides files

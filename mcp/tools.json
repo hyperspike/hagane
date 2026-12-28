@@ -12669,6 +12669,42 @@
     }
   },
   {
+    "name": "get_tenant_key",
+    "title": "Get the enterprise's own encryption key",
+    "description": "Get the enterprise's own encryption key. Where the enterprise's key-encryption key is, whether Hagane can use\nit, and when it last checked (every minute). It answers while the key\nis unavailable, so an owner can see why.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getTenantKey",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/keys"
+    }
+  },
+  {
     "name": "get_topics",
     "title": "Get a repository's topics",
     "description": "Get a repository's topics.",

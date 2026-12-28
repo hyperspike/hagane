@@ -427,6 +427,12 @@ permissions:
   enterprise.security.write:
     resource: enterprise
     description: Decide security findings, tune the detection rules, freeze, lift and revoke members' credentials, and trust SSH certificate authorities, in the whole enterprise.
+  enterprise.keys.read:
+    resource: enterprise
+    description: See the enterprise's own encryption key (its KEK, in its KMS), its state and its last check.
+  enterprise.keys.write:
+    resource: enterprise
+    description: Set, change, rotate and remove the enterprise's own encryption key. Losing the key for good loses everything it keeps.
   enterprise.ratelimits.read:
     resource: enterprise
     description: See the enterprise's rate limits and who is exempt from them.
@@ -641,6 +647,8 @@ scopes:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
     permissions: [enterprise.ratelimits.read, enterprise.ratelimits.write]
+  enterprise:keys:
+    permissions: [enterprise.keys.read, enterprise.keys.write]
   org:imports:
     permissions: [org.imports.read, org.imports.write]
   org:export:
@@ -775,4 +783,4 @@ roles:
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
                     enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,
-                    enterprise.licence.read]
+                    enterprise.licence.read, enterprise.keys.read, enterprise.keys.write]

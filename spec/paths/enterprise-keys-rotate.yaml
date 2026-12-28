@@ -1,0 +1,30 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+post:
+  operationId: rotateTenantKey
+  summary: Rotate under the enterprise's own encryption key
+  description: |
+    Every data-encryption key is unwrapped and wrapped again, so it is
+    under the key's newest version (the KMS rotates the key itself); after
+    that the old versions can be disabled. With deks, every
+    data-encryption key is replaced too, and secrets are sealed again in
+    the background.
+  tags: [security]
+  x-permission: enterprise.keys.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: tenantkey.rotated}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RotateTenantKey'}
+  responses:
+    '200':
+      description: The key.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TenantKey'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

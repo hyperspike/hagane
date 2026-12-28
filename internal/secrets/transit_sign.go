@@ -66,7 +66,7 @@ func (s *TransitSigner) Ensure(ctx context.Context) error {
 		} `json:"data"`
 	}
 	err := s.t.call(ctx, http.MethodGet, "keys/"+s.key, nil, &out)
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, ErrNotFound) {
 		return s.t.call(ctx, http.MethodPost, "keys/"+s.key, map[string]any{"type": s.kind}, nil)
 	}
 	if err != nil {

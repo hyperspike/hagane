@@ -1,0 +1,71 @@
+TenantKey:
+  type: object
+  description: |
+    The enterprise's own encryption key (docs/design/customer-kms.md): a
+    key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+    its secrets and stored files are sealed under. While it is
+    unavailable, the enterprise's data can't be read, and its requests
+    answer 503 tenant_key_unavailable.
+  required: [provider, key, state, state_reason, state_changed_at, last_error, deks, retired_deks]
+  properties:
+    provider:
+      type: string
+      enum: [none, aws, gcp, azure, openbao, instance]
+      description: |
+        Where the key is: none (the instance's secret store seals the
+        enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+        Vault, a named OpenBao Transit key, or instance (the instance's
+        store wraps the enterprise's keys, as it does once a KEK is
+        removed).
+    key: {type: string, description: 'The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key''s name. Empty for none and instance.'}
+    role_arn: {type: string, description: "AWS only, the role in the key's account Hagane assumes."}
+    external_id: {type: string, description: "AWS only, the external id it assumes the role with."}
+    region: {type: string, description: "AWS only, when it isn't the ARN's."}
+    service_account: {type: string, description: "Cloud KMS only, the service account Hagane impersonates."}
+    tenant_id: {type: string, description: "Azure only, the customer's tenant."}
+    client_id: {type: string, description: 'Azure only, the multi-tenant app in it that Hagane federates into.'}
+    state:
+      type: string
+      enum: [available, unavailable]
+    state_reason:
+      type: string
+      enum: ['', refused, unreachable]
+      description: "Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row."
+    state_changed_at: {type: string, format: date-time}
+    last_checked_at: {type: string, format: date-time, description: "When Hagane last tried the key; absent before the first check."}
+    last_error: {type: string, description: "What the last failed check said; empty after one that worked."}
+    deks: {type: integer, description: "Data-encryption keys in use, one per org and one for the enterprise."}
+    retired_deks: {type: integer, description: "Data-encryption keys replaced by a rotation, kept to open what they sealed."}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+SetTenantKey:
+  type: object
+  description: |
+    A key for the enterprise. Hagane reaches it as itself (workload
+    identity, IRSA or a managed identity): no long-lived credential is
+    taken. Give the role, service account or app for a key in another
+    account.
+  required: [provider, key]
+  additionalProperties: false
+  properties:
+    provider:
+      type: string
+      enum: [aws, gcp, azure, openbao]
+    key: {type: string, minLength: 1, maxLength: 2048}
+    role_arn: {type: string, maxLength: 2048}
+    external_id: {type: string, maxLength: 1224}
+    region: {type: string, maxLength: 64}
+    service_account: {type: string, maxLength: 320}
+    tenant_id: {type: string, maxLength: 64}
+    client_id: {type: string, maxLength: 64}
+RotateTenantKey:
+  type: object
+  additionalProperties: false
+  properties:
+    deks:
+      type: boolean
+      default: false
+      description: |
+        Also replace every data-encryption key. Secrets sealed under the old
+        ones are sealed again in the background; stored files keep theirs,
+        which stay wrapped by the KEK.

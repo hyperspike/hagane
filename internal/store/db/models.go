@@ -1651,6 +1651,7 @@ type Notification struct {
 	AccessTokenApprovalID *uuid.UUID
 	ReleaseID             *uuid.UUID
 	AdvisoryID            *uuid.UUID
+	TenantKeyEnterpriseID *uuid.UUID
 }
 
 type NotificationCursor struct {
@@ -2966,6 +2967,36 @@ type TeamRepoGrant struct {
 	TeamID uuid.UUID
 	RepoID uuid.UUID
 	RoleID uuid.UUID
+}
+
+type TenantDek struct {
+	ID            uuid.UUID
+	EnterpriseID  uuid.UUID
+	Scope         string
+	ScopeID       uuid.UUID
+	Current       bool
+	Wrapped       []byte
+	KekGeneration int32
+	CreatedAt     time.Time
+	RewrappedAt   *time.Time
+	RetiredAt     *time.Time
+}
+
+type TenantKey struct {
+	EnterpriseID   uuid.UUID
+	Provider       string
+	Key            string
+	Options        []byte
+	Generation     int32
+	State          string
+	StateReason    string
+	StateChangedAt time.Time
+	Failures       int32
+	LastCheckedAt  *time.Time
+	LastError      string
+	CreatedBy      *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type TokenApproval struct {

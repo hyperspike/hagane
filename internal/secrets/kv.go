@@ -89,7 +89,7 @@ func (k *KVHandoff) Put(ctx context.Context, name, v string) (string, error) {
 // Delete implements Handoff: every version, not only the last.
 func (k *KVHandoff) Delete(ctx context.Context, name string) error {
 	err := k.t.call(ctx, http.MethodDelete, "metadata/"+k.path+"/"+name, nil, nil)
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
 	return err

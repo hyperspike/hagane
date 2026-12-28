@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -298,6 +299,9 @@ func (s *Server) serveLFS(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if c.p != nil && s.tenantLocked(r.Context(), c.p.Enterprise) {
+		return lfsFail(http.StatusServiceUnavailable, tenantKeyUnavailable().Detail)
+	}
 	what := r.Method + " " + rest[0]
 	if c.deploy && r.Method == http.MethodPost && rest[0] == "locks" && (len(rest) != 2 || rest[1] != "verify") {
 		return lfsFail(http.StatusForbidden, "A deploy key can't lock files.")
@@ -397,6 +401,11 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 	out := make([]lfsObject, len(in.Objects))
 	direct := s.newLFSDirect(c, perm)
 	err := s.lfsTx(r, c, owner, name, perm, func(ctx context.Context, repo *repoRow, _ []string) error {
+		// A client can't decrypt what it would fetch from the store itself:
+		// an enterprise with its own key has its files through Hagane.
+		if direct.store != nil && s.tenantHasKey(ctx, repo.Enterprise) {
+			direct.downloads, direct.uploads = false, false
+		}
 		rid := uuid.MustParse(repo.ID)
 		oids := make([]string, len(in.Objects))
 		for i, o := range in.Objects {
@@ -541,6 +550,10 @@ func lfsKey(enterprise string, id uuid.UUID) string { return "lfs/" + enterprise
 // old key's removal can't take new bytes.
 func (s *Server) putLFS(ctx context.Context, enterprise, oid string, size int64, body io.Reader) (string, error) {
 	key := lfsKey(enterprise, uuid.New())
+	// An enterprise's files are its own, whichever of its repos sent them.
+	if eid, err := uuid.Parse(enterprise); err == nil {
+		ctx = secrets.ForEnterprise(ctx, eid)
+	}
 	if err := s.blobs.Put(ctx, key, newChecked(body, oid, size), size); err != nil {
 		s.dropLFS(ctx, key)
 		return "", err

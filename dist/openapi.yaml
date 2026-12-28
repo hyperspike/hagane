@@ -7678,6 +7678,151 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/keys:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getTenantKey
+      summary: Get the enterprise's own encryption key
+      description: |
+        Where the enterprise's key-encryption key is, whether Hagane can use
+        it, and when it last checked (every minute). It answers while the key
+        is unavailable, so an owner can see why.
+      tags:
+        - security
+      x-permission: enterprise.keys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setTenantKey
+      summary: Set or change the enterprise's own encryption key
+      description: |
+        From then on the enterprise's secrets (identity providers, webhooks,
+        Actions and environment secrets, integrations, mirrors) and the files
+        Hagane stores for it (LFS, artifacts, caches, release assets,
+        attachments) are sealed under data-encryption keys this key wraps.
+        Secrets sealed before are sealed again in the background; files stored
+        before stay as they are. LFS no longer goes to the bucket directly.
+
+        Hagane must be able to encrypt and decrypt with the key: it tries both
+        before anything depends on it (422 otherwise). Changing to another key
+        needs the current one to work too, since every data-encryption key is
+        unwrapped with it and wrapped with the new one. Once the key is set,
+        revoking it locks the enterprise; losing it for good loses everything
+        it keeps.
+
+        Not covered: registry and package blobs, and git data on gitdb's
+        disks (encrypted at rest by the operator's key, not this one).
+      tags:
+        - security
+      x-permission: enterprise.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: tenantkey.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTenantKey'
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteTenantKey
+      summary: Remove the enterprise's own encryption key
+      description: |
+        The enterprise's data-encryption keys are wrapped again by the
+        instance's secret store, so nothing needs decrypting and the key can
+        then be revoked without locking anything. The key must still work, and
+        the instance must have a secret store.
+      tags:
+        - security
+      x-permission: enterprise.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: tenantkey.removed
+      responses:
+        '200':
+          description: The key, now the instance's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/keys/rotate:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: rotateTenantKey
+      summary: Rotate under the enterprise's own encryption key
+      description: |
+        Every data-encryption key is unwrapped and wrapped again, so it is
+        under the key's newest version (the KMS rotates the key itself); after
+        that the old versions can be disabled. With deks, every
+        data-encryption key is replaced too, and secrets are sealed again in
+        the background.
+      tags:
+        - security
+      x-permission: enterprise.keys.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: tenantkey.rotated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateTenantKey'
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/token-policy:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -27105,6 +27250,7 @@ components:
             enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
             enterprise:limits: Manage the enterprise's rate limits and who is exempt.
+            enterprise:keys: See and manage the enterprise's own encryption key.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:export: Export an org whole and download it, as its owners may.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
@@ -37378,23 +37524,25 @@ components:
             - repo
             - agent
             - token
+            - tenant_key
           x-enum-varnames:
             - AccessOrg
             - AccessTeam
             - AccessRepo
             - AccessAgent
             - AccessToken
-          description: 'An access entry''s: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token''s approval there.'
+            - AccessTenantKey
+          description: 'An access entry''s: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token''s approval there; or, tenant_key, your enterprise''s own encryption key became unavailable or available again.'
         access_name:
           type: string
-          description: 'An access entry''s: the org''s login, org/team, owner/repo, org/agent, or for a token org/the token''s name.'
+          description: 'An access entry''s: the org''s login, org/team, owner/repo, org/agent, for a token org/the token''s name, or for tenant_key the enterprise''s slug.'
         reason:
           $ref: '#/components/schemas/NotificationReason'
         state:
           $ref: '#/components/schemas/NotificationState'
         event:
           type: string
-          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
+          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available.
           example: issue_comment.created
         actor:
           $ref: '#/components/schemas/PrincipalRef'
@@ -39457,6 +39605,146 @@ components:
           maxItems: 1000
           items:
             type: string
+    TenantKey:
+      type: object
+      description: |
+        The enterprise's own encryption key (docs/design/customer-kms.md): a
+        key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+        its secrets and stored files are sealed under. While it is
+        unavailable, the enterprise's data can't be read, and its requests
+        answer 503 tenant_key_unavailable.
+      required:
+        - provider
+        - key
+        - state
+        - state_reason
+        - state_changed_at
+        - last_error
+        - deks
+        - retired_deks
+      properties:
+        provider:
+          type: string
+          enum:
+            - none
+            - aws
+            - gcp
+            - azure
+            - openbao
+            - instance
+          description: |
+            Where the key is: none (the instance's secret store seals the
+            enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+            Vault, a named OpenBao Transit key, or instance (the instance's
+            store wraps the enterprise's keys, as it does once a KEK is
+            removed).
+        key:
+          type: string
+          description: 'The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key''s name. Empty for none and instance.'
+        role_arn:
+          type: string
+          description: AWS only, the role in the key's account Hagane assumes.
+        external_id:
+          type: string
+          description: AWS only, the external id it assumes the role with.
+        region:
+          type: string
+          description: AWS only, when it isn't the ARN's.
+        service_account:
+          type: string
+          description: Cloud KMS only, the service account Hagane impersonates.
+        tenant_id:
+          type: string
+          description: Azure only, the customer's tenant.
+        client_id:
+          type: string
+          description: Azure only, the multi-tenant app in it that Hagane federates into.
+        state:
+          type: string
+          enum:
+            - available
+            - unavailable
+        state_reason:
+          type: string
+          enum:
+            - ''
+            - refused
+            - unreachable
+          description: 'Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn''t answer three checks in a row.'
+        state_changed_at:
+          type: string
+          format: date-time
+        last_checked_at:
+          type: string
+          format: date-time
+          description: When Hagane last tried the key; absent before the first check.
+        last_error:
+          type: string
+          description: What the last failed check said; empty after one that worked.
+        deks:
+          type: integer
+          description: Data-encryption keys in use, one per org and one for the enterprise.
+        retired_deks:
+          type: integer
+          description: Data-encryption keys replaced by a rotation, kept to open what they sealed.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SetTenantKey:
+      type: object
+      description: |
+        A key for the enterprise. Hagane reaches it as itself (workload
+        identity, IRSA or a managed identity): no long-lived credential is
+        taken. Give the role, service account or app for a key in another
+        account.
+      required:
+        - provider
+        - key
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+            - aws
+            - gcp
+            - azure
+            - openbao
+        key:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        role_arn:
+          type: string
+          maxLength: 2048
+        external_id:
+          type: string
+          maxLength: 1224
+        region:
+          type: string
+          maxLength: 64
+        service_account:
+          type: string
+          maxLength: 320
+        tenant_id:
+          type: string
+          maxLength: 64
+        client_id:
+          type: string
+          maxLength: 64
+    RotateTenantKey:
+      type: object
+      additionalProperties: false
+      properties:
+        deks:
+          type: boolean
+          default: false
+          description: |
+            Also replace every data-encryption key. Secrets sealed under the old
+            ones are sealed again in the background; stored files keep theirs,
+            which stay wrapped by the KEK.
     RateBudget:
       type: object
       description: A token bucket that holds `burst` requests and refills at `per_hour`.

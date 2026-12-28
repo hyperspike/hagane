@@ -68,6 +68,9 @@
 //	                 make a user an owner of its enterprise (who manages the
 //	                 enterprise's custom roles), or no longer one, as the
 //	                 schema owner
+//	hagane kms status
+//	                 every enterprise with its own key, and whether Hagane
+//	                 can use it, as the schema owner
 //	hagane scim-token <idp>
 //	                 mint the identity provider's SCIM token, as the schema
 //	                 owner; its earlier tokens work for a day more
@@ -265,7 +268,12 @@
 //	                             has every file go through Hagane; default on,
 //	                             but off with HAGANE_BLOB_S3_ENDPOINT and no
 //	                             HAGANE_BLOB_S3_PUBLIC_ENDPOINT, as clients may
-//	                             not reach it
+//	                             not reach it; off for an enterprise with its
+//	                             own key, whatever this says
+//	HAGANE_KMS_AWS_ENDPOINT      an endpoint for AWS KMS and STS other than
+//	                             AWS's, such as LocalStack, for enterprises'
+//	                             own keys (docs/design/customer-kms.md); the
+//	                             clouds' credentials are their SDKs' usual
 //	HAGANE_REGISTRY_STORAGE_URL  the private registry (CNCF distribution 3.1.5 or
 //	                             later) that keeps packages' bytes; unset serves
 //	                             no registry (docs/guides/registry.md). With it:
@@ -390,6 +398,7 @@ import (
 	"github.com/hyperspike/hagane/internal/giteacompat"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/issuesem"
+	"github.com/hyperspike/hagane/internal/kms"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
@@ -415,7 +424,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -459,6 +468,8 @@ func main() {
 		err = ipAllowlistCmd(ctx, os.Args[2:])
 	case "secrets":
 		err = secretsCmd(ctx, os.Args[2:])
+	case "kms":
+		err = kmsCmd(ctx, os.Args[2:])
 	case "graph":
 		err = graphCmd(ctx, os.Args[2:])
 	case "setup-roles":
@@ -1024,11 +1035,16 @@ func serve(ctx context.Context, args []string) error {
 			slog.Warn("gitdb calls for signed-in users will be refused", "err", err)
 		}
 	}
-	seal, err := serveSecrets(ctx)
+	base0, err := serveSecrets(ctx)
 	if err != nil {
 		return err
 	}
-	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(seal, pool)})
+	// Enterprises' own keys (docs/design/customer-kms.md): what is sealed
+	// in an enterprise's scope goes under its DEKs; the rest, and the
+	// instance's own keys, under the instance sealer.
+	keys := kms.NewKeyring(base0, db.New(pool), kms.ProvidersFromEnv(base0))
+	var seal secrets.Sealer = keys
+	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(base0, pool)})
 	if err := is.Init(ctx); err != nil {
 		return err
 	}
@@ -1111,6 +1127,11 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if blobs != nil {
+		// Under an enterprise's own key when what is written is in its
+		// scope; as before otherwise, and for every blob already there.
+		blobs = blobstore.NewEncrypted(blobs, keys)
+	}
 	var cacheQuota int64
 	if v := os.Getenv("HAGANE_ACTIONS_CACHE_QUOTA"); v != "" {
 		if cacheQuota, err = strconv.ParseInt(v, 10, 64); err != nil || cacheQuota <= 0 {
@@ -1179,7 +1200,7 @@ func serve(ctx context.Context, args []string) error {
 	wakes := wake.New()
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
@@ -1324,6 +1345,9 @@ func serve(ctx context.Context, args []string) error {
 	if os.Getenv("HAGANE_AUTH_CACHE") != "off" {
 		go srv.RunAuthCache(ctx)
 	}
+	// Enterprises' own keys: checked every minute, and what was sealed
+	// under a retired DEK or before the key sealed again.
+	go keys.Run(ctx, pool)
 	// Security signals: gitdb's git access stream, the writer, anchors and
 	// retention.
 	go srv.RunSignals(ctx)

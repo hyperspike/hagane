@@ -2582,11 +2582,12 @@ func (e MergeQueueEntryState) Valid() bool {
 
 // Defines values for NotificationAccessKind.
 const (
-	AccessAgent NotificationAccessKind = "agent"
-	AccessOrg   NotificationAccessKind = "org"
-	AccessRepo  NotificationAccessKind = "repo"
-	AccessTeam  NotificationAccessKind = "team"
-	AccessToken NotificationAccessKind = "token"
+	AccessAgent     NotificationAccessKind = "agent"
+	AccessOrg       NotificationAccessKind = "org"
+	AccessRepo      NotificationAccessKind = "repo"
+	AccessTeam      NotificationAccessKind = "team"
+	AccessTenantKey NotificationAccessKind = "tenant_key"
+	AccessToken     NotificationAccessKind = "token"
 )
 
 // Valid indicates whether the value is a known member of the NotificationAccessKind enum.
@@ -2599,6 +2600,8 @@ func (e NotificationAccessKind) Valid() bool {
 	case AccessRepo:
 		return true
 	case AccessTeam:
+		return true
+	case AccessTenantKey:
 		return true
 	case AccessToken:
 		return true
@@ -4434,6 +4437,30 @@ func (e SetPackageSettingsRetentionFrom) Valid() bool {
 	}
 }
 
+// Defines values for SetTenantKeyProvider.
+const (
+	SetTenantKeyProviderAws     SetTenantKeyProvider = "aws"
+	SetTenantKeyProviderAzure   SetTenantKeyProvider = "azure"
+	SetTenantKeyProviderGcp     SetTenantKeyProvider = "gcp"
+	SetTenantKeyProviderOpenbao SetTenantKeyProvider = "openbao"
+)
+
+// Valid indicates whether the value is a known member of the SetTenantKeyProvider enum.
+func (e SetTenantKeyProvider) Valid() bool {
+	switch e {
+	case SetTenantKeyProviderAws:
+		return true
+	case SetTenantKeyProviderAzure:
+		return true
+	case SetTenantKeyProviderGcp:
+		return true
+	case SetTenantKeyProviderOpenbao:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SignalOutcome.
 const (
 	SignalOutcomeAllowed SignalOutcome = "allowed"
@@ -4704,6 +4731,75 @@ func (e TemplateFieldType) Valid() bool {
 	case TemplateFieldMarkdown:
 		return true
 	case TemplateFieldTextarea:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TenantKeyProvider.
+const (
+	TenantKeyProviderAws      TenantKeyProvider = "aws"
+	TenantKeyProviderAzure    TenantKeyProvider = "azure"
+	TenantKeyProviderGcp      TenantKeyProvider = "gcp"
+	TenantKeyProviderInstance TenantKeyProvider = "instance"
+	TenantKeyProviderNone     TenantKeyProvider = "none"
+	TenantKeyProviderOpenbao  TenantKeyProvider = "openbao"
+)
+
+// Valid indicates whether the value is a known member of the TenantKeyProvider enum.
+func (e TenantKeyProvider) Valid() bool {
+	switch e {
+	case TenantKeyProviderAws:
+		return true
+	case TenantKeyProviderAzure:
+		return true
+	case TenantKeyProviderGcp:
+		return true
+	case TenantKeyProviderInstance:
+		return true
+	case TenantKeyProviderNone:
+		return true
+	case TenantKeyProviderOpenbao:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TenantKeyState.
+const (
+	Available   TenantKeyState = "available"
+	Unavailable TenantKeyState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the TenantKeyState enum.
+func (e TenantKeyState) Valid() bool {
+	switch e {
+	case Available:
+		return true
+	case Unavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TenantKeyStateReason.
+const (
+	TenantKeyStateReasonEmpty       TenantKeyStateReason = ""
+	TenantKeyStateReasonRefused     TenantKeyStateReason = "refused"
+	TenantKeyStateReasonUnreachable TenantKeyStateReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the TenantKeyStateReason enum.
+func (e TenantKeyStateReason) Valid() bool {
+	switch e {
+	case TenantKeyStateReasonEmpty:
+		return true
+	case TenantKeyStateReasonRefused:
+		return true
+	case TenantKeyStateReasonUnreachable:
 		return true
 	default:
 		return false
@@ -13859,10 +13955,10 @@ type NewWorkloadToken struct {
 // the rest, and repository to draft empty. A message in an issue's chat
 // is the issue's, with message_id.
 type Notification struct {
-	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
+	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again.
 	AccessKind *NotificationAccessKind `json:"access_kind,omitempty"`
 
-	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name.
+	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, or for tenant_key the enterprise's slug.
 	AccessName *string `json:"access_name,omitempty"`
 
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -13884,7 +13980,7 @@ type Notification struct {
 	ConversationName *string `json:"conversation_name,omitempty"`
 	Draft            bool    `json:"draft"`
 
-	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
+	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available.
 	//
 	// Example: issue_comment.created
 	Event string `json:"event"`
@@ -13936,7 +14032,7 @@ type Notification struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
+// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again.
 type NotificationAccessKind string
 
 // NotificationConversationKind defines model for Notification.ConversationKind.
@@ -16095,6 +16191,14 @@ type RotateScalerToken struct {
 	ExpiresIn *int `json:"expires_in,omitempty"`
 }
 
+// RotateTenantKey defines model for RotateTenantKey.
+type RotateTenantKey struct {
+	// Deks Also replace every data-encryption key. Secrets sealed under the old
+	// ones are sealed again in the background; stored files keep theirs,
+	// which stay wrapped by the KEK.
+	Deks *bool `json:"deks,omitempty"`
+}
+
 // RotatedScalerToken defines model for RotatedScalerToken.
 type RotatedScalerToken struct {
 	ExpiresAt   time.Time          `json:"expires_at"`
@@ -17122,6 +17226,24 @@ type SetTeamRepository struct {
 	Role string `json:"role"`
 }
 
+// SetTenantKey A key for the enterprise. Hagane reaches it as itself (workload
+// identity, IRSA or a managed identity): no long-lived credential is
+// taken. Give the role, service account or app for a key in another
+// account.
+type SetTenantKey struct {
+	ClientId       *string              `json:"client_id,omitempty"`
+	ExternalId     *string              `json:"external_id,omitempty"`
+	Key            string               `json:"key"`
+	Provider       SetTenantKeyProvider `json:"provider"`
+	Region         *string              `json:"region,omitempty"`
+	RoleArn        *string              `json:"role_arn,omitempty"`
+	ServiceAccount *string              `json:"service_account,omitempty"`
+	TenantId       *string              `json:"tenant_id,omitempty"`
+}
+
+// SetTenantKeyProvider defines model for SetTenantKey.Provider.
+type SetTenantKeyProvider string
+
 // SetTokenPolicy A token policy; a field left out is no limit.
 type SetTokenPolicy struct {
 	AllowedScopes *[]string `json:"allowed_scopes,omitempty"`
@@ -17725,6 +17847,73 @@ type TemplateOption struct {
 	// Required A checkbox that must be ticked.
 	Required bool `json:"required"`
 }
+
+// TenantKey The enterprise's own encryption key (docs/design/customer-kms.md): a
+// key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+// its secrets and stored files are sealed under. While it is
+// unavailable, the enterprise's data can't be read, and its requests
+// answer 503 tenant_key_unavailable.
+type TenantKey struct {
+	// ClientId Azure only, the multi-tenant app in it that Hagane federates into.
+	ClientId  *string    `json:"client_id,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// Deks Data-encryption keys in use, one per org and one for the enterprise.
+	Deks int `json:"deks"`
+
+	// ExternalId AWS only, the external id it assumes the role with.
+	ExternalId *string `json:"external_id,omitempty"`
+
+	// Key The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key's name. Empty for none and instance.
+	Key string `json:"key"`
+
+	// LastCheckedAt When Hagane last tried the key; absent before the first check.
+	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
+
+	// LastError What the last failed check said; empty after one that worked.
+	LastError string `json:"last_error"`
+
+	// Provider Where the key is: none (the instance's secret store seals the
+	// enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+	// Vault, a named OpenBao Transit key, or instance (the instance's
+	// store wraps the enterprise's keys, as it does once a KEK is
+	// removed).
+	Provider TenantKeyProvider `json:"provider"`
+
+	// Region AWS only, when it isn't the ARN's.
+	Region *string `json:"region,omitempty"`
+
+	// RetiredDeks Data-encryption keys replaced by a rotation, kept to open what they sealed.
+	RetiredDeks int `json:"retired_deks"`
+
+	// RoleArn AWS only, the role in the key's account Hagane assumes.
+	RoleArn *string `json:"role_arn,omitempty"`
+
+	// ServiceAccount Cloud KMS only, the service account Hagane impersonates.
+	ServiceAccount *string        `json:"service_account,omitempty"`
+	State          TenantKeyState `json:"state"`
+	StateChangedAt time.Time      `json:"state_changed_at"`
+
+	// StateReason Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row.
+	StateReason TenantKeyStateReason `json:"state_reason"`
+
+	// TenantId Azure only, the customer's tenant.
+	TenantId  *string    `json:"tenant_id,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// TenantKeyProvider Where the key is: none (the instance's secret store seals the
+// enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+// Vault, a named OpenBao Transit key, or instance (the instance's
+// store wraps the enterprise's keys, as it does once a KEK is
+// removed).
+type TenantKeyProvider string
+
+// TenantKeyState defines model for TenantKey.State.
+type TenantKeyState string
+
+// TenantKeyStateReason Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row.
+type TenantKeyStateReason string
 
 // TestCounts defines model for TestCounts.
 type TestCounts struct {
@@ -22407,6 +22596,12 @@ type CheckImportIdentitiesJSONRequestBody = MapImportIdentities
 // SetEnterpriseIPAllowlistJSONRequestBody defines body for SetEnterpriseIPAllowlist for application/json ContentType.
 type SetEnterpriseIPAllowlistJSONRequestBody = IPAllowlist
 
+// SetTenantKeyJSONRequestBody defines body for SetTenantKey for application/json ContentType.
+type SetTenantKeyJSONRequestBody = SetTenantKey
+
+// RotateTenantKeyJSONRequestBody defines body for RotateTenantKey for application/json ContentType.
+type RotateTenantKeyJSONRequestBody = RotateTenantKey
+
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
 
@@ -24369,6 +24564,99 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
 	SetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteTenantKey Remove the enterprise's own encryption key
+	//
+	// The enterprise's data-encryption keys are wrapped again by the
+	// instance's secret store, so nothing needs decrypting and the key can
+	// then be revoked without locking anything. The key must still work, and
+	// the instance must have a secret store.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+	DeleteTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTenantKey Get the enterprise's own encryption key
+	//
+	// Where the enterprise's key-encryption key is, whether Hagane can use
+	// it, and when it last checked (every minute). It answers while the key
+	// is unavailable, so an owner can see why.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+	GetTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetTenantKeyWithBody Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetTenantKey Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKey(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateTenantKeyWithBody Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateTenantKey Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKey(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLegalHolds List the enterprise's legal holds
 	//
@@ -35401,6 +35689,159 @@ func (c *Client) SetEnterpriseIPAllowlistWithBody(ctx context.Context, enterpris
 // Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
 func (c *Client) SetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetEnterpriseIPAllowlistRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteTenantKey Remove the enterprise's own encryption key
+//
+// The enterprise's data-encryption keys are wrapped again by the
+// instance's secret store, so nothing needs decrypting and the key can
+// then be revoked without locking anything. The key must still work, and
+// the instance must have a secret store.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+func (c *Client) DeleteTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteTenantKeyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTenantKey Get the enterprise's own encryption key
+//
+// Where the enterprise's key-encryption key is, whether Hagane can use
+// it, and when it last checked (every minute). It answers while the key
+// is unavailable, so an owner can see why.
+//
+// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+func (c *Client) GetTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTenantKeyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetTenantKeyWithBody Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *Client) SetTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetTenantKeyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetTenantKey Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *Client) SetTenantKey(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetTenantKeyRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateTenantKeyWithBody Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *Client) RotateTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateTenantKeyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateTenantKey Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *Client) RotateTenantKey(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateTenantKeyRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -58172,6 +58613,168 @@ func NewSetEnterpriseIPAllowlistRequestWithBody(server string, enterprise Enterp
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteTenantKeyRequest constructs an http.Request for the DeleteTenantKey method
+func NewDeleteTenantKeyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTenantKeyRequest constructs an http.Request for the GetTenantKey method
+func NewGetTenantKeyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetTenantKeyRequest calls the generic SetTenantKey builder with application/json body
+func NewSetTenantKeyRequest(server string, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetTenantKeyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetTenantKeyRequestWithBody constructs an http.Request for the SetTenantKey method, with any body, and a specified content type
+func NewSetTenantKeyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRotateTenantKeyRequest calls the generic RotateTenantKey builder with application/json body
+func NewRotateTenantKeyRequest(server string, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRotateTenantKeyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewRotateTenantKeyRequestWithBody constructs an http.Request for the RotateTenantKey method, with any body, and a specified content type
+func NewRotateTenantKeyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys/rotate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -103911,6 +104514,103 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
 	SetEnterpriseIPAllowlistWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseIPAllowlistResponse, error)
 
+	// DeleteTenantKeyWithResponse Remove the enterprise's own encryption key
+	//
+	// The enterprise's data-encryption keys are wrapped again by the
+	// instance's secret store, so nothing needs decrypting and the key can
+	// then be revoked without locking anything. The key must still work, and
+	// the instance must have a secret store.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+	DeleteTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteTenantKeyResponse, error)
+
+	// GetTenantKeyWithResponse Get the enterprise's own encryption key
+	//
+	// Where the enterprise's key-encryption key is, whether Hagane can use
+	// it, and when it last checked (every minute). It answers while the key
+	// is unavailable, so an owner can see why.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+	GetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetTenantKeyResponse, error)
+
+	// SetTenantKeyWithBodyWithResponse Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error)
+
+	// SetTenantKeyWithResponse Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error)
+
+	// RotateTenantKeyWithBodyWithResponse Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error)
+
+	// RotateTenantKeyWithResponse Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error)
+
 	// ListLegalHoldsWithResponse List the enterprise's legal holds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -118590,6 +119290,275 @@ func (r SetEnterpriseIPAllowlistResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetEnterpriseIPAllowlistResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteTenantKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTenantKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetTenantKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RotateTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateTenantKeyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -166202,6 +167171,139 @@ func (c *ClientWithResponses) SetEnterpriseIPAllowlistWithResponse(ctx context.C
 	return ParseSetEnterpriseIPAllowlistResponse(rsp)
 }
 
+// DeleteTenantKeyWithResponse Remove the enterprise's own encryption key
+//
+// The enterprise's data-encryption keys are wrapped again by the
+// instance's secret store, so nothing needs decrypting and the key can
+// then be revoked without locking anything. The key must still work, and
+// the instance must have a secret store.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+func (c *ClientWithResponses) DeleteTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteTenantKeyResponse, error) {
+	rsp, err := c.DeleteTenantKey(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteTenantKeyResponse(rsp)
+}
+
+// GetTenantKeyWithResponse Get the enterprise's own encryption key
+//
+// Where the enterprise's key-encryption key is, whether Hagane can use
+// it, and when it last checked (every minute). It answers while the key
+// is unavailable, so an owner can see why.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+func (c *ClientWithResponses) GetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetTenantKeyResponse, error) {
+	rsp, err := c.GetTenantKey(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTenantKeyResponse(rsp)
+}
+
+// SetTenantKeyWithBodyWithResponse Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *ClientWithResponses) SetTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error) {
+	rsp, err := c.SetTenantKeyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetTenantKeyResponse(rsp)
+}
+
+// SetTenantKeyWithResponse Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *ClientWithResponses) SetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error) {
+	rsp, err := c.SetTenantKey(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetTenantKeyResponse(rsp)
+}
+
+// RotateTenantKeyWithBodyWithResponse Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *ClientWithResponses) RotateTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error) {
+	rsp, err := c.RotateTenantKeyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateTenantKeyResponse(rsp)
+}
+
+// RotateTenantKeyWithResponse Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *ClientWithResponses) RotateTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error) {
+	rsp, err := c.RotateTenantKey(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateTenantKeyResponse(rsp)
+}
+
 // ListLegalHoldsWithResponse List the enterprise's legal holds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -185784,6 +186886,215 @@ func ParseSetEnterpriseIPAllowlistResponse(rsp *http.Response) (*SetEnterpriseIP
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteTenantKeyResponse parses an HTTP response from a DeleteTenantKeyWithResponse call
+func ParseDeleteTenantKeyResponse(rsp *http.Response) (*DeleteTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTenantKeyResponse parses an HTTP response from a GetTenantKeyWithResponse call
+func ParseGetTenantKeyResponse(rsp *http.Response) (*GetTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetTenantKeyResponse parses an HTTP response from a SetTenantKeyWithResponse call
+func ParseSetTenantKeyResponse(rsp *http.Response) (*SetTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateTenantKeyResponse parses an HTTP response from a RotateTenantKeyWithResponse call
+func ParseRotateTenantKeyResponse(rsp *http.Response) (*RotateTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -229,6 +229,9 @@ func (c *authCache) drop(payload string) {
 		for k := range c.byOrg[id] {
 			c.repos.Remove(k)
 		}
+	case "k":
+		// An enterprise's own key (customer-kms.md §6): the keyring's, not
+		// this cache's.
 	default:
 		slog.Error("auth cache: bad notice", "payload", payload)
 		c.creds.Purge()
@@ -257,6 +260,9 @@ func (s *Server) RunAuthCache(ctx context.Context) {
 		err := s.listenAuth(ctx)
 		s.auth.live.Store(false)
 		s.auth.reset()
+		if s.keys != nil {
+			s.keys.Reset()
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -301,6 +307,13 @@ func (s *Server) listenAuth(ctx context.Context) error {
 			return err
 		}
 		s.auth.drop(n.Payload)
+		if v, ok := strings.CutPrefix(n.Payload, "k:"); ok && s.keys != nil {
+			if id, err := uuid.Parse(v); err == nil {
+				s.keys.Drop(id)
+			} else {
+				s.keys.Reset()
+			}
+		}
 	}
 }
 

@@ -4143,6 +4143,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's own encryption key
+         * @description Where the enterprise's key-encryption key is, whether Hagane can use
+         *     it, and when it last checked (every minute). It answers while the key
+         *     is unavailable, so an owner can see why.
+         */
+        get: operations["getTenantKey"];
+        /**
+         * Set or change the enterprise's own encryption key
+         * @description From then on the enterprise's secrets (identity providers, webhooks,
+         *     Actions and environment secrets, integrations, mirrors) and the files
+         *     Hagane stores for it (LFS, artifacts, caches, release assets,
+         *     attachments) are sealed under data-encryption keys this key wraps.
+         *     Secrets sealed before are sealed again in the background; files stored
+         *     before stay as they are. LFS no longer goes to the bucket directly.
+         *
+         *     Hagane must be able to encrypt and decrypt with the key: it tries both
+         *     before anything depends on it (422 otherwise). Changing to another key
+         *     needs the current one to work too, since every data-encryption key is
+         *     unwrapped with it and wrapped with the new one. Once the key is set,
+         *     revoking it locks the enterprise; losing it for good loses everything
+         *     it keeps.
+         *
+         *     Not covered: registry and package blobs, and git data on gitdb's
+         *     disks (encrypted at rest by the operator's key, not this one).
+         */
+        put: operations["setTenantKey"];
+        post?: never;
+        /**
+         * Remove the enterprise's own encryption key
+         * @description The enterprise's data-encryption keys are wrapped again by the
+         *     instance's secret store, so nothing needs decrypting and the key can
+         *     then be revoked without locking anything. The key must still work, and
+         *     the instance must have a secret store.
+         */
+        delete: operations["deleteTenantKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/keys/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate under the enterprise's own encryption key
+         * @description Every data-encryption key is unwrapped and wrapped again, so it is
+         *     under the key's newest version (the KMS rotates the key itself); after
+         *     that the old versions can be disabled. With deks, every
+         *     data-encryption key is replaced too, and secrets are sealed again in
+         *     the background.
+         */
+        post: operations["rotateTenantKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/token-policy": {
         parameters: {
             query?: never;
@@ -19384,16 +19462,16 @@ export interface components {
             /** @description A release's: its tag. Its repository is in repository, and its title in title. */
             release_tag?: string;
             /**
-             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
+             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again.
              * @enum {string}
              */
-            access_kind?: "org" | "team" | "repo" | "agent" | "token";
-            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name. */
+            access_kind?: "org" | "team" | "repo" | "agent" | "token" | "tenant_key";
+            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, or for tenant_key the enterprise's slug. */
             access_name?: string;
             reason: components["schemas"]["NotificationReason"];
             state: components["schemas"]["NotificationState"];
             /**
-             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
+             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available.
              * @example issue_comment.created
              */
             event: string;
@@ -20408,6 +20486,88 @@ export interface components {
             budgets: components["schemas"]["RateBudgets"];
             /** @description Logins of the enterprise's users, bots and agents. */
             exempt: string[];
+        };
+        /**
+         * @description The enterprise's own encryption key (docs/design/customer-kms.md): a
+         *     key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+         *     its secrets and stored files are sealed under. While it is
+         *     unavailable, the enterprise's data can't be read, and its requests
+         *     answer 503 tenant_key_unavailable.
+         */
+        TenantKey: {
+            /**
+             * @description Where the key is: none (the instance's secret store seals the
+             *     enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+             *     Vault, a named OpenBao Transit key, or instance (the instance's
+             *     store wraps the enterprise's keys, as it does once a KEK is
+             *     removed).
+             * @enum {string}
+             */
+            provider: "none" | "aws" | "gcp" | "azure" | "openbao" | "instance";
+            /** @description The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key's name. Empty for none and instance. */
+            key: string;
+            /** @description AWS only, the role in the key's account Hagane assumes. */
+            role_arn?: string;
+            /** @description AWS only, the external id it assumes the role with. */
+            external_id?: string;
+            /** @description AWS only, when it isn't the ARN's. */
+            region?: string;
+            /** @description Cloud KMS only, the service account Hagane impersonates. */
+            service_account?: string;
+            /** @description Azure only, the customer's tenant. */
+            tenant_id?: string;
+            /** @description Azure only, the multi-tenant app in it that Hagane federates into. */
+            client_id?: string;
+            /** @enum {string} */
+            state: "available" | "unavailable";
+            /**
+             * @description Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row.
+             * @enum {string}
+             */
+            state_reason: "" | "refused" | "unreachable";
+            /** Format: date-time */
+            state_changed_at: string;
+            /**
+             * Format: date-time
+             * @description When Hagane last tried the key; absent before the first check.
+             */
+            last_checked_at?: string;
+            /** @description What the last failed check said; empty after one that worked. */
+            last_error: string;
+            /** @description Data-encryption keys in use, one per org and one for the enterprise. */
+            deks: number;
+            /** @description Data-encryption keys replaced by a rotation, kept to open what they sealed. */
+            retired_deks: number;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /**
+         * @description A key for the enterprise. Hagane reaches it as itself (workload
+         *     identity, IRSA or a managed identity): no long-lived credential is
+         *     taken. Give the role, service account or app for a key in another
+         *     account.
+         */
+        SetTenantKey: {
+            /** @enum {string} */
+            provider: "aws" | "gcp" | "azure" | "openbao";
+            key: string;
+            role_arn?: string;
+            external_id?: string;
+            region?: string;
+            service_account?: string;
+            tenant_id?: string;
+            client_id?: string;
+        };
+        RotateTenantKey: {
+            /**
+             * @description Also replace every data-encryption key. Secrets sealed under the old
+             *     ones are sealed again in the background; stored files keep theirs,
+             *     which stay wrapped by the KEK.
+             * @default false
+             */
+            deks: boolean;
         };
         /** @description A token bucket that holds `burst` requests and refills at `per_hour`. */
         RateBudget: {
@@ -32519,6 +32679,121 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTenantKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key, now the instance's. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rotateTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateTenantKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

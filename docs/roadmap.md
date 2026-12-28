@@ -133,7 +133,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | An admin health and stats page | S | Later |
 | Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
 | Crypto-shred of a user's audit trail | S | Later |
-| Customers' own keys (AWS, GCP, Azure KMS) | M | Later; OpenBao works now |
+| Customers' own keys (AWS, GCP, Azure KMS) | M | Built on ent-kms (00530–00531, [design](design/customer-kms.md)): an enterprise's KEK in AWS KMS, Cloud KMS, Key Vault or OpenBao wraps per-org DEKs for sealed fields and blobs; fails closed. Only AWS (LocalStack) and OpenBao were run; GCP and Azure only against fakes. Left: SSH lock, registry blobs, gitdb, UI |
 | FIPS builds, residency cells, usage metering | L | Later, for government, SaaS and billing |
 | Local accounts with passkeys, for installs without an IdP | M | Later |
 | Read replicas in other regions | L | Later; gitdb replicates with a quorum |

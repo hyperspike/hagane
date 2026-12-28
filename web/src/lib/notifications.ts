@@ -66,6 +66,8 @@ const EVENTS: Record<string, string> = {
   "access.token.approved": "approved your token",
   "access.token.denied": "denied your token",
   "access.token.revoked": "revoked your token's approval",
+  "access.tenant_key.unavailable": "can't use the enterprise's own key: its data is locked",
+  "access.tenant_key.available": "can use the enterprise's own key again",
   "release.published": "published a release",
   "advisory.reported": "reported a vulnerability",
   "advisory.accepted": "accepted the report",
@@ -86,7 +88,7 @@ export const isRelease = (n: Notification) => n.subject === "release";
 /** A security advisory or private vulnerability report you're an insider of. */
 export const isAdvisory = (n: Notification) => n.subject === "advisory";
 
-const ACCESS: Record<string, string> = { org: "Organization", team: "Team", repo: "Repository", agent: "Agent", token: "Token" };
+const ACCESS: Record<string, string> = { org: "Organization", team: "Team", repo: "Repository", agent: "Agent", token: "Token", tenant_key: "Enterprise key" };
 
 /** What it is about: the channel or conversation, or the issue's title. */
 export function subjectTitle(n: Notification) {
@@ -102,7 +104,11 @@ export function subjectTitle(n: Notification) {
 
 /** Where it is: the channel's org, or the issue's repo and number. */
 export function where(n: Notification) {
-  if (isAccess(n)) return n.access_kind === "token" ? "Token approval" : `${ACCESS[n.access_kind ?? ""] ?? "Access"} access`;
+  if (isAccess(n)) {
+    if (n.access_kind === "token") return "Token approval";
+    if (n.access_kind === "tenant_key") return "Enterprise key";
+    return `${ACCESS[n.access_kind ?? ""] ?? "Access"} access`;
+  }
   if (isRelease(n)) return `${n.repository} release`;
   if (isAdvisory(n)) return `${n.repository} ${n.advisory_ghsa_id ?? ""}`;
   if (!isConversation(n)) return `${n.repository}#${n.number}`;
@@ -117,6 +123,8 @@ export function link(n: Notification): RouteLocationRaw {
     if (n.access_kind === "agent") return b ? orgAgentLink(a, b) : ownerLink(a);
     // Your tokens, where the decision and its reason show.
     if (n.access_kind === "token") return { name: "user-tokens" };
+    // The enterprise whose own key it is.
+    if (n.access_kind === "tenant_key") return { name: "enterprise", params: { enterprise: a } };
     return ownerLink(a);
   }
   if (isConversation(n)) return { name: "chat-conversation", params: { id: n.id } };
@@ -131,6 +139,8 @@ export function icon(n: Notification): { name: IconName; cls: string; label: str
   if (isAccess(n)) {
     if (n.access_kind === "agent") return { name: "hubot", cls: "muted", label: "Agent access" };
     if (n.access_kind === "token") return { name: "key", cls: n.event === "access.token.approved" ? "text-success" : "text-danger", label: "Token approval" };
+    if (n.access_kind === "tenant_key")
+      return { name: "key", cls: n.event === "access.tenant_key.available" ? "text-success" : "text-danger", label: "Enterprise key" };
     return { name: n.access_kind === "repo" ? "repo" : n.access_kind === "team" ? "people" : "organization", cls: "muted", label: where(n) };
   }
   if (isRelease(n)) return { name: "tag", cls: "muted", label: "Release" };
