@@ -66,7 +66,7 @@ What each event does to the person (a principal linked to the provider):
 | CAEP `assurance-level-change`, `change_direction: decrease` | mark the person for step-up |
 | CAEP `assurance-level-change`, increase or none | nothing |
 | RISC `credential-compromise` | revoke their sessions, and mark them for step-up |
-| RISC `account-disabled` | revoke their sessions, and freeze the person (§5.2's frozen state, reversible, `frozen_reason` naming the IdP) |
+| RISC `account-disabled` | revoke their sessions and (unless the receiver's `revoke_tokens` is off) their API tokens, and freeze the person (§5.2's frozen state, reversible, `frozen_reason` naming the IdP) |
 | RISC `account-purged` | the same as disabled |
 | RISC `account-enabled` | nothing (a freeze is lifted by a person) |
 | SSF `verification` | record that the stream works |
@@ -104,7 +104,7 @@ Where Dan might disagree:
 7. **`authenticated_at` is the IdP's time** (`auth_time`, `AuthnInstant`), not the session's start, so a silent sign-in at an IdP that remembered the person counts as when they really signed in. A step-up's answer without `auth_time` is refused.
 8. **403, not 401,** for `step_up_required`, also for tokens (which get RFC 9470's header besides), so clients that drop a token on 401 don't.
 9. **SSF receiver config is per identity provider,** and subjects are matched only to people linked to that provider. Email subjects match a person's verified email from that provider.
-10. **RISC account-disabled and account-purged freeze the person** (reversible) rather than deactivate them: deactivation is SCIM's, and a SET shouldn't be able to do more than an owner can undo. Session-revoked revokes only that provider's sessions, not tokens.
+10. **RISC account-disabled and account-purged freeze the person** (reversible) rather than deactivate them: deactivation is SCIM's, and a SET shouldn't be able to do more than an owner can undo. Session-revoked revokes only that provider's sessions, not tokens. Disabled and purged also revoke the person's API tokens by default (Dan, 2026-12-28: not every org deprovisions through SCIM); a receiver's `revoke_tokens: false` leaves them to SCIM. Revoked tokens don't come back when the person is unfrozen.
 11. **No push authorization header** from the transmitter: the SET's signature is what authenticates it.
 12. **No SSF transmitter** (above).
 13. **DBSC is enforced only for sessions that bound,** and the bound cookie lives 10 minutes.
@@ -115,6 +115,5 @@ Where Dan might disagree:
 ## Open questions for Dan
 
 - Is the risky-operation list right? `createRepoWebhook`/`createOrgWebhook` (an exfiltration path) and `updateRole` are the ones I left out on purpose.
-- Should a RISC `account-disabled` also revoke the person's tokens, or wait for SCIM?
 - Should `new-network`'s response become `step_up` in enforce mode? It is `step_up` now, but the rule ships in `notify`.
 - DBSC is untried in a real browser (Chrome's implementation follows an earlier draft in places): worth a trial before anyone turns it on.

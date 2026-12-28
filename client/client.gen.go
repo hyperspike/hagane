@@ -16262,8 +16262,11 @@ type SSFReceiver struct {
 	LastVerifiedAt *time.Time `json:"last_verified_at,omitempty"`
 
 	// PushUrl The endpoint_url to give the transmitter's stream.
-	PushUrl   string    `json:"push_url"`
-	UpdatedAt time.Time `json:"updated_at"`
+	PushUrl string `json:"push_url"`
+
+	// RevokeTokens Whether a RISC account-disabled or account-purged event also revokes the person's API tokens, besides ending their sessions and freezing them.
+	RevokeTokens bool      `json:"revoke_tokens"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // SSHCertificateAuthority defines model for SSHCertificateAuthority.
@@ -16940,6 +16943,9 @@ type SetSSFReceiver struct {
 	Audience *string `json:"audience,omitempty"`
 	Issuer   string  `json:"issuer"`
 	JwksUri  *string `json:"jwks_uri,omitempty"`
+
+	// RevokeTokens Whether a disabled or purged account's API tokens are revoked too; true by default, as not every org deprovisions through SCIM.
+	RevokeTokens *bool `json:"revoke_tokens,omitempty"`
 }
 
 // SetTeamMember defines model for SetTeamMember.

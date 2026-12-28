@@ -175,11 +175,12 @@ UpdateSessionSettings:
     device_bound_sessions: {type: boolean, x-go-type-skip-optional-pointer: false}
 SSFReceiver:
   type: object
-  required: [issuer, jwks_uri, audience, push_url, delivery_method, created_at, updated_at]
+  required: [issuer, jwks_uri, audience, revoke_tokens, push_url, delivery_method, created_at, updated_at]
   properties:
     issuer: {type: string, description: 'The transmitter''s issuer: each SET''s iss.'}
     jwks_uri: {type: string, description: 'Where its signing keys are; "" to read them from its /.well-known/ssf-configuration.'}
     audience: {type: string, description: 'What each SET''s aud must include.'}
+    revoke_tokens: {type: boolean, description: 'Whether a RISC account-disabled or account-purged event also revokes the person''s API tokens, besides ending their sessions and freezing them.'}
     push_url: {type: string, description: 'The endpoint_url to give the transmitter''s stream.'}
     delivery_method: {type: string, description: 'urn:ietf:rfc:8935, push.'}
     created_at: {type: string, format: date-time}
@@ -193,3 +194,4 @@ SetSSFReceiver:
     issuer: {type: string, pattern: '^https://', maxLength: 500}
     jwks_uri: {type: string, pattern: '^(https://.*)?$', maxLength: 500}
     audience: {type: string, minLength: 1, maxLength: 500, description: 'push_url by default.'}
+    revoke_tokens: {type: boolean, default: true, x-go-type-skip-optional-pointer: false, description: 'Whether a disabled or purged account''s API tokens are revoked too; true by default, as not every org deprovisions through SCIM.'}

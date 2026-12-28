@@ -2852,6 +2852,7 @@ type SsfReceiver struct {
 	Issuer         string
 	JwksUri        string
 	Audience       string
+	RevokeTokens   bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	LastEventAt    *time.Time

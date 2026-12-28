@@ -21,13 +21,13 @@ func TestSSFReceiverAPI(t *testing.T) {
 	p, err := alice.SetIdentityProviderSsfWithResponse(ctx, "acme", "acme-okta", client.SetSSFReceiver{Issuer: "https://acme.okta.example"})
 	want(t, "set", p, err, 200)
 	r := p.JSON200
-	if !strings.HasSuffix(r.PushUrl, "/ssf/acme-okta/events") || r.Audience != r.PushUrl || r.DeliveryMethod != "urn:ietf:rfc:8935" || r.JwksUri != "" {
+	if !strings.HasSuffix(r.PushUrl, "/ssf/acme-okta/events") || r.Audience != r.PushUrl || r.DeliveryMethod != "urn:ietf:rfc:8935" || r.JwksUri != "" || !r.RevokeTokens {
 		t.Fatalf("receiver %+v", r)
 	}
 	p, err = alice.SetIdentityProviderSsfWithResponse(ctx, "acme", "acme-okta", client.SetSSFReceiver{Issuer: "https://acme.okta.example",
-		JwksUri: ptr("https://acme.okta.example/keys"), Audience: ptr("hagane")})
+		JwksUri: ptr("https://acme.okta.example/keys"), Audience: ptr("hagane"), RevokeTokens: ptr(false)})
 	want(t, "change", p, err, 200)
-	if p.JSON200.Audience != "hagane" || p.JSON200.JwksUri != "https://acme.okta.example/keys" {
+	if p.JSON200.Audience != "hagane" || p.JSON200.JwksUri != "https://acme.okta.example/keys" || p.JSON200.RevokeTokens {
 		t.Fatalf("changed %+v", p.JSON200)
 	}
 	if b, err := alice.SetIdentityProviderSsfWithResponse(ctx, "acme", "acme-okta", client.SetSSFReceiver{Issuer: "http://plain.example"}); err != nil || b.StatusCode() != 400 {

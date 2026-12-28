@@ -22831,6 +22831,8 @@ export interface components {
             jwks_uri: string;
             /** @description What each SET's aud must include. */
             audience: string;
+            /** @description Whether a RISC account-disabled or account-purged event also revokes the person's API tokens, besides ending their sessions and freezing them. */
+            revoke_tokens: boolean;
             /** @description The endpoint_url to give the transmitter's stream. */
             push_url: string;
             /** @description urn:ietf:rfc:8935, push. */
@@ -22855,6 +22857,11 @@ export interface components {
             jwks_uri?: string;
             /** @description push_url by default. */
             audience?: string;
+            /**
+             * @description Whether a disabled or purged account's API tokens are revoked too; true by default, as not every org deprovisions through SCIM.
+             * @default true
+             */
+            revoke_tokens: boolean;
         };
         UpdateSessionSettings: {
             step_up_max_age?: number;

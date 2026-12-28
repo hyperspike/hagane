@@ -170,7 +170,7 @@ func (q *Queries) EnterpriseIdpsSAML(ctx context.Context, enterpriseID uuid.UUID
 
 const getSSFReceiver = `-- name: GetSSFReceiver :one
 SELECT issuer::text AS issuer, jwks_uri::text AS jwks_uri, audience::text AS audience,
-  created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
+  revoke_tokens::boolean AS revoke_tokens, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
   coalesce(last_event_at, 'epoch')::timestamptz AS last_event_at,
   coalesce(last_verified_at, 'epoch')::timestamptz AS last_verified_at
 FROM hagane_ssf_receiver_get($1::text)
@@ -180,6 +180,7 @@ type GetSSFReceiverRow struct {
 	Issuer         string
 	JwksUri        string
 	Audience       string
+	RevokeTokens   bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	LastEventAt    time.Time
@@ -193,6 +194,7 @@ func (q *Queries) GetSSFReceiver(ctx context.Context, slug string) (GetSSFReceiv
 		&i.Issuer,
 		&i.JwksUri,
 		&i.Audience,
+		&i.RevokeTokens,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastEventAt,
@@ -397,15 +399,16 @@ func (q *Queries) SetSAMLOptions(ctx context.Context, arg SetSAMLOptionsParams) 
 
 const setSSFReceiver = `-- name: SetSSFReceiver :one
 SELECT hagane_ssf_receiver_set($1::text, $2::text, $3::text,
-  $4::text, $5::timestamptz)::boolean AS ok
+  $4::text, $5::boolean, $6::timestamptz)::boolean AS ok
 `
 
 type SetSSFReceiverParams struct {
-	Slug     string
-	Issuer   string
-	JwksUri  string
-	Audience string
-	At       time.Time
+	Slug         string
+	Issuer       string
+	JwksUri      string
+	Audience     string
+	RevokeTokens bool
+	At           time.Time
 }
 
 func (q *Queries) SetSSFReceiver(ctx context.Context, arg SetSSFReceiverParams) (bool, error) {
@@ -414,6 +417,7 @@ func (q *Queries) SetSSFReceiver(ctx context.Context, arg SetSSFReceiverParams) 
 		arg.Issuer,
 		arg.JwksUri,
 		arg.Audience,
+		arg.RevokeTokens,
 		arg.At,
 	)
 	var ok bool

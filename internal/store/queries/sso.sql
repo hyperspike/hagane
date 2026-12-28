@@ -57,14 +57,14 @@ FROM hagane_idp_saml_options(sqlc.arg(enterprise_id)::uuid, sqlc.arg(slug)::text
 
 -- name: GetSSFReceiver :one
 SELECT issuer::text AS issuer, jwks_uri::text AS jwks_uri, audience::text AS audience,
-  created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
+  revoke_tokens::boolean AS revoke_tokens, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
   coalesce(last_event_at, 'epoch')::timestamptz AS last_event_at,
   coalesce(last_verified_at, 'epoch')::timestamptz AS last_verified_at
 FROM hagane_ssf_receiver_get(sqlc.arg(slug)::text);
 
 -- name: SetSSFReceiver :one
 SELECT hagane_ssf_receiver_set(sqlc.arg(slug)::text, sqlc.arg(issuer)::text, sqlc.arg(jwks_uri)::text,
-  sqlc.arg(audience)::text, sqlc.arg(at)::timestamptz)::boolean AS ok;
+  sqlc.arg(audience)::text, sqlc.arg(revoke_tokens)::boolean, sqlc.arg(at)::timestamptz)::boolean AS ok;
 
 -- name: DeleteSSFReceiver :one
 SELECT hagane_ssf_receiver_delete(sqlc.arg(slug)::text)::boolean AS ok;

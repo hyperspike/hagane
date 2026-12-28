@@ -18,11 +18,11 @@ const receiver = useLoad(
       throw e;
     }),
 );
-const form = reactive({ issuer: "https://", jwks_uri: "", audience: "" });
+const form = reactive({ issuer: "https://", jwks_uri: "", audience: "", revoke_tokens: true });
 watch(
   () => receiver.data,
   (r) => {
-    if (r) Object.assign(form, { issuer: r.issuer, jwks_uri: r.jwks_uri, audience: r.audience === r.push_url ? "" : r.audience });
+    if (r) Object.assign(form, { issuer: r.issuer, jwks_uri: r.jwks_uri, audience: r.audience === r.push_url ? "" : r.audience, revoke_tokens: r.revoke_tokens });
   },
   { immediate: true },
 );
@@ -36,7 +36,7 @@ async function save() {
     receiver.data = await call(
       api.PUT("/enterprises/{enterprise}/identity-providers/{idp}/ssf", {
         ...path(),
-        body: { issuer: form.issuer.trim(), jwks_uri: form.jwks_uri.trim(), ...(form.audience.trim() ? { audience: form.audience.trim() } : {}) },
+        body: { issuer: form.issuer.trim(), jwks_uri: form.jwks_uri.trim(), revoke_tokens: form.revoke_tokens, ...(form.audience.trim() ? { audience: form.audience.trim() } : {}) },
       }),
     );
   } catch (e) {
@@ -93,6 +93,10 @@ async function remove() {
           <label for="ssf-aud">Audience <span class="muted">(optional: the push URL)</span></label>
           <input id="ssf-aud" v-model="form.audience" class="input mono" maxlength="500" spellcheck="false" />
         </div>
+        <label class="choice"
+          ><input v-model="form.revoke_tokens" type="checkbox" /> When it disables or deletes an account, revoke that person's API tokens too
+          <span class="help small secondary">Their sessions end and they're frozen either way. Turn this off only if SCIM deprovisions people and you'd rather it decided.</span></label
+        >
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">{{ receiver.data ? "Save" : "Receive signals" }}</button>
           <button v-if="receiver.data" type="button" class="btn btn-danger" @click="remove">Stop receiving</button>

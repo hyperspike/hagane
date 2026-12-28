@@ -10,6 +10,9 @@ CREATE TABLE ssf_receivers (
   issuer           text NOT NULL CHECK (issuer ~ '^https://' AND length(issuer) <= 500),
   jwks_uri         text NOT NULL DEFAULT '' CHECK (jwks_uri = '' OR (jwks_uri ~ '^https://' AND length(jwks_uri) <= 500)),
   audience         text NOT NULL CHECK (length(audience) BETWEEN 1 AND 500),
+  -- A disabled or purged account's API tokens are revoked too (RISC), as
+  -- not every org deprovisions through SCIM. On unless turned off.
+  revoke_tokens    boolean NOT NULL DEFAULT true,
   created_at       timestamptz NOT NULL,
   updated_at       timestamptz NOT NULL,
   last_event_at    timestamptz,
@@ -47,7 +50,8 @@ $$;
 --   revoke_sessions  their sessions from the provider end
 --   step_up          their sessions and tokens need a sign-in after at
 --   revoke_step_up   both
---   freeze           every session ends, and the person is frozen
+--   freeze           every session ends, and the person is frozen; their
+--                    API tokens are revoked too, unless the receiver says not
 --   none             nothing (audited all the same)
 -- Returns the outcome (verified, replayed, unknown_subject, or the action)
 -- and the person's login.
@@ -58,6 +62,7 @@ DECLARE
   r ssf_receivers;
   p principals;
   revoked int := 0;
+  tokens int := 0;
 BEGIN
   login := '';
   SELECT * INTO STRICT r FROM ssf_receivers x WHERE x.provider_id = provider;
@@ -98,6 +103,11 @@ BEGIN
     UPDATE credentials c SET revoked_at = at
     WHERE c.principal_id = p.id AND c.kind = 'session' AND c.revoked_at IS NULL;
     GET DIAGNOSTICS revoked = ROW_COUNT;
+    IF r.revoke_tokens THEN
+      UPDATE credentials c SET revoked_at = at
+      WHERE c.principal_id = p.id AND c.kind = 'token' AND c.revoked_at IS NULL;
+      GET DIAGNOSTICS tokens = ROW_COUNT;
+    END IF;
     UPDATE principals x SET frozen_at = at, frozen_by = NULL, frozen_finding = NULL,
       frozen_reason = 'The identity provider said the account was ' ||
         CASE WHEN event_ LIKE '%account-purged' THEN 'deleted' ELSE 'disabled' END || ' (OpenID RISC).'
@@ -107,7 +117,7 @@ BEGIN
   outcome := action;
   INSERT INTO audit_log (enterprise_id, at, event, operation, actor_login, actor_kind, resource, detail)
   VALUES (r.enterprise_id, at, 'ssf.event.received', 'ssf', 'hagane', 'bot', 'idp:' || provider,
-    detail || jsonb_build_object('event', event_, 'action', action, 'principal', p.login, 'sessions_revoked', revoked));
+    detail || jsonb_build_object('event', event_, 'action', action, 'principal', p.login, 'sessions_revoked', revoked, 'tokens_revoked', tokens));
 END $$;
 -- +goose StatementEnd
 
@@ -115,10 +125,10 @@ END $$;
 -- The provider slug's receiver, for a holder of enterprise.idps.read in
 -- the caller's enterprise; none when it has none or they may not.
 CREATE FUNCTION hagane_ssf_receiver_get(slug_ text)
-RETURNS TABLE (issuer text, jwks_uri text, audience text, created_at timestamptz, updated_at timestamptz,
+RETURNS TABLE (issuer text, jwks_uri text, audience text, revoke_tokens boolean, created_at timestamptz, updated_at timestamptz,
                last_event_at timestamptz, last_verified_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT r.issuer, r.jwks_uri, r.audience, r.created_at, r.updated_at, r.last_event_at, r.last_verified_at
+  SELECT r.issuer, r.jwks_uri, r.audience, r.revoke_tokens, r.created_at, r.updated_at, r.last_event_at, r.last_verified_at
   FROM ssf_receivers r JOIN identity_providers ip ON ip.id = r.provider_id
   WHERE ip.slug = slug_ AND ip.enterprise_id = hagane_current_enterprise()
     AND 'enterprise.idps.read' = ANY(hagane_principal_enterprise_perms(hagane_current_principal(), ip.enterprise_id))
@@ -129,7 +139,7 @@ $$;
 -- Sets the provider slug's receiver, for a holder of enterprise.idps.write:
 -- false when there is no such provider in the caller's enterprise, or they
 -- may not.
-CREATE FUNCTION hagane_ssf_receiver_set(slug_ text, issuer_ text, jwks_ text, audience_ text, at timestamptz) RETURNS boolean
+CREATE FUNCTION hagane_ssf_receiver_set(slug_ text, issuer_ text, jwks_ text, audience_ text, revoke_tokens_ boolean, at timestamptz) RETURNS boolean
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   ip identity_providers;
@@ -138,10 +148,10 @@ BEGIN
   IF NOT FOUND OR NOT 'enterprise.idps.write' = ANY(hagane_principal_enterprise_perms(hagane_current_principal(), ip.enterprise_id)) THEN
     RETURN false;
   END IF;
-  INSERT INTO ssf_receivers (provider_id, enterprise_id, issuer, jwks_uri, audience, created_at, updated_at)
-  VALUES (ip.id, ip.enterprise_id, issuer_, jwks_, audience_, at, at)
+  INSERT INTO ssf_receivers (provider_id, enterprise_id, issuer, jwks_uri, audience, revoke_tokens, created_at, updated_at)
+  VALUES (ip.id, ip.enterprise_id, issuer_, jwks_, audience_, revoke_tokens_, at, at)
   ON CONFLICT (provider_id) DO UPDATE SET issuer = excluded.issuer, jwks_uri = excluded.jwks_uri,
-    audience = excluded.audience, updated_at = excluded.updated_at;
+    audience = excluded.audience, revoke_tokens = excluded.revoke_tokens, updated_at = excluded.updated_at;
   RETURN true;
 END $$;
 -- +goose StatementEnd
@@ -163,15 +173,15 @@ END $$;
 -- +goose StatementEnd
 
 REVOKE ALL ON FUNCTION hagane_ssf_receiver(text), hagane_ssf_apply(uuid, bytea, text, text, text, text, jsonb, timestamptz),
-  hagane_ssf_receiver_get(text), hagane_ssf_receiver_set(text, text, text, text, timestamptz),
+  hagane_ssf_receiver_get(text), hagane_ssf_receiver_set(text, text, text, text, boolean, timestamptz),
   hagane_ssf_receiver_delete(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_ssf_receiver(text), hagane_ssf_apply(uuid, bytea, text, text, text, text, jsonb, timestamptz),
-  hagane_ssf_receiver_get(text), hagane_ssf_receiver_set(text, text, text, text, timestamptz),
+  hagane_ssf_receiver_get(text), hagane_ssf_receiver_set(text, text, text, text, boolean, timestamptz),
   hagane_ssf_receiver_delete(text) TO hagane_app;
 
 -- +goose Down
 DROP FUNCTION hagane_ssf_receiver_delete(text);
-DROP FUNCTION hagane_ssf_receiver_set(text, text, text, text, timestamptz);
+DROP FUNCTION hagane_ssf_receiver_set(text, text, text, text, boolean, timestamptz);
 DROP FUNCTION hagane_ssf_receiver_get(text);
 DROP FUNCTION hagane_ssf_apply(uuid, bytea, text, text, text, text, jsonb, timestamptz);
 DROP FUNCTION hagane_ssf_receiver(text);

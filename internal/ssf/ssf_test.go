@@ -297,7 +297,11 @@ func TestEvents(t *testing.T) {
 	if !verified {
 		t.Error("verification not recorded")
 	}
-	// The account disabled at the IdP: frozen, every session ended.
+	// The account disabled at the IdP: frozen, every session ended, and
+	// (by default) every API token revoked.
+	if h.liveTokens() == 0 {
+		t.Fatal("alice has no tokens to begin with")
+	}
 	complexSub := map[string]any{"format": "complex", "user": aliceSub, "session": map[string]any{"format": "opaque", "id": "s1"}}
 	if got, e := h.pushClaims(h.tr.event(ssf.AccountDisabled, complexSub, map[string]any{"reason": "hijacking"})); got != 202 {
 		t.Fatalf("account disabled: %d %s", got, e)
@@ -309,4 +313,40 @@ func TestEvents(t *testing.T) {
 	if !strings.Contains(reason, "disabled") || !h.revoked(sid) {
 		t.Errorf("frozen %q, session revoked %v", reason, h.revoked(sid))
 	}
+	if n := h.liveTokens(); n != 0 {
+		t.Errorf("%d of alice's tokens left", n)
+	}
+}
+
+// TestAccountDisabledKeepsTokens: a receiver told not to revoke tokens
+// (SCIM deprovisions there) still freezes and ends sessions.
+func TestAccountDisabledKeepsTokens(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, true)
+	if _, err := h.db.Super.Exec(ctx, `UPDATE ssf_receivers SET revoke_tokens = false`); err != nil {
+		t.Fatal(err)
+	}
+	before := h.liveTokens()
+	sid := h.session()
+	if got, e := h.pushClaims(h.tr.event(ssf.AccountPurged, aliceSub, nil)); got != 202 {
+		t.Fatalf("account purged: %d %s", got, e)
+	}
+	var frozen bool
+	_ = h.db.Super.QueryRow(ctx, `SELECT frozen_at IS NOT NULL FROM principals WHERE id = $1`, fixture.Alice).Scan(&frozen)
+	if !frozen || !h.revoked(sid) {
+		t.Errorf("frozen %v, session revoked %v", frozen, h.revoked(sid))
+	}
+	if n := h.liveTokens(); before == 0 || n != before {
+		t.Errorf("tokens %d before, %d after", before, n)
+	}
+}
+
+// liveTokens is how many of alice's API tokens aren't revoked.
+func (h *harness) liveTokens() int {
+	h.t.Helper()
+	var n int
+	if err := h.db.Super.QueryRow(ctx, `SELECT count(*) FROM credentials WHERE principal_id = $1 AND kind = 'token' AND revoked_at IS NULL`, fixture.Alice).Scan(&n); err != nil {
+		h.t.Fatal(err)
+	}
+	return n
 }
