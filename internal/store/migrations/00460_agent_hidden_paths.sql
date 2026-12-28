@@ -185,16 +185,33 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
+-- What repo rid hides from principal pid when it is an agent (by kind or
+-- a WAG binding): for the merge queue's worker, which merges what pid
+-- enqueued outside pid's request.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_queue_agent_hidden(rid uuid, pid uuid, OUT org_patterns text[], OUT repo_patterns text[])
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM hagane_worker_only();
+  org_patterns := '{}'; repo_patterns := '{}';
+  IF EXISTS (SELECT 1 FROM principals p WHERE p.id = pid AND p.kind = 'agent')
+     OR EXISTS (SELECT 1 FROM agent_wag_bindings b WHERE b.principal_id = pid) THEN
+    SELECT h.org_patterns, h.repo_patterns INTO org_patterns, repo_patterns FROM hagane_agent_hidden_of(rid) h;
+  END IF;
+END $$;
+-- +goose StatementEnd
+
 REVOKE ALL ON FUNCTION hagane_agent_caller(), hagane_agent_hidden_of(uuid), hagane_agent_hidden_paths(uuid),
   hagane_agent_hidden_settings(uuid, uuid), hagane_set_agent_hidden_paths(uuid, uuid, text[], timestamptz),
   hagane_gitdb_agent_hidden(bigint, bigint), hagane_actions_git_hidden(bytea, timestamptz),
-  hagane_export_agent_hidden_paths(uuid, uuid), hagane_org_import_agent_hidden_paths(uuid, uuid, jsonb) FROM PUBLIC;
+  hagane_export_agent_hidden_paths(uuid, uuid), hagane_org_import_agent_hidden_paths(uuid, uuid, jsonb), hagane_queue_agent_hidden(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_agent_caller(), hagane_agent_hidden_paths(uuid),
   hagane_agent_hidden_settings(uuid, uuid), hagane_set_agent_hidden_paths(uuid, uuid, text[], timestamptz),
   hagane_gitdb_agent_hidden(bigint, bigint), hagane_actions_git_hidden(bytea, timestamptz),
-  hagane_export_agent_hidden_paths(uuid, uuid), hagane_org_import_agent_hidden_paths(uuid, uuid, jsonb) TO hagane_app;
+  hagane_export_agent_hidden_paths(uuid, uuid), hagane_org_import_agent_hidden_paths(uuid, uuid, jsonb), hagane_queue_agent_hidden(uuid, uuid) TO hagane_app;
 
 -- +goose Down
+DROP FUNCTION hagane_queue_agent_hidden(uuid, uuid);
 DROP FUNCTION hagane_org_import_agent_hidden_paths(uuid, uuid, jsonb);
 DROP FUNCTION hagane_export_agent_hidden_paths(uuid, uuid);
 DROP FUNCTION hagane_actions_git_hidden(bytea, timestamptz);

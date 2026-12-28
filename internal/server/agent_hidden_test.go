@@ -165,3 +165,186 @@ func status[R interface{ StatusCode() int }](r R, err error) int {
 	}
 	return r.StatusCode()
 }
+
+// hiddenPulls opens two pull requests on widgets: #1 changes the hidden
+// secret/key.txt, #2 only ok.txt.
+func hiddenPulls(t *testing.T, h *harness) {
+	t.Helper()
+	bob := h.as(fixture.TokenBob)
+	for b, file := range map[string]string{"feature/h": "secret/key.txt", "feature/ok": "ok.txt"} {
+		br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: b, From: "main"})
+		want(t, "branch "+b, br, err, 201)
+		h.srv.Git.Push(fixture.RepoWidgets, b, "Change "+file, map[string]string{file: "changed\n"})
+	}
+	for _, b := range []string{"feature/h", "feature/ok"} {
+		cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "From " + b, Head: b, Base: "main"})
+		want(t, "open "+b, cr, err, 201)
+	}
+}
+
+func hideSecret(t *testing.T, h *harness, on bool) {
+	t.Helper()
+	ps := []string{}
+	if on {
+		ps = []string{"secret/"}
+	}
+	if r, err := h.as(fixture.TokenAlice).SetRepoAgentHiddenPathsWithResponse(ctx, "acme", "widgets", client.SetAgentHiddenPaths{Patterns: ps}); err != nil || r.StatusCode() != 200 {
+		t.Fatalf("patterns %v: %v %d", ps, err, status(r, err))
+	}
+}
+
+// TestAgentHiddenPulls: an agent can't comment on a hidden file, nor
+// suggest a change to one, and is told it isn't there; it isn't given a
+// hidden template to fill an issue or a pull request with; and it can't
+// put a pull request that changes a hidden file in the merge queue, nor
+// have the queue merge one it put there before the file was hidden.
+func TestAgentHiddenPulls(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	h.srv.Git.Push(fixture.RepoWidgets, "main", "Templates", map[string]string{
+		".github/pull_request_template.md": "Why:\n", ".github/ISSUE_TEMPLATE/bug.md": "---\nname: Bug\nabout: b\n---\nWhat broke?\n",
+		"secret/key.txt": "hunter2\n"})
+	hiddenPulls(t, h)
+	hideSecret(t, h, true)
+
+	// Review comments and suggestions.
+	for what, r := range map[string]int{
+		"a comment": status(agent.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{
+			Body: "leaks", Path: ptr("secret/key.txt"), Line: ptr(1)})),
+		"a suggestion": status(agent.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{
+			Body: "```suggestion\nhunter3\n```", Path: ptr("secret/key.txt"), Line: ptr(1)})),
+		"a review's comment": status(agent.CreatePullReviewWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReview{
+			Event: client.ReviewEventComment, Comments: &[]client.ReviewCommentDraft{{Body: "x", Path: "secret/key.txt", Line: 1}}})),
+	} {
+		if r != http.StatusNotFound {
+			t.Errorf("the agent's %s on a hidden file: %d", what, r)
+		}
+	}
+	if code := status(agent.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 2, client.CreatePullReviewComment{
+		Body: "fine", Path: ptr("ok.txt"), Line: ptr(1)})); code != 201 {
+		t.Errorf("the agent's comment on a file not hidden: %d", code)
+	}
+	if code := status(bob.CreatePullReviewCommentWithResponse(ctx, "acme", "widgets", 1, client.CreatePullReviewComment{
+		Body: "mine", Path: ptr("secret/key.txt"), Line: ptr(1)})); code != 201 {
+		t.Errorf("bob's comment on the hidden file: %d", code)
+	}
+
+	// Templates: hidden, an agent isn't given them.
+	r, _ := alice.SetRepoAgentHiddenPathsWithResponse(ctx, "acme", "widgets", client.SetAgentHiddenPaths{Patterns: []string{"secret/", ".github/"}})
+	if r.StatusCode() != 200 {
+		t.Fatalf("patterns: %d %s", r.StatusCode(), r.Body)
+	}
+	if tp, _ := bob.GetRepoTemplatesWithResponse(ctx, "acme", "widgets", nil); tp.StatusCode() != 200 || tp.JSON200.PullRequest == nil || len(tp.JSON200.Issues) != 1 {
+		t.Fatalf("bob's templates: %d %s", tp.StatusCode(), tp.Body)
+	}
+	if tp, _ := agent.GetRepoTemplatesWithResponse(ctx, "acme", "widgets", nil); tp.StatusCode() != 200 || tp.JSON200.PullRequest != nil || len(tp.JSON200.Issues) != 0 {
+		t.Fatalf("the agent's templates: %d %s", tp.StatusCode(), tp.Body)
+	}
+	if code := status(agent.CreateIssueWithResponse(ctx, "acme", "widgets", client.CreateIssue{Title: "t", Template: ptr("bug.md")})); code != http.StatusBadRequest {
+		t.Errorf("the agent's issue from a hidden template: %d", code)
+	}
+	hideSecret(t, h, true)
+
+	// The merge queue.
+	squash := client.MergeMethodSquash
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "queue",
+		Conditions: client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}},
+		Rules:      []client.RulesetRule{{Type: client.RuleMergeQueue, Parameters: &client.PullRequestRuleParameters{MergeMethod: &squash}}}})
+	want(t, "the ruleset", rs, err, 201)
+	enqueue := func(n int64) *client.EnqueuePullResponse {
+		t.Helper()
+		first, err := agent.EnqueuePullWithResponse(ctx, "acme", "widgets", n, nil)
+		want(t, "ask to enqueue", first, err, 202)
+		if a, err := bob.ApproveApprovalWithResponse(ctx, first.JSON202.Id, client.ApprovalDecision{}); err != nil || a.StatusCode() != 200 {
+			t.Fatalf("approve: %v %d", err, status(a, err))
+		}
+		r, err := agent.EnqueuePullWithResponse(ctx, "acme", "widgets", n, &client.EnqueuePullParams{ApprovalId: approvalHeader(first.JSON202.Id.String())})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := enqueue(1); r.StatusCode() != http.StatusForbidden || code(t, r.Body) != "hidden_from_agents" {
+		t.Errorf("the agent enqueues a change to a hidden file: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := enqueue(2); r.StatusCode() != 200 {
+		t.Fatalf("the agent enqueues #2: %d %s", r.StatusCode(), r.Body)
+	}
+	// Enqueued while nothing was hidden, then hidden: the queue drops it.
+	hideSecret(t, h, false)
+	if r := enqueue(1); r.StatusCode() != 200 {
+		t.Fatalf("the agent enqueues #1 with nothing hidden: %d %s", r.StatusCode(), r.Body)
+	}
+	hideSecret(t, h, true)
+	if err := h.srv.MergeQueues(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ql, err := bob.ListMergeQueueWithResponse(ctx, "acme", "widgets", nil)
+	want(t, "the queue", ql, err, 200)
+	if len(ql.JSON200.Entries) != 1 || ql.JSON200.Entries[0].Number != 2 {
+		t.Fatalf("the queue after a pass: %+v", ql.JSON200.Entries)
+	}
+	var reason string
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT e.reason FROM merge_queue_entries e JOIN issues i ON i.id = e.issue_id
+		WHERE i.repo_id = $1 AND i.number = 1 AND e.state = 'failed'`, fixture.RepoWidgets).Scan(&reason); err != nil || reason != "hidden_from_agents" {
+		t.Errorf("#1's removal: %q %v", reason, err)
+	}
+}
+
+// TestAgentHiddenAutoMerge: an agent's run can't turn on auto-merge for
+// a pull request that changes a hidden file, and one it turned on before
+// the file was hidden doesn't merge.
+func TestAgentHiddenAutoMerge(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bob := h.as(fixture.TokenBob)
+	jobs, _ := jobTokens(t, h, "on: push\njobs:\n  merges:\n    runs-on: linux\n    permissions: {contents: write, pull-requests: write, issues: read}\n    steps: [{run: echo}]\n", 1)
+	// The job's permissions were set as a person's run; an agent's run
+	// with the same grant is the case here.
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE workflow_runs SET trust = 'agent', actor_id = $1`, fixture.AgentBob); err != nil {
+		t.Fatal(err)
+	}
+	job := h.as(jobs["merges"])
+	hiddenPulls(t, h)
+	hideSecret(t, h, true)
+	en, err := job.EnablePullAutoMergeWithResponse(ctx, "acme", "widgets", 1, client.EnableAutoMerge{})
+	if err != nil || en.StatusCode() != http.StatusForbidden || code(t, en.Body) != "hidden_from_agents" {
+		t.Fatalf("the run turns on auto-merge for a hidden change: %v %d %s", err, status(en, err), en.Body)
+	}
+	if code := status(bob.EnablePullAutoMergeWithResponse(ctx, "acme", "widgets", 1, client.EnableAutoMerge{})); code != 200 {
+		t.Fatalf("bob turns it on: %d", code)
+	}
+	if code := status(bob.DisablePullAutoMergeWithResponse(ctx, "acme", "widgets", 1)); code != 200 {
+		t.Fatalf("bob turns it off: %d", code)
+	}
+
+	// Turned on while nothing was hidden, then hidden: it doesn't merge.
+	hideSecret(t, h, false)
+	en, err = job.EnablePullAutoMergeWithResponse(ctx, "acme", "widgets", 1, client.EnableAutoMerge{})
+	want(t, "the run turns it on, nothing hidden", en, err, 200)
+	hideSecret(t, h, true)
+	if n, err := h.srv.AutoMerges(ctx); err != nil || n != 0 {
+		t.Fatalf("auto-merges: %d, %v", n, err)
+	}
+	g, err := bob.GetPullWithResponse(ctx, "acme", "widgets", 1)
+	want(t, "#1", g, err, 200)
+	if g.JSON200.Merged || g.JSON200.AutoMerge != nil {
+		t.Fatalf("#1 after a try: merged %v, %+v", g.JSON200.Merged, g.JSON200.AutoMerge)
+	}
+	tl, err := bob.ListIssueTimelineWithResponse(ctx, "acme", "widgets", 1, nil)
+	want(t, "#1's timeline", tl, err, 200)
+	off := false
+	for _, it := range tl.JSON200.Items {
+		off = off || it.Kind == client.TimelineAutoMergeDisabled && it.Data != nil && (*it.Data)["reason"] == "hidden_from_agents"
+	}
+	if !off {
+		t.Errorf("no auto_merge_disabled for hidden_from_agents in %s", tl.Body)
+	}
+	// #2 changes nothing hidden: the run's auto-merge merges it.
+	en, err = job.EnablePullAutoMergeWithResponse(ctx, "acme", "widgets", 2, client.EnableAutoMerge{})
+	want(t, "the run turns it on for #2", en, err, 200)
+	if n, err := h.srv.AutoMerges(ctx); err != nil || n != 1 {
+		t.Fatalf("auto-merges of #2: %d, %v", n, err)
+	}
+}

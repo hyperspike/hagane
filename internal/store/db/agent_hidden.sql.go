@@ -103,6 +103,29 @@ func (q *Queries) GitdbAgentHidden(ctx context.Context, arg GitdbAgentHiddenPara
 	return i, err
 }
 
+const queueAgentHidden = `-- name: QueueAgentHidden :one
+SELECT h.org_patterns::text[] AS org_patterns, h.repo_patterns::text[] AS repo_patterns
+FROM hagane_queue_agent_hidden($1::uuid, $2::uuid) h
+`
+
+type QueueAgentHiddenParams struct {
+	Repo      uuid.UUID
+	Principal uuid.UUID
+}
+
+type QueueAgentHiddenRow struct {
+	OrgPatterns  []string
+	RepoPatterns []string
+}
+
+// What a repo hides from whoever enqueued a pull request, if an agent.
+func (q *Queries) QueueAgentHidden(ctx context.Context, arg QueueAgentHiddenParams) (QueueAgentHiddenRow, error) {
+	row := q.db.QueryRow(ctx, queueAgentHidden, arg.Repo, arg.Principal)
+	var i QueueAgentHiddenRow
+	err := row.Scan(&i.OrgPatterns, &i.RepoPatterns)
+	return i, err
+}
+
 const setAgentHiddenPaths = `-- name: SetAgentHiddenPaths :one
 SELECT hagane_set_agent_hidden_paths($1::uuid, $2::uuid, $3::text[],
   $4::timestamptz)::text AS problem

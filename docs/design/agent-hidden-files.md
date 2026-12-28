@@ -77,7 +77,7 @@ Covered, for an agent:
 | `graph-query`, the Markdown graph report, `exportGraph` | 403: their answers are text that can't be filtered |
 | `getGraphReport` (JSON), `getGraphNode`, `getPullImpact` | filtered as above; hidden files left out of the impact's input |
 | `listPullConflicts` | hidden conflicts left out; `resolvable` is false if any were |
-| `getRepoTemplates` | a hidden issue or pull request template is left out |
+| `getRepoTemplates`, and an issue made from a template | a hidden issue or pull request template is left out, and can't be used to fill an issue; Hagane fills no pull request's body itself, so a client that fills one has only the templates shown |
 | `listPullReviewComments`, `listPullReviews`, `listIssueTimeline` | review comments on hidden paths left out |
 | `listCheckRunAnnotations`, `listCommitCheckAnnotations`, `listCheckRunReports` | annotations and report entries on hidden paths left out |
 | `listSecretFindings` | findings in hidden files left out |
@@ -94,6 +94,10 @@ Writes an agent asks for are refused when they touch a hidden path:
 - `commitFiles` (web edits), when a change's path or old path is hidden;
 - `applyPullSuggestions`, `resolvePullConflicts`;
 - `mergePull` and `mergePullStack`, when what the pull request changes since its merge base includes a hidden path (any method);
+- `enqueuePull` and `enablePullAutoMerge`, on the same check, when they are asked. The merges come later, so each is checked again then:
+  - the merge queue's worker drops an entry an agent enqueued (by its principal: an agent, or WAG-bound) that would change a hidden path on the tip it would merge onto, as `failed` with reason `hidden_from_agents` (`hagane_queue_agent_hidden`, worker only);
+  - auto-merge merges as whoever turned it on, through `mergePull`, so the check there refuses it; auto-merge then goes off with reason `hidden_from_agents`, shown on the timeline;
+- `createPullReviewComment` and `createPullReview`, for a comment, a suggestion or a reply on a hidden path: 404, as reading the file is, so the path isn't shown to be there;
 - `updatePullBranch`: a rebase when the head's own changes touch a hidden path; a merge when what the base brings does;
 - `restackPull` and a stack's restack, when the replayed commits touch a hidden path (the pull request is left as it was, with the reason);
 - `createFork` and creating a repo from a template, on a repo with patterns (the fork would be a full copy);
@@ -118,6 +122,8 @@ Writes an agent asks for are refused when they touch a hidden path:
 - `internal/agenthide`: `TestHidden`, `TestNil`, `TestKey`, `TestClean`.
 - `internal/server` `TestAgentHiddenFiles` (fake git): who may set patterns; a pattern that is too long; comments dropped; the audit events; an agent's tree, blobs, raw files, blame, commits and compares; the archive refused to the agent but not to bob; a web edit to a hidden path refused; clearing the patterns gives everything back.
 - `internal/authz` `TestAgentHiddenGit` (real gitdb, real `git` and `ssh`): the agent's task token clones over HTTPS, then is refused once the repo has patterns. An agent-trust run's job token is refused the same way. The agent's SSH key fetches, then is refused, and so is ls-remote and push. `Check` answers with `AgentHiddenRefusal` for write as well as read. Alice still clones. An agent's rebase of a pull request whose own commit changes a hidden file is refused, and its merge of `main`, which changes none, goes through. Clearing the patterns lets the agent clone over HTTPS and SSH again.
+- `internal/server` `TestAgentHiddenPulls` (fake git): the agent's comment, suggestion and review comment on a hidden file are 404, and its comment on another file and bob's on the hidden one go in; with `.github/` hidden, bob sees the pull request and issue templates and the agent neither, and its issue from the hidden template is refused; the agent's enqueue (approved by bob) of a pull request changing a hidden file is a 403, of another is queued; one it enqueued while nothing was hidden is dropped by the queue's worker with reason `hidden_from_agents` once the file is hidden.
+- `internal/server` `TestAgentHiddenAutoMerge`: an agent-trust run's job token can't turn on auto-merge for a pull request changing a hidden file (403); one turned on before the file was hidden doesn't merge and goes off with reason `hidden_from_agents`; on a pull request changing nothing hidden, it merges. The job's permissions were set while its run was trusted, then the run was made an agent's in the database: a real agent run would need an agent task's grant to merge.
 - `TestOrgExport`, `TestOrgExportParts` and `TestOrgExportRoundTrip` carry org and repo patterns through.
 
 ## Not checked
@@ -130,10 +136,8 @@ These are gaps, or things nobody has tried:
 - **`getGraphSBOM` and `getGraphVEX`** aren't filtered. They list packages, and a hidden manifest's packages show.
 - **Graph keys.** A node's symbol key can still appear in an edge when the node itself isn't in the same answer. Community labels aren't filtered.
 - **Wiki pages** live in their own git tree, and the repo's patterns don't apply to them.
+- **The merge queue's second check** knows the enqueuer only by principal. An entry enqueued with an agent-trust run's job token is enqueued by the Actions bot, so only the check at enqueue time covers it.
 - **Webhooks and other people's CI.** Webhook payloads list changed files unfiltered. A person's CI logs and artifacts are not filtered either. Only agent-trust runs are kept out.
-- **Merges made later.** An agent's `enqueuePull` or auto-merge is merged by Hagane's worker, not in the agent's request, so the merge check above doesn't run. The pull request's diff was already filtered for the agent, but the merge itself goes through.
-- **Review comments.** An agent isn't refused when it creates a review comment on a hidden path. It would have to guess the path.
-- **A new pull request's body** can be filled from a pull request template that the repo hides.
 - **Forks.** A fork a person makes into another org carries only that org's patterns, not the source's.
 - **Personal orgs** have no org-level patterns, because org permissions leave personal orgs out. Their repos can still have their own.
 - **Negation** follows go-git's gitignore rules. They are close to git's but not tried against every case git handles.

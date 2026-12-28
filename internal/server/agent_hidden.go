@@ -85,17 +85,33 @@ func (s *Server) hiddenRange(ctx context.Context, repo *repoRow, base, head stri
 	if m == nil || err != nil {
 		return err
 	}
-	view, _, err := s.git.CompareView(ctx, repo.key(), base, head, true, false)
+	hit, err := s.rangeHidden(ctx, m, repo.key(), base, head)
 	if err != nil {
 		return gitError(err)
 	}
-	for _, f := range view.Files {
-		if m.Any(f.Path, f.OldPath) {
-			return problem(http.StatusForbidden, "hidden_from_agents",
-				"This would change a file hidden from agents, so an agent can't do it: ask a person.")
-		}
+	if hit {
+		return problem(http.StatusForbidden, "hidden_from_agents",
+			"This would change a file hidden from agents, so an agent can't do it: ask a person.")
 	}
 	return nil
+}
+
+// rangeHidden says whether what head changes since its merge base with
+// base touches a path m hides.
+func (s *Server) rangeHidden(ctx context.Context, m *agenthide.Matcher, key RepoKey, base, head string) (bool, error) {
+	if m == nil {
+		return false, nil
+	}
+	view, _, err := s.git.CompareView(ctx, key, base, head, true, false)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range view.Files {
+		if m.Any(f.Path, f.OldPath) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // dropHidden removes from list the items whose paths m hides, and says

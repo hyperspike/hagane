@@ -256,6 +256,7 @@ const autoOff: Record<string, string> = {
   closed: "no longer auto-merges this: it was closed",
   no_permission: "no longer auto-merges this: they may no longer merge it",
   credential_ended: "no longer auto-merges this: the sign-in it ran as ended",
+  hidden_from_agents: "no longer auto-merges this: it changes a file hidden from agents",
 };
 /** A timeline entry's number field, or 0. */
 const num = (item: TimelineItem, k: string) => {

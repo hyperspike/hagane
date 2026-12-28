@@ -21,3 +21,8 @@ FROM hagane_gitdb_agent_hidden(sqlc.arg(principal)::bigint, sqlc.arg(repo)::bigi
 
 -- name: ActionsGitHidden :one
 SELECT hagane_actions_git_hidden(sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz)::boolean AS hidden;
+
+-- name: QueueAgentHidden :one
+-- What a repo hides from whoever enqueued a pull request, if an agent.
+SELECT h.org_patterns::text[] AS org_patterns, h.repo_patterns::text[] AS repo_patterns
+FROM hagane_queue_agent_hidden(sqlc.arg(repo)::uuid, sqlc.arg(principal)::uuid) h;

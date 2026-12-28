@@ -58,6 +58,14 @@ func (s *Server) EnablePullAutoMerge(ctx context.Context, req api.EnablePullAuto
 			return nil, err
 		}
 	}
+	// What an agent couldn't merge now, it can't have merged later.
+	head, base, err := s.tips(ctx, sc, i, p)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.hiddenRange(ctx, sc.repo, base, head); err != nil {
+		return nil, err
+	}
 	credID := uuid.MustParse(cred.ID)
 	if _, err := q(ctx).EnableAutoMerge(ctx, db.EnableAutoMergeParams{IssueID: i.ID, RepoID: sc.rid, EnabledBy: uuid.MustParse(sc.p.ID),
 		CredentialID: &credID, CredentialKind: cred.Kind, Method: string(method), CommitTitle: b.CommitTitle,
@@ -175,6 +183,8 @@ func (s *Server) AutoMerges(ctx context.Context) (int, error) {
 		switch {
 		case err == nil:
 			merged++
+		case errors.As(err, &prob) && prob.Code == "hidden_from_agents":
+			err = cancel("hidden_from_agents")
 		case errors.As(err, &prob) && (prob.Status == http.StatusUnauthorized || prob.Status == http.StatusForbidden ||
 			prob.Status == http.StatusNotFound):
 			err = cancel("no_permission")

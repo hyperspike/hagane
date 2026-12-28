@@ -15,6 +15,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/agenthide"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -80,6 +81,9 @@ func (s *Server) EnqueuePull(ctx context.Context, req api.EnqueuePullRequestObje
 	}
 	if cur.Head.Sha == "" {
 		return nil, problem(http.StatusConflict, "head_missing", "The branch "+p.HeadRef+" is gone.")
+	}
+	if err := s.hiddenRange(ctx, sc.repo, cur.Base.Sha, cur.Head.Sha); err != nil {
+		return nil, err
 	}
 	e, err := q(ctx).EnqueuePull(ctx, db.EnqueuePullParams{RepoID: sc.rid, IssueID: i.ID, BaseRef: p.BaseRef, HeadSha: cur.Head.Sha,
 		Method: qr.Params.Method, EnqueuedBy: ptrUUID(sc.p.ID), At: s.now()})
@@ -337,6 +341,25 @@ func (s *Server) buildBatch(ctx context.Context, key RepoKey, es []db.QueueState
 		}
 		return nil
 	}
+	// An agent's entry that would change a file hidden from it leaves:
+	// checked when it was enqueued, and again on the tip it would merge onto.
+	keep := es[:0:0]
+	for _, e := range es {
+		hit, err := s.queueHidden(gctx, key, e, tip)
+		if err != nil {
+			return err
+		}
+		if hit {
+			if err := qs.QueueRemove(ctx, db.QueueRemoveParams{EntryID: e.EntryID, State: "failed", Reason: "hidden_from_agents", At: now}); err != nil {
+				return err
+			}
+			continue
+		}
+		keep = append(keep, e)
+	}
+	if es = keep; len(es) == 0 {
+		return nil
+	}
 	specs := make([]SpecEntry, len(es))
 	for n, e := range es {
 		specs[n] = SpecEntry{Source: e.EntryHead, Method: e.Method, Message: queueMessage(e), Ref: queueRef(base, e.EntryID),
@@ -507,4 +530,17 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 		}
 	}
 	return qs.QueueEnd(ctx, db.QueueEndParams{BatchID: batch, At: now})
+}
+
+// queueHidden says whether entry e, enqueued by an agent, would change a
+// path the repo hides from that agent, merged onto tip.
+func (s *Server) queueHidden(ctx context.Context, key RepoKey, e db.QueueStateRow, tip string) (bool, error) {
+	if e.EnqueuedBy == uuid.Nil {
+		return false, nil
+	}
+	row, err := s.store.Queries().QueueAgentHidden(ctx, db.QueueAgentHiddenParams{Repo: e.RepoID, Principal: e.EnqueuedBy})
+	if err != nil {
+		return false, err
+	}
+	return s.rangeHidden(ctx, agenthide.New(row.OrgPatterns, row.RepoPatterns), key, tip, e.EntryHead)
 }
