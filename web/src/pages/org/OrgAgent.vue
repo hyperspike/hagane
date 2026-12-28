@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Org settings › Agents › one agent: who it acts for; its name and
 // description; the repositories it may work on and its role on each; its
-// tokens; its outside agent, if one; what its agent tasks may spend; and
+// tokens; its outside agent, if one; what its agent tasks may spend; the
+// models they may use, within the org's; and
 // deleting it. Its human and
 // the org's owners manage it.
 import { computed, reactive, ref, watch } from "vue";
@@ -15,7 +16,7 @@ import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import WagBinding from "@/components/WagBinding.vue";
 import WorkloadTokens from "@/components/WorkloadTokens.vue";
-import { dollars, dollarsInput, parseDollars } from "@/lib/agenttasks";
+import { dollars, dollarsInput, modelsInput, parseDollars, parseModels } from "@/lib/agenttasks";
 import { orgSettingsLink, ownerLink, param, repoLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
@@ -92,6 +93,20 @@ async function saveBudget() {
     })
   )
     budgetSaved.value = true;
+}
+
+// The models its tasks may use, within the org's (00450).
+const models = ref("");
+watch(() => agent.data?.models, (m) => (models.value = modelsInput(m)), { immediate: true });
+const modelsSaved = ref(false);
+async function saveModels() {
+  modelsSaved.value = false;
+  if (
+    await act(async () => {
+      agent.data = await call(api.PATCH("/orgs/{org}/agents/{login}", { params: { path: path.value }, body: { models: parseModels(models.value) } }));
+    })
+  )
+    modelsSaved.value = true;
 }
 
 // Repositories.
@@ -216,6 +231,25 @@ const remove = () =>
           <div v-if="canManage" class="form-actions">
             <button type="submit" class="btn btn-primary">Save budget</button>
             <span v-if="budgetSaved" class="small text-success" role="status">Saved.</span>
+          </div>
+        </fieldset>
+      </form>
+
+      <form class="box" aria-labelledby="agm-h" @submit.prevent="saveModels">
+        <h2 id="agm-h" class="box-header h">Models</h2>
+        <fieldset class="pad stack-sm plain" :disabled="!canManage || busy">
+          <p class="small secondary">
+            Narrows the org's agent models for this agent's tasks: each entry must be within one of the org's. A task that reports using another is ended. Empty leaves the
+            org's list as it is.
+          </p>
+          <div class="field">
+            <label for="agm-models">Models, one a line</label>
+            <textarea id="agm-models" v-model="models" class="input mono" rows="4" spellcheck="false" autocomplete="off" placeholder="The org's list" />
+            <span class="help"><code>provider/model</code>, <code>*</code> for anything, as <code>anthropic/claude-sonnet-*</code>.</span>
+          </div>
+          <div v-if="canManage" class="form-actions">
+            <button type="submit" class="btn btn-primary">Save models</button>
+            <span v-if="modelsSaved" class="small text-success" role="status">Saved.</span>
           </div>
         </fieldset>
       </form>

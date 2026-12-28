@@ -40,6 +40,8 @@ export function reasonText(state: string, reason: string): string {
   switch (reason) {
     case "budget":
       return "Ended: its usage went over its cap or a monthly budget.";
+    case "model":
+      return "Ended: it reported using a model its allowlist doesn't hold.";
     case "timeout":
       return "Ended: nobody claimed it in a day, or its token ran out.";
     case "unassigned":
@@ -54,3 +56,13 @@ export function reasonText(state: string, reason: string): string {
 
 /** How a task was started, as a phrase. */
 export const SOURCES: Record<string, string> = { api: "through the API", assignment: "by assigning", mention: "by a mention", label: "by a label" };
+
+/** An allowlist typed one entry a line (or with commas), as the API takes it. */
+export const parseModels = (text: string): string[] =>
+  text
+    .split(/[\n,]/)
+    .map((m) => m.trim())
+    .filter((m) => m !== "");
+
+/** An allowlist as typed: one entry a line. */
+export const modelsInput = (list: readonly string[] | undefined): string => (list ?? []).join("\n");

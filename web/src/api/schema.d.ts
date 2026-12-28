@@ -900,6 +900,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/agent-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the models and providers the org's agent tasks may use
+         * @description For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).
+         */
+        get: operations["getAgentModels"];
+        /**
+         * Set the models and providers the org's agent tasks may use
+         * @description For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+         */
+        put: operations["setAgentModels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agents/{login}": {
         parameters: {
             query?: never;
@@ -7910,7 +7936,7 @@ export interface paths {
         put?: never;
         /**
          * Report what an agent task spent
-         * @description With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+         * @description With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
          */
         post: operations["reportRepoAgentTaskUsage"];
         delete?: never;
@@ -16586,6 +16612,7 @@ export interface components {
             items: components["schemas"]["ChatBlock"][];
         };
         AgentTaskUsageReport: {
+            /** @description provider/model, as anthropic/claude-sonnet-4-5 or bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0. */
             model: string;
             /** Format: int64 */
             input_tokens?: number;
@@ -16683,6 +16710,19 @@ export interface components {
             max_running?: number;
             /** Format: int64 */
             max_cost?: number;
+        };
+        /** @description Which models and providers an org's agent tasks may use (docs/design/agent-models.md). */
+        AgentModels: {
+            /** @description provider/model entries, * any run of characters; empty is every model. */
+            models: string[];
+            /**
+             * Format: date-time
+             * @description When it was last set; absent if never.
+             */
+            updated_at?: string;
+        };
+        SetAgentModels: {
+            models: string[];
         };
         Deployment: {
             /** Format: int64 */
@@ -22627,6 +22667,8 @@ export interface components {
             on_behalf_of: string;
             repositories: components["schemas"]["AgentRepository"][];
             task_budget?: components["schemas"]["AgentTaskBudget"];
+            /** @description Its own narrowing of the org's model allowlist; empty is none. */
+            models?: string[];
             wag?: components["schemas"]["WagBinding"];
             /** Format: date-time */
             created_at: string;
@@ -22651,6 +22693,8 @@ export interface components {
             display_name?: string;
             description?: string;
             task_budget?: components["schemas"]["SetAgentTaskBudget"];
+            /** @description Narrows the org's model allowlist for this agent: provider/model entries, each within one of the org's. Empty is none (the org's applies). */
+            models?: string[];
         };
         SetAgentRepository: {
             role: string;
@@ -25880,6 +25924,60 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAgentModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The allowlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModels"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setAgentModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentModels"];
+            };
+        };
+        responses: {
+            /** @description The allowlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModels"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

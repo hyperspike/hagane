@@ -776,6 +776,10 @@ func (s *Server) agentsAPI(ctx context.Context, org string, rows []db.ListWorklo
 	if err != nil {
 		return nil, internalError(err)
 	}
+	narrowed, err := q(ctx).AgentModelNarrowings(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
 	bound, err := s.wagBindings(ctx, home{org: org}, ids)
 	if err != nil {
 		return nil, err
@@ -787,6 +791,12 @@ func (s *Server) agentsAPI(ctx context.Context, org string, rows []db.ListWorklo
 		for _, l := range limits {
 			if l.AgentID == r.ID {
 				out[i].TaskBudget = api.AgentTaskBudget{MonthlyCost: l.MonthlyCost, MaxRunning: int(l.MaxRunning), MaxCost: l.MaxCost}
+			}
+		}
+		out[i].Models = []string{}
+		for _, n := range narrowed {
+			if n.AgentID == r.ID {
+				out[i].Models = n.Models
 			}
 		}
 		for _, g := range grants {
@@ -928,6 +938,14 @@ func (s *Server) UpdateAgent(ctx context.Context, req api.UpdateAgentRequestObje
 			return nil, cannotManage(h, "agent")
 		}
 		st.detail["task_budget"] = b
+	}
+	if m := req.Body.Models; m != nil {
+		// Its own narrowing of the org's model allowlist (00450).
+		list, err := s.setAgentModelNarrowing(ctx, h, w.ID, *m)
+		if err != nil {
+			return nil, err
+		}
+		st.detail["models"] = list
 	}
 	a, err := s.agent(ctx, req.Org, oid, req.Login)
 	if err != nil {

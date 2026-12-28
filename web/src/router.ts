@@ -100,6 +100,7 @@ export const router = createRouter({
         { path: "agents/:login", name: "org-agent", component: () => import("@/pages/org/OrgAgent.vue") },
         { path: "outside-agents", name: "org-outside-agents", component: () => import("@/pages/org/OrgOutsideAgents.vue") },
         { path: "agent-budgets", name: "org-agent-budgets", component: () => import("@/pages/org/OrgAgentBudgets.vue") },
+        { path: "agent-models", name: "org-agent-models", component: () => import("@/pages/org/OrgAgentModels.vue") },
         { path: "rules", name: "org-rules", component: () => import("@/pages/org/OrgRules.vue") },
         { path: "rules/new", name: "org-rule-new", component: () => import("@/pages/org/OrgRule.vue") },
         { path: "rules/:id", name: "org-rule", component: () => import("@/pages/org/OrgRule.vue") },

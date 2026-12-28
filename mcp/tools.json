@@ -7169,6 +7169,41 @@
     }
   },
   {
+    "name": "get_agent_models",
+    "title": "Get the models and providers the org's agent tasks may use",
+    "description": "Get the models and providers the org's agent tasks may use. For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getAgentModels",
+      "method": "GET",
+      "path": "/orgs/{org}/agent-models"
+    }
+  },
+  {
     "name": "get_agent_task_settings",
     "title": "Get a repo's agent-task settings",
     "description": "Get a repo's agent-task settings. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.",
@@ -22812,7 +22847,7 @@
   {
     "name": "report_repo_agent_task_usage",
     "title": "Report what an agent task spent",
-    "description": "Report what an agent task spent. With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.",
+    "description": "Report what an agent task spent. With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -22838,6 +22873,7 @@
               "type": "integer"
             },
             "model": {
+              "description": "provider/model, as anthropic/claude-sonnet-4-5 or bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0.",
               "maxLength": 200,
               "minLength": 1,
               "type": "string"

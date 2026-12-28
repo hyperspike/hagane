@@ -64,7 +64,7 @@ Dan's answers, 2026-12-24:
 | `runner` | `actions` (a run of the repo) or `external` (claimed by a credential) |
 | `run_id`, `credential_id` | The Actions run, and the task's own token |
 | `state` | See below |
-| `reason` | Why it ended as it did: the agent's summary, or `budget`, `cancelled` or `timeout` |
+| `reason` | Why it ended as it did: the agent's summary, or `budget`, `model` ([agent models](agent-models.md)), `cancelled` or `timeout` |
 | `usage` | Input, output and cached model tokens, and cost in millionths of a dollar, per model |
 | `max_cost` | Its cap: the agent's default, which a task can only lower |
 | `created_at`, `started_at`, `finished_at` | When it was made, began running and ended |
@@ -277,4 +277,4 @@ T1 and T2 are the core. T3 makes it daily use, and T4 is what makes it safe to t
   - the audit of every report.
   Exact metering needs a model gateway in Hagane, which was decided against for now. It stays possible later, with the same `usage` records.
 - **One agent per task.** Several agents on one issue are several tasks.
-- **Not here:** content exclusion for agents, model and provider allowlists, and a built-in reviewer agent. Each is its own roadmap row.
+- **Not here:** content exclusion for agents and a built-in reviewer agent. Each is its own roadmap row. Model and provider allowlists are built ([agent models](agent-models.md), 00450).

@@ -6758,6 +6758,9 @@ type Agent struct {
 	DisplayName string    `json:"display_name"`
 	Login       string    `json:"login"`
 
+	// Models Its own narrowing of the org's model allowlist; empty is none.
+	Models *[]string `json:"models,omitempty"`
+
 	// OnBehalfOf The human it acts for. It can never do more than they can.
 	OnBehalfOf   string            `json:"on_behalf_of"`
 	Org          string            `json:"org"`
@@ -6810,6 +6813,15 @@ type AgentIssuerPage struct {
 
 // AgentIssuerPlatform defines model for AgentIssuerPlatform.
 type AgentIssuerPlatform string
+
+// AgentModels Which models and providers an org's agent tasks may use (docs/design/agent-models.md).
+type AgentModels struct {
+	// Models provider/model entries, * any run of characters; empty is every model.
+	Models []string `json:"models"`
+
+	// UpdatedAt When it was last set; absent if never.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
 
 // AgentPage defines model for AgentPage.
 type AgentPage struct {
@@ -6933,8 +6945,10 @@ type AgentTaskUsageReport struct {
 	CachedTokens *int64 `json:"cached_tokens,omitempty"`
 
 	// Cost In millionths of a dollar.
-	Cost         *int64 `json:"cost,omitempty"`
-	InputTokens  *int64 `json:"input_tokens,omitempty"`
+	Cost        *int64 `json:"cost,omitempty"`
+	InputTokens *int64 `json:"input_tokens,omitempty"`
+
+	// Model provider/model, as anthropic/claude-sonnet-4-5 or bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0.
 	Model        string `json:"model"`
 	OutputTokens *int64 `json:"output_tokens,omitempty"`
 }
@@ -15857,6 +15871,11 @@ type SetAgentBudgets struct {
 	MonthlyCost int64 `json:"monthly_cost"`
 }
 
+// SetAgentModels defines model for SetAgentModels.
+type SetAgentModels struct {
+	Models []string `json:"models"`
+}
+
 // SetAgentRepository defines model for SetAgentRepository.
 type SetAgentRepository struct {
 	Role string `json:"role"`
@@ -16972,9 +16991,12 @@ type UnfreezeRequestFindingState string
 
 // UpdateAgent defines model for UpdateAgent.
 type UpdateAgent struct {
-	Description *string             `json:"description,omitempty"`
-	DisplayName *string             `json:"display_name,omitempty"`
-	TaskBudget  *SetAgentTaskBudget `json:"task_budget,omitempty"`
+	Description *string `json:"description,omitempty"`
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Models Narrows the org's model allowlist for this agent: provider/model entries, each within one of the org's. Empty is none (the org's applies).
+	Models     *[]string           `json:"models,omitempty"`
+	TaskBudget *SetAgentTaskBudget `json:"task_budget,omitempty"`
 }
 
 // UpdateApprovalRule A partial update; a list given replaces the list.
@@ -20997,6 +21019,9 @@ type PutOrgVariableJSONRequestBody = PutActionsVariable
 // SetAgentBudgetsJSONRequestBody defines body for SetAgentBudgets for application/json ContentType.
 type SetAgentBudgetsJSONRequestBody = SetAgentBudgets
 
+// SetAgentModelsJSONRequestBody defines body for SetAgentModels for application/json ContentType.
+type SetAgentModelsJSONRequestBody = SetAgentModels
+
 // ApproveWagRequestJSONRequestBody defines body for ApproveWagRequest for application/json ContentType.
 type ApproveWagRequestJSONRequestBody = ApproveWagRequest
 
@@ -23912,6 +23937,31 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
 	SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAgentModels Get the models and providers the org's agent tasks may use
+	//
+	// For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).
+	//
+	// Corresponds with GET /orgs/{org}/agent-models (the `GetAgentModels` operationId).
+	GetAgentModels(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentModelsWithBody Set the models and providers the org's agent tasks may use
+	//
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+	SetAgentModelsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentModels Set the models and providers the org's agent tasks may use
+	//
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+	SetAgentModels(ctx context.Context, org OrgParam, body SetAgentModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListWagRequests List the outside agents asking to join the org
 	//
 	// Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
@@ -26718,7 +26768,7 @@ type ClientInterface interface {
 
 	// ReportRepoAgentTaskUsageWithBody Report what an agent task spent
 	//
-	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -26727,7 +26777,7 @@ type ClientInterface interface {
 
 	// ReportRepoAgentTaskUsage Report what an agent task spent
 	//
-	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -35606,6 +35656,61 @@ func (c *Client) SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgen
 	return c.Client.Do(req)
 }
 
+// GetAgentModels Get the models and providers the org's agent tasks may use
+//
+// For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).
+//
+// Corresponds with GET /orgs/{org}/agent-models (the `GetAgentModels` operationId).
+func (c *Client) GetAgentModels(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentModelsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentModelsWithBody Set the models and providers the org's agent tasks may use
+//
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+func (c *Client) SetAgentModelsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentModelsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentModels Set the models and providers the org's agent tasks may use
+//
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+func (c *Client) SetAgentModels(ctx context.Context, org OrgParam, body SetAgentModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentModelsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListWagRequests List the outside agents asking to join the org
 //
 // Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
@@ -41672,7 +41777,7 @@ func (c *Client) CompleteRepoAgentTask(ctx context.Context, owner OwnerParam, re
 
 // ReportRepoAgentTaskUsageWithBody Report what an agent task spent
 //
-// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 //
 // Takes any type of body and a specified content type.
 //
@@ -41691,7 +41796,7 @@ func (c *Client) ReportRepoAgentTaskUsageWithBody(ctx context.Context, owner Own
 
 // ReportRepoAgentTaskUsage Report what an agent task spent
 //
-// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -59315,6 +59420,87 @@ func NewSetAgentBudgetsRequestWithBody(server string, org OrgParam, contentType 
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/agent-budgets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetAgentModelsRequest constructs an http.Request for the GetAgentModels method
+func NewGetAgentModelsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-models"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetAgentModelsRequest calls the generic SetAgentModels builder with application/json body
+func NewSetAgentModelsRequest(server string, org OrgParam, body SetAgentModelsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentModelsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetAgentModelsRequestWithBody constructs an http.Request for the SetAgentModels method, with any body, and a specified content type
+func NewSetAgentModelsRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-models"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -99036,6 +99222,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
 	SetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error)
 
+	// GetAgentModelsWithResponse Get the models and providers the org's agent tasks may use
+	//
+	// For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/agent-models (the `GetAgentModels` operationId).
+	GetAgentModelsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetAgentModelsResponse, error)
+
+	// SetAgentModelsWithBodyWithResponse Set the models and providers the org's agent tasks may use
+	//
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+	SetAgentModelsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentModelsResponse, error)
+
+	// SetAgentModelsWithResponse Set the models and providers the org's agent tasks may use
+	//
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+	SetAgentModelsWithResponse(ctx context.Context, org OrgParam, body SetAgentModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentModelsResponse, error)
+
 	// ListWagRequestsWithResponse List the outside agents asking to join the org
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -102146,7 +102359,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReportRepoAgentTaskUsageWithBodyWithResponse Report what an agent task spent
 	//
-	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -102155,7 +102368,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReportRepoAgentTaskUsageWithResponse Report what an agent task spent
 	//
-	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+	// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -117125,6 +117338,130 @@ func (r SetAgentBudgetsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetAgentBudgetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentModels
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentModelsResponse) GetJSON200() *AgentModels {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAgentModelsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentModelsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentModelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAgentModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentModels
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentModelsResponse) GetJSON200() *AgentModels {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetAgentModelsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetAgentModelsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetAgentModelsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentModelsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentModelsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -158667,6 +159004,51 @@ func (c *ClientWithResponses) SetAgentBudgetsWithResponse(ctx context.Context, o
 	return ParseSetAgentBudgetsResponse(rsp)
 }
 
+// GetAgentModelsWithResponse Get the models and providers the org's agent tasks may use
+//
+// For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/agent-models (the `GetAgentModels` operationId).
+func (c *ClientWithResponses) GetAgentModelsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetAgentModelsResponse, error) {
+	rsp, err := c.GetAgentModels(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentModelsResponse(rsp)
+}
+
+// SetAgentModelsWithBodyWithResponse Set the models and providers the org's agent tasks may use
+//
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+func (c *ClientWithResponses) SetAgentModelsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentModelsResponse, error) {
+	rsp, err := c.SetAgentModelsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentModelsResponse(rsp)
+}
+
+// SetAgentModelsWithResponse Set the models and providers the org's agent tasks may use
+//
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agent-models (the `SetAgentModels` operationId).
+func (c *ClientWithResponses) SetAgentModelsWithResponse(ctx context.Context, org OrgParam, body SetAgentModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentModelsResponse, error) {
+	rsp, err := c.SetAgentModels(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentModelsResponse(rsp)
+}
+
 // ListWagRequestsWithResponse List the outside agents asking to join the org
 //
 // Returns a wrapper object for the known response body format(s).
@@ -163733,7 +164115,7 @@ func (c *ClientWithResponses) CompleteRepoAgentTaskWithResponse(ctx context.Cont
 
 // ReportRepoAgentTaskUsageWithBodyWithResponse Report what an agent task spent
 //
-// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -163748,7 +164130,7 @@ func (c *ClientWithResponses) ReportRepoAgentTaskUsageWithBodyWithResponse(ctx c
 
 // ReportRepoAgentTaskUsageWithResponse Report what an agent task spent
 //
-// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+// With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -179288,6 +179670,100 @@ func ParseSetAgentBudgetsResponse(rsp *http.Response) (*SetAgentBudgetsResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentBudgets
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentModelsResponse parses an HTTP response from a GetAgentModelsWithResponse call
+func ParseGetAgentModelsResponse(rsp *http.Response) (*GetAgentModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentModels
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentModelsResponse parses an HTTP response from a SetAgentModelsWithResponse call
+func ParseSetAgentModelsResponse(rsp *http.Response) (*SetAgentModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentModels
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

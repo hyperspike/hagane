@@ -219,6 +219,8 @@ paths:
     $ref: paths/org-agent-budgets.yaml
   /orgs/{org}/agent-usage:
     $ref: paths/org-agent-usage.yaml
+  /orgs/{org}/agent-models:
+    $ref: paths/org-agent-models.yaml
   /orgs/{org}/agents/{login}:
     $ref: paths/org-agent.yaml
   /orgs/{org}/agents/{login}/wag:
@@ -2370,6 +2372,10 @@ components:
       $ref: components/agent-tasks.yaml#/AgentTaskBudget
     SetAgentTaskBudget:
       $ref: components/agent-tasks.yaml#/SetAgentTaskBudget
+    AgentModels:
+      $ref: components/agent-tasks.yaml#/AgentModels
+    SetAgentModels:
+      $ref: components/agent-tasks.yaml#/SetAgentModels
     Deployment:
       $ref: components/environments.yaml#/Deployment
     DeploymentState:

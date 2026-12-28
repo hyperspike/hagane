@@ -129,6 +129,12 @@ groups:
         annotations:
           summary: "{{ $value | humanize }} agent tasks ended for their budget in the last hour"
           description: "A task's usage took it over its cap, or its agent or org over a monthly budget (audit event agenttask.budget). Check GET /orgs/{org}/agent-usage, and raise the budget if the work is wanted."
+      - alert: HaganeAgentTasksModelRefused
+        expr: sum(increase(hagane_agent_task_model_refused_total[1h])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanize }} agent tasks ended in the last hour for using a model outside their allowlist"
+          description: "A usage report named a model the org's or the agent's allowlist doesn't hold (audit event agenttask.model). Check the agent's workflow, or GET /orgs/{org}/agent-models if the model is wanted."
       - alert: HaganeAgentTasksHeldForBudget
         expr: max(hagane_agent_tasks_held{reason="budget"}) > 0
         for: 6h

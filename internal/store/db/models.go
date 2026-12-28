@@ -89,6 +89,18 @@ type AgentIssuer struct {
 	CreatedAt    time.Time
 }
 
+type AgentModelAllowlist struct {
+	OrgID     uuid.UUID
+	Models    []string
+	UpdatedAt time.Time
+}
+
+type AgentModelNarrowing struct {
+	AgentID   uuid.UUID
+	Models    []string
+	UpdatedAt time.Time
+}
+
 type AgentRun struct {
 	Run         string
 	PrincipalID uuid.UUID
