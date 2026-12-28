@@ -141,6 +141,7 @@ func (s *Server) ResolveSecretFinding(ctx context.Context, req api.ResolveSecret
 	st := stateFrom(ctx)
 	st.resource = "repo:" + s.repoFrom(ctx).ID
 	st.detail = map[string]any{"finding": req.FindingId, "state": req.Body.State}
+	s.vulnDirty(ctx, s.repoFrom(ctx).ID)
 	return api.ResolveSecretFinding204Response{}, nil
 }
 

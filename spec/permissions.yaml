@@ -272,6 +272,9 @@ permissions:
   org.security.read:
     resource: org
     description: See the security findings about the org, and the members' credentials that reach it.
+  org.vulnerabilities.read:
+    resource: org
+    description: See every repo's vulnerability alerts on the org's security overview (dependencies, code scanning, secrets), whatever each repo grants, as a security manager does. Without it, the overview shows the repos whose findings or secret alerts you read.
   org.security.write:
     resource: org
     description: Decide the org's security findings, and freeze, lift and revoke its members' credentials, in the org.
@@ -400,6 +403,9 @@ permissions:
   enterprise.security.read:
     resource: enterprise
     description: See the enterprise's security findings and detection rules, its members' credentials, and the SSH certificate authorities it trusts.
+  enterprise.vulnerabilities.read:
+    resource: enterprise
+    description: See every repo's vulnerability alerts on the enterprise's security overview (dependencies, code scanning, secrets).
   enterprise.security.write:
     resource: enterprise
     description: Decide security findings, tune the detection rules, freeze, lift and revoke members' credentials, and trust SSH certificate authorities, in the whole enterprise.
@@ -610,9 +616,9 @@ scopes:
                   enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
   org:security:
     permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write,
-                  org.tokenapprovals.read, org.tokenapprovals.write, org.security.read, org.security.write]
+                  org.tokenapprovals.read, org.tokenapprovals.write, org.security.read, org.security.write, org.vulnerabilities.read]
   enterprise:security:
-    permissions: [enterprise.security.read, enterprise.security.write]
+    permissions: [enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
@@ -717,7 +723,7 @@ roles:
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write, org.labels.write, org.iterations.write, org.autolinks.write, org.integrations.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,
-                    org.projects.admin, org.security.read, org.security.write, org.channels.admin, org.export]
+                    org.projects.admin, org.security.read, org.security.write, org.vulnerabilities.read, org.channels.admin, org.export]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.
@@ -748,5 +754,5 @@ roles:
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
-                    enterprise.security.read, enterprise.security.write, enterprise.overrides.read, enterprise.overrides.write,
+                    enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,
                     enterprise.licence.read]

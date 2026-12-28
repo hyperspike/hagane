@@ -2651,6 +2651,42 @@ type SecurityAdvisoryComment struct {
 	CreatedAt  time.Time
 }
 
+type SecurityAlert struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	Kind         string
+	Key          string
+	Severity     string
+	Rank         *int16
+	State        string
+	Reachable    *bool
+	Level        *string
+	Title        string
+	Summary      string
+	Location     string
+	Tool         string
+	FixedIn      string
+	Aliases      []string
+	Url          string
+	Ref          string
+	CommitID     string
+	FirstSeenAt  time.Time
+	LastSeenAt   time.Time
+	ClosedAt     *time.Time
+}
+
+type SecurityAlertSync struct {
+	RepoID     uuid.UUID
+	Dirty      bool
+	NextAt     time.Time
+	LastAt     *time.Time
+	LastError  string
+	Lease      *uuid.UUID
+	LeaseUntil *time.Time
+}
+
 type SecurityAppeal struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

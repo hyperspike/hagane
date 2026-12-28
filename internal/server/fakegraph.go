@@ -37,6 +37,8 @@ type FakeGraphData struct {
 	SBOM sbom.Doc
 	// Advisories is what the advisories read answers.
 	Advisories api.GraphAdvisories
+	// Findings is what the findings read answers, by category.
+	Findings []api.GraphFinding
 }
 
 // FakeEdge is an edge between two nodes, by key.
@@ -99,6 +101,19 @@ func (g *FakeGraph) Advisories(_ context.Context, repo GraphRepo, p api.ListGrap
 	out.Ref = p.Ref
 	if p.Limit > 0 && len(out.Matches) > p.Limit {
 		out.Matches, out.Truncated = out.Matches[:p.Limit], true
+	}
+	return out, err
+}
+
+// Findings is the findings Put for the branch, of p.Category when it's
+// set, unsuppressed, at most p.Limit.
+func (g *FakeGraph) Findings(_ context.Context, repo GraphRepo, p api.ListGraphFindingsParams) (api.GraphFindingList, error) {
+	d, err := g.get(repo, p.Ref)
+	out := api.GraphFindingList{Ref: p.Ref, CommitId: d.Report.CommitId, Findings: []api.GraphFinding{}}
+	for _, f := range d.Findings {
+		if (p.Category == "" || string(f.Category) == string(p.Category)) && !f.Suppressed && (p.Limit == 0 || len(out.Findings) < p.Limit) {
+			out.Findings = append(out.Findings, f)
+		}
 	}
 	return out, err
 }

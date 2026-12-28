@@ -142,6 +142,9 @@ type Server struct {
 	// its rules' settings.
 	taint      *taint.Store
 	boundaries boundaryRules
+	// vulnExtra are the security overview's sources besides its own
+	// (AddVulnSource).
+	vulnExtra []VulnSource
 }
 
 // Options configure a Server.

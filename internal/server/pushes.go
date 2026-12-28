@@ -100,6 +100,10 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 	if err := qs.MirrorPushed(ctx, db.MirrorPushedParams{RepoID: repo.ID, Now: s.now()}); err != nil {
 		return err
 	}
+	// Its secret alerts may have changed: the overview reads it again (00356).
+	if err := qs.VulnerabilityDirty(ctx, repo.ID); err != nil {
+		return err
+	}
 	var actor *uuid.UUID
 	pusher := map[string]any{"login": "", "kind": ""}
 	acts, err := qs.PushActor(ctx, db.PushActorParams{Principal: ev.Principal, ActingFor: ev.ActingFor})

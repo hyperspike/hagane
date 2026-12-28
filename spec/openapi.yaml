@@ -311,6 +311,10 @@ paths:
     $ref: paths/enterprise-security-finding-confirm.yaml
   /enterprises/{enterprise}/security/findings/{finding_id}/resolve:
     $ref: paths/enterprise-security-finding-resolve.yaml
+  /enterprises/{enterprise}/security/vulnerabilities:
+    $ref: paths/enterprise-vulnerabilities.yaml
+  /enterprises/{enterprise}/security/vulnerabilities/summary:
+    $ref: paths/enterprise-vulnerability-summary.yaml
   /enterprises/{enterprise}/members/{login}/credentials:
     $ref: paths/enterprise-member-credentials.yaml
   /enterprises/{enterprise}/members/{login}/credentials/{credential_id}:
@@ -333,6 +337,10 @@ paths:
     $ref: paths/org-security-finding-confirm.yaml
   /orgs/{org}/security/findings/{finding_id}/resolve:
     $ref: paths/org-security-finding-resolve.yaml
+  /orgs/{org}/security/vulnerabilities:
+    $ref: paths/org-vulnerabilities.yaml
+  /orgs/{org}/security/vulnerabilities/summary:
+    $ref: paths/org-vulnerability-summary.yaml
   /orgs/{org}/members/{login}/credentials:
     $ref: paths/org-member-credentials.yaml
   /orgs/{org}/members/{login}/credentials/{credential_id}:
@@ -1546,6 +1554,41 @@ components:
       in: query
       description: Only those about this login.
       schema: {type: string, maxLength: 100}
+    VulnerabilityKindParam:
+      name: kind
+      in: query
+      description: Only alerts of this kind.
+      schema: {$ref: '#/components/schemas/VulnerabilityKind'}
+    VulnerabilitySeverityParam:
+      name: severity
+      in: query
+      description: Only alerts of this severity.
+      schema: {$ref: '#/components/schemas/VulnerabilitySeverity'}
+    VulnerabilityStateParam:
+      name: state
+      in: query
+      description: Only alerts in this state; all for every state.
+      schema: {$ref: '#/components/schemas/VulnerabilityStateFilter'}
+    VulnerabilityReachableParam:
+      name: reachable
+      in: query
+      description: 'Only dependency alerts: true, those whose vulnerable code the repo''s code reaches; false, the others.'
+      schema: {$ref: '#/components/schemas/VulnerabilityReachableFilter'}
+    VulnerabilityMinAgeParam:
+      name: min_age_days
+      in: query
+      description: Only alerts first seen at least this many days ago.
+      schema: {type: integer, minimum: 0, maximum: 3650}
+    VulnerabilityMaxAgeParam:
+      name: max_age_days
+      in: query
+      description: Only alerts first seen at most this many days ago.
+      schema: {type: integer, minimum: 0, maximum: 3650}
+    VulnerabilityTrendDaysParam:
+      name: days
+      in: query
+      description: How many days the trend covers, ending today.
+      schema: {type: integer, minimum: 1, maximum: 180, default: 30}
     WikiPageParam:
       name: name
       in: query
@@ -3451,6 +3494,32 @@ components:
       $ref: components/security.yaml#/SecurityFindingPage
     SecurityDecision:
       $ref: components/security.yaml#/SecurityDecision
+    VulnerabilityKind:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityKind
+    VulnerabilitySeverity:
+      $ref: components/vulnerabilities.yaml#/VulnerabilitySeverity
+    VulnerabilityState:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityState
+    VulnerabilityStateFilter:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityStateFilter
+    VulnerabilityReachableFilter:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityReachableFilter
+    VulnerabilityAlert:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityAlert
+    VulnerabilityAlertPage:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityAlertPage
+    VulnerabilitySeverityCounts:
+      $ref: components/vulnerabilities.yaml#/VulnerabilitySeverityCounts
+    VulnerabilityKindCounts:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityKindCounts
+    VulnerabilityCount:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityCount
+    VulnerabilityRepoCount:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityRepoCount
+    VulnerabilityTrendPoint:
+      $ref: components/vulnerabilities.yaml#/VulnerabilityTrendPoint
+    VulnerabilitySummary:
+      $ref: components/vulnerabilities.yaml#/VulnerabilitySummary
     SecurityRule:
       $ref: components/security.yaml#/SecurityRule
     SecurityRuleMode:

@@ -59,5 +59,8 @@ func (s *Server) UploadGraphFindings(ctx context.Context, req api.UploadGraphFin
 		tools[t.Tool] = map[string]any{"stored": t.Stored, "introduced": t.Introduced, "fixed": t.Fixed}
 	}
 	st.detail = map[string]any{"ref": b.Ref, "commit_id": b.CommitId, "tools": tools}
+	if r := s.repoFrom(ctx); b.Ref == r.DefaultBranch {
+		s.vulnDirty(ctx, r.ID)
+	}
 	return api.UploadGraphFindings200JSONResponse(out), nil
 }
