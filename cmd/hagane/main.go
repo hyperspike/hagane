@@ -18,9 +18,10 @@
 //	                 open the collection window (2h by default, 24h at
 //	                 most): pushes are refused with 503 while
 //	                 distribution's garbage-collect runs; pulls go on
-//	hagane registry-jwks
+//	hagane registry-jwks [--out <file>]
 //	                 print the keys the storage registry is to trust, for its
-//	                 auth.token.jwks file (docs/guides/registry.md)
+//	                 auth.token.jwks file (docs/guides/registry.md), or write
+//	                 them to <file>: /dev/termination-log for forge-operator
 //	hagane rotate-signing-key [actions|registry] [--retire-all]
 //	                 sign new tokens with a new key (the Actions issuer's,
 //	                 with actions); the previous key stays published, and
@@ -55,6 +56,13 @@
 //	hagane idp secret <slug> --client-secret-file <file>
 //	                 set a provider's client secret, as the schema owner
 //	                 (the API can't hold secrets until they move to KMS)
+//	hagane idp set <slug> [--client-id <id>] [--name <name>] [--auto-provision=true|false] [--disabled=true|false]
+//	                 change a provider, as the schema owner; its kind, issuer
+//	                 and subject claim stay, as in the API, and a provider is
+//	                 disabled, never deleted (its identities are kept)
+//	hagane enterprise create <slug> [--name <name>]
+//	                 make an enterprise, as the schema owner: a new install's
+//	                 first step; again for one that exists changes nothing
 //	hagane enterprise-owner <enterprise> <login> [-remove]
 //	hagane ip-allowlist disable <enterprise> [<org>]
 //	                 make a user an owner of its enterprise (who manages the
@@ -407,7 +415,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -436,7 +444,7 @@ func main() {
 	case "registry-window":
 		err = registryWindow(ctx, os.Args[2:])
 	case "registry-jwks":
-		err = registryJWKS(ctx)
+		err = registryJWKS(ctx, os.Args[2:])
 	case "attest-key":
 		err = attestKeyCmd(ctx, os.Args[2:], os.Stdout)
 	case "rotate-signing-key":
@@ -445,6 +453,8 @@ func main() {
 		err = scimToken(ctx, os.Args[2:])
 	case "enterprise-owner":
 		err = enterpriseOwner(ctx, os.Args[2:])
+	case "enterprise":
+		err = enterpriseCmd(ctx, os.Args[2:], os.Stdout)
 	case "ip-allowlist":
 		err = ipAllowlistCmd(ctx, os.Args[2:])
 	case "secrets":
@@ -469,8 +479,10 @@ func main() {
 			err = idpAdd(ctx, os.Args[3:])
 		case len(os.Args) >= 3 && os.Args[2] == "secret":
 			err = idpSecret(ctx, os.Args[3:])
+		case len(os.Args) >= 3 && os.Args[2] == "set":
+			err = idpSet(ctx, os.Args[3:], os.Stdout)
 		default:
-			err = errors.New("usage: hagane idp add <slug> ... | idp secret <slug> --client-secret-file <file>")
+			err = errors.New("usage: hagane idp add <slug> ... | idp secret <slug> --client-secret-file <file> | idp set <slug> ...")
 		}
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])

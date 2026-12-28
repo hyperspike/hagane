@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -159,7 +161,13 @@ func openStore(ctx context.Context) (*pgxpool.Pool, error) {
 }
 
 // registryJWKS prints the storage registry's jwks file.
-func registryJWKS(ctx context.Context) error {
+func registryJWKS(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("registry-jwks", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	out := fs.String("out", "", "write the JWKS here instead of stdout (/dev/termination-log, for forge-operator)")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return errors.New("usage: hagane registry-jwks [--out <file>]")
+	}
 	pool, err := openStore(ctx)
 	if err != nil {
 		return err
@@ -177,7 +185,15 @@ func registryJWKS(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(os.Stdout).Encode(set)
+	if *out == "" {
+		return json.NewEncoder(os.Stdout).Encode(set)
+	}
+	b, err := json.Marshal(set)
+	if err != nil {
+		return err
+	}
+	// Public keys only: readable by anyone is fine.
+	return os.WriteFile(*out, append(b, '\n'), 0o644)
 }
 
 // registryForget forgets the layers no image has.

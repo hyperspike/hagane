@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -198,6 +199,99 @@ func idpSecret(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("Set %s's client secret.\n", slug)
+		return nil
+	})
+}
+
+// idpSet is hagane idp set: changes a provider, as the schema owner, as the
+// API's updateEnterpriseIdentityProvider does. Only the flags given change.
+// Its kind, issuer and subject claim stay: the identities linked to it are
+// subjects at that issuer. A provider is disabled, never deleted.
+func idpSet(ctx context.Context, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("idp set", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	clientID := fs.String("client-id", "", "Hagane's client id at the IdP")
+	name := fs.String("name", "", "what the sign-in button says")
+	autoProvision := fs.Bool("auto-provision", false, "create a user on an unknown subject's first sign-in")
+	disabled := fs.Bool("disabled", false, "refuse sign-in through it (its identities are kept)")
+	usage := errors.New("usage: hagane idp set <slug> [--client-id <id>] [--name <name>] [--auto-provision=true|false] [--disabled=true|false]")
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return usage
+	}
+	slug := args[0]
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+		return usage
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if len(set) == 0 {
+		return usage
+	}
+	if set["client-id"] && *clientID == "" {
+		return errors.New("--client-id can't be empty")
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ch := idpChange{set: set, clientID: *clientID, name: *name, autoProvision: *autoProvision, disabled: *disabled}
+	if err := ch.apply(ctx, pool, slug); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Changed %s.\n", slug)
+	return nil
+}
+
+// idpChange is what idp set changes: the flags in set.
+type idpChange struct {
+	set                     map[string]bool
+	clientID, name          string
+	autoProvision, disabled bool
+}
+
+func (c idpChange) apply(ctx context.Context, pool *pgxpool.Pool, slug string) error {
+	set := c.set
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var id, ent, kind string
+		err := tx.QueryRow(ctx, `SELECT id::text, enterprise_id::text, kind FROM identity_providers WHERE slug = $1 FOR UPDATE`,
+			slug).Scan(&id, &ent, &kind)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("no identity provider %q", slug)
+		}
+		if err != nil {
+			return err
+		}
+		if set["client-id"] && kind == "saml" {
+			return errors.New("a SAML provider has no client id")
+		}
+		// NULL leaves a column as it is.
+		opt := func(name string, v any) any {
+			if set[name] {
+				return v
+			}
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE identity_providers SET
+				client_id = coalesce($2, client_id), display_name = coalesce($3, display_name),
+				auto_provision = coalesce($4, auto_provision),
+				disabled_at = CASE WHEN $5::boolean IS NULL THEN disabled_at WHEN $5 THEN coalesce(disabled_at, now()) END
+			WHERE id = $1`, id, opt("client-id", c.clientID), opt("name", c.name), opt("auto-provision", c.autoProvision),
+			opt("disabled", c.disabled)); err != nil {
+			return err
+		}
+		detail := map[string]any{"slug": slug}
+		for k := range set {
+			detail[k] = map[string]any{"client-id": c.clientID, "name": c.name, "auto-provision": c.autoProvision, "disabled": c.disabled}[k]
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, event, operation, actor_login, actor_kind, resource, detail)
+			VALUES ($1, 'idp.updated', 'idp.updated', 'hagane idp set', 'cli', 'idp:' || $2, $3)`, ent, id, detail); err != nil {
+			return err
+		}
 		return nil
 	})
 }
