@@ -1802,6 +1802,23 @@ type PkgPackage struct {
 	UpdatedAt time.Time
 }
 
+type PkgPending struct {
+	OrgID       uuid.UUID
+	Format      string
+	Name        string
+	Version     string
+	Filename    string
+	BlobKey     string
+	Size        int64
+	Sha1        string
+	Md5         string
+	Sha256      string
+	Sha512      string
+	ContentType string
+	UploadedBy  uuid.UUID
+	CreatedAt   time.Time
+}
+
 type PkgRetired struct {
 	OrgID     uuid.UUID
 	Format    string

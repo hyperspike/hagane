@@ -131,9 +131,13 @@ func (s *Server) GetLibrary(ctx context.Context, req api.GetLibraryRequestObject
 	if err != nil {
 		return nil, err
 	}
+	install := libraryInstall(string(req.Format), lib.Name)
+	if req.Format == pkgMaven {
+		install = mavenInstall(lib.Name, lib.Latest)
+	}
 	return api.GetLibrary200JSONResponse{Format: api.LibraryDetailFormat(lib.Format), Name: lib.Name, Owner: lib.Owner, Repo: lib.Repo,
 		Latest: lib.Latest, Description: lib.Description, VersionCount: lib.VersionCount, UpdatedAt: lib.UpdatedAt,
-		Registry: s.libraryRegistry(string(req.Format), lib.Owner), Install: libraryInstall(string(req.Format), lib.Name), Tags: tags}, nil
+		Registry: s.libraryRegistry(string(req.Format), lib.Owner), Install: install, Tags: tags}, nil
 }
 
 func libraryTags(ctx context.Context, id uuid.UUID) ([]api.LibraryTag, error) {
@@ -207,6 +211,9 @@ func (s *Server) libraryVersions(ctx context.Context, sc scope, format, name str
 			}
 			if format == pkgPypi {
 				lf.Url = s.libraryRegistry(format, sc.repo.Owner) + "files/" + url.PathEscape(name) + "/" + url.PathEscape(f.Filename)
+			}
+			if format == pkgMaven {
+				lf.Url = s.mavenFileURL(sc.repo.Owner, name, r.Version, f.Filename)
 			}
 			v.Files = append(v.Files, lf)
 		}

@@ -257,7 +257,8 @@
 //	                             no registry (docs/guides/registry.md). With it:
 //	HAGANE_REGISTRY_URL          where clients find the registry, when it has a
 //	                             host of its own (default HAGANE_BASE_URL)
-//	HAGANE_PACKAGE_QUOTA         a repo's package bytes, images, npm's and PyPI's together (default 50 GiB)
+//	HAGANE_PACKAGE_QUOTA         a repo's package bytes, images, npm's, PyPI's and Maven's together (default 50 GiB)
+//	HAGANE_MAVEN_SNAPSHOT_BUILDS the builds of a Maven SNAPSHOT kept (default 10)
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
@@ -1092,6 +1093,10 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	snapshotBuilds, err := mavenSnapshotBuildsFromEnv()
+	if err != nil {
+		return err
+	}
 	ix, err := searchNode(ctx, pool)
 	if err != nil {
 		return err
@@ -1130,7 +1135,7 @@ func serve(ctx context.Context, args []string) error {
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageQuota: packageQuota,
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)

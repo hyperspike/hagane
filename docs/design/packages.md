@@ -345,3 +345,79 @@ The management API (§1) takes `pypi` as `{format}`, with the normalized name. `
 - The JSON API (`/pypi/{name}/json`) and XML-RPC search: pip uses neither; `pip search` is gone.
 
 **Checked**, in Go tests that drive the protocols (`TestPypi*`): an sdist and two wheels uploaded to one version; the page in JSON and HTML, with hashes, `requires-python`, the core metadata's hash and the API version, by `Accept` (pip's own header too), and its `ETag`; the files downloaded and hashed, a wheel's `.metadata` and none for an sdist; a yank showing on every file of the version and not on the next; `Foo_Bar`, `foo.bar` and `FOO--bar` as one project, uploads included; refused with no token, a token that isn't one, a token without `packages:write`, an outsider's, a reader's, a wrong sha256, md5 or blake2_256, no sha256, a form whose version isn't the file's, a wheel that isn't a zip, a local version, a version that isn't PEP 440's, no repo or another host's in the metadata, an egg, the same filename again (409) and a deleted one's (400); a public repo's project read anonymously and a private one's a 404 to anyone, an outsider and a member without the repo; the API's view and URLs; deleting a version; an agent's upload staged, its sdist joining it, its file fetched by URL, adding to a released version refused, and released by a person; a job's token linking a new project to its repo, and a reader job's refused; PEP 440's forms and order. **The real tools** (`TestPypiCLI`, skipped without `python3` and pip): the wheel and sdist are built by a script of python3's standard library; uploaded with `twine upload`, or `uv publish`, or where neither is on the `PATH` with twine's form from Go; and installed with `pip install --index-url … --no-deps` into a new venv, with `PIP_CONFIG_FILE=/dev/null` and a proxy that goes nowhere, so nothing reaches pypi.org: a pinned version, an upgrade by another spelling of the name, a yanked version skipped unless pinned, and nothing without the token.
+
+## 6. Maven (P3)
+
+*Built (00320).* Where this and §3's sketch differ, this is what was built.
+
+At `{host}/api/packages/{org}/maven/`, one repository per org, in Maven 2's layout: `com/acme/widgets/1.0/widgets-1.0[-classifier].jar`. It's the address Gitea uses too. Clients name it in `settings.xml` and the POM, or in Gradle:
+
+```xml
+<!-- pom.xml -->
+<repositories><repository><id>hagane-acme</id><url>https://hagane.example/api/packages/acme/maven/</url></repository></repositories>
+<distributionManagement><repository><id>hagane-acme</id><url>https://hagane.example/api/packages/acme/maven/</url></repository></distributionManagement>
+<!-- ~/.m2/settings.xml: any username, a Hagane token as the password -->
+<servers><server><id>hagane-acme</id><username>token</username><password>${env.HAGANE_TOKEN}</password></server></servers>
+```
+
+```kotlin
+repositories { maven { url = uri("https://hagane.example/api/packages/acme/maven/"); credentials { username = "token"; password = System.getenv("HAGANE_TOKEN") } } }
+```
+
+### Names: any groupId
+
+- A package is `groupId:artifactId` (the core's `name`), and the path is the groupId's parts as directories, then the artifactId. Each part is `[A-Za-z0-9_-]+`; an artifactId is `[A-Za-z0-9_][A-Za-z0-9_.-]*`; a version is `[A-Za-z0-9_][A-Za-z0-9_.+-]*`, at most 128 characters.
+- **Any groupId may be deployed, with no prefix tied to the org.** The address is the org's, so two orgs' `com.example:lib` never meet, and within the org the first deploy links the name to a repo, whose writers alone deploy it after (§1). A required prefix, such as the org's login or a domain the org proved, would protect nothing more here: it can't stop Maven Central having the same coordinates (that's the resolver's order, and the mirror's), and Hagane can't check that an org owns a reverse domain without a DNS proof nobody asked for. It would cost every project its existing coordinates, which jars, POMs and `module-info` name: moving `com.acme.widgets` to Hagane must not rename it.
+- Dependency confusion is the client's to close: the snippets above put Hagane's repository first, and `<mirrorOf>` or Gradle's `content { includeGroup(...) }` keep a group to one repository. The upstream proxy (P4), when it comes, never shadows a name the org has here (§1).
+
+### Deploying
+
+Maven's resolver and Gradle deploy a version a `PUT` at a time: the jar and its checksums, the POM and its checksums, then sources, javadoc, `.asc` signatures, Gradle's `.module`, and last the `maven-metadata.xml` they merged.
+
+- **The POM makes the version.** It's the one file that says what the version is and where its code is, and Maven sends it after the jar. So a file whose build has no POM yet **waits** (`pkg_pending`): stored, but not listed or fetchable. The POM's `PUT` checks it, finds the repo (below), and in one `hagane_pkg_publish` (with `fresh` false) records the version with the POM's summary as `metadata` and the POM, joined by the uploader's waiting files of the same build. Files after the POM join the version straight away. A version without a POM never appears; its waiting files go an hour later.
+- **Who may make a file wait**: for a package that exists, or a job's deploy, whoever may publish to its repo. For a new package from a person, a member of the org: the POM's repo decides at once after, and one caller's waiting files are capped at 2 GiB.
+- **`hagane_pkg_publish` already took files into an existing version** (`fresh` false, for PyPI and Maven), refusing any filename the package has or had. So the core's tables and its publish are unchanged. 00320 adds `pkg_pending` with `hagane_pkg_pend`, `hagane_pkg_pending` and `hagane_pkg_unpend`, and `hagane_pkg_prune` for SNAPSHOTs (below).
+- **The repo, on a new package's POM**: the job's, for a job token; otherwise the first of `<scm><url>`, `<scm><connection>`, `<scm><developerConnection>` and `<url>` (less `scm:git:`) that names a repo of this org here, in any of the forms npm's `repository` may take. Otherwise it's a 400 saying what to set. The link then decides, as for npm.
+- **The POM must be the path's**: its `groupId`, `artifactId` and `version` (or its parent's) must be the path's, unless they're still properties (`${revision}`), which Maven 3 deploys unflattened. At most 4 MiB.
+- **A file is immutable once it's the version's.** The same bytes again are a 200 (a retried deploy); other bytes are a 409, as are a deleted version's files. A file is at most 1 GiB, and the repo's quota counts it.
+- **Checksum `PUT`s** (`.sha1`, `.md5`, `.sha256`, `.sha512`) aren't stored: each is checked against the digests Hagane computed of the file it names, the version's or the uploader's waiting one, and a match is a 201. A mismatch is a 400 that says both, so a corrupted upload fails the deploy. A checksum `GET` is answered from the digests.
+- **`maven-metadata.xml` `PUT`s**, and their checksums, are drained and ignored with a 201, for whoever may write to the package: the client's merge is no record. The GETs are Hagane's own.
+- **Agents**: as npm's (§1), an agent's new version is staged until a person releases it (`releaseLibraryVersion`), and an agent can't add files to a released version. Staged versions are in no `maven-metadata.xml`; their files are fetched by path.
+
+### SNAPSHOTs
+
+`1.0-SNAPSHOT` is one version row, and each build adds files named by its timestamp and build number: `widgets-1.0-20261227.101010-3.jar` and `.pom`. Maven reads the SNAPSHOT's `maven-metadata.xml` for the last build number, and deploys the next.
+
+- **How it fits "versions never change"**: every file is still immutable, and its name is never reused, since the timestamp and number are in it. What a SNAPSHOT changes is which build is newest, which the metadata says. So releases are immutable sets of files, and a SNAPSHOT is a version whose set grows a build at a time and loses its oldest builds. The database allows that only for a Maven version ending in `-SNAPSHOT` (`hagane_pkg_prune` refuses any other).
+- A SNAPSHOT file without a timestamp (`widgets-1.0-SNAPSHOT.jar`, Maven 2's `uniqueVersion=false`) is refused as a deploy. As a `GET`, it's the newest build's file of that classifier and extension.
+- **Retention**: when a build's POM is deployed, builds past the newest `HAGANE_MAVEN_SNAPSHOT_BUILDS` (10 by default) are deleted: their files into `blob_garbage` and `pkg_retired`, audited as `package.deleted` with `pruned: true`. It's done at the deploy, in its transaction, so no worker is needed and a SNAPSHOT nobody deploys keeps what it has. A legal hold on the repo keeps every build. Deleting a whole SNAPSHOT version (the API) lets it be deployed again, from new builds.
+- The newest build is the highest build number, then the latest timestamp: not when it arrived.
+
+### Reading
+
+| Request | Answer |
+|---|---|
+| `GET {group}/{artifact}/maven-metadata.xml` | `groupId`, `artifactId`, and `versioning`: the released versions in Maven's order, `latest` (the highest), `release` (the highest that isn't a SNAPSHOT), `lastUpdated` (the package's last change) |
+| `GET {group}/{artifact}/{v}-SNAPSHOT/maven-metadata.xml` | `modelVersion="1.1.0"`, `snapshot` (the newest build's `timestamp` and `buildNumber`), `lastUpdated`, and `snapshotVersions`: each classifier's and extension's newest build |
+| either, `.sha1` `.md5` `.sha256` `.sha512` | computed from the document served, so they always match it |
+| `GET`/`HEAD {group}/{artifact}/{version}/{file}` | the file; `ETag` its sha256, `X-Checksum-Sha1`, `Content-Disposition: attachment`, `Content-Security-Policy: sandbox` |
+| a file's `.sha1` etc. | from its digests |
+
+- The metadata is built from Postgres at each request, so it's never stale and needs no lock against concurrent deploys. Maven's version order is `ComparableVersion`'s, near enough: numbers by value, `alpha < beta < milestone < rc < snapshot < release < sp`, `1.0` equal to `1`.
+- **Visibility**: a public repo's packages are anyone's. A private one's is a 404 to a signed-in caller who mayn't read it. **To someone not signed in, any miss is a 401** with `WWW-Authenticate: Basic`, whether or not the package exists: Maven and Gradle send their credentials only when challenged, so a 404 would leave a private package unreachable to them. The answer is the same for a private package and for none, so it says nothing of names.
+- **Auth**: Basic with any username and a Hagane token (API, job or SVID) as the password, as `settings.xml` and Gradle's `credentials` send it; or Bearer. Scopes and permissions are §1's: `packages:write` to deploy, `packages:read` to read a private repo's.
+- **Actions**: a job with `permissions: {packages: write}` deploys with its token, `${{ secrets.GITHUB_TOKEN }}`, through `actions/setup-java`'s `server-password` or Gradle's credentials; a new package links to the job's repo.
+- A miss falls through to `Options.PackageUpstream`, when there is one (the seam of §1): `Metadata(org, "maven", "g:a")` for an artifact's `maven-metadata.xml`, `File(org, "maven", "g:a", "{version}/{file}")` for a file.
+
+### API and pages
+
+The management API is the core's, with `{format}` `maven` and `{name}` `groupId:artifactId`: `GET /repos/acme/widgets/packages/maven/com.acme:widgets`. Each file's `url` is its path in the repository; `install` is the Gradle coordinate with the latest version. Deleting a version deletes its files, which can't be deployed again (a SNAPSHOT's can, as new builds). The package's page shows the `<dependency>`, the Gradle line, and the `<repository>` and `<server>` to add; the repo's Packages page lists its Maven packages after npm's.
+
+### Not done
+
+- Group-level `maven-metadata.xml` (Maven plugin prefixes): a 404, so `mvn acme:goal` needs the plugin's full coordinates.
+- Relocation, and Gradle's `.module` read as more than a file.
+- Signature checking: `.asc` files are kept and served; nothing verifies them.
+- Export (P5), as for npm.
+
+**Checked**, in Go tests that drive the protocol as Maven does (`TestMaven*`): a release deployed jar first, with its checksums, POM, sources and signature, the jar waiting until its POM; the artifact's metadata listing it, in Maven's order with `latest` and `release`, and its checksums; downloads with all four checksums matching; the same bytes again taken, other bytes, a second POM and a timestamp-less SNAPSHOT refused; two SNAPSHOT builds with the metadata naming the newer and the plain name serving it; retention keeping the newest builds, refusing a pruned one again, and keeping all under a legal hold; refused with no token (with a Basic challenge), a bad token, a token without `packages:write`, an outsider, a member who may only read, a POM naming no repo or another forge's, a bad checksum; an agent's deploy staged and released by a person; a job's deploy linked to its repo; a public package read anonymously, a private one a 401 to no one, the same as a missing one, and a 404 to an outsider; the API's package, version and files, and deleting a version for good. `TestMavenCLI` runs the real `mvn deploy:deploy-file` and `mvn dependency:get` against the test server, offline from Central, when `mvn` and a JDK are on the `PATH`, and `gradle` likewise.

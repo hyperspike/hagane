@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// A package of npm's or PyPI's: how to install it, its tags, and its versions with
-// their provenance. Staged versions (an agent's) wait for a person to
+// A package of npm's, PyPI's or Maven's: how to install it, its tags, and its
+// versions with their provenance. Staged versions (an agent's) wait for a person to
 // release them; with repo.packages.delete, a version can be unpublished.
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import type { LibraryVersion } from "@/api/types";
+import CopyBlock from "@/components/CopyBlock.vue";
 import CopyLine from "@/components/CopyLine.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -44,6 +45,21 @@ const npmrc = computed(() => {
 const pip = computed(() => {
   const r = pkg.data?.registry ?? "";
   return { index: `${r}simple/`, authed: `${r.replace(/^(https?:\/\/)/, "$1__token__:TOKEN@")}simple/` };
+});
+
+/** Maven's snippets: the dependency, Gradle's line, and the repository and its credentials. */
+const maven = computed(() => {
+  const r = pkg.data?.registry ?? "";
+  const [group, artifact] = (pkg.data?.name ?? ":").split(":");
+  const version = pkg.data?.latest || "VERSION";
+  const id = `hagane-${pkg.data?.owner.toLowerCase() ?? ""}`;
+  return {
+    dependency: `<dependency>\n  <groupId>${group}</groupId>\n  <artifactId>${artifact}</artifactId>\n  <version>${version}</version>\n</dependency>`,
+    gradle: `implementation("${group}:${artifact}:${version}")`,
+    repository: `<repository>\n  <id>${id}</id>\n  <url>${r}</url>\n</repository>`,
+    server: `<server>\n  <id>${id}</id>\n  <username>token</username>\n  <password>\${env.HAGANE_TOKEN}</password>\n</server>`,
+    gradleRepo: `repositories {\n  maven {\n    url = uri("${r}")\n    credentials { username = "token"; password = System.getenv("HAGANE_TOKEN") }\n  }\n}`,
+  };
 });
 
 const asking = ref<string | null>(null); // the version to unpublish
@@ -93,7 +109,26 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
         <span v-if="pkg.data.latest" class="tag tag-outline mono">{{ pkg.data.latest }}</span>
       </div>
       <p v-if="pkg.data.description" class="secondary desc">{{ pkg.data.description }}</p>
-      <section class="box" aria-labelledby="install-h">
+      <section v-if="format === 'maven'" class="box" aria-labelledby="install-h">
+        <h2 id="install-h" class="box-header h">Install</h2>
+        <div class="pad">
+          <CopyBlock label="The dependency, in pom.xml" :text="maven.dependency" />
+          <CopyLine label="Or in Gradle" :text="maven.gradle" />
+          <p class="small secondary">
+            Add this organization's repository to the POM's <span class="mono">&lt;repositories&gt;</span> (and to
+            <span class="mono">&lt;distributionManagement&gt;</span> to deploy):
+          </p>
+          <CopyBlock label="The repository, in pom.xml" :text="maven.repository" />
+          <p class="small secondary">
+            For a private repository's packages, or to deploy, give it an <RouterLink :to="{ name: 'user-tokens' }">API token</RouterLink> with packages:read or
+            packages:write as the password, with any username, in <span class="mono">~/.m2/settings.xml</span>. In a workflow, use the job's token, with
+            <span class="mono">permissions: {packages: write}</span> to deploy.
+          </p>
+          <CopyBlock label="The server, in settings.xml" :text="maven.server" />
+          <CopyBlock label="Or Gradle's repository" :text="maven.gradleRepo" />
+        </div>
+      </section>
+      <section v-else class="box" aria-labelledby="install-h">
         <h2 id="install-h" class="box-header h">Install</h2>
         <div v-if="format === 'pypi'" class="pad">
           <p class="small secondary">Install from this organization's index:</p>
@@ -155,6 +190,7 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
             <p v-for="f in v.files" :key="f.filename" class="small muted mono file">
               <a :href="f.url" download>{{ f.filename }}</a>
               <template v-if="format === 'pypi'"> sha256 {{ f.sha256.slice(0, 16) }}…</template>
+              <template v-else-if="format === 'maven'"> sha1 {{ f.sha1 }}</template>
               <template v-else> sha512 {{ f.sha512.slice(0, 16) }}…</template>
             </p>
           </li>

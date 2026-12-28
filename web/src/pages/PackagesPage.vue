@@ -27,6 +27,12 @@ const pypi = usePaged(
 );
 const pypiIndex = computed(() => `${location.origin}/api/packages/${repoRef.value.owner}/pypi/`);
 const registry = computed(() => `${location.origin}/api/packages/${repoRef.value.owner}/npm/`);
+const maven = usePaged(
+  () => JSON.stringify(repoRef.value),
+  (cursor) =>
+    call(api.GET("/repos/{owner}/{repo}/packages/{format}", { params: { path: { ...repoRef.value, format: "maven" }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } })),
+);
+const mavenRepo = computed(() => `${location.origin}/api/packages/${repoRef.value.owner}/maven/`);
 const name = computed(() => repo.data?.package_name ?? "");
 const canWrite = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.packages.write"));
 const canPush = computed(() => !!name.value && canWrite.value);
@@ -40,6 +46,8 @@ const canPush = computed(() => !!name.value && canWrite.value);
     <LibraryList :libraries="npm" :empty="`No npm packages yet. Packages of the @${repoRef.owner.toLowerCase()} scope that name this repository are listed here.`" />
     <h2 class="h2">PyPI</h2>
     <LibraryList :libraries="pypi" empty="No Python packages yet. Projects whose Source URL names this repository are listed here." />
+    <h2 class="h2">Maven</h2>
+    <LibraryList :libraries="maven" empty="No Maven packages yet. Packages whose POM names this repository in its scm url, or that its workflows deploy, are listed here." />
     <section v-if="canPush" class="box" aria-labelledby="push-h">
       <h2 id="push-h" class="box-header h">Push an image</h2>
       <div class="pad">
@@ -75,6 +83,18 @@ const canPush = computed(() => !!name.value && canWrite.value);
         </p>
         <CopyLine label="Upload" :text="`twine upload --repository-url ${pypiIndex} -u __token__ dist/*`" />
         <CopyLine label="Install" :text="`pip install --index-url ${pypiIndex}simple/ NAME`" />
+      </div>
+    </section>
+    <section v-if="canWrite" class="box" aria-labelledby="deploy-h">
+      <h2 id="deploy-h" class="box-header h">Deploy with Maven or Gradle</h2>
+      <div class="pad">
+        <p class="small secondary">
+          Any groupId will do. Set the POM's <span class="mono">&lt;scm&gt;&lt;url&gt;</span> to this repository, or deploy from its workflows: the package's
+          permissions and visibility are this repository's. Deploy with an <RouterLink :to="{ name: 'user-tokens' }">API token</RouterLink> that has packages:write
+          as the password, with any username, or from a workflow with <span class="mono">permissions: {packages: write}</span>.
+        </p>
+        <CopyLine label="The repository's URL, for distributionManagement or Gradle" :text="mavenRepo" />
+        <CopyLine label="Deploy" text="mvn deploy" />
       </div>
     </section>
   </div>

@@ -341,3 +341,17 @@ func packageQuotaFromEnv() (int64, error) {
 	}
 	return n, nil
 }
+
+// mavenSnapshotBuildsFromEnv is HAGANE_MAVEN_SNAPSHOT_BUILDS, how many
+// builds of a Maven SNAPSHOT are kept; 0 for the default.
+func mavenSnapshotBuildsFromEnv() (int, error) {
+	v := os.Getenv("HAGANE_MAVEN_SNAPSHOT_BUILDS")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("HAGANE_MAVEN_SNAPSHOT_BUILDS %q isn't a number of builds", v)
+	}
+	return n, nil
+}
