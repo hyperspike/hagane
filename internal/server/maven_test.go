@@ -211,7 +211,7 @@ func TestMaven(t *testing.T) {
 	snap := m.want("the SNAPSHOT's metadata", m.do(bob, "GET", "com/acme/widgets/2.0-SNAPSHOT/maven-metadata.xml", nil), 200)
 	mustHave(t, "the SNAPSHOT's metadata", snap.body, `modelVersion="1.1.0"`, "<version>2.0-SNAPSHOT</version>",
 		"<timestamp>20261227.111111</timestamp>", "<buildNumber>2</buildNumber>", "<lastUpdated>20261227111111</lastUpdated>",
-		"<extension>jar</extension>\n          <value>2.0-20261227.111111-2</value>", "<extension>pom</extension>\n          <value>2.0-20261227.111111-2</value>")
+		"<extension>jar</extension>\n        <value>2.0-20261227.111111-2</value>", "<extension>pom</extension>\n        <value>2.0-20261227.111111-2</value>")
 	if s := m.want("its sha1", m.do(bob, "GET", "com/acme/widgets/2.0-SNAPSHOT/maven-metadata.xml.sha1", nil), 200); string(s.body) != hexSum(snap.body, "sha1") {
 		t.Errorf("the SNAPSHOT's metadata's sha1: %s", s.body)
 	}
