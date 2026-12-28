@@ -117,6 +117,10 @@ type trigger struct {
 	// the one run made (the first workflow that matches, by path).
 	agent   string
 	started *int64
+	// byJob is a pull request a job opened or moved with its own token:
+	// its pull_request runs wait for approval, as on GitHub, and nothing
+	// else runs for it.
+	byJob bool
 }
 
 func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.ActionsEventsRow) error {
@@ -153,6 +157,9 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		if !strings.HasPrefix(p.Ref, "refs/heads/") && !strings.HasPrefix(p.Ref, "refs/tags/") {
 			return nil
 		}
+		if job, err := s.byJob(ctx, ev); err != nil || job {
+			return s.jobPushed(ctx, ev, err, p.Ref, p.After)
+		}
 		ts = []trigger{{event: "push", ref: p.Ref, sha: p.After, before: p.Before}}
 		// A new branch or tag is a push, and then a create, as on GitHub.
 		if ev.Type == "push.created" {
@@ -177,6 +184,9 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 			!strings.HasPrefix(p.Push.Ref, "refs/heads/") {
 			return nil
 		}
+		if job, err := s.byJob(ctx, ev); err != nil || job {
+			return s.jobPushed(ctx, ev, err, p.Push.Ref, p.Push.After)
+		}
 		ts = []trigger{{event: "push", ref: p.Push.Ref, sha: p.Push.After, before: p.Push.Before}}
 	case "pull.opened", "pull.synchronize", "pull.reopened":
 		var p struct {
@@ -185,14 +195,22 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Pull.Head.Sha == "" {
 			return nil
 		}
+		job, err := s.byJob(ctx, ev)
+		if err != nil {
+			return err
+		}
 		ts = []trigger{{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
-			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref}}
+			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref,
+			byJob: job}}
 	case "release.published":
 		var p struct {
 			Release api.Release `json:"release"`
 		}
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Release.CommitId == "" {
 			return nil
+		}
+		if job, err := s.byJob(ctx, ev); err != nil || job {
+			return err
 		}
 		ts = []trigger{releaseTrigger(p.Release)}
 	case "workflow.dispatched":
@@ -249,9 +267,11 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 				return err
 			}
 		}
-		target := *t
-		target.event = "pull_request_target"
-		ts = append(ts, target)
+		if !t.byJob { // GitHub's exception is pull_request's alone
+			target := *t
+			target.event = "pull_request_target"
+			ts = append(ts, target)
+		}
 		// workflow_policy's fork_approval: first_time trusts a fork's poster
 		// once a pull request of theirs has merged here.
 		if t.fork && !who.Writes && !who.Trusted && ev.ActorID != uuid.Nil {
@@ -436,6 +456,13 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 			}
 			approval = pol.NeedsApproval(files, known, tier)
 		}
+	}
+	if t.byJob {
+		// A job's own pull request waits for someone who may approve it.
+		if d.Trust != "agent" {
+			return nil // the Actions bot's runs are agent runs: no other way to hold one
+		}
+		approval = true
 	}
 	filterRef := matchRef
 	if t.filterRef != "" {

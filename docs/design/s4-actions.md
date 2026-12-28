@@ -103,6 +103,7 @@ The **trigger worker** is a consumer of the event outbox (00035), like webhooks,
 - A merge-queue landing is attributed to whoever queued each pull request (00049).
 - An auto-merge is attributed to whoever turned it on.
 - Events from bots and agents go through §4's policy.
+- What a job does with its own token (the enterprise's Actions bot) runs no workflows, except the dispatches and a held `pull_request` (§4, "a job's own token").
 
 An event with no principal behind it (Hagane itself, per 00049) triggers nothing.
 
@@ -116,6 +117,7 @@ Every run is given one **trust level** when it's created. Everything downstream 
 | A **fork PR** from a person who is trusted (write on the base, or an `actions_trust` row) | the head commit | no (fork) | no | standard | read | none |
 | A **fork PR**, untrusted poster | the **base** commit | no | no | standard | read | **needed**, with actions.approve: once, always (writes trust), or deny |
 | `pull_request_target`, and default-branch events (`issues*`, `issue_comment`, `workflow_run`, `repository_dispatch`, `schedule`, `delete`, `label`, `fork`, `check_run`, `check_suite`) | the **default branch** tip | yes | yes | standard | as asked | none |
+| **An Actions job's own token** (`GITHUB_TOKEN`: the enterprise's Actions bot): push, merge, release, issue, label, tag, check and the rest | – | – | – | – | – | **nothing runs**. Its `workflow_dispatch` and `repository_dispatch` run, and its PR's `pull_request` (opened, synchronize, reopened) waits for approval; both as the bot row below |
 | **A bot or agent**: push, or its PR, from a fork or not (**trusted-workflow policy**) | the **default branch** tip, never the pushed ref | **no** | only if a ruleset grants it | **`agent` class only**, and only org- or repo-scoped | read, unless a ruleset widens it | **none** for review tiers at or below the policy's threshold, else as a fork PR |
 
 Notes:
@@ -144,8 +146,15 @@ Notes:
   - **`fork`** runs in the repo forked, for whoever forked it, with the new fork as `forkee`. A fork into another enterprise runs nothing: the fork may be private there.
   - **`check_run`** has the types `created`, `completed` and `rerequested` (`requested_action` needs buttons, which Hagane has none of). One created completed is `created` and then `completed`. **`check_suite`** has `completed`, as GitHub's workflows do. Hagane has no suites (check-runs.md, decision 1), so a suite is one creator's check runs on a commit, with an id derived from the three, and it completes when the latest run of each of its names has. Its conclusion is the first of `action_required`, `cancelled`, `timed_out` and `failure` any run has, else `skipped` or `neutral` when all are, else `success`. `pull_requests` lists the repo's own open pull requests at that commit.
   - `rerequestCheckRun` (`repo.statuses.write`) asks a check run's creator to run it again: only the event, for its webhooks and workflows. An Actions job's is a 409: rerun the job.
-  - **No loops.** As on GitHub, an Actions job's own check runs make no `check_run` or `check_suite` events (`workflow_job.*` covers them), and nothing a job does with its own token (the enterprise's Actions bot) runs `create`, `delete`, `label`, `fork`, `check_run` or `check_suite`: a workflow that tags, labels or posts a check can't start itself. Other bots and agents run them with agent trust, on agent runners, as their other events do. A person's token used by a workflow can still loop, as a PAT can on GitHub.
+  - **No loops.** As on GitHub, an Actions job's own check runs make no `check_run` or `check_suite` events (`workflow_job.*` covers them), and nothing a job does with its own token (the enterprise's Actions bot) runs `create`, `delete`, `label`, `fork`, `check_run` or `check_suite`: a workflow that tags, labels or posts a check can't start itself. Since 2026-12-28 that holds for every event (below). Other bots and agents run them with agent trust, on agent runners, as their other events do. A person's token used by a workflow can still loop, as a PAT can on GitHub.
   - `check_run` and `check_suite` workflows run with secrets for whoever can post a check (`repo.statuses.write`), as `issues` does for whoever opens one; their summaries and text reach `github.event` cut to 10,000 bytes each.
+
+- *As built (a job's own token, decided 2026-12-28, `actions.go`, `byJob` in `actions_more.go`):* what a job does with its own token runs no workflows, on any event, so a workflow that pushes, merges or publishes with `GITHUB_TOKEN` can't start itself. This follows GitHub's "Triggering a workflow from a workflow" (docs.github.com, read 2026-12-28), exceptions included:
+  - **Nothing runs** for its `push` (over git, or a commit, branch or file change through the API and SPA), `create`, `delete`, a merge it makes (the merge's push), `release`, `issues`, `issue_comment`, `label`, `fork`, `check_run` or `check_suite`. Whose it was comes from the database (`hagane_actions_by_job`, 00288): the push's pusher, or the principal an API write acted for.
+  - **`workflow_dispatch` and `repository_dispatch` run**, as GitHub's always do, with agent trust like any bot's (the bot row of the table). Chaining dispatches is deliberate, as on GitHub; `workflow_run` still stops three runs deep.
+  - **A pull request it opens, reopens or pushes to** (`opened`, `synchronize`, `reopened`) runs `pull_request` held for approval, as GitHub's now do ("Approve workflows to run"): agent trust, `waiting` until someone with `repo.actions.approve` approves it once (never always: it's an agent run). `pull_request_target` doesn't run for it; GitHub's exception names `pull_request` alone.
+  - **Its push to the default branch still moves the schedules**: they're always the default branch's, whoever pushed.
+  - Unchanged: other bots, agents (an agent task pushes and opens its pull request with the agent's token, not the job's), people's tokens and PATs, which can still loop as on GitHub; `workflow_run`, for whoever the first run was for; `merge_group`, for whoever queued each entry, since the queue waits on its checks; `agent_task`, for its agent; `schedule`. Tested by `TestJobTokenTriggers`.
 
 ## 5. Tokens
 

@@ -20,9 +20,25 @@ import (
 // it pushes, a label it makes, a check run it posts.
 
 // byJob says ev is what a job did with its own token (the enterprise's
-// Actions bot).
+// Actions bot). As GitHub's "Triggering a workflow from a workflow" has
+// it, that runs no workflows: not push, create, delete, release, issues,
+// issue_comment, label, fork, check_run or check_suite. Its exceptions
+// are workflow_dispatch and repository_dispatch, which run, and a pull
+// request's opened, synchronize and reopened, whose pull_request runs wait
+// for approval (and pull_request_target's don't run). Other bots, agents
+// and people's tokens are unchanged.
 func (s *Server) byJob(ctx context.Context, ev db.ActionsEventsRow) (bool, error) {
 	return s.store.Queries().ActionsByJob(ctx, db.ActionsByJobParams{Enterprise: ev.EnterpriseID, Actor: ev.ActorID})
+}
+
+// jobPushed is what's left of a push a job made with its own token (or of
+// byJob's err): no runs, but a push to the default branch still moves its
+// schedules, which are always the default branch's.
+func (s *Server) jobPushed(ctx context.Context, ev db.ActionsEventsRow, err error, ref, sha string) error {
+	if err != nil || ref != "refs/heads/"+ev.DefaultBranch {
+		return err
+	}
+	return s.rebuildSchedules(AsService(ctx), RepoKey{ID: ev.RepoID.String(), GitdbID: ev.GitdbID}, ev, sha)
 }
 
 // refNameKind is a full branch or tag ref's name and GitHub's ref_type.
@@ -37,14 +53,12 @@ func refNameKind(ref string) (name, kind string, ok bool) {
 }
 
 // createTrigger is on: create for a new branch or tag, at it, as the push
-// that made it runs; ok false when it runs nothing.
+// that made it runs; ok false when it runs nothing. A job's push runs
+// neither, so triggerEvent asks for none.
 func (s *Server) createTrigger(ctx context.Context, ev db.ActionsEventsRow, ref, sha string) (trigger, bool, error) {
 	name, kind, ok := refNameKind(ref)
 	if !ok {
 		return trigger{}, false, nil
-	}
-	if job, err := s.byJob(ctx, ev); err != nil || job {
-		return trigger{}, false, err
 	}
 	var repo struct{ Description string }
 	raw, err := s.store.Queries().ActionsRepoJSON(ctx, ev.RepoID)
