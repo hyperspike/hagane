@@ -63,6 +63,10 @@ type gitUsers interface {
 	LinkIdentity(ctx context.Context, user, issuer, subject string) error
 }
 
+// agentHiddenGit is what git shows an agent refused a repo that hides
+// files from agents (docs/design/agent-hidden-files.md).
+const agentHiddenGit = "This repository hides files from agents, so an agent can't clone, fetch or push it over git. Use Hagane's API or MCP."
+
 // gitExchangeTTL bounds the git tokens a job's token is exchanged for: a
 // clone or push authenticates once, when it starts.
 const gitExchangeTTL = 5 * time.Minute
@@ -103,6 +107,16 @@ func (s *Server) GitProxy(target *url.URL) http.Handler {
 		}
 		secret := basicSecret(r)
 		if strings.HasPrefix(secret, actions.JobTokenPrefix) {
+			// An agent's run can't check out a repo that hides files
+			// from agents, as the agent itself can't clone it.
+			if hidden, err := s.store.Queries().ActionsGitHidden(r.Context(), db.ActionsGitHiddenParams{Secret: hashSecret(secret), Now: s.now()}); err != nil {
+				slog.ErrorContext(r.Context(), "git proxy: agent-hidden files", "err", err)
+				http.Error(w, "Hagane is unavailable.", http.StatusServiceUnavailable)
+				return
+			} else if hidden {
+				http.Error(w, agentHiddenGit, http.StatusForbidden)
+				return
+			}
 			tok, code := s.exchangeJobToken(r.Context(), secret, owner+"/"+repo, service == "git-receive-pack")
 			if code != 0 {
 				if code == http.StatusUnauthorized {
@@ -222,6 +236,17 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 	}
 	if taskRepo != uuid.Nil && a.RepoID != taskRepo {
 		return "", hidden
+	}
+	// gitdb's AuthzProvider refuses it too (and over SSH); this says why
+	// first. A push needs the history, so it's refused as well.
+	if p.Kind != "user" {
+		h, err := qs.AgentHiddenPaths(ctx, a.RepoID)
+		if err != nil {
+			return "", err
+		}
+		if len(h.OrgPatterns)+len(h.RepoPatterns) > 0 {
+			return "", problem(http.StatusForbidden, "hidden_from_agents", agentHiddenGit)
+		}
 	}
 	repo, err := qs.GetRepo(ctx, a.RepoID)
 	if err != nil {

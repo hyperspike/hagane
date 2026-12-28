@@ -29,6 +29,13 @@ func (s *Server) CreateFork(ctx context.Context, req api.CreateForkRequestObject
 	if req.Body != nil {
 		b = *req.Body
 	}
+	// A fork is another repo, with its own patterns: an agent's would
+	// hold the files this one hides.
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid != nil {
+		return nil, problem(http.StatusForbidden, "hidden_from_agents", "This repository hides files from agents, so an agent can't fork it.")
+	}
 	reply := func(r *repoRow) api.CreateForkResponseObject { return api.CreateFork202JSONResponse(s.toAPI(r)) }
 	key := string(req.Params.IdempotencyKey)
 	if key != "" {

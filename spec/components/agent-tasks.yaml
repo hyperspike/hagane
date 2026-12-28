@@ -133,3 +133,27 @@ SetAgentTaskBudget:
     monthly_cost: {type: integer, format: int64, minimum: 0, x-go-type-skip-optional-pointer: false}
     max_running: {type: integer, minimum: 1, maximum: 1000, x-go-type-skip-optional-pointer: false}
     max_cost: {type: integer, format: int64, minimum: 1, x-go-type-skip-optional-pointer: false}
+AgentHiddenPaths:
+  type: object
+  required: [patterns]
+  properties:
+    patterns:
+      type: array
+      maxItems: 200
+      items: {type: string, maxLength: 512}
+      description: The scope's own patterns, in gitignore syntax, one a line; none hides nothing.
+    org_patterns:
+      type: array
+      items: {type: string}
+      description: "For a repo: its org's patterns, which apply to it too and which it can't take away."
+    updated_by: {type: string, description: "Who last changed the patterns, by login; empty when there are none."}
+    updated_at: {type: string, format: date-time, description: When the patterns last changed.}
+SetAgentHiddenPaths:
+  type: object
+  required: [patterns]
+  properties:
+    patterns:
+      type: array
+      maxItems: 200
+      items: {type: string, maxLength: 512}
+      description: The patterns, in gitignore syntax. Blank lines are dropped; an empty list removes them.

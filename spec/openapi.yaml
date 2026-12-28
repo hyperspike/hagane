@@ -217,6 +217,8 @@ paths:
     $ref: paths/org-agents.yaml
   /orgs/{org}/agent-budgets:
     $ref: paths/org-agent-budgets.yaml
+  /orgs/{org}/agent-hidden-paths:
+    $ref: paths/org-agent-hidden-paths.yaml
   /orgs/{org}/agent-usage:
     $ref: paths/org-agent-usage.yaml
   /orgs/{org}/agents/{login}:
@@ -753,6 +755,8 @@ paths:
     $ref: paths/repo-agent-tasks.yaml
   /repos/{owner}/{repo}/agent-task-settings:
     $ref: paths/repo-agent-task-settings.yaml
+  /repos/{owner}/{repo}/agent-hidden-paths:
+    $ref: paths/repo-agent-hidden-paths.yaml
   /repos/{owner}/{repo}/agent-tasks/{task_number}:
     $ref: paths/repo-agent-task.yaml
   /repos/{owner}/{repo}/agent-tasks/{task_number}/cancel:
@@ -2358,6 +2362,10 @@ components:
       $ref: components/agent-tasks.yaml#/CompleteAgentTask
     AgentTaskSettings:
       $ref: components/agent-tasks.yaml#/AgentTaskSettings
+    AgentHiddenPaths:
+      $ref: components/agent-tasks.yaml#/AgentHiddenPaths
+    SetAgentHiddenPaths:
+      $ref: components/agent-tasks.yaml#/SetAgentHiddenPaths
     AgentBudgets:
       $ref: components/agent-tasks.yaml#/AgentBudgets
     SetAgentBudgets:

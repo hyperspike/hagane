@@ -174,8 +174,18 @@ func graphRead[B any](s *Server, ctx context.Context, ref *string, op, ifNoneMat
 	if s.graph == nil {
 		return body, "", false, noGraph(branch)
 	}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return body, "", false, err
+	}
+	if err := graphHidden(hid, op, &body); err != nil { // refusals before the read
+		return body, "", false, err
+	}
 	if body, err = read(graphRepo(ctx, r)); err != nil {
 		return body, "", false, graphError(err, branch)
+	}
+	if err := graphHidden(hid, op, &body); err != nil {
+		return body, "", false, err
 	}
 	etag, same, err = graphETag(op, body, ifNoneMatch)
 	return body, etag, same, err
@@ -468,6 +478,11 @@ func (s *Server) ExportGraph(ctx context.Context, req api.ExportGraphRequestObje
 		return nil, err
 	}
 	p.Ref = branch
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if err := graphHidden(hid, "graph-export", &p); err != nil {
+		return nil, err
+	}
 	if s.graph == nil {
 		return nil, noGraph(branch)
 	}

@@ -117,6 +117,12 @@ permissions:
   repo.graph.settings.write:
     resource: repo
     description: Change the repo's code graph settings, such as fetching its public dependencies.
+  repo.agenthidden.read:
+    resource: repo
+    description: See which of the repo's files are hidden from agents (its patterns and its org's).
+  repo.agenthidden.write:
+    resource: repo
+    description: Choose which of the repo's files are hidden from agents, on top of its org's.
   repo.secretalerts.read:
     resource: repo
     description: See the repo's secret scanning level and findings (which never hold a secret).
@@ -198,6 +204,12 @@ permissions:
   org.agents.write:
     resource: org
     description: Manage every agent of the org, whomever it acts for.
+  org.agenthidden.read:
+    resource: org
+    description: See which files are hidden from agents in all the org's repos.
+  org.agenthidden.write:
+    resource: org
+    description: Choose which files are hidden from agents in all the org's repos.
   org.agentbudgets.read:
     resource: org
     description: See what the org's agent tasks may spend, and what they spent.
@@ -584,7 +596,7 @@ scopes:
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
                   repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.graph.settings.write,
                   repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write,
-                  repo.environments.write]
+                  repo.environments.write, repo.agenthidden.read, repo.agenthidden.write]
   org:repos:
     permissions: [org.read, org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
@@ -615,7 +627,8 @@ scopes:
   org:export:
     permissions: [org.export]
   org:agents:
-    permissions: [org.agents.read, org.agents.create, org.agents.write, org.agentbudgets.read, org.agentbudgets.write]
+    permissions: [org.agents.read, org.agents.create, org.agents.write, org.agentbudgets.read, org.agentbudgets.write,
+                  org.agenthidden.read, org.agenthidden.write]
   org:teams:read:
     permissions: [org.teams.read]
   org:teams:
@@ -690,7 +703,7 @@ roles:
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
                     repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write,
                     repo.graph.settings.write, repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write,
-                    repo.environments.write]
+                    repo.environments.write, repo.agenthidden.read, repo.agenthidden.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.
@@ -710,7 +723,8 @@ roles:
                     org.ipallowlist.read, org.ipallowlist.write, org.issues.types.write, org.issues.fields.write, org.labels.write, org.iterations.write, org.autolinks.write, org.integrations.write,
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write,
-                    org.projects.admin, org.security.read, org.security.write, org.channels.admin, org.export]
+                    org.projects.admin, org.security.read, org.security.write, org.channels.admin, org.export,
+                    org.agenthidden.read, org.agenthidden.write]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.

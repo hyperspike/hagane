@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -48,6 +49,12 @@ func (s *Server) readTemplate(ctx context.Context, full string) (*templateFiles,
 	t := fromGetRepo(row)
 	if !t.IsTemplate {
 		return nil, invalid("template", full+" isn't a template repo: its admins can make it one in its settings.")
+	}
+	// An agent's new repo would hold the template's hidden files.
+	if hid, err := s.hiddenFor(ctx, t.ID); err != nil {
+		return nil, err
+	} else if hid != nil {
+		return nil, problem(http.StatusForbidden, "hidden_from_agents", full+" hides files from agents, so an agent can't make a repo from it.")
 	}
 	out := &templateFiles{name: t.Owner + "/" + t.Name, id: t.ID}
 	if _, ok, err := s.git.Branch(ctx, t.key(), t.DefaultBranch); err != nil {

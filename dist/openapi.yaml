@@ -1856,6 +1856,61 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-hidden-paths:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgAgentHiddenPaths
+      summary: Get the files the org hides from agents
+      description: 'For the org''s owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can''t read them.'
+      tags:
+        - workloads
+      x-permission: org.agenthidden.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The patterns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentHiddenPaths'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setOrgAgentHiddenPaths
+      summary: Choose the files the org hides from agents
+      description: For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+      tags:
+        - workloads
+      x-permission: org.agenthidden.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.agenthidden.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAgentHiddenPaths'
+      responses:
+        '200':
+          description: The patterns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentHiddenPaths'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/agent-usage:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -13656,6 +13711,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentTaskSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/agent-hidden-paths:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getRepoAgentHiddenPaths
+      summary: Get the files the repo hides from agents
+      description: 'For the repo''s admins: its own patterns, in gitignore syntax, and its org''s (org_patterns), which apply too. An agent can''t read them.'
+      tags:
+        - workloads
+      x-permission: repo.agenthidden.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The patterns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentHiddenPaths'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setRepoAgentHiddenPaths
+      summary: Choose the files the repo hides from agents
+      description: For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+      tags:
+        - workloads
+      x-permission: repo.agenthidden.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.agenthidden.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAgentHiddenPaths'
+      responses:
+        '200':
+          description: The patterns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentHiddenPaths'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
         '403':
@@ -31206,6 +31317,42 @@ components:
           type: boolean
           x-go-type-skip-optional-pointer: false
           description: 'Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can''t claim one itself. Always in a response; a PUT without it keeps it as it is.'
+    AgentHiddenPaths:
+      type: object
+      required:
+        - patterns
+      properties:
+        patterns:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 512
+          description: The scope's own patterns, in gitignore syntax, one a line; none hides nothing.
+        org_patterns:
+          type: array
+          items:
+            type: string
+          description: 'For a repo: its org''s patterns, which apply to it too and which it can''t take away.'
+        updated_by:
+          type: string
+          description: Who last changed the patterns, by login; empty when there are none.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the patterns last changed.
+    SetAgentHiddenPaths:
+      type: object
+      required:
+        - patterns
+      properties:
+        patterns:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 512
+          description: The patterns, in gitignore syntax. Blank lines are dropped; an empty list removes them.
     AgentBudgets:
       type: object
       required:
@@ -33428,6 +33575,9 @@ components:
           description: More lines matched than were returned.
         repositories:
           $ref: '#/components/schemas/CodeSearchRepos'
+        hidden_matches:
+          type: integer
+          description: 'For an agent: how many matching lines in files hidden from agents were left out. Absent when none were.'
     CodeSymbolMatch:
       type: object
       required:
@@ -39234,6 +39384,9 @@ components:
           description: What `ref` resolved to; use it for permalinks and the next page.
         commit:
           $ref: '#/components/schemas/GitCommit'
+        hidden_entries:
+          type: integer
+          description: 'For an agent: how many entries hidden from agents were left out of this page. Absent when none were.'
         tree_id:
           type: string
         path:
@@ -39420,6 +39573,9 @@ components:
           format: int64
         mergeable:
           $ref: '#/components/schemas/MergeStatus'
+        hidden_files:
+          type: integer
+          description: 'For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were.'
     CommitView:
       type: object
       description: A commit and its changes against its first parent, for the commit page.
@@ -39437,6 +39593,9 @@ components:
             $ref: '#/components/schemas/FileDiff'
         files_truncated:
           type: boolean
+        hidden_files:
+          type: integer
+          description: 'For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were.'
     FileDiffPage:
       type: object
       required:
@@ -39455,6 +39614,9 @@ components:
         next_cursor:
           type: string
           nullable: true
+        hidden_files:
+          type: integer
+          description: 'For an agent: how many files of this page hidden from agents were left out. Absent when none were.'
     BlameRange:
       type: object
       required:

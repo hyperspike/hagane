@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -425,7 +426,14 @@ func (s *Server) GetTree(ctx context.Context, req api.GetTreeRequestObject) (api
 	if err != nil {
 		return nil, err
 	}
-	parts := []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit)), strconv.FormatBool(p.CountCommits)}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if hid.HiddenDir(p.Path) {
+		return nil, hiddenNotFound()
+	}
+	parts := hiddenParts(hid, []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit)), strconv.FormatBool(p.CountCommits)})
 	fixed := immutable(p.Ref)
 	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "tree", parts...); err != nil || ok {
 		return api.GetTree304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
@@ -433,6 +441,19 @@ func (s *Server) GetTree(ctx context.Context, req api.GetTreeRequestObject) (api
 	view, pin, err := s.git.TreeView(ctx, r.key(), p.Ref, p.Path, token, limitOr(p.Limit), p.CountCommits)
 	if err != nil {
 		return nil, gitError(err)
+	}
+	if hid != nil {
+		n := len(view.Entries)
+		view.Entries = slices.DeleteFunc(view.Entries, func(e api.TreeEntry) bool {
+			if e.Type == api.Tree {
+				return hid.HiddenDir(e.Path)
+			}
+			return hid.Hidden(e.Path)
+		})
+		view.HiddenEntries = n - len(view.Entries)
+		if view.Readme.Path != "" && hid.Hidden(view.Readme.Path) {
+			view.Readme = api.FileContent{}
+		}
 	}
 	// gitdb's page token, wrapped so clients see one kind of cursor.
 	if view.NextCursor != "" {
@@ -446,6 +467,11 @@ func (s *Server) GetBlob(ctx context.Context, req api.GetBlobRequestObject) (api
 	r, p := s.repoFrom(ctx), req.Params
 	if err := checkPath(p.Path); err != nil {
 		return nil, err
+	}
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid.Hidden(p.Path) {
+		return nil, hiddenNotFound()
 	}
 	fixed := immutable(p.Ref)
 	parts := []string{p.Ref, p.Path}
@@ -474,6 +500,11 @@ func (s *Server) GetRawBlob(ctx context.Context, req api.GetRawBlobRequestObject
 	r, p := s.repoFrom(ctx), req.Params
 	if err := checkPath(p.Path); err != nil {
 		return nil, err
+	}
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid.Hidden(p.Path) {
+		return nil, hiddenNotFound()
 	}
 	fixed := immutable(p.Ref)
 	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "raw", p.Ref, p.Path); err != nil || ok {
@@ -507,7 +538,11 @@ func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	parts := []string{req.Sha, kp}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parts := hiddenParts(hid, []string{req.Sha, kp})
 	if req.Params.Highlight {
 		parts = append(parts, "highlight")
 	}
@@ -518,6 +553,7 @@ func (s *Server) GetCommit(ctx context.Context, req api.GetCommitRequestObject) 
 	if err != nil {
 		return nil, gitError(err)
 	}
+	view.Files, view.HiddenFiles = dropHidden(hid, view.Files, diffPaths)
 	if req.Params.Highlight {
 		s.highlightDiffs(ctx, view.Files)
 	}
@@ -535,7 +571,11 @@ func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsReque
 	if err != nil {
 		return nil, err
 	}
-	parts := []string{p.Base, p.Head, strconv.FormatBool(p.ThreeDot), strconv.FormatBool(p.Mergeable), kp}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parts := hiddenParts(hid, []string{p.Base, p.Head, strconv.FormatBool(p.ThreeDot), strconv.FormatBool(p.Mergeable), kp})
 	fixed := immutable(p.Base, p.Head)
 	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "compare", parts...); err != nil || ok {
 		return api.CompareCommits304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
@@ -543,6 +583,15 @@ func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsReque
 	view, pin, err := s.git.CompareView(ctx, r.key(), p.Base, p.Head, p.ThreeDot, p.Mergeable)
 	if err != nil {
 		return nil, gitError(err)
+	}
+	if hid != nil {
+		for _, f := range view.Files {
+			if hid.Any(f.Path, f.OldPath) {
+				view.Additions -= int64(f.Additions)
+				view.Deletions -= int64(f.Deletions)
+			}
+		}
+		view.Files, view.HiddenFiles = dropHidden(hid, view.Files, func(f api.FileStat) []string { return []string{f.Path, f.OldPath} })
 	}
 	s.verifyCommits(ctx, r, view.Commits, kp)
 	etag, cache := etagFor(pin.Generation, fixed, "compare", parts...)
@@ -556,7 +605,11 @@ func (s *Server) ListCompareFiles(ctx context.Context, req api.ListCompareFilesR
 	if err != nil {
 		return nil, err
 	}
-	parts := []string{p.BaseId, p.HeadId, p.Cursor, strconv.Itoa(limitOr(p.Limit))}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parts := hiddenParts(hid, []string{p.BaseId, p.HeadId, p.Cursor, strconv.Itoa(limitOr(p.Limit))})
 	if p.Highlight {
 		parts = append(parts, "highlight")
 	}
@@ -567,11 +620,14 @@ func (s *Server) ListCompareFiles(ctx context.Context, req api.ListCompareFilesR
 	if err != nil {
 		return nil, gitError(err)
 	}
+	got := len(files)
+	var dropped int
+	files, dropped = dropHidden(hid, files, diffPaths)
 	if p.Highlight {
 		s.highlightDiffs(ctx, files)
 	}
-	page := api.FileDiffPage{BaseId: p.BaseId, HeadId: p.HeadId, Files: files}
-	if end := offset + len(files); end < total {
+	page := api.FileDiffPage{BaseId: p.BaseId, HeadId: p.HeadId, Files: files, HiddenFiles: dropped}
+	if end := offset + got; end < total {
 		page.NextCursor = encodeCursor(strconv.Itoa(end))
 	}
 	etag, cache := etagFor(0, true, "compare-files", parts...)
@@ -587,6 +643,11 @@ func (s *Server) GetBlame(ctx context.Context, req api.GetBlameRequestObject) (a
 	to := p.ToLine
 	if to != 0 && (to < from || to-from >= 5000) {
 		return nil, problem(http.StatusBadRequest, "invalid_range", "to_line must be from from_line to from_line+4999.")
+	}
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid.Hidden(p.Path) {
+		return nil, hiddenNotFound()
 	}
 	parts := []string{p.Ref, p.Path, strconv.Itoa(from), strconv.Itoa(to)}
 	if p.Highlight {
@@ -619,6 +680,14 @@ func (s *Server) ListCommits(ctx context.Context, req api.ListCommitsRequestObje
 	kp, err := keysPart(ctx, r)
 	if err != nil {
 		return nil, err
+	}
+	// A hidden path's history says when it changed, and by whom.
+	if p.Path != "" {
+		if hid, err := s.hidden(ctx); err != nil {
+			return nil, err
+		} else if hid.Hidden(p.Path) || hid.HiddenDir(p.Path) {
+			return nil, hiddenNotFound()
+		}
 	}
 	parts := []string{p.Ref, p.Path, p.Cursor, strconv.Itoa(limitOr(p.Limit)), kp}
 	fixed := immutable(p.Ref)
@@ -684,6 +753,11 @@ func (s *Server) GetRenderedFile(ctx context.Context, req api.GetRenderedFileReq
 	r, p := s.repoFrom(ctx), req.Params
 	if err := checkPath(p.Path); err != nil {
 		return nil, err
+	}
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid.Hidden(p.Path) {
+		return nil, hiddenNotFound()
 	}
 	nb := markup.IsNotebook(p.Path)
 	if !markup.IsMarkdown(p.Path) && !nb {

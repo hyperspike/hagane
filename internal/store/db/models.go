@@ -75,6 +75,14 @@ type AgentBudget struct {
 	UpdatedAt   time.Time
 }
 
+type AgentHiddenPath struct {
+	OrgID     *uuid.UUID
+	RepoID    *uuid.UUID
+	Patterns  []string
+	UpdatedBy *uuid.UUID
+	UpdatedAt time.Time
+}
+
 type AgentIssuer struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

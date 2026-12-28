@@ -11,6 +11,7 @@ import (
 
 	hookv1 "github.com/hyperspike/gitdb/api/gen/gitdb/hook/v1"
 
+	"github.com/hyperspike/hagane/internal/agenthide"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -122,7 +123,14 @@ func (p *Provider) checkPush(ctx context.Context, push *hookv1.Push, objs object
 			return nil, err
 		}
 		c := commitCheck{p: p, push: push, objs: objs, sets: sets, repo: repo, agent: row.Kind == "agent", auditAs: who}
+		if c.hidden, err = p.agentHidden(ctx, who, push.GetRepoId()); err != nil {
+			return nil, err
+		}
 		if reason, err := c.check(ctx, u, rules.CommitRules); err != nil {
+			return nil, err
+		} else if reason != "" {
+			rej = append(rej, &hookv1.Rejection{RefName: u.GetRefName(), Message: reason})
+		} else if reason, err := c.checkHidden(ctx, u); err != nil {
 			return nil, err
 		} else if reason != "" {
 			rej = append(rej, &hookv1.Rejection{RefName: u.GetRefName(), Message: reason})
@@ -150,6 +158,9 @@ func (p *Provider) checkForgeWrite(ctx context.Context, push *hookv1.Push, objs 
 			return nil, err
 		}
 		c.agent, c.auditAs = row.Kind == "agent", actor
+		if c.hidden, err = p.agentHidden(ctx, actor, push.GetRepoId()); err != nil {
+			return nil, err
+		}
 	} else {
 		var err error
 		if c.sets, c.repo, err = p.serviceRulesets(ctx, push.GetRepoId()); err != nil {
@@ -162,6 +173,9 @@ func (p *Provider) checkForgeWrite(ctx context.Context, push *hookv1.Push, objs 
 			continue
 		}
 		reason, err := c.check(ctx, u, forgeRules(c.repo, u))
+		if err == nil && reason == "" {
+			reason, err = c.checkHidden(ctx, u)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -183,6 +197,9 @@ type commitCheck struct {
 	// auditAs is who evaluate-mode hits are audited for; 0 audits none
 	// (Hagane's own writes, for no one).
 	auditAs int64
+	// hidden is what the repo hides from the agent pushing (or that
+	// Hagane writes for); nil for anyone else.
+	hidden *agenthide.Matcher
 }
 
 // objects reads the push's objects from gitdb.

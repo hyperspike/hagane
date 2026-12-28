@@ -1,0 +1,47 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrgAgentHiddenPaths
+  summary: Get the files the org hides from agents
+  description: >-
+    For the org's owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can't
+    read them.
+  tags: [workloads]
+  x-permission: org.agenthidden.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The patterns.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentHiddenPaths'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setOrgAgentHiddenPaths
+  summary: Choose the files the org hides from agents
+  description: >-
+    For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them.
+    An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change
+    to one. No patterns hides nothing. An agent can't change them.
+  tags: [workloads]
+  x-permission: org.agenthidden.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.agenthidden.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetAgentHiddenPaths'}
+  responses:
+    '200':
+      description: The patterns.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentHiddenPaths'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -138,6 +138,7 @@ TreeView:
   properties:
     commit_id: {type: string, description: What `ref` resolved to; use it for permalinks and the next page.}
     commit: {$ref: '#/GitCommit'}
+    hidden_entries: {type: integer, description: 'For an agent: how many entries hidden from agents were left out of this page. Absent when none were.'}
     tree_id: {type: string}
     path: {type: string}
     path_commit_id: {type: string, description: The last commit to change `path` (the commit itself at the root).}
@@ -238,6 +239,7 @@ CompareView:
     additions: {type: integer, format: int64}
     deletions: {type: integer, format: int64}
     mergeable: {$ref: '#/MergeStatus'}
+    hidden_files: {type: integer, description: 'For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were.'}
 CommitView:
   type: object
   description: A commit and its changes against its first parent, for the commit page.
@@ -249,6 +251,7 @@ CommitView:
       description: Up to 300 with patches; later files have stats only.
       items: {$ref: '#/FileDiff'}
     files_truncated: {type: boolean}
+    hidden_files: {type: integer, description: 'For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were.'}
 FileDiffPage:
   type: object
   required: [base_id, head_id, files]
@@ -259,6 +262,7 @@ FileDiffPage:
       type: array
       items: {$ref: '#/FileDiff'}
     next_cursor: {type: string, nullable: true}
+    hidden_files: {type: integer, description: 'For an agent: how many files of this page hidden from agents were left out. Absent when none were.'}
 BlameRange:
   type: object
   required: [commit_id, first_line, count, orig_first_line, lines]

@@ -572,7 +572,7 @@ func (j *imp) orgUnit(ctx context.Context, tx pgx.Tx) error {
 // settings are what the org and each repo have alike: rid nil is the
 // org's own, at the top; a repo's are in dir.
 func (j *imp) settings(ctx context.Context, tx pgx.Tx, dir string, rid *uuid.UUID) error {
-	for _, k := range []string{"variables", "webhooks", "rulesets", "autolinks"} {
+	for _, k := range []string{"variables", "webhooks", "rulesets", "autolinks", "agent_hidden_paths"} {
 		if err := j.put(ctx, tx, dir+k+".jsonl", k, k, rid); err != nil {
 			return err
 		}

@@ -6782,6 +6782,21 @@ type AgentBudgets struct {
 	Spent int64 `json:"spent"`
 }
 
+// AgentHiddenPaths defines model for AgentHiddenPaths.
+type AgentHiddenPaths struct {
+	// OrgPatterns For a repo: its org's patterns, which apply to it too and which it can't take away.
+	OrgPatterns *[]string `json:"org_patterns,omitempty"`
+
+	// Patterns The scope's own patterns, in gitignore syntax, one a line; none hides nothing.
+	Patterns []string `json:"patterns"`
+
+	// UpdatedAt When the patterns last changed.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// UpdatedBy Who last changed the patterns, by login; empty when there are none.
+	UpdatedBy *string `json:"updated_by,omitempty"`
+}
+
 // AgentIssuer defines model for AgentIssuer.
 type AgentIssuer struct {
 	CreatedAt time.Time          `json:"created_at"`
@@ -8038,6 +8053,9 @@ type CodeSearchResult struct {
 	// Capped More lines matched than were returned.
 	Capped bool `json:"capped"`
 
+	// HiddenMatches For an agent: how many matching lines in files hidden from agents were left out. Absent when none were.
+	HiddenMatches *int `json:"hidden_matches,omitempty"`
+
 	// Items By repo (owner/name), then path and line.
 	Items []CodeSearchMatch `json:"items"`
 
@@ -8214,6 +8232,9 @@ type CommitView struct {
 	// Files Up to 300 with patches; later files have stats only.
 	Files          []FileDiff `json:"files"`
 	FilesTruncated bool       `json:"files_truncated"`
+
+	// HiddenFiles For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were.
+	HiddenFiles *int `json:"hidden_files,omitempty"`
 }
 
 // CommittedFiles defines model for CommittedFiles.
@@ -8239,6 +8260,9 @@ type CompareView struct {
 	DiffBaseId *string    `json:"diff_base_id,omitempty"`
 	Files      []FileStat `json:"files"`
 	HeadId     string     `json:"head_id"`
+
+	// HiddenFiles For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were.
+	HiddenFiles *int `json:"hidden_files,omitempty"`
 
 	// MergeBaseId Absent for unrelated histories (two-dot only).
 	MergeBaseId *string      `json:"merge_base_id,omitempty"`
@@ -9838,10 +9862,13 @@ type FileDiffStatus string
 
 // FileDiffPage defines model for FileDiffPage.
 type FileDiffPage struct {
-	BaseId     string     `json:"base_id"`
-	Files      []FileDiff `json:"files"`
-	HeadId     string     `json:"head_id"`
-	NextCursor *string    `json:"next_cursor"`
+	BaseId string     `json:"base_id"`
+	Files  []FileDiff `json:"files"`
+	HeadId string     `json:"head_id"`
+
+	// HiddenFiles For an agent: how many files of this page hidden from agents were left out. Absent when none were.
+	HiddenFiles *int    `json:"hidden_files,omitempty"`
+	NextCursor  *string `json:"next_cursor"`
 }
 
 // FileStat defines model for FileStat.
@@ -15857,6 +15884,12 @@ type SetAgentBudgets struct {
 	MonthlyCost int64 `json:"monthly_cost"`
 }
 
+// SetAgentHiddenPaths defines model for SetAgentHiddenPaths.
+type SetAgentHiddenPaths struct {
+	// Patterns The patterns, in gitignore syntax. Blank lines are dropped; an empty list removes them.
+	Patterns []string `json:"patterns"`
+}
+
 // SetAgentRepository defines model for SetAgentRepository.
 type SetAgentRepository struct {
 	Role string `json:"role"`
@@ -16922,10 +16955,13 @@ type TreeView struct {
 	Commits []GitCommit `json:"commits"`
 
 	// Entries Directories first, then files, each in byte order.
-	Entries              []TreeEntry `json:"entries"`
-	LastCommitsTruncated bool        `json:"last_commits_truncated"`
-	NextCursor           *string     `json:"next_cursor"`
-	Path                 string      `json:"path"`
+	Entries []TreeEntry `json:"entries"`
+
+	// HiddenEntries For an agent: how many entries hidden from agents were left out of this page. Absent when none were.
+	HiddenEntries        *int    `json:"hidden_entries,omitempty"`
+	LastCommitsTruncated bool    `json:"last_commits_truncated"`
+	NextCursor           *string `json:"next_cursor"`
+	Path                 string  `json:"path"`
 
 	// PathCommitId The last commit to change `path` (the commit itself at the root).
 	PathCommitId string       `json:"path_commit_id"`
@@ -20997,6 +21033,9 @@ type PutOrgVariableJSONRequestBody = PutActionsVariable
 // SetAgentBudgetsJSONRequestBody defines body for SetAgentBudgets for application/json ContentType.
 type SetAgentBudgetsJSONRequestBody = SetAgentBudgets
 
+// SetOrgAgentHiddenPathsJSONRequestBody defines body for SetOrgAgentHiddenPaths for application/json ContentType.
+type SetOrgAgentHiddenPathsJSONRequestBody = SetAgentHiddenPaths
+
 // ApproveWagRequestJSONRequestBody defines body for ApproveWagRequest for application/json ContentType.
 type ApproveWagRequestJSONRequestBody = ApproveWagRequest
 
@@ -21242,6 +21281,9 @@ type PutRepoVariableJSONRequestBody = PutActionsVariable
 
 // DispatchWorkflowJSONRequestBody defines body for DispatchWorkflow for application/json ContentType.
 type DispatchWorkflowJSONRequestBody = DispatchWorkflow
+
+// SetRepoAgentHiddenPathsJSONRequestBody defines body for SetRepoAgentHiddenPaths for application/json ContentType.
+type SetRepoAgentHiddenPathsJSONRequestBody = SetAgentHiddenPaths
 
 // SetAgentTaskSettingsJSONRequestBody defines body for SetAgentTaskSettings for application/json ContentType.
 type SetAgentTaskSettingsJSONRequestBody = AgentTaskSettings
@@ -23911,6 +23953,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
 	SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgAgentHiddenPaths Get the files the org hides from agents
+	//
+	// For the org's owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can't read them.
+	//
+	// Corresponds with GET /orgs/{org}/agent-hidden-paths (the `GetOrgAgentHiddenPaths` operationId).
+	GetOrgAgentHiddenPaths(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgAgentHiddenPathsWithBody Choose the files the org hides from agents
+	//
+	// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+	SetOrgAgentHiddenPathsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgAgentHiddenPaths Choose the files the org hides from agents
+	//
+	// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+	SetOrgAgentHiddenPaths(ctx context.Context, org OrgParam, body SetOrgAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWagRequests List the outside agents asking to join the org
 	//
@@ -26617,6 +26684,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoAgentHiddenPaths Get the files the repo hides from agents
+	//
+	// For the repo's admins: its own patterns, in gitignore syntax, and its org's (org_patterns), which apply too. An agent can't read them.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-hidden-paths (the `GetRepoAgentHiddenPaths` operationId).
+	GetRepoAgentHiddenPaths(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRepoAgentHiddenPathsWithBody Choose the files the repo hides from agents
+	//
+	// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+	SetRepoAgentHiddenPathsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetRepoAgentHiddenPaths Choose the files the repo hides from agents
+	//
+	// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+	SetRepoAgentHiddenPaths(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAgentTaskSettings Get a repo's agent-task settings
 	//
@@ -35606,6 +35698,61 @@ func (c *Client) SetAgentBudgets(ctx context.Context, org OrgParam, body SetAgen
 	return c.Client.Do(req)
 }
 
+// GetOrgAgentHiddenPaths Get the files the org hides from agents
+//
+// For the org's owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can't read them.
+//
+// Corresponds with GET /orgs/{org}/agent-hidden-paths (the `GetOrgAgentHiddenPaths` operationId).
+func (c *Client) GetOrgAgentHiddenPaths(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgAgentHiddenPathsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgAgentHiddenPathsWithBody Choose the files the org hides from agents
+//
+// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+func (c *Client) SetOrgAgentHiddenPathsWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgAgentHiddenPathsRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgAgentHiddenPaths Choose the files the org hides from agents
+//
+// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+func (c *Client) SetOrgAgentHiddenPaths(ctx context.Context, org OrgParam, body SetOrgAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgAgentHiddenPathsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListWagRequests List the outside agents asking to join the org
 //
 // Corresponds with GET /orgs/{org}/agent-requests (the `ListWagRequests` operationId).
@@ -41442,6 +41589,61 @@ func (c *Client) EnableWorkflow(ctx context.Context, owner OwnerParam, repo Repo
 // Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepoActivityRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoAgentHiddenPaths Get the files the repo hides from agents
+//
+// For the repo's admins: its own patterns, in gitignore syntax, and its org's (org_patterns), which apply too. An agent can't read them.
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-hidden-paths (the `GetRepoAgentHiddenPaths` operationId).
+func (c *Client) GetRepoAgentHiddenPaths(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoAgentHiddenPathsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRepoAgentHiddenPathsWithBody Choose the files the repo hides from agents
+//
+// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+func (c *Client) SetRepoAgentHiddenPathsWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRepoAgentHiddenPathsRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetRepoAgentHiddenPaths Choose the files the repo hides from agents
+//
+// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+func (c *Client) SetRepoAgentHiddenPaths(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetRepoAgentHiddenPathsRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -59334,6 +59536,87 @@ func NewSetAgentBudgetsRequestWithBody(server string, org OrgParam, contentType 
 	return req, nil
 }
 
+// NewGetOrgAgentHiddenPathsRequest constructs an http.Request for the GetOrgAgentHiddenPaths method
+func NewGetOrgAgentHiddenPathsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-hidden-paths"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgAgentHiddenPathsRequest calls the generic SetOrgAgentHiddenPaths builder with application/json body
+func NewSetOrgAgentHiddenPathsRequest(server string, org OrgParam, body SetOrgAgentHiddenPathsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgAgentHiddenPathsRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgAgentHiddenPathsRequestWithBody constructs an http.Request for the SetOrgAgentHiddenPaths method, with any body, and a specified content type
+func NewSetOrgAgentHiddenPathsRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/agent-hidden-paths"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListWagRequestsRequest constructs an http.Request for the ListWagRequests method
 func NewListWagRequestsRequest(server string, org OrgParam, params *ListWagRequestsParams) (*http.Request, error) {
 	var err error
@@ -71871,6 +72154,101 @@ func NewListRepoActivityRequest(server string, owner OwnerParam, repo RepoParam,
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetRepoAgentHiddenPathsRequest constructs an http.Request for the GetRepoAgentHiddenPaths method
+func NewGetRepoAgentHiddenPathsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-hidden-paths"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetRepoAgentHiddenPathsRequest calls the generic SetRepoAgentHiddenPaths builder with application/json body
+func NewSetRepoAgentHiddenPathsRequest(server string, owner OwnerParam, repo RepoParam, body SetRepoAgentHiddenPathsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetRepoAgentHiddenPathsRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewSetRepoAgentHiddenPathsRequestWithBody constructs an http.Request for the SetRepoAgentHiddenPaths method, with any body, and a specified content type
+func NewSetRepoAgentHiddenPathsRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/agent-hidden-paths"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -99036,6 +99414,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/agent-budgets (the `SetAgentBudgets` operationId).
 	SetAgentBudgetsWithResponse(ctx context.Context, org OrgParam, body SetAgentBudgetsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentBudgetsResponse, error)
 
+	// GetOrgAgentHiddenPathsWithResponse Get the files the org hides from agents
+	//
+	// For the org's owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can't read them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/agent-hidden-paths (the `GetOrgAgentHiddenPaths` operationId).
+	GetOrgAgentHiddenPathsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgAgentHiddenPathsResponse, error)
+
+	// SetOrgAgentHiddenPathsWithBodyWithResponse Choose the files the org hides from agents
+	//
+	// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+	SetOrgAgentHiddenPathsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgAgentHiddenPathsResponse, error)
+
+	// SetOrgAgentHiddenPathsWithResponse Choose the files the org hides from agents
+	//
+	// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+	SetOrgAgentHiddenPathsWithResponse(ctx context.Context, org OrgParam, body SetOrgAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgAgentHiddenPathsResponse, error)
+
 	// ListWagRequestsWithResponse List the outside agents asking to join the org
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -102037,6 +102442,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/activity (the `ListRepoActivity` operationId).
 	ListRepoActivityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoActivityParams, reqEditors ...RequestEditorFn) (*ListRepoActivityResponse, error)
+
+	// GetRepoAgentHiddenPathsWithResponse Get the files the repo hides from agents
+	//
+	// For the repo's admins: its own patterns, in gitignore syntax, and its org's (org_patterns), which apply too. An agent can't read them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/agent-hidden-paths (the `GetRepoAgentHiddenPaths` operationId).
+	GetRepoAgentHiddenPathsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetRepoAgentHiddenPathsResponse, error)
+
+	// SetRepoAgentHiddenPathsWithBodyWithResponse Choose the files the repo hides from agents
+	//
+	// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+	SetRepoAgentHiddenPathsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRepoAgentHiddenPathsResponse, error)
+
+	// SetRepoAgentHiddenPathsWithResponse Choose the files the repo hides from agents
+	//
+	// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+	SetRepoAgentHiddenPathsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRepoAgentHiddenPathsResponse, error)
 
 	// GetAgentTaskSettingsWithResponse Get a repo's agent-task settings
 	//
@@ -117131,6 +117563,130 @@ func (r SetAgentBudgetsResponse) ContentType() string {
 	return ""
 }
 
+type GetOrgAgentHiddenPathsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentHiddenPaths
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgAgentHiddenPathsResponse) GetJSON200() *AgentHiddenPaths {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgAgentHiddenPathsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgAgentHiddenPathsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgAgentHiddenPathsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgAgentHiddenPathsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgAgentHiddenPathsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgAgentHiddenPathsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgAgentHiddenPathsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentHiddenPaths
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgAgentHiddenPathsResponse) GetJSON200() *AgentHiddenPaths {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgAgentHiddenPathsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetOrgAgentHiddenPathsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgAgentHiddenPathsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgAgentHiddenPathsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgAgentHiddenPathsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgAgentHiddenPathsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgAgentHiddenPathsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgAgentHiddenPathsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListWagRequestsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -130916,6 +131472,130 @@ func (r ListRepoActivityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListRepoActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoAgentHiddenPathsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentHiddenPaths
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoAgentHiddenPathsResponse) GetJSON200() *AgentHiddenPaths {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoAgentHiddenPathsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoAgentHiddenPathsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoAgentHiddenPathsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoAgentHiddenPathsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoAgentHiddenPathsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoAgentHiddenPathsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetRepoAgentHiddenPathsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentHiddenPaths
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetRepoAgentHiddenPathsResponse) GetJSON200() *AgentHiddenPaths {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetRepoAgentHiddenPathsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetRepoAgentHiddenPathsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetRepoAgentHiddenPathsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetRepoAgentHiddenPathsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetRepoAgentHiddenPathsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetRepoAgentHiddenPathsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetRepoAgentHiddenPathsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetRepoAgentHiddenPathsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -158667,6 +159347,51 @@ func (c *ClientWithResponses) SetAgentBudgetsWithResponse(ctx context.Context, o
 	return ParseSetAgentBudgetsResponse(rsp)
 }
 
+// GetOrgAgentHiddenPathsWithResponse Get the files the org hides from agents
+//
+// For the org's owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can't read them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/agent-hidden-paths (the `GetOrgAgentHiddenPaths` operationId).
+func (c *ClientWithResponses) GetOrgAgentHiddenPathsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgAgentHiddenPathsResponse, error) {
+	rsp, err := c.GetOrgAgentHiddenPaths(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgAgentHiddenPathsResponse(rsp)
+}
+
+// SetOrgAgentHiddenPathsWithBodyWithResponse Choose the files the org hides from agents
+//
+// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+func (c *ClientWithResponses) SetOrgAgentHiddenPathsWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgAgentHiddenPathsResponse, error) {
+	rsp, err := c.SetOrgAgentHiddenPathsWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgAgentHiddenPathsResponse(rsp)
+}
+
+// SetOrgAgentHiddenPathsWithResponse Choose the files the org hides from agents
+//
+// For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/agent-hidden-paths (the `SetOrgAgentHiddenPaths` operationId).
+func (c *ClientWithResponses) SetOrgAgentHiddenPathsWithResponse(ctx context.Context, org OrgParam, body SetOrgAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgAgentHiddenPathsResponse, error) {
+	rsp, err := c.SetOrgAgentHiddenPaths(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgAgentHiddenPathsResponse(rsp)
+}
+
 // ListWagRequestsWithResponse List the outside agents asking to join the org
 //
 // Returns a wrapper object for the known response body format(s).
@@ -163551,6 +164276,51 @@ func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseListRepoActivityResponse(rsp)
+}
+
+// GetRepoAgentHiddenPathsWithResponse Get the files the repo hides from agents
+//
+// For the repo's admins: its own patterns, in gitignore syntax, and its org's (org_patterns), which apply too. An agent can't read them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/agent-hidden-paths (the `GetRepoAgentHiddenPaths` operationId).
+func (c *ClientWithResponses) GetRepoAgentHiddenPathsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetRepoAgentHiddenPathsResponse, error) {
+	rsp, err := c.GetRepoAgentHiddenPaths(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoAgentHiddenPathsResponse(rsp)
+}
+
+// SetRepoAgentHiddenPathsWithBodyWithResponse Choose the files the repo hides from agents
+//
+// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+func (c *ClientWithResponses) SetRepoAgentHiddenPathsWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetRepoAgentHiddenPathsResponse, error) {
+	rsp, err := c.SetRepoAgentHiddenPathsWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRepoAgentHiddenPathsResponse(rsp)
+}
+
+// SetRepoAgentHiddenPathsWithResponse Choose the files the repo hides from agents
+//
+// For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/agent-hidden-paths (the `SetRepoAgentHiddenPaths` operationId).
+func (c *ClientWithResponses) SetRepoAgentHiddenPathsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetRepoAgentHiddenPathsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRepoAgentHiddenPathsResponse, error) {
+	rsp, err := c.SetRepoAgentHiddenPaths(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetRepoAgentHiddenPathsResponse(rsp)
 }
 
 // GetAgentTaskSettingsWithResponse Get a repo's agent-task settings
@@ -179326,6 +180096,100 @@ func ParseSetAgentBudgetsResponse(rsp *http.Response) (*SetAgentBudgetsResponse,
 	return response, nil
 }
 
+// ParseGetOrgAgentHiddenPathsResponse parses an HTTP response from a GetOrgAgentHiddenPathsWithResponse call
+func ParseGetOrgAgentHiddenPathsResponse(rsp *http.Response) (*GetOrgAgentHiddenPathsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgAgentHiddenPathsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentHiddenPaths
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgAgentHiddenPathsResponse parses an HTTP response from a SetOrgAgentHiddenPathsWithResponse call
+func ParseSetOrgAgentHiddenPathsResponse(rsp *http.Response) (*SetOrgAgentHiddenPathsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgAgentHiddenPathsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentHiddenPaths
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListWagRequestsResponse parses an HTTP response from a ListWagRequestsWithResponse call
 func ParseListWagRequestsResponse(rsp *http.Response) (*ListWagRequestsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -189872,6 +190736,100 @@ func ParseListRepoActivityResponse(rsp *http.Response) (*ListRepoActivityRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoAgentHiddenPathsResponse parses an HTTP response from a GetRepoAgentHiddenPathsWithResponse call
+func ParseGetRepoAgentHiddenPathsResponse(rsp *http.Response) (*GetRepoAgentHiddenPathsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoAgentHiddenPathsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentHiddenPaths
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetRepoAgentHiddenPathsResponse parses an HTTP response from a SetRepoAgentHiddenPathsWithResponse call
+func ParseSetRepoAgentHiddenPathsResponse(rsp *http.Response) (*SetRepoAgentHiddenPathsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetRepoAgentHiddenPathsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentHiddenPaths
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
