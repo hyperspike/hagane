@@ -54,7 +54,7 @@ const (
 type Config struct {
 	// Hagane.
 	URL, Token  string // HAGANE_URL (or GITHUB_SERVER_URL), HAGANE_AGENT_TOKEN
-	Owner, Repo string // GITHUB_REPOSITORY, or HAGANE_REPOSITORY
+	Owner, Repo string // GITHUB_REPOSITORY
 	Task        int64  // REVIEWER_TASK, or github.event.agent_task.number
 
 	// The model.
@@ -95,11 +95,11 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		OIDCFile:     getenv("REVIEWER_OIDC_TOKEN_FILE"),
 	}
 	var errs []error
-	repo := first(getenv("HAGANE_REPOSITORY"), getenv("GITHUB_REPOSITORY"))
+	repo := getenv("GITHUB_REPOSITORY")
 	if o, r, ok := strings.Cut(repo, "/"); ok && o != "" && r != "" {
 		c.Owner, c.Repo = o, r
 	} else {
-		errs = append(errs, errors.New("GITHUB_REPOSITORY (or HAGANE_REPOSITORY) must be owner/repo"))
+		errs = append(errs, errors.New("GITHUB_REPOSITORY must be owner/repo"))
 	}
 	if c.URL == "" {
 		errs = append(errs, errors.New("HAGANE_URL (or GITHUB_SERVER_URL) is required"))

@@ -99,7 +99,7 @@ END $$;
 -- the cursor past it, in one: pull request pull_no of repo was opened
 -- ready for review, or marked ready, by actor. The repo's review agent
 -- gets a task about it, asked by whoever named the agent, if they still
--- may ask for tasks there. Not for a draft, a closed pull request, one the
+-- may ask for tasks there (and see it, if it's confidential). Not for a draft, a closed pull request, one the
 -- review agent wrote, or one with a review task still open. How many it
 -- made (0 or 1), or -1 when the cursor was past it.
 CREATE FUNCTION hagane_agent_task_review(eid uuid, seq_ bigint, repo uuid, actor uuid, pull_no bigint, at timestamptz) RETURNS int
@@ -123,6 +123,7 @@ BEGIN
   IF me.id IS NULL OR i.id IS NULL OR p.issue_id IS NULL OR i.state <> 'open' OR p.draft
     OR i.author_id = ag.id OR i.on_behalf_of = ag.id
     OR NOT coalesce('repo.agenttasks.write' = ANY(hagane_effective_repo_perms(me.id, NULL, repo)), false)
+    OR (i.confidential AND NOT hagane_sees_confidential(me.id, NULL, repo, i.id, i.author_id, i.on_behalf_of))
     OR hagane_agent_task_reviewer(ag, r) <> '' THEN
     RETURN 0;
   END IF;

@@ -37,6 +37,7 @@ A mention of the agent on a pull request asks for another review. That is the ex
 - **Not for:**
   - a draft (it gets one when it's marked ready);
   - a closed pull request;
+  - a confidential one the requester can't see;
   - one the review agent wrote, or wrote for someone;
   - one with a review task still queued, held or running.
 - **Agents' pull requests are reviewed.** That's most of the point. It can't loop: the review is the agent's, and an agent's comments and reviews start no tasks.

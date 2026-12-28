@@ -378,6 +378,7 @@ var checkedFunctions = map[string]string{
 	"hagane_create_agent_task":       "checks",
 	"hagane_agent_tasks":             "checks",
 	"hagane_agent_task_trigger":      "checks",
+	"hagane_agent_task_review":       "checks",
 	"hagane_agent_task_untrigger":    "a worker's: cancels tasks on an issue, and says nothing of it",
 	"hagane_agent_task_timeline":     "a trigger: writes the task's own issue's timeline",
 	"hagane_agent_task_for_run":      "a worker's: a confidential issue's number isn't given to the run",
