@@ -83,11 +83,13 @@ Transmitting Hagane's own signals needs a transmitter's configuration metadata, 
 Per the W3C WebAppSec draft (w3c.github.io/webappsec-dbsc, read 2026-12-28): headers `Secure-Session-Registration`, `Secure-Session-Response`, `Secure-Session-Challenge`, `Sec-Secure-Session-Id`; proof JWTs with `typ: dbsc+jwt` and `jti` the challenge.
 
 - **Opt-in per enterprise:** `device_bound_sessions` in the session settings, off by default.
-- **Registration.** When it's on, a sign-in's answer carries `Secure-Session-Registration: (ES256 RS256);path="/login/dbsc/start";challenge="<random>"`. A browser without DBSC ignores it, and its session works as before. One with it makes a key (in the TPM where there is one) and posts a registration JWT, with the public key as its `jwk`, to `/login/dbsc/start`, with the session cookie.
-- **Start.** Hagane checks the JWT with its own key, its `jti` against the challenge it gave this session (once, within 10 minutes), and keeps the public key and a session identifier on the session. It sets a short-lived cookie, `__Host-dbsc`, for 10 minutes, and answers the session instructions: `session_identifier`, `refresh_url: /login/dbsc/refresh`, `scope` (`include_site: false`, the whole origin), `credentials` (the cookie, `Secure; HttpOnly; SameSite=Lax; Path=/`).
-- **Refresh.** The browser posts to `/login/dbsc/refresh` with `Sec-Secure-Session-Id` before the cookie expires. Without a proof, Hagane answers 403 with `Secure-Session-Challenge: "<challenge>";id="<session id>"`; the browser signs it with the session's key and posts again with `Secure-Session-Response`. A proof that verifies against the kept key gets a new `__Host-dbsc` and the instructions again.
-- **Enforced.** Once a session is bound, `/api/ui` (and the sync socket) refuse it without a current `__Host-dbsc` (401 `device_bound_session`): a stolen `__Host-session` alone is good for no more than the bound cookie it was stolen with, at most 10 minutes. A session that never bound is unaffected.
-- **Ending.** Signing out, or the session ending any other way, makes refresh answer 401 with `continue: false` in nothing: a 4xx other than 403 ends the browser's session.
+- **Registration.** When it's on, the SPA's `GET /api/ui/user` for a session not yet bound carries `Secure-Session-Registration: (ES256 RS256);path="/login/dbsc/start";challenge="<challenge>"`. (Not the sign-in's own answer: that is a redirect, and the SPA loads `/user` on every start, so sessions made before DBSC was turned on are offered too.) A browser without DBSC ignores it, and its session works as before. One with it makes a key (in the TPM where there is one) and posts a registration JWT, with the public key as its `jwk`, to `/login/dbsc/start`, with the session cookie.
+- **Challenges are derived, not stored:** an HMAC, keyed by the session's secret, of the current five-minute bucket; the bucket before is taken too. Offering registration on a read writes nothing, and a challenge can't be used for another session.
+- **Start.** Hagane checks the JWT with its own embedded key and its `jti` against the session's challenge, and keeps the public key and a new session identifier on the session, once (a second registration is 400). It sets a short-lived cookie, `__Host-dbsc`, for 10 minutes, audits `auth.session.bound`, and answers the session instructions: `session_identifier`, `refresh_url: /login/dbsc/refresh`, `scope` (`include_site: false`, the whole origin), `credentials` (the cookie, `Secure; HttpOnly; SameSite=Lax; Path=/`).
+- **Refresh.** The browser posts to `/login/dbsc/refresh` with `Sec-Secure-Session-Id`. Without a proof, or with one that doesn't verify, Hagane answers 403 with `Secure-Session-Challenge: "<challenge>";id="<session id>"`; the browser signs it with the session's key and posts again with `Secure-Session-Response`. A proof that verifies against the kept key (and carries no key of its own) gets a new `__Host-dbsc` and the instructions again. The cookie before stays good until it expires, so a request sent during a refresh still goes through.
+- **Enforced.** Once a session is bound, and while its enterprise has DBSC on, `/api/ui` (and so the sync socket) answers a request without a current `__Host-dbsc` with 401 `unauthenticated`, as for no session: a stolen `__Host-session` alone is good for no more than the bound cookie stolen with it, at most 10 minutes. A session that never bound is unaffected; so is a maintenance window's session (kept in Valkey, never bound). Turning DBSC off stops asking for the cookie; it doesn't unbind.
+- **While Hagane can't write** (read-only maintenance without the database), no refresh can be written, so the bound cookie isn't asked for, and no binding is offered. The refresh endpoint isn't refused in maintenance otherwise.
+- **Ending.** Signing out, or the session ending any other way, makes refresh answer 401, and a 4xx other than 403 ends the browser's DBSC session. An unknown `Sec-Secure-Session-Id` is 401 too.
 - The bound cookie's secret is kept hashed on the session with its expiry. Each refresh updates the session's row, so the auth cache drops the old answer.
 
 ## Decisions taken
@@ -106,9 +108,13 @@ Where Dan might disagree:
 11. **No push authorization header** from the transmitter: the SET's signature is what authenticates it.
 12. **No SSF transmitter** (above).
 13. **DBSC is enforced only for sessions that bound,** and the bound cookie lives 10 minutes.
+14. **DBSC is offered on the SPA's `GET /user`,** not on the sign-in redirect, and its challenges are derived from the session's secret rather than stored.
+15. **A bound session isn't asked for its bound cookie while Hagane can't write,** since no refresh could renew it; refusing would sign everyone out for the window.
+16. **A refused bound session answers 401 `unauthenticated`,** the same as no session, so the SPA sends the person to sign in; it doesn't name DBSC to the caller.
 
 ## Open questions for Dan
 
 - Is the risky-operation list right? `createRepoWebhook`/`createOrgWebhook` (an exfiltration path) and `updateRole` are the ones I left out on purpose.
 - Should a RISC `account-disabled` also revoke the person's tokens, or wait for SCIM?
 - Should `new-network`'s response become `step_up` in enforce mode? It is `step_up` now, but the rule ships in `notify`.
+- DBSC is untried in a real browser (Chrome's implementation follows an earlier draft in places): worth a trial before anyone turns it on.

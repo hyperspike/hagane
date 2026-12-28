@@ -114,7 +114,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Licence compliance | M | Built on branch sec-licences ([design](design/licence-compliance.md)): enterprise and org licence policies over SPDX expressions, a branch's report with CSV and JSON export, a pull request's licence changes in the merge box, and a `licence_compliance` ruleset rule that blocks merging a denied licence (00348). Left: the org export, webhooks, concluded licences |
 | A security overview across an org | M | Built on branch sec-overview (00356, docs/design/security-overview.md): dependency, code scanning and secret alerts per org and enterprise, with trends; dismissing dependency and code alerts isn't built |
 | Scanners of our own | L | Not planned; SARIF upload takes other tools' results |
-| Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC) | S each | Later; security signals' last open items |
+| Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC) | S each | Built on branch `sec-stepup` (00364–00366, [design](design/step-up-ssf-dbsc.md)); SSF transmitting left out |
 | Dependency-update pull requests | – | Never: Renovate, through `/compat/gitea` (decided 2026-12-24) |
 
 ### Enterprise and identity

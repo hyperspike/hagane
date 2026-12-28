@@ -519,10 +519,10 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
    - Built 2026-12-25 (00182, §4.4). The stream classes for findings, sign-ins and refusals came with them (00181, §2.6).
    Outside agents arrive through [WAG](wag.md), whose first two slices can land before this one.
 7. **Later:**
-   - step-up at the IdP;
+   - step-up at the IdP, with rules' `step_up` response: built 2026-12-28 on branch `sec-stepup` (00364, [step-up-ssf-dbsc.md](step-up-ssf-dbsc.md) §1);
    - city geo and `impossible-travel` (built 2026-12-25 with the world map, signals 0004; §3.2, §4.3);
-   - OpenID SSF: receive CAEP session-revoked and RISC credential-compromise from the IdP, and transmit our findings;
-   - device-bound sessions (DBSC) for the SPA.
+   - OpenID SSF: receiving CAEP and RISC from the IdP built 2026-12-28 (00365, step-up-ssf-dbsc.md §2); transmitting our findings is left out;
+   - device-bound sessions (DBSC) for the SPA: built 2026-12-28, opt-in per enterprise (00366, step-up-ssf-dbsc.md §3).
 
 ## Decided
 
