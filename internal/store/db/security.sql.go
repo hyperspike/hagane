@@ -326,21 +326,34 @@ func (q *Queries) MySecurityFindings(ctx context.Context, arg MySecurityFindings
 const mySecurityNotices = `-- name: MySecurityNotices :many
 SELECT n.id::uuid AS id, coalesce(n.finding_id, '00000000-0000-0000-0000-000000000000')::uuid AS finding_id, coalesce(n.appeal_id, '00000000-0000-0000-0000-000000000000')::uuid AS appeal_id,
   n.reason::text AS reason, n.at::timestamptz AS at, coalesce(n.read_at, 'epoch')::timestamptz AS read_at, n.rule_id::text AS rule_id, n.severity::text AS severity,
-  n.appeal_login::text AS appeal_login, n.appeal_message::text AS appeal_message
+  n.appeal_login::text AS appeal_login, n.appeal_message::text AS appeal_message,
+  coalesce(n.impersonation_id, '00000000-0000-0000-0000-000000000000')::uuid AS impersonation_id, n.impersonator_login::text AS impersonator_login,
+  n.impersonation_mode::text AS impersonation_mode, n.impersonation_reason::text AS impersonation_reason,
+  coalesce(n.impersonation_ends_at, 'epoch')::timestamptz AS impersonation_ends_at,
+  n.passkey_event::text AS passkey_event, n.actor_login::text AS actor_login,
+  coalesce(n.passkey_check_id, '00000000-0000-0000-0000-000000000000')::uuid AS passkey_check_id
 FROM hagane_my_security_notices($1::int) AS n
 `
 
 type MySecurityNoticesRow struct {
-	ID            uuid.UUID
-	FindingID     uuid.UUID
-	AppealID      uuid.UUID
-	Reason        string
-	At            time.Time
-	ReadAt        time.Time
-	RuleID        string
-	Severity      string
-	AppealLogin   string
-	AppealMessage string
+	ID                  uuid.UUID
+	FindingID           uuid.UUID
+	AppealID            uuid.UUID
+	Reason              string
+	At                  time.Time
+	ReadAt              time.Time
+	RuleID              string
+	Severity            string
+	AppealLogin         string
+	AppealMessage       string
+	ImpersonationID     uuid.UUID
+	ImpersonatorLogin   string
+	ImpersonationMode   string
+	ImpersonationReason string
+	ImpersonationEndsAt time.Time
+	PasskeyEvent        string
+	ActorLogin          string
+	PasskeyCheckID      uuid.UUID
 }
 
 func (q *Queries) MySecurityNotices(ctx context.Context, lim int32) ([]MySecurityNoticesRow, error) {
@@ -363,6 +376,14 @@ func (q *Queries) MySecurityNotices(ctx context.Context, lim int32) ([]MySecurit
 			&i.Severity,
 			&i.AppealLogin,
 			&i.AppealMessage,
+			&i.ImpersonationID,
+			&i.ImpersonatorLogin,
+			&i.ImpersonationMode,
+			&i.ImpersonationReason,
+			&i.ImpersonationEndsAt,
+			&i.PasskeyEvent,
+			&i.ActorLogin,
+			&i.PasskeyCheckID,
 		); err != nil {
 			return nil, err
 		}
@@ -737,20 +758,23 @@ func (q *Queries) SecurityFindings(ctx context.Context, arg SecurityFindingsPara
 const securityNoticesDue = `-- name: SecurityNoticesDue :many
 SELECT n.id::uuid AS id, n.address::text AS address, n.login::text AS login, n.reason::text AS reason,
   coalesce(n.finding_id, '00000000-0000-0000-0000-000000000000')::uuid AS finding_id, n.rule_id::text AS rule_id, n.severity::text AS severity,
-  n.appeal_login::text AS appeal_login, n.at::timestamptz AS at
+  n.appeal_login::text AS appeal_login, n.at::timestamptz AS at,
+  n.passkey_event::text AS passkey_event, n.actor_login::text AS actor_login
 FROM hagane_security_notices_due($1::int) AS n
 `
 
 type SecurityNoticesDueRow struct {
-	ID          uuid.UUID
-	Address     string
-	Login       string
-	Reason      string
-	FindingID   uuid.UUID
-	RuleID      string
-	Severity    string
-	AppealLogin string
-	At          time.Time
+	ID           uuid.UUID
+	Address      string
+	Login        string
+	Reason       string
+	FindingID    uuid.UUID
+	RuleID       string
+	Severity     string
+	AppealLogin  string
+	At           time.Time
+	PasskeyEvent string
+	ActorLogin   string
 }
 
 func (q *Queries) SecurityNoticesDue(ctx context.Context, lim int32) ([]SecurityNoticesDueRow, error) {
@@ -772,6 +796,8 @@ func (q *Queries) SecurityNoticesDue(ctx context.Context, lim int32) ([]Security
 			&i.Severity,
 			&i.AppealLogin,
 			&i.At,
+			&i.PasskeyEvent,
+			&i.ActorLogin,
 		); err != nil {
 			return nil, err
 		}

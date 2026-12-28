@@ -1,0 +1,50 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getEnterpriseStorage
+  summary: Get the enterprise's storage limits
+  description: |
+    The default limit of the enterprise's orgs (those without one of their
+    own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+    enterprise sets none), the warning, and the orgs' storage together, by
+    kind.
+  tags: [enterprise]
+  x-permission: enterprise.storage.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseStorage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setEnterpriseStorage
+  summary: Set the enterprise's storage limits
+  description: |
+    Sets the default limit (`default_quota`; absent or null takes the
+    instance's, 0 is none) and the warning (`warn_percent`, 80 by
+    default). A limit lowered below what an org stores refuses its pushes
+    and uploads at once.
+  tags: [enterprise]
+  x-permission: enterprise.storage.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: required
+  x-audit: {event: enterprise.storage.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetEnterpriseStorage'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseStorage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

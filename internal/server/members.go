@@ -119,6 +119,13 @@ func (s *Server) SetOrgMember(ctx context.Context, req api.SetOrgMemberRequestOb
 	if !ok {
 		return nil, problem(http.StatusForbidden, "forbidden", "You can give only a role whose permissions you hold.")
 	}
+	// Making an owner is an admin grant: it needs a passkey check
+	// (docs/design/passkey-admin-approval.md §6).
+	if name == "owner" {
+		if err := s.requirePasskey(ctx, "required"); err != nil {
+			return nil, err
+		}
+	}
 	had, err := q(ctx).ListOrgMembers(ctx, db.ListOrgMembersParams{OrgID: oid, Login: req.Login, Lim: 1})
 	if err != nil {
 		return nil, internalError(err)

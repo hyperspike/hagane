@@ -14,6 +14,8 @@ AuthenticatedUser:
       description: |
         What the caller may do across its enterprise, as the token's scopes
         allow (enterprise.orgs.create shows "New organization"); sorted.
+    impersonation:
+      $ref: '../openapi.yaml#/components/schemas/CurrentImpersonation'
 IdentityProvider:
   type: object
   required: [slug, name, url]

@@ -26,6 +26,7 @@ patch:
   x-permission: enterprise.audit.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: signals.settings.updated}
   requestBody:
     required: true

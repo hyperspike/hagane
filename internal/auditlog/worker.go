@@ -60,6 +60,14 @@ type Options struct {
 	// Signals is the security signals database, for streams whose classes
 	// name signals; nil sends them none.
 	Signals *signals.Store
+	// Keys seals records' people under their keys each tick, and reveals
+	// them for streams; nil seals nothing (00520).
+	Keys *Keys
+	// Lake exports the audit log as Iceberg tables each tick; nil exports
+	// nothing.
+	Lake interface {
+		Run(ctx context.Context) error
+	}
 	// Now is the clock (default time.Now).
 	Now func() time.Time
 }
@@ -129,8 +137,16 @@ func (w *Worker) Run(ctx context.Context, tick time.Duration) {
 				}
 			}
 		}
+		if err := metrics.Run(ctx, "audit_seal", func(ctx context.Context) error { _, err := w.Seal(ctx); return err }); err != nil {
+			slog.Error("audit: seal", "err", err)
+		}
 		if err := metrics.Run(ctx, "audit_deliver", func(ctx context.Context) error { _, err := w.Deliver(ctx); return err }); err != nil {
 			slog.Error("audit: deliver", "err", err)
+		}
+		if w.opt.Lake != nil {
+			if err := metrics.Run(ctx, "audit_lake", w.opt.Lake.Run); err != nil {
+				slog.Error("audit: lake", "err", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -200,6 +216,27 @@ func (w *Worker) Anchor(ctx context.Context) (int, error) {
 		return nil
 	})
 	return n, err
+}
+
+// Seal encrypts the people of records not sealed yet under their keys,
+// a batch at a time until none are left, and returns how many roles.
+func (w *Worker) Seal(ctx context.Context) (int, error) {
+	if w.opt.Keys == nil {
+		return 0, nil
+	}
+	total := 0
+	for range 20 {
+		var n int
+		err := w.lock(ctx, "seal", func(q *db.Queries) (err error) {
+			n, err = w.opt.Keys.Seal(ctx, q, w.opt.Batch, w.opt.Now().UTC())
+			return err
+		})
+		total += n
+		if err != nil || n == 0 {
+			return total, err
+		}
+	}
+	return total, nil
 }
 
 // Prune removes records past each enterprise's retention (the database
@@ -272,7 +309,11 @@ func (w *Worker) deliverAudit(ctx context.Context, q *db.Queries, s db.PendingAu
 	for i, r := range rows {
 		recs[i] = Row(r)
 	}
-	if derr := w.sendAudit(ctx, s, recs); derr != nil {
+	rv, err := RevealOr(ctx, w.opt.Keys, q, s.EnterpriseID, recs)
+	if err != nil {
+		return 0, false, err
+	}
+	if derr := w.sendAudit(ctx, s, recs, rv); derr != nil {
 		slog.Warn("audit: stream delivery failed", "stream", s.ID, "enterprise", s.Slug, "err", derr)
 		return 0, true, q.AuditStreamResult(ctx, db.AuditStreamResultParams{ID: s.ID, Err: derr.Error(), At: now})
 	}
@@ -411,11 +452,11 @@ func Signature(secret string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(m.Sum(nil))
 }
 
-func (w *Worker) sendAudit(ctx context.Context, s db.PendingAuditStreamsRow, rows []Row) error {
+func (w *Worker) sendAudit(ctx context.Context, s db.PendingAuditStreamsRow, rows []Row, rv []Revealed) error {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
-	for _, r := range rows {
-		e := Event(r)
+	for i, r := range rows {
+		e := EventOf(r, rv[i])
 		var err error
 		switch s.Kind {
 		case "splunk_hec":

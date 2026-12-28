@@ -1,0 +1,24 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: listRepoAbuseReports
+  summary: List the reports for the repo's maintainers
+  description: Newest first; those routed to the maintainers, about threads you can read.
+  tags: [moderation]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/AbuseReportStateFilterParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of reports.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AbuseReportPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

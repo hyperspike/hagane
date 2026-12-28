@@ -1,0 +1,26 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseAbuseReports
+  summary: List the enterprise's reports
+  description: Newest first; both routes unless route says one.
+  tags: [moderation]
+  x-permission: enterprise.abuse.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/AbuseReportStateFilterParam'}
+    - name: route
+      in: query
+      schema: {$ref: '../openapi.yaml#/components/schemas/AbuseRoute'}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of reports.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AbuseReportPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

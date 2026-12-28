@@ -1,0 +1,51 @@
+get:
+  operationId: listUserPasskeys
+  summary: List your passkeys
+  description: |
+    The passkeys you registered in Hagane, a second factor beside your
+    identity provider's sign-in (docs/design/passkey-admin-approval.md),
+    and whether the enterprise requires one of you.
+  tags: [passkeys]
+  x-permission: user.passkeys.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: Your passkeys, oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createUserPasskey
+  summary: Add a passkey
+  description: |
+    Finishes a registration (startPasskeyRegistration) with the credential
+    the browser made. At most 10. Adding one when you have one already
+    needs a passkey check, so a stolen session can't add its own. You're
+    told by email.
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-passkey: required
+  x-step-up: true
+  x-audit: {event: passkey.registered}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreatePasskey'}
+  responses:
+    '201':
+      description: The passkey.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Passkey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

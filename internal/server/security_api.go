@@ -632,9 +632,17 @@ func (s *Server) GetMySecurity(ctx context.Context, _ api.GetMySecurityRequestOb
 	out.Frozen = len(out.Freezes) > 0
 	for _, n := range ns {
 		a := api.SecurityNotice{Id: n.ID, Reason: api.SecurityNoticeReason(n.Reason), At: n.At.UTC(), Read: isSet(n.ReadAt), Rule: n.RuleID,
-			Severity: n.Severity, AppealFrom: n.AppealLogin, AppealMessage: n.AppealMessage}
+			Severity: n.Severity, AppealFrom: n.AppealLogin, AppealMessage: n.AppealMessage,
+			PasskeyEvent: api.SecurityNoticePasskeyEvent(n.PasskeyEvent), Actor: n.ActorLogin}
 		if n.FindingID != uuid.Nil {
 			a.FindingId = n.FindingID.String()
+		}
+		if n.ImpersonationID != uuid.Nil {
+			a.Impersonation.Id, a.Impersonation.By, a.Impersonation.Mode = n.ImpersonationID, n.ImpersonatorLogin, api.ImpersonationMode(n.ImpersonationMode)
+			a.Impersonation.Reason, a.Impersonation.EndsAt = n.ImpersonationReason, n.ImpersonationEndsAt.UTC()
+		}
+		if n.PasskeyCheckID != uuid.Nil {
+			a.PasskeyCheckId = n.PasskeyCheckID.String()
 		}
 		out.Notices = append(out.Notices, a)
 	}

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // One comment, or an issue's opening post: who and when, the rendered body,
-// reactions, and edit and delete for those who may.
-import { ref } from "vue";
+// reactions, and edit and delete for those who may. Report for whoever
+// reads it; a hidden comment is folded away, and those who triage hide and
+// unhide it.
+import { computed, ref } from "vue";
 import type { PrincipalRef, ReactionContent } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import Avatar from "@/components/Avatar.vue";
@@ -12,6 +14,8 @@ import { nameOf } from "@/lib/byline";
 import Reactions from "./Reactions.vue";
 import ConfidentialTag from "./ConfidentialTag.vue";
 import EditHistory from "./EditHistory.vue";
+import ReportButton from "@/components/moderation/ReportButton.vue";
+import { HIDDEN_REASONS, hiddenAs, type AbuseTarget, type HiddenReason } from "@/lib/moderation";
 import type { components } from "@/api/schema";
 
 const props = defineProps<{
@@ -31,9 +35,23 @@ const props = defineProps<{
   confidential?: boolean;
   /** Its earlier versions, shown from "edited"; remove deletes one's text. */
   history?: { load: () => Promise<components["schemas"]["IssueEdit"][]>; remove?: ((id: string) => Promise<void>) | undefined } | undefined;
+  /** What Report reports; none, no Report. */
+  report?: AbuseTarget | undefined;
+  /** Hidden by a triager (00501): folded until shown. */
+  hidden?: components["schemas"]["CommentHidden"] | undefined;
+  /** Whether you may hide or unhide it. */
+  canHide?: boolean;
 }>();
 const showHistory = ref(false);
-const emit = defineEmits<{ save: [body: string]; remove: []; react: [content: ReactionContent, on: boolean] }>();
+const emit = defineEmits<{ save: [body: string]; remove: []; react: [content: ReactionContent, on: boolean]; hide: [reason: HiddenReason]; unhide: [] }>();
+const shown = ref(false);
+const folded = computed(() => !!props.hidden && !shown.value);
+const hiding = ref(false);
+const hideAs = ref<HiddenReason>("spam");
+function hide() {
+  emit("hide", hideAs.value);
+  hiding.value = false;
+}
 const editing = ref(false);
 const draft = ref("");
 const confirming = ref(false);
@@ -58,7 +76,21 @@ function save() {
       <span v-if="badge" class="tag tag-outline">{{ badge }}</span>
       <ConfidentialTag v-if="confidential" comment />
       <span class="spacer" />
+      <span v-if="hidden" class="tag tag-outline">Hidden</span>
       <template v-if="!editing">
+        <ReportButton v-if="report" :target="report" :noun="report.kind === 'comment' ? 'this comment' : 'this post'" />
+        <template v-if="canHide">
+          <button v-if="hidden" type="button" class="btn btn-small" :disabled="busy" @click="emit('unhide')">Unhide</button>
+          <button v-else-if="!hiding" type="button" class="btn btn-small" @click="hiding = true">Hide</button>
+          <form v-else class="hide-form" @submit.prevent="hide">
+            <label :for="`${id}-hide`" class="sr-only">Hide as</label>
+            <select :id="`${id}-hide`" v-model="hideAs" class="input input-small">
+              <option v-for="r in HIDDEN_REASONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+            </select>
+            <button type="submit" class="btn btn-small" :disabled="busy">Hide it</button>
+            <button type="button" class="btn btn-small" @click="hiding = false">Cancel</button>
+          </form>
+        </template>
         <button v-if="canEdit" type="button" class="btn btn-small" @click="edit">Edit</button>
         <template v-if="canDelete">
           <button v-if="!confirming" type="button" class="btn btn-small" @click="confirming = true">Delete</button>
@@ -70,7 +102,11 @@ function save() {
       </template>
     </header>
     <EditHistory v-if="showHistory && history" :load="history.load" :remove="history.remove" />
-    <div class="body">
+    <p v-if="hidden" class="folded small secondary">
+      This comment was hidden {{ hiddenAs(hidden.reason) }} by {{ hidden.by }} <RelTime :at="hidden.at" />.
+      <button type="button" class="link-button" :aria-expanded="shown" :aria-controls="`${id}-body`" @click="shown = !shown">{{ shown ? "Fold it" : "Show it" }}</button>
+    </p>
+    <div v-show="!folded" :id="`${id}-body`" class="body">
       <form v-if="editing" class="edit" @submit.prevent="save">
         <label :for="`${id}-edit`" class="sr-only">Edit the text</label>
         <MarkdownInput :id="`${id}-edit`" v-model="draft" rows="8" />
@@ -121,6 +157,17 @@ function save() {
 
 .plain {
   white-space: pre-wrap;
+}
+
+.folded {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.hide-form {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .edit {

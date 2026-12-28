@@ -35,6 +35,10 @@ func (s *Server) commentsAPI(ctx context.Context, sc scope, issue db.Issue, cs [
 	if err != nil {
 		return nil, internalError(err)
 	}
+	hidden, err := hiddenOf(ctx, ids)
+	if err != nil {
+		return nil, internalError(err)
+	}
 	can := sc.p != nil && !sc.repo.Archived && sc.has("repo.issues.create")
 	for _, c := range cs {
 		cid := c.ID
@@ -43,6 +47,7 @@ func (s *Server) commentsAPI(ctx context.Context, sc scope, issue db.Issue, cs [
 		if c.EditedAt != nil {
 			a.EditedAt = *c.EditedAt
 		}
+		a.Hidden = hidden[c.ID]
 		mine := sc.mine(c.AuthorID, c.OnBehalfOf)
 		a.ViewerCan.Edit = can && (sc.triage() || (mine && issue.LockedAt == nil))
 		a.ViewerCan.Delete = can && (sc.triage() || mine)

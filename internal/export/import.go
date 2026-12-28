@@ -798,7 +798,13 @@ func (j *imp) store(ctx context.Context, prefix, sum string) (string, bool, erro
 		return "", false, err
 	}
 	key := prefix + uuid.NewString()
-	if err := j.m.o.Blobs.Put(ctx, key, f, st.Size()); err != nil {
+	// Under the org's own key, if its enterprise has one; LFS files are
+	// the enterprise's.
+	sctx := secrets.ForOrg(ctx, j.oid)
+	if strings.HasPrefix(prefix, "lfs/") {
+		sctx = secrets.ForEnterprise(ctx, j.eid)
+	}
+	if err := j.m.o.Blobs.Put(sctx, key, f, st.Size()); err != nil {
 		return "", false, err
 	}
 	return key, true, nil
@@ -1039,7 +1045,7 @@ func (j *imp) fetchPart(ctx context.Context, src Source, bucket *blobstore.S3, p
 	key := "imports/" + j.oid.String() + "/" + j.id.String() + "/" + uuid.NewString() + ".tar"
 	h := sha256.New()
 	c := &countReader{r: io.TeeReader(io.LimitReader(rc, p.Size), h)}
-	if err := j.m.o.Blobs.Put(ctx, key, c, p.Size); err != nil {
+	if err := j.m.o.Blobs.Put(secrets.ForOrg(ctx, j.oid), key, c, p.Size); err != nil {
 		return err
 	}
 	sum := hex.EncodeToString(h.Sum(nil))

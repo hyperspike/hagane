@@ -13,17 +13,19 @@ Problem:
     instance: {type: string, description: The request id.}
     code:
       type: string
-      description: A stable machine-readable code, e.g. `agent_approval_required`.
+      description: A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`.
     errors:
       type: array
       items: {$ref: '#/FieldError'}
     sign_in:
       type: string
-      description: 'Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.'
+      description: 'Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to.'
     approval_id:
       type: string
       format: uuid
       description: 'Set with trust_boundary and agent_fan_out: the approval the agent''s person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.'
+    passkey:
+      $ref: 'passkeys.yaml#/PasskeyChallenge'
 FieldError:
   type: object
   required: [field, message]

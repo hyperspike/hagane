@@ -91,6 +91,16 @@
   "email.security.human": "Hagane's detector raised a {severity} finding ({rule}) about an agent acting for you.",
   "email.security.other.subject": "[Hagane] Security: a {severity} finding",
   "email.security.other": "Hagane's detector raised a {severity} finding ({rule}) where you're responsible for security.",
+  "email.security.impersonation.subject": "[Hagane] {login} is viewing Hagane as you",
+  "email.security.impersonation": "{login}, an admin of your enterprise, started seeing Hagane as you. Why they gave, the mode and until when are on your security page. They can't reach your credentials, tokens, keys or security settings.",
+  "email.security.passkey.registered.subject": "[Hagane] A passkey was added to your account",
+  "email.security.passkey.registered": "A passkey was added to your Hagane account. If it wasn't you, remove it and tell your security team.",
+  "email.security.passkey.removed.subject": "[Hagane] A passkey was removed from your account",
+  "email.security.passkey.removed": "A passkey was removed from your Hagane account. If it wasn't you, tell your security team.",
+  "email.security.passkey.reset.subject": "[Hagane] An owner reset your passkeys",
+  "email.security.passkey.reset": "{actor} removed all the passkeys on your Hagane account. If you didn't ask for this, tell your security team; then add a new passkey.",
+  "email.security.passkey.approval.subject": "[Hagane] {actor} needs a second admin's approval",
+  "email.security.passkey.approval": "{actor} asked for a sensitive change that needs another admin to approve it with their passkey, within the hour.",
   "email.security.see": "See it: {link}",
   "email.security.footer": "Security notices are always mailed when they're high or critical."
 }

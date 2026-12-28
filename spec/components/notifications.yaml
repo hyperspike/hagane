@@ -33,13 +33,13 @@ Notification:
     release_tag: {type: string, description: "A release's: its tag. Its repository is in repository, and its title in title."}
     access_kind:
       type: string
-      enum: [org, team, repo, agent, token]
-      x-enum-varnames: [AccessOrg, AccessTeam, AccessRepo, AccessAgent, AccessToken]
-      description: "An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there."
-    access_name: {type: string, description: "An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name."}
+      enum: [org, team, repo, agent, token, tenant_key, storage]
+      x-enum-varnames: [AccessOrg, AccessTeam, AccessRepo, AccessAgent, AccessToken, AccessTenantKey, AccessStorage]
+      description: "An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it."
+    access_name: {type: string, description: "An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, for tenant_key the enterprise's slug, or for storage the org's login."}
     reason: {$ref: '#/NotificationReason'}
     state: {$ref: '#/NotificationState'}
-    event: {type: string, description: 'The newest event''s type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.', example: issue_comment.created}
+    event: {type: string, description: 'The newest event''s type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.', example: issue_comment.created}
     actor: {$ref: 'issues.yaml#/PrincipalRef'}
     updated_at: {type: string, format: date-time, description: When the newest event happened.}
     comment_id: {type: string, format: uuid, description: 'The comment it was, if one.'}

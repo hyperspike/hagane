@@ -54,7 +54,7 @@ func (h *harness) pushed(t *testing.T, branch, file string) []string {
 	return h.tasksOf(t)
 }
 
-// With review_on_push (00490), a pull request's new commits start another
+// With review_on_push (00543), a pull request's new commits start another
 // review, unless one is still open; not for drafts, and off by default.
 func TestAgentTaskReviewOnPush(t *testing.T) {
 	t.Parallel()

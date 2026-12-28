@@ -10,7 +10,8 @@ import { useRouter } from "vue-router";
 import { api } from "@/api/client";
 import { call } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
-import { failure } from "@/lib/mutate";
+import { done, failure } from "@/lib/mutate";
+import type { HiddenReason } from "@/lib/moderation";
 import type { IssueComment, TimelineItem } from "@/api/types";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import ChatPanel from "./ChatPanel.vue";
@@ -121,6 +122,16 @@ const commentHistory = (id: string) => ({
 });
 const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
+// Abuse reports and hidden comments (00501): Report on what isn't yours;
+// those who triage hide a comment, folding it away for everyone.
+const name = computed(() => `${props.repo.owner}/${props.repo.repo}`);
+const notMine = (a: { login?: string; on_behalf_of?: string | undefined }) => signedIn.value && a.login !== session.user?.login && a.on_behalf_of !== session.user?.login;
+const issueReport = computed(() => (notMine(i.value.author) ? { kind: "issue" as const, repo: name.value, number: i.value.number } : undefined));
+const commentReport = (x: IssueComment) => (notMine(x.author) ? { kind: "comment" as const, repo: name.value, number: i.value.number, comment_id: x.id } : undefined);
+const hideComment = (x: IssueComment, reason: HiddenReason) =>
+  props.t.act(() => done(api.PUT("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden", { params: { path: { ...path.value, comment_id: x.id } }, body: { reason } })));
+const unhideComment = (x: IssueComment) =>
+  props.t.act(() => done(api.DELETE("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden", { params: { path: { ...path.value, comment_id: x.id } } })));
 // An agent task about this issue (00161): asked (or held), its pull request, and its end.
 const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_pull_opened", "agent_task_finished"];
 const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "estimated", "time_spent", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
@@ -239,6 +250,7 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
         :can-edit="can.edit"
         :can-delete="false"
         :can-react="t.canReact"
+        :report="issueReport"
         badge="Author"
         :busy="t.busy"
         @save="(b) => t.update({ body: b })"
@@ -263,10 +275,15 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
           :can-react="t.canReact"
           :badge="same(c(item).author, i.author) ? 'Author' : ''"
           :confidential="c(item).confidential"
+          :report="commentReport(c(item))"
+          :hidden="c(item).hidden"
+          :can-hide="can.triage"
           :busy="t.busy"
           @save="(b) => t.editComment(c(item), b)"
           @remove="t.removeComment(c(item))"
           @react="(r, on) => t.reactComment(c(item), r, on)"
+          @hide="(r) => hideComment(c(item), r)"
+          @unhide="unhideComment(c(item))"
         />
         <div v-else-if="ISSUE_KINDS.has(item.kind)" class="event small secondary">
           <Icon :name="ICONS[item.kind] ?? 'dot-fill'" class="muted" />

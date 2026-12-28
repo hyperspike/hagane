@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,8 +24,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/client"
+	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/export"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // unpacked is an export's archive: its files, by path.
@@ -75,20 +78,26 @@ func (u unpacked) json(t *testing.T, path string, v any) {
 
 type exportHarness struct {
 	*harness
-	t *testing.T
-	w *export.Worker
+	t    *testing.T
+	w    *export.Worker
+	keys *auditlog.Keys
 }
 
 func newExportHarness(t *testing.T, partSize int64) exportHarness {
 	h := newHarness(t)
-	w := export.New(export.Options{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Bundles: h.srv.Git, PartSize: partSize,
+	keys := auditlog.NewKeys(auditlog.SealerWrapper(h.srv.Secrets))
+	w := export.New(export.Options{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Bundles: h.srv.Git, PartSize: partSize, Keys: keys,
 		TempDir: t.TempDir(), Now: func() time.Time { return fixture.Now }})
-	return exportHarness{h, t, w}
+	return exportHarness{h, t, w, keys}
 }
 
-// run works until there is nothing left to do.
+// run works until there is nothing left to do, the audit log's people
+// sealed first, as the audit worker does.
 func (h exportHarness) run() {
 	h.t.Helper()
+	if _, err := h.keys.Seal(ctx, db.New(h.srv.DB.App), 10000, fixture.Now); err != nil {
+		h.t.Fatal(err)
+	}
 	for range 100 {
 		worked, err := h.w.Once(ctx)
 		if err != nil {
@@ -567,6 +576,8 @@ func TestOrgExport(t *testing.T) {
 	}
 	if rs := u.lines(t, "audit/records.jsonl"); len(rs) == 0 {
 		t.Errorf("no audit records")
+	} else if !slices.ContainsFunc(rs, func(r map[string]any) bool { return r["actor"] == "alice" && r["pii_version"] != nil }) {
+		t.Errorf("the export's records don't name their people, sealed: %v", rs[len(rs)-1])
 	}
 
 	// The audit log checks without Hagane, and tampering shows.
@@ -594,7 +605,12 @@ func TestOrgExport(t *testing.T) {
 	}
 	tamper("an event changed", func(r map[string]any) { r["event"] = "org.nothing" })
 	tamper("the text changed", func(r map[string]any) {
-		r["canonical"] = strings.Replace(r["canonical"].(string), "alice", "mallory", 1)
+		r["canonical"] = strings.Replace(r["canonical"].(string), `"`+r["event"].(string)+`"`, `"org.nothing"`, 1)
+	})
+	// The people are in the hash by their commitments (00520).
+	tamper("the actor changed", func(r map[string]any) { r["actor"] = "mallory" })
+	tamper("the actor's salt changed", func(r map[string]any) {
+		r["salts"].([]any)[0] = strings.Repeat("ab", 32)
 	})
 	tamper("the hash changed", func(r map[string]any) { r["hash"] = strings.Repeat("0", 64) })
 
@@ -664,7 +680,7 @@ func TestOrgExportParts(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	alice := h.as(fixture.TokenAlice)
-	eh := exportHarness{h, t, nil}
+	eh := exportHarness{h, t, nil, auditlog.NewKeys(auditlog.SealerWrapper(h.srv.Secrets))}
 	eh.seed()
 	// An artifact in two blocks, and an image the registry doesn't have:
 	// this server has none.
@@ -691,7 +707,7 @@ func TestOrgExportParts(t *testing.T) {
 	}
 	now := fixture.Now
 	git := &flaky{Bundles: h.srv.Git, n: 4} // widgets' two (its wiki's), site's, then handbook's
-	eh.w = export.New(export.Options{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Bundles: git, PartSize: 1, TempDir: t.TempDir(),
+	eh.w = export.New(export.Options{Pool: h.srv.DB.App, Blobs: h.srv.Blobs, Bundles: git, PartSize: 1, TempDir: t.TempDir(), Keys: eh.keys,
 		Now: func() time.Time { return now }})
 	r, err := alice.CreateOrgExportWithResponse(ctx, "acme", client.CreateOrgExport{Include: &[]client.ExportInclude{client.ExportIncludeRuns, client.ExportIncludeArtifacts, client.ExportIncludePackages}})
 	want(t, "export", r, err, 202)

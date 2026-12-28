@@ -1,0 +1,144 @@
+HealthProcess:
+  type: object
+  required: [id, kind, host, release, revision, schema, started_at, seen_at]
+  properties:
+    id: {type: string, format: uuid}
+    kind: {type: string, enum: [serve, registry], x-enum-varnames: [ProcessServe, ProcessRegistry]}
+    host: {type: string}
+    release: {type: string}
+    revision: {type: string}
+    schema: {type: integer, format: int64, description: "The newest migration the process's binary has."}
+    started_at: {type: string, format: date-time}
+    seen_at: {type: string, format: date-time}
+HealthPool:
+  type: object
+  description: A connection pool of the answering process.
+  required: [acquired, idle, total, max]
+  properties:
+    acquired: {type: integer}
+    idle: {type: integer}
+    total: {type: integer}
+    max: {type: integer}
+HealthDatabase:
+  type: object
+  required: [up, migration_built]
+  properties:
+    up: {type: boolean}
+    error: {type: string}
+    size_bytes: {type: integer, format: int64}
+    connections: {type: integer, description: "Client connections to the database, from every process."}
+    max_connections: {type: integer, description: "The server's limit."}
+    long_transactions: {type: integer, description: "Transactions open more than a minute."}
+    standbys: {type: integer, description: "Streaming standbys, as far as Hagane's role may see (pg_monitor)."}
+    standby_lag_seconds: {type: number, format: double, description: "The largest standby's replay lag."}
+    migration_applied: {type: integer, format: int64}
+    migration_built: {type: integer, format: int64, description: "The newest migration the answering binary has."}
+    postgres_version: {type: integer, description: "server_version_num."}
+    pool: {$ref: '#/HealthPool'}
+HealthService:
+  type: object
+  description: Something the cell talks to, probed when asked.
+  required: [name, configured, up]
+  properties:
+    name: {type: string, enum: [gitdb, valkey, s3, graph], x-enum-varnames: [HealthServiceNameGitdb, HealthServiceNameValkey, HealthServiceNameS3, HealthServiceNameGraph]}
+    configured: {type: boolean, description: "false when the cell doesn't use it."}
+    up: {type: boolean}
+    error: {type: string}
+    latency_ms: {type: number, format: double}
+    detail: {type: string, description: "What it says of itself: gitdb's release, schema and mode; the store's name."}
+    pool: {$ref: '#/HealthPool'}
+HealthGitdb:
+  type: object
+  required: [configured, nodes_reported]
+  properties:
+    configured: {type: boolean}
+    version: {type: string}
+    revision: {type: string}
+    schema: {type: integer, format: int64}
+    read_only: {type: boolean}
+    read_only_reason: {type: string}
+    nodes_reported:
+      type: boolean
+      description: false while gitdb has no way to say its nodes and their quorum; its own metrics have them.
+HealthWorker:
+  type: object
+  required: [name, runs, failures]
+  properties:
+    name: {type: string}
+    runs: {type: integer, format: int64, description: "Passes that ended well."}
+    failures: {type: integer, format: int64}
+    paused: {type: integer, format: int64, description: "Passes the maintenance mode skipped."}
+    last_success_at: {type: string, format: date-time}
+    last_error: {type: string}
+    last_error_at: {type: string, format: date-time}
+HealthQueue:
+  type: object
+  required: [queue, class, waiting, oldest_seconds]
+  properties:
+    queue: {type: string, description: "webhook_deliveries, actions_jobs or emails."}
+    class: {type: string, description: "An Actions job's runner class; empty otherwise."}
+    waiting: {type: integer, format: int64}
+    oldest_seconds: {type: number, format: double}
+HealthRunners:
+  type: object
+  required: [class, online, registered]
+  properties:
+    class: {type: string}
+    online: {type: integer, format: int64, description: "Seen in the last minute."}
+    registered: {type: integer, format: int64}
+HealthCounts:
+  type: object
+  required: [users, bots, agents, orgs, repos, deleted_repos]
+  properties:
+    users: {type: integer, format: int64}
+    bots: {type: integer, format: int64}
+    agents: {type: integer, format: int64}
+    orgs: {type: integer, format: int64}
+    repos: {type: integer, format: int64}
+    deleted_repos: {type: integer, format: int64, description: "Deleted and not yet purged."}
+HealthError:
+  type: object
+  required: [at, message]
+  properties:
+    at: {type: string, format: date-time}
+    message: {type: string}
+    worker: {type: string}
+    error: {type: string}
+Health:
+  type: object
+  description: The cell's health (docs/design/org-quotas-and-health.md, part 2).
+  required: [read_at, process, release, processes, licence, database, gitdb, services, workers, queues, runners, storage, counts, errors]
+  properties:
+    read_at: {type: string, format: date-time}
+    process:
+      type: string
+      description: The host of the process that answered, whose workers and errors these are.
+    release: {type: string}
+    revision: {type: string}
+    processes:
+      type: array
+      items: {$ref: '#/HealthProcess'}
+    licence: {$ref: 'licence.yaml#/Licence'}
+    database: {$ref: '#/HealthDatabase'}
+    gitdb: {$ref: '#/HealthGitdb'}
+    services:
+      type: array
+      items: {$ref: '#/HealthService'}
+    workers:
+      type: array
+      items: {$ref: '#/HealthWorker'}
+    queues:
+      type: array
+      items: {$ref: '#/HealthQueue'}
+    runners:
+      type: array
+      items: {$ref: '#/HealthRunners'}
+    storage:
+      type: array
+      description: The enterprise's orgs' storage together.
+      items: {$ref: 'storage.yaml#/StorageCategory'}
+    counts: {$ref: '#/HealthCounts'}
+    errors:
+      type: array
+      description: The answering process's latest error-level log records, newest first (at most 50).
+      items: {$ref: '#/HealthError'}

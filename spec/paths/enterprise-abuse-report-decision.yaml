@@ -1,0 +1,31 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/AbuseReportIDParam'
+post:
+  operationId: decideEnterpriseAbuseReport
+  summary: Decide a report as an admin
+  description: |
+    Any report of the enterprise, either route. Resolve it, with an action
+    or none, or dismiss it; once. suspend freezes the account in the
+    enterprise and needs enterprise.security.write too. 409 decided when it
+    has been.
+  tags: [moderation]
+  x-permission: enterprise.abuse.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: abuse.report.decided}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/DecideAbuseReport'}
+  responses:
+    '200':
+      description: The report.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AbuseReport'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

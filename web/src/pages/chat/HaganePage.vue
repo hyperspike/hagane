@@ -13,7 +13,7 @@ import RelTime from "@/components/RelTime.vue";
 import { followInbox } from "@/lib/chat";
 import { call } from "@/lib/load";
 import { callSettled, failure } from "@/lib/mutate";
-import { icon, link, reason, refreshUnread, subjectTitle, what, where, type Notification } from "@/lib/notifications";
+import { byWhom, icon, link, reason, refreshUnread, subjectTitle, what, where, type Notification } from "@/lib/notifications";
 import { usePaged } from "@/lib/paged";
 import { session } from "@/lib/session";
 
@@ -68,8 +68,8 @@ async function mark(n: Notification, to: "read" | "done") {
           <Icon :name="icon(n).name" :class="icon(n).cls" :label="icon(n).label" />
           <div class="main">
             <span class="small secondary line">
-              <Avatar :name="n.actor.login" :src="n.actor.avatar_url" :size="16" />
-              <span><strong>{{ n.actor.login }}</strong> {{ what(n) }} · {{ reason(n) }} · <RelTime :at="n.updated_at" /></span>
+              <Avatar :name="byWhom(n)" :src="n.access_kind === 'storage' ? undefined : n.actor.avatar_url" :size="16" />
+              <span><strong>{{ byWhom(n) }}</strong> {{ what(n) }} · {{ reason(n) }} · <RelTime :at="n.updated_at" /></span>
             </span>
             <RouterLink :to="link(n)" class="title">{{ subjectTitle(n) }}<span v-if="n.state === 'unread'" class="sr-only"> (unread)</span></RouterLink>
             <span class="muted small">{{ where(n) }}</span>

@@ -91,6 +91,9 @@ func (s *Server) CreateAttachment(ctx context.Context, req api.CreateAttachmentR
 	if used+int64(len(b)) > s.attachmentQuota {
 		return nil, problem(http.StatusConflict, "quota", "The repository's attachments are full.")
 	}
+	if err := s.repoStorageFull(ctx, sc.rid, int64(len(b))); err != nil {
+		return nil, err
+	}
 	id := uuid.New()
 	key := "attachments/" + sc.rid.String() + "/" + id.String()
 	out := attachmentOut(id, name, b)

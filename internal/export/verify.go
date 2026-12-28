@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -29,9 +30,18 @@ type Record struct {
 	UserAgent  string          `json:"user_agent"`
 	Detail     json.RawMessage `json:"detail"`
 	Run        string          `json:"run"`
-	Canonical  string          `json:"canonical"`
-	PrevHash   string          `json:"prev_hash"`
-	Hash       string          `json:"hash"`
+	// PIIVersion 1: the canonical text commits to the people, with Salts
+	// (00520); Shredded are the roles whose people are gone.
+	PIIVersion int      `json:"pii_version"`
+	Salts      []string `json:"salts"`
+	Shredded   []string `json:"shredded"`
+	// RedactedDigest is set on a record written before crypto-shredding
+	// and redacted by a shred: its hash is of what it said before, so the
+	// copy checks its links and that its text is what the shred left.
+	RedactedDigest string `json:"redacted_digest"`
+	Canonical      string `json:"canonical"`
+	PrevHash       string `json:"prev_hash"`
+	Hash           string `json:"hash"`
 }
 
 // Chain is audit/chain.json: the enterprise's whole chain as Hagane
@@ -65,7 +75,9 @@ type Verified struct {
 	// match it; Unanchored those that fall on other orgs' records, which
 	// the copy can't check.
 	Anchored, Unanchored int
-	Chain                Chain
+	// Redacted counts records a shred redacted, checked by their links.
+	Redacted int64
+	Chain    Chain
 	// Problems are what's wrong, a line each; none means the copy holds.
 	Problems []string
 }
@@ -106,8 +118,12 @@ func Verify(dir string) (Verified, error) {
 			bad("record %d: its prev_hash isn't a SHA-256", r.Seq)
 			continue
 		}
-		sum := sha256.Sum256(append(prev, r.Canonical...))
-		if hex.EncodeToString(sum[:]) != r.Hash {
+		if r.RedactedDigest != "" {
+			v.Redacted++
+			if d := sha256.Sum256([]byte(r.Canonical)); hex.EncodeToString(d[:]) != r.RedactedDigest {
+				bad("record %d: its text isn't what the shred that redacted it left", r.Seq)
+			}
+		} else if sum := sha256.Sum256(append(prev, r.Canonical...)); hex.EncodeToString(sum[:]) != r.Hash {
 			bad("record %d: its hash isn't of its canonical text", r.Seq)
 		}
 		if p := says(r); p != "" {
@@ -167,6 +183,9 @@ func says(r Record) string {
 		s, _ := c[i].(string)
 		return s
 	}
+	if str(0) == "hagane-audit-v1" {
+		return saysV1(r, c, str)
+	}
 	if n, _ := c[1].(json.Number).Int64(); n != r.Seq {
 		return "its seq isn't its canonical text's"
 	}
@@ -187,6 +206,64 @@ func says(r Record) string {
 	}
 	if !sameJSON(c[17], r.Detail) {
 		return "its detail isn't its canonical text's"
+	}
+	return ""
+}
+
+// saysV1 is says for a record that commits to its people (00520): its
+// people are checked against the commitments, by their salts, unless they
+// were shredded.
+func saysV1(r Record, c []any, str func(int) string) string {
+	if len(c) != 19 {
+		return "its canonical text isn't Hagane's"
+	}
+	if n, _ := c[2].(json.Number).Int64(); n != r.Seq {
+		return "its seq isn't its canonical text's"
+	}
+	if us, _ := c[3].(json.Number).Int64(); us != r.At.UnixMicro() {
+		return "its time isn't its canonical text's"
+	}
+	for _, f := range []struct {
+		i         int
+		got, name string
+	}{{4, r.Event, "event"}, {5, r.Operation, "operation"}, {10, r.Resource, "resource"}, {15, r.Run, "run"}} {
+		if str(f.i) != f.got {
+			return "its " + f.name + " isn't its canonical text's"
+		}
+	}
+	if !sameJSON(c[13], r.Detail) {
+		return "its detail isn't its canonical text's"
+	}
+	roles := [3]string{"actor", "on_behalf", "approver"}
+	fields := [3][]string{{r.Actor, r.SourceIP, r.UserAgent}, {r.OnBehalfOf}, {r.ApprovedBy}}
+	for j, role := range roles {
+		if slices.Contains(r.Shredded, role) {
+			continue
+		}
+		want := str(16 + j)
+		if want == "" {
+			if slices.ContainsFunc(fields[j], func(s string) bool { return s != "" }) {
+				return "its " + role + " isn't in its canonical text"
+			}
+			continue
+		}
+		var salt []byte
+		if j < len(r.Salts) {
+			salt, _ = hex.DecodeString(r.Salts[j])
+		}
+		if len(salt) == 0 {
+			return "its " + role + "'s salt is missing"
+		}
+		h := sha256.New()
+		h.Write(salt)
+		h.Write([]byte(role))
+		for _, f := range fields[j] {
+			h.Write([]byte{0})
+			h.Write([]byte(f))
+		}
+		if hex.EncodeToString(h.Sum(nil)) != want {
+			return "its " + role + " isn't what its canonical text commits to"
+		}
 	}
 	return ""
 }

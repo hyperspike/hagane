@@ -18,6 +18,135 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AbuseAction.
+const (
+	ActionBlock   AbuseAction = "block"
+	ActionHide    AbuseAction = "hide"
+	ActionLock    AbuseAction = "lock"
+	ActionNone    AbuseAction = "none"
+	ActionSuspend AbuseAction = "suspend"
+)
+
+// Valid indicates whether the value is a known member of the AbuseAction enum.
+func (e AbuseAction) Valid() bool {
+	switch e {
+	case ActionBlock:
+		return true
+	case ActionHide:
+		return true
+	case ActionLock:
+		return true
+	case ActionNone:
+		return true
+	case ActionSuspend:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseCategory.
+const (
+	AbuseAbuse         AbuseCategory = "abuse"
+	AbuseCopyright     AbuseCategory = "copyright"
+	AbuseMalware       AbuseCategory = "malware"
+	AbuseOffTopic      AbuseCategory = "off_topic"
+	AbuseOther         AbuseCategory = "other"
+	AbuseSensitiveData AbuseCategory = "sensitive_data"
+	AbuseSpam          AbuseCategory = "spam"
+	AbuseTos           AbuseCategory = "tos"
+)
+
+// Valid indicates whether the value is a known member of the AbuseCategory enum.
+func (e AbuseCategory) Valid() bool {
+	switch e {
+	case AbuseAbuse:
+		return true
+	case AbuseCopyright:
+		return true
+	case AbuseMalware:
+		return true
+	case AbuseOffTopic:
+		return true
+	case AbuseOther:
+		return true
+	case AbuseSensitiveData:
+		return true
+	case AbuseSpam:
+		return true
+	case AbuseTos:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseReportState.
+const (
+	AbuseReportDismissed AbuseReportState = "dismissed"
+	AbuseReportOpen      AbuseReportState = "open"
+	AbuseReportResolved  AbuseReportState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the AbuseReportState enum.
+func (e AbuseReportState) Valid() bool {
+	switch e {
+	case AbuseReportDismissed:
+		return true
+	case AbuseReportOpen:
+		return true
+	case AbuseReportResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseRoute.
+const (
+	RouteAdmins      AbuseRoute = "admins"
+	RouteMaintainers AbuseRoute = "maintainers"
+)
+
+// Valid indicates whether the value is a known member of the AbuseRoute enum.
+func (e AbuseRoute) Valid() bool {
+	switch e {
+	case RouteAdmins:
+		return true
+	case RouteMaintainers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseTargetKind.
+const (
+	AbuseTargetComment AbuseTargetKind = "comment"
+	AbuseTargetIssue   AbuseTargetKind = "issue"
+	AbuseTargetPackage AbuseTargetKind = "package"
+	AbuseTargetRepo    AbuseTargetKind = "repo"
+	AbuseTargetUser    AbuseTargetKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the AbuseTargetKind enum.
+func (e AbuseTargetKind) Valid() bool {
+	switch e {
+	case AbuseTargetComment:
+		return true
+	case AbuseTargetIssue:
+		return true
+	case AbuseTargetPackage:
+		return true
+	case AbuseTargetRepo:
+		return true
+	case AbuseTargetUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ActionsCacheTier.
 const (
 	Isolated ActionsCacheTier = "isolated"
@@ -474,6 +603,45 @@ func (e AttestationKeySource) Valid() bool {
 	case AttestationKeySourceDatabase:
 		return true
 	case AttestationKeySourceFile:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditEventShredded.
+const (
+	Actor    AuditEventShredded = "actor"
+	Approver AuditEventShredded = "approver"
+	OnBehalf AuditEventShredded = "on_behalf"
+)
+
+// Valid indicates whether the value is a known member of the AuditEventShredded enum.
+func (e AuditEventShredded) Valid() bool {
+	switch e {
+	case Actor:
+		return true
+	case Approver:
+		return true
+	case OnBehalf:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLakeAuth.
+const (
+	Static      AuditLakeAuth = "static"
+	WebIdentity AuditLakeAuth = "web_identity"
+)
+
+// Valid indicates whether the value is a known member of the AuditLakeAuth enum.
+func (e AuditLakeAuth) Valid() bool {
+	switch e {
+	case Static:
+		return true
+	case WebIdentity:
 		return true
 	default:
 		return false
@@ -1194,6 +1362,24 @@ func (e CreateRoleLevel) Valid() bool {
 	}
 }
 
+// Defines values for DecideAbuseReportState.
+const (
+	DecideDismissed DecideAbuseReportState = "dismissed"
+	DecideResolved  DecideAbuseReportState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the DecideAbuseReportState enum.
+func (e DecideAbuseReportState) Valid() bool {
+	switch e {
+	case DecideDismissed:
+		return true
+	case DecideResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeploymentReason.
 const (
 	DeploymentRejectedByReviewer DeploymentReason = "reviewer"
@@ -1776,6 +1962,78 @@ func (e GraphUpgradeTargetChange) Valid() bool {
 	}
 }
 
+// Defines values for HealthProcessKind.
+const (
+	ProcessRegistry HealthProcessKind = "registry"
+	ProcessServe    HealthProcessKind = "serve"
+)
+
+// Valid indicates whether the value is a known member of the HealthProcessKind enum.
+func (e HealthProcessKind) Valid() bool {
+	switch e {
+	case ProcessRegistry:
+		return true
+	case ProcessServe:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HealthServiceName.
+const (
+	HealthServiceNameGitdb  HealthServiceName = "gitdb"
+	HealthServiceNameGraph  HealthServiceName = "graph"
+	HealthServiceNameS3     HealthServiceName = "s3"
+	HealthServiceNameValkey HealthServiceName = "valkey"
+)
+
+// Valid indicates whether the value is a known member of the HealthServiceName enum.
+func (e HealthServiceName) Valid() bool {
+	switch e {
+	case HealthServiceNameGitdb:
+		return true
+	case HealthServiceNameGraph:
+		return true
+	case HealthServiceNameS3:
+		return true
+	case HealthServiceNameValkey:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HiddenReason.
+const (
+	HiddenAbuse     HiddenReason = "abuse"
+	HiddenDuplicate HiddenReason = "duplicate"
+	HiddenOffTopic  HiddenReason = "off_topic"
+	HiddenOutdated  HiddenReason = "outdated"
+	HiddenResolved  HiddenReason = "resolved"
+	HiddenSpam      HiddenReason = "spam"
+)
+
+// Valid indicates whether the value is a known member of the HiddenReason enum.
+func (e HiddenReason) Valid() bool {
+	switch e {
+	case HiddenAbuse:
+		return true
+	case HiddenDuplicate:
+		return true
+	case HiddenOffTopic:
+		return true
+	case HiddenOutdated:
+		return true
+	case HiddenResolved:
+		return true
+	case HiddenSpam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IdpKind.
 const (
 	IdpKindEntra IdpKind = "entra"
@@ -1791,6 +2049,24 @@ func (e IdpKind) Valid() bool {
 	case IdpKindOidc:
 		return true
 	case IdpKindSaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImpersonationMode.
+const (
+	ImpersonationAct  ImpersonationMode = "act"
+	ImpersonationRead ImpersonationMode = "read"
+)
+
+// Valid indicates whether the value is a known member of the ImpersonationMode enum.
+func (e ImpersonationMode) Valid() bool {
+	switch e {
+	case ImpersonationAct:
+		return true
+	case ImpersonationRead:
 		return true
 	default:
 		return false
@@ -2582,11 +2858,13 @@ func (e MergeQueueEntryState) Valid() bool {
 
 // Defines values for NotificationAccessKind.
 const (
-	AccessAgent NotificationAccessKind = "agent"
-	AccessOrg   NotificationAccessKind = "org"
-	AccessRepo  NotificationAccessKind = "repo"
-	AccessTeam  NotificationAccessKind = "team"
-	AccessToken NotificationAccessKind = "token"
+	AccessAgent     NotificationAccessKind = "agent"
+	AccessOrg       NotificationAccessKind = "org"
+	AccessRepo      NotificationAccessKind = "repo"
+	AccessStorage   NotificationAccessKind = "storage"
+	AccessTeam      NotificationAccessKind = "team"
+	AccessTenantKey NotificationAccessKind = "tenant_key"
+	AccessToken     NotificationAccessKind = "token"
 )
 
 // Valid indicates whether the value is a known member of the NotificationAccessKind enum.
@@ -2598,7 +2876,11 @@ func (e NotificationAccessKind) Valid() bool {
 		return true
 	case AccessRepo:
 		return true
+	case AccessStorage:
+		return true
 	case AccessTeam:
+		return true
+	case AccessTenantKey:
 		return true
 	case AccessToken:
 		return true
@@ -2784,6 +3066,90 @@ func (e OrgMemberKind) Valid() bool {
 	}
 }
 
+// Defines values for OrgStorageLevel.
+const (
+	StorageFull    OrgStorageLevel = "full"
+	StorageOK      OrgStorageLevel = "ok"
+	StorageWarning OrgStorageLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageLevel enum.
+func (e OrgStorageLevel) Valid() bool {
+	switch e {
+	case StorageFull:
+		return true
+	case StorageOK:
+		return true
+	case StorageWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageQuotaFrom.
+const (
+	QuotaFromEnterprise OrgStorageQuotaFrom = "enterprise"
+	QuotaFromInstance   OrgStorageQuotaFrom = "instance"
+	QuotaFromOrg        OrgStorageQuotaFrom = "org"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageQuotaFrom enum.
+func (e OrgStorageQuotaFrom) Valid() bool {
+	switch e {
+	case QuotaFromEnterprise:
+		return true
+	case QuotaFromInstance:
+		return true
+	case QuotaFromOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageLimitLevel.
+const (
+	LimitFull    OrgStorageLimitLevel = "full"
+	LimitOK      OrgStorageLimitLevel = "ok"
+	LimitWarning OrgStorageLimitLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageLimitLevel enum.
+func (e OrgStorageLimitLevel) Valid() bool {
+	switch e {
+	case LimitFull:
+		return true
+	case LimitOK:
+		return true
+	case LimitWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageLimitQuotaFrom.
+const (
+	LimitFromEnterprise OrgStorageLimitQuotaFrom = "enterprise"
+	LimitFromInstance   OrgStorageLimitQuotaFrom = "instance"
+	LimitFromOrg        OrgStorageLimitQuotaFrom = "org"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageLimitQuotaFrom enum.
+func (e OrgStorageLimitQuotaFrom) Valid() bool {
+	switch e {
+	case LimitFromEnterprise:
+		return true
+	case LimitFromInstance:
+		return true
+	case LimitFromOrg:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OwnerRefKind.
 const (
 	OwnerRefKindOrg  OwnerRefKind = "org"
@@ -2841,6 +3207,57 @@ func (e PackageUpstreamFormat) Valid() bool {
 	case PackageUpstreamFormatOci:
 		return true
 	case PackageUpstreamFormatPypi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PasskeyCheckState.
+const (
+	PasskeyCheckAnswered PasskeyCheckState = "answered"
+	PasskeyCheckApproved PasskeyCheckState = "approved"
+	PasskeyCheckExpired  PasskeyCheckState = "expired"
+	PasskeyCheckOpen     PasskeyCheckState = "open"
+	PasskeyCheckPending  PasskeyCheckState = "pending"
+	PasskeyCheckRejected PasskeyCheckState = "rejected"
+	PasskeyCheckUsed     PasskeyCheckState = "used"
+)
+
+// Valid indicates whether the value is a known member of the PasskeyCheckState enum.
+func (e PasskeyCheckState) Valid() bool {
+	switch e {
+	case PasskeyCheckAnswered:
+		return true
+	case PasskeyCheckApproved:
+		return true
+	case PasskeyCheckExpired:
+		return true
+	case PasskeyCheckOpen:
+		return true
+	case PasskeyCheckPending:
+		return true
+	case PasskeyCheckRejected:
+		return true
+	case PasskeyCheckUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PasskeyPolicyMode.
+const (
+	PasskeyPolicyOff      PasskeyPolicyMode = "off"
+	PasskeyPolicyRequired PasskeyPolicyMode = "required"
+)
+
+// Valid indicates whether the value is a known member of the PasskeyPolicyMode enum.
+func (e PasskeyPolicyMode) Valid() bool {
+	switch e {
+	case PasskeyPolicyOff:
+		return true
+	case PasskeyPolicyRequired:
 		return true
 	default:
 		return false
@@ -4002,24 +4419,57 @@ func (e SecurityFindingState) Valid() bool {
 	}
 }
 
+// Defines values for SecurityNoticePasskeyEvent.
+const (
+	SecurityNoticePasskeyEventApproval   SecurityNoticePasskeyEvent = "approval"
+	SecurityNoticePasskeyEventEmpty      SecurityNoticePasskeyEvent = ""
+	SecurityNoticePasskeyEventRegistered SecurityNoticePasskeyEvent = "registered"
+	SecurityNoticePasskeyEventRemoved    SecurityNoticePasskeyEvent = "removed"
+	SecurityNoticePasskeyEventReset      SecurityNoticePasskeyEvent = "reset"
+)
+
+// Valid indicates whether the value is a known member of the SecurityNoticePasskeyEvent enum.
+func (e SecurityNoticePasskeyEvent) Valid() bool {
+	switch e {
+	case SecurityNoticePasskeyEventApproval:
+		return true
+	case SecurityNoticePasskeyEventEmpty:
+		return true
+	case SecurityNoticePasskeyEventRegistered:
+		return true
+	case SecurityNoticePasskeyEventRemoved:
+		return true
+	case SecurityNoticePasskeyEventReset:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SecurityNoticeReason.
 const (
-	Appeal  SecurityNoticeReason = "appeal"
-	Human   SecurityNoticeReason = "human"
-	Owner   SecurityNoticeReason = "owner"
-	Subject SecurityNoticeReason = "subject"
+	SecurityNoticeReasonAppeal        SecurityNoticeReason = "appeal"
+	SecurityNoticeReasonHuman         SecurityNoticeReason = "human"
+	SecurityNoticeReasonImpersonation SecurityNoticeReason = "impersonation"
+	SecurityNoticeReasonOwner         SecurityNoticeReason = "owner"
+	SecurityNoticeReasonPasskey       SecurityNoticeReason = "passkey"
+	SecurityNoticeReasonSubject       SecurityNoticeReason = "subject"
 )
 
 // Valid indicates whether the value is a known member of the SecurityNoticeReason enum.
 func (e SecurityNoticeReason) Valid() bool {
 	switch e {
-	case Appeal:
+	case SecurityNoticeReasonAppeal:
 		return true
-	case Human:
+	case SecurityNoticeReasonHuman:
 		return true
-	case Owner:
+	case SecurityNoticeReasonImpersonation:
 		return true
-	case Subject:
+	case SecurityNoticeReasonOwner:
+		return true
+	case SecurityNoticeReasonPasskey:
+		return true
+	case SecurityNoticeReasonSubject:
 		return true
 	default:
 		return false
@@ -4434,6 +4884,30 @@ func (e SetPackageSettingsRetentionFrom) Valid() bool {
 	}
 }
 
+// Defines values for SetTenantKeyProvider.
+const (
+	SetTenantKeyProviderAws     SetTenantKeyProvider = "aws"
+	SetTenantKeyProviderAzure   SetTenantKeyProvider = "azure"
+	SetTenantKeyProviderGcp     SetTenantKeyProvider = "gcp"
+	SetTenantKeyProviderOpenbao SetTenantKeyProvider = "openbao"
+)
+
+// Valid indicates whether the value is a known member of the SetTenantKeyProvider enum.
+func (e SetTenantKeyProvider) Valid() bool {
+	switch e {
+	case SetTenantKeyProviderAws:
+		return true
+	case SetTenantKeyProviderAzure:
+		return true
+	case SetTenantKeyProviderGcp:
+		return true
+	case SetTenantKeyProviderOpenbao:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SignalOutcome.
 const (
 	SignalOutcomeAllowed SignalOutcome = "allowed"
@@ -4626,6 +5100,42 @@ func (e StatusState) Valid() bool {
 	}
 }
 
+// Defines values for StorageCategoryCategory.
+const (
+	StorageArtifacts   StorageCategoryCategory = "artifacts"
+	StorageAttachments StorageCategoryCategory = "attachments"
+	StorageCaches      StorageCategoryCategory = "caches"
+	StorageChat        StorageCategoryCategory = "chat"
+	StorageGit         StorageCategoryCategory = "git"
+	StorageLFS         StorageCategoryCategory = "lfs"
+	StoragePackages    StorageCategoryCategory = "packages"
+	StorageReleases    StorageCategoryCategory = "releases"
+)
+
+// Valid indicates whether the value is a known member of the StorageCategoryCategory enum.
+func (e StorageCategoryCategory) Valid() bool {
+	switch e {
+	case StorageArtifacts:
+		return true
+	case StorageAttachments:
+		return true
+	case StorageCaches:
+		return true
+	case StorageChat:
+		return true
+	case StorageGit:
+		return true
+	case StorageLFS:
+		return true
+	case StoragePackages:
+		return true
+	case StorageReleases:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SubmitPullReviewEvent.
 const (
 	SubmitApprove        SubmitPullReviewEvent = "approve"
@@ -4704,6 +5214,75 @@ func (e TemplateFieldType) Valid() bool {
 	case TemplateFieldMarkdown:
 		return true
 	case TemplateFieldTextarea:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TenantKeyProvider.
+const (
+	TenantKeyProviderAws      TenantKeyProvider = "aws"
+	TenantKeyProviderAzure    TenantKeyProvider = "azure"
+	TenantKeyProviderGcp      TenantKeyProvider = "gcp"
+	TenantKeyProviderInstance TenantKeyProvider = "instance"
+	TenantKeyProviderNone     TenantKeyProvider = "none"
+	TenantKeyProviderOpenbao  TenantKeyProvider = "openbao"
+)
+
+// Valid indicates whether the value is a known member of the TenantKeyProvider enum.
+func (e TenantKeyProvider) Valid() bool {
+	switch e {
+	case TenantKeyProviderAws:
+		return true
+	case TenantKeyProviderAzure:
+		return true
+	case TenantKeyProviderGcp:
+		return true
+	case TenantKeyProviderInstance:
+		return true
+	case TenantKeyProviderNone:
+		return true
+	case TenantKeyProviderOpenbao:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TenantKeyState.
+const (
+	Available   TenantKeyState = "available"
+	Unavailable TenantKeyState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the TenantKeyState enum.
+func (e TenantKeyState) Valid() bool {
+	switch e {
+	case Available:
+		return true
+	case Unavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TenantKeyStateReason.
+const (
+	TenantKeyStateReasonEmpty       TenantKeyStateReason = ""
+	TenantKeyStateReasonRefused     TenantKeyStateReason = "refused"
+	TenantKeyStateReasonUnreachable TenantKeyStateReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the TenantKeyStateReason enum.
+func (e TenantKeyStateReason) Valid() bool {
+	switch e {
+	case TenantKeyStateReasonEmpty:
+		return true
+	case TenantKeyStateReasonRefused:
+		return true
+	case TenantKeyStateReasonUnreachable:
 		return true
 	default:
 		return false
@@ -5598,6 +6177,30 @@ func (e WorkflowRunStatus) Valid() bool {
 	}
 }
 
+// Defines values for AbuseReportStateFilterParam.
+const (
+	AbuseReportStateFilterParamReportsAll       AbuseReportStateFilterParam = "all"
+	AbuseReportStateFilterParamReportsDismissed AbuseReportStateFilterParam = "dismissed"
+	AbuseReportStateFilterParamReportsOpen      AbuseReportStateFilterParam = "open"
+	AbuseReportStateFilterParamReportsResolved  AbuseReportStateFilterParam = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the AbuseReportStateFilterParam enum.
+func (e AbuseReportStateFilterParam) Valid() bool {
+	switch e {
+	case AbuseReportStateFilterParamReportsAll:
+		return true
+	case AbuseReportStateFilterParamReportsDismissed:
+		return true
+	case AbuseReportStateFilterParamReportsOpen:
+		return true
+	case AbuseReportStateFilterParamReportsResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DirectionParam.
 const (
 	DirectionParamDirectionAsc  DirectionParam = "asc"
@@ -5805,6 +6408,30 @@ func (e UpdateConversationMessageParamsRender) Valid() bool {
 	}
 }
 
+// Defines values for ListEnterpriseAbuseReportsParamsState.
+const (
+	ListEnterpriseAbuseReportsParamsStateReportsAll       ListEnterpriseAbuseReportsParamsState = "all"
+	ListEnterpriseAbuseReportsParamsStateReportsDismissed ListEnterpriseAbuseReportsParamsState = "dismissed"
+	ListEnterpriseAbuseReportsParamsStateReportsOpen      ListEnterpriseAbuseReportsParamsState = "open"
+	ListEnterpriseAbuseReportsParamsStateReportsResolved  ListEnterpriseAbuseReportsParamsState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ListEnterpriseAbuseReportsParamsState enum.
+func (e ListEnterpriseAbuseReportsParamsState) Valid() bool {
+	switch e {
+	case ListEnterpriseAbuseReportsParamsStateReportsAll:
+		return true
+	case ListEnterpriseAbuseReportsParamsStateReportsDismissed:
+		return true
+	case ListEnterpriseAbuseReportsParamsStateReportsOpen:
+		return true
+	case ListEnterpriseAbuseReportsParamsStateReportsResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportEnterpriseAuditLogParamsFormat.
 const (
 	ExportEnterpriseAuditLogParamsFormatCsv   ExportEnterpriseAuditLogParamsFormat = "csv"
@@ -5979,6 +6606,30 @@ func (e ListOrgTokenApprovalsParamsState) Valid() bool {
 	case ListOrgTokenApprovalsParamsStatePending:
 		return true
 	case ListOrgTokenApprovalsParamsStateRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListRepoAbuseReportsParamsState.
+const (
+	ListRepoAbuseReportsParamsStateReportsAll       ListRepoAbuseReportsParamsState = "all"
+	ListRepoAbuseReportsParamsStateReportsDismissed ListRepoAbuseReportsParamsState = "dismissed"
+	ListRepoAbuseReportsParamsStateReportsOpen      ListRepoAbuseReportsParamsState = "open"
+	ListRepoAbuseReportsParamsStateReportsResolved  ListRepoAbuseReportsParamsState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ListRepoAbuseReportsParamsState enum.
+func (e ListRepoAbuseReportsParamsState) Valid() bool {
+	switch e {
+	case ListRepoAbuseReportsParamsStateReportsAll:
+		return true
+	case ListRepoAbuseReportsParamsStateReportsDismissed:
+		return true
+	case ListRepoAbuseReportsParamsStateReportsOpen:
+		return true
+	case ListRepoAbuseReportsParamsStateReportsResolved:
 		return true
 	default:
 		return false
@@ -6924,6 +7575,95 @@ func (e ListUserRepositoriesParamsState) Valid() bool {
 	}
 }
 
+// AbuseAction none; hide (a comment); lock (the thread); block (the author, or the
+// person reported, from the repo's org); suspend (admins only: freeze the
+// account in the enterprise, which needs enterprise.security.write too).
+type AbuseAction string
+
+// AbuseCategory spam; malware; abuse (harassment, hate, threats); off_topic;
+// sensitive_data (personal data, doxxing); copyright; tos (another breach
+// of the terms of service); other (details required).
+type AbuseCategory string
+
+// AbuseReport defines model for AbuseReport.
+type AbuseReport struct {
+	// Action none; hide (a comment); lock (the thread); block (the author, or the
+	// person reported, from the repo's org); suspend (admins only: freeze the
+	// account in the enterprise, which needs enterprise.security.write too).
+	Action AbuseAction `json:"action"`
+
+	// Category spam; malware; abuse (harassment, hate, threats); off_topic;
+	// sensitive_data (personal data, doxxing); copyright; tos (another breach
+	// of the terms of service); other (details required).
+	Category  AbuseCategory `json:"category"`
+	CreatedAt time.Time     `json:"created_at"`
+	DecidedAt *time.Time    `json:"decided_at,omitempty"`
+
+	// DecidedBy Who decided it (login); for its triagers.
+	DecidedBy *string `json:"decided_by,omitempty"`
+	Details   string  `json:"details"`
+
+	// Excerpt Its text as it was when reported, up to 4000 characters; for its triagers.
+	Excerpt *string            `json:"excerpt,omitempty"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Note The decider's note; for its triagers.
+	Note *string `json:"note,omitempty"`
+
+	// Reporter Who reported it (login); for its triagers.
+	Reporter *string `json:"reporter,omitempty"`
+
+	// Route Who triages it: the repo's maintainers (repo.issues.triage), or the enterprise's admins (enterprise.abuse.*).
+	Route AbuseRoute       `json:"route"`
+	State AbuseReportState `json:"state"`
+
+	// Subject Whom it is about: the content's author, or the person reported (login); for its triagers.
+	Subject *string `json:"subject,omitempty"`
+	Target  struct {
+		CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
+		Kind      AbuseTargetKind     `json:"kind"`
+
+		// Label What it was called when reported: acme/widgets#12, a login, a package.
+		Label   string  `json:"label"`
+		Login   *string `json:"login,omitempty"`
+		Number  *int64  `json:"number,omitempty"`
+		Package *string `json:"package,omitempty"`
+
+		// Repo owner/name, as it is named now.
+		Repo *string `json:"repo,omitempty"`
+	} `json:"target"`
+}
+
+// AbuseReportPage defines model for AbuseReportPage.
+type AbuseReportPage struct {
+	Items      []AbuseReport `json:"items"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+// AbuseReportState defines model for AbuseReportState.
+type AbuseReportState string
+
+// AbuseRoute Who triages it: the repo's maintainers (repo.issues.triage), or the enterprise's admins (enterprise.abuse.*).
+type AbuseRoute string
+
+// AbuseTarget What is reported. repo: repo. issue: repo and number (an issue or a
+// pull request). comment: repo, number and comment_id. user: login.
+// package: repo and package (the image below the repo, ” for the
+// repo's own).
+type AbuseTarget struct {
+	CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
+	Kind      AbuseTargetKind     `json:"kind"`
+	Login     *string             `json:"login,omitempty"`
+	Number    *int64              `json:"number,omitempty"`
+	Package   *string             `json:"package,omitempty"`
+
+	// Repo owner/name.
+	Repo *string `json:"repo,omitempty"`
+}
+
+// AbuseTargetKind defines model for AbuseTargetKind.
+type AbuseTargetKind string
+
 // AcceptTransfer defines model for AcceptTransfer.
 type AcceptTransfer struct {
 	// Teams The org's teams to give a role on the repository.
@@ -7611,6 +8351,12 @@ type AnswerDirectInvitation struct {
 	Accept bool `json:"accept"`
 }
 
+// AnswerPasskeyCheck defines model for AnswerPasskeyCheck.
+type AnswerPasskeyCheck struct {
+	// Credential The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).
+	Credential WebAuthnCredential `json:"credential"`
+}
+
 // AnswerProtectionRule defines model for AnswerProtectionRule.
 type AnswerProtectionRule struct {
 	Comment *string `json:"comment,omitempty"`
@@ -7946,16 +8692,74 @@ type AuditEvent struct {
 	Run *string `json:"run,omitempty"`
 
 	// Seq The record's place in its enterprise's hash chain, from 1.
-	Seq       int64  `json:"seq"`
-	SourceIp  string `json:"source_ip"`
-	UserAgent string `json:"user_agent"`
+	Seq int64 `json:"seq"`
+
+	// Shredded The roles whose person's audit trail was crypto-shredded
+	// (shredAuditSubject): their login, and for the actor the address and
+	// user agent, are empty and can't be read again. The hash still
+	// verifies.
+	Shredded  *[]AuditEventShredded `json:"shredded,omitempty"`
+	SourceIp  string                `json:"source_ip"`
+	UserAgent string                `json:"user_agent"`
 }
+
+// AuditEventShredded defines model for AuditEvent.Shredded.
+type AuditEventShredded string
 
 // AuditEventPage defines model for AuditEventPage.
 type AuditEventPage struct {
 	Items      []AuditEvent `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
 }
+
+// AuditLake defines model for AuditLake.
+type AuditLake struct {
+	AccessKeyId string `json:"access_key_id"`
+	Audience    string `json:"audience"`
+
+	// Auth static: an access key and its secret. web_identity: Hagane signs a
+	// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+	// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+	// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+	Auth    AuditLakeAuth `json:"auth"`
+	Enabled bool          `json:"enabled"`
+
+	// Endpoint An S3-compatible endpoint (MinIO, Garage); empty for AWS.
+	Endpoint string `json:"endpoint"`
+
+	// IntervalMinutes How often a snapshot is committed; sooner when 10,000 records are waiting.
+	IntervalMinutes int        `json:"interval_minutes"`
+	LastAttemptAt   *time.Time `json:"last_attempt_at"`
+	LastError       string     `json:"last_error"`
+	LastSuccessAt   *time.Time `json:"last_success_at"`
+
+	// MetadataLocation The current metadata file.
+	MetadataLocation *string `json:"metadata_location"`
+	PathStyle        bool    `json:"path_style"`
+	Region           string  `json:"region"`
+	RoleArn          string  `json:"role_arn"`
+
+	// StsEndpoint Where to exchange the token; empty for AWS STS.
+	StsEndpoint string `json:"sts_endpoint"`
+
+	// Subject The sub of the tokens Hagane signs for web_identity, for the trust policy.
+	Subject string `json:"subject"`
+
+	// TableLocation The table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table.
+	TableLocation string `json:"table_location"`
+
+	// ThroughSeq Records through this seq are in the table.
+	ThroughSeq int64 `json:"through_seq"`
+
+	// Warehouse s3://bucket/prefix: the table is warehouse/audit_events.
+	Warehouse string `json:"warehouse"`
+}
+
+// AuditLakeAuth static: an access key and its secret. web_identity: Hagane signs a
+// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+type AuditLakeAuth string
 
 // AuditSettings defines model for AuditSettings.
 type AuditSettings struct {
@@ -7970,6 +8774,45 @@ type AuditSettings struct {
 
 	// RetentionDays Records older than this are removed, once anchored and delivered to every enabled stream. Null keeps them.
 	RetentionDays *int `json:"retention_days"`
+}
+
+// AuditShred defines model for AuditShred.
+type AuditShred struct {
+	At time.Time `json:"at"`
+
+	// Envelopes Sealed roles deleted with them.
+	Envelopes int64              `json:"envelopes"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Keys Keys destroyed.
+	Keys int64 `json:"keys"`
+
+	// Operator The operator who ran hagane audit shred, or a restore that replayed the shred.
+	Operator string `json:"operator"`
+	Reason   string `json:"reason"`
+
+	// Records Records whose roles were blanked before they were sealed.
+	Records int64 `json:"records"`
+
+	// Redacted Records written before crypto-shredding existed, redacted.
+	Redacted int64 `json:"redacted"`
+
+	// Reference The erasure request's reference, if one was given.
+	Reference string `json:"reference"`
+
+	// RequestedBy Who shredded it, or empty for the operator.
+	RequestedBy string `json:"requested_by"`
+
+	// Seq The audit.subject.shredded record's seq.
+	Seq int64 `json:"seq"`
+
+	// SubjectId Whose audit trail was shredded.
+	SubjectId openapi_types.UUID `json:"subject_id"`
+}
+
+// AuditShredPage defines model for AuditShredPage.
+type AuditShredPage struct {
+	Items []AuditShred `json:"items"`
 }
 
 // AuditStream defines model for AuditStream.
@@ -8057,9 +8900,12 @@ type AuthenticatedUser struct {
 
 	// EnterprisePermissions What the caller may do across its enterprise, as the token's scopes
 	// allow (enterprise.orgs.create shows "New organization"); sorted.
-	EnterprisePermissions []string              `json:"enterprise_permissions"`
-	Kind                  AuthenticatedUserKind `json:"kind"`
-	Login                 string                `json:"login"`
+	EnterprisePermissions []string `json:"enterprise_permissions"`
+
+	// Impersonation The impersonation this session is in.
+	Impersonation *CurrentImpersonation `json:"impersonation,omitempty"`
+	Kind          AuthenticatedUserKind `json:"kind"`
+	Login         string                `json:"login"`
 
 	// OnBehalfOf For an agent: the login of the human it acts for.
 	OnBehalfOf *string `json:"on_behalf_of,omitempty"`
@@ -8161,6 +9007,11 @@ type BlobView struct {
 
 // BlobViewMode defines model for BlobView.Mode.
 type BlobViewMode string
+
+// BlockOrgPerson defines model for BlockOrgPerson.
+type BlockOrgPerson struct {
+	Reason *string `json:"reason,omitempty"`
+}
 
 // Bot defines model for Bot.
 type Bot struct {
@@ -8764,6 +9615,15 @@ type CombinedStatus struct {
 	Statuses []CommitStatus `json:"statuses"`
 }
 
+// CommentHidden The comment is shown collapsed; it can still be opened.
+type CommentHidden struct {
+	At time.Time `json:"at"`
+
+	// By Who hid it (login).
+	By     string       `json:"by"`
+	Reason HiddenReason `json:"reason"`
+}
+
 // CommitChange defines model for CommitChange.
 type CommitChange struct {
 	// Action `move` renames `from_path` to `path`, with new content when it has some. An update keeps the file's mode.
@@ -9128,6 +9988,23 @@ type CopyChatToComment struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// CreateAbuseReport defines model for CreateAbuseReport.
+type CreateAbuseReport struct {
+	// Category spam; malware; abuse (harassment, hate, threats); off_topic;
+	// sensitive_data (personal data, doxxing); copyright; tos (another breach
+	// of the terms of service); other (details required).
+	Category AbuseCategory `json:"category"`
+
+	// Details What's wrong; required for other.
+	Details *string `json:"details,omitempty"`
+
+	// Target What is reported. repo: repo. issue: repo and number (an issue or a
+	// pull request). comment: repo, number and comment_id. user: login.
+	// package: repo and package (the image below the repo, '' for the
+	// repo's own).
+	Target AbuseTarget `json:"target"`
+}
+
 // CreateAgent defines model for CreateAgent.
 type CreateAgent struct {
 	Description  *string            `json:"description,omitempty"`
@@ -9206,6 +10083,17 @@ type CreateAttestation struct {
 
 	// SubjectName A name for what it's about: a file's name, or an image's reference.
 	SubjectName string `json:"subject_name"`
+}
+
+// CreateAuditShred defines model for CreateAuditShred.
+type CreateAuditShred struct {
+	Reason string `json:"reason"`
+
+	// Reference The erasure request's reference, such as a ticket.
+	Reference *string `json:"reference,omitempty"`
+
+	// Subject A user's login, or a principal's id.
+	Subject string `json:"subject"`
 }
 
 // CreateAuditStream defines model for CreateAuditStream.
@@ -9641,6 +10529,16 @@ type CreateOrganization struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// CreatePasskey defines model for CreatePasskey.
+type CreatePasskey struct {
+	// Credential The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).
+	Credential WebAuthnCredential `json:"credential"`
+
+	// Name What to call it; Passkey by default.
+	Name           *string            `json:"name,omitempty"`
+	RegistrationId openapi_types.UUID `json:"registration_id"`
+}
+
 // CreateProject defines model for CreateProject.
 type CreateProject struct {
 	Public *bool `json:"public,omitempty"`
@@ -9972,6 +10870,31 @@ type CredentialUse struct {
 	Hours []int `json:"hours"`
 }
 
+// CurrentImpersonation The impersonation this session is in.
+type CurrentImpersonation struct {
+	// By The admin (login).
+	By     string             `json:"by"`
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+	Mode   ImpersonationMode `json:"mode"`
+	Reason string            `json:"reason"`
+}
+
+// DecideAbuseReport defines model for DecideAbuseReport.
+type DecideAbuseReport struct {
+	// Action none; hide (a comment); lock (the thread); block (the author, or the
+	// person reported, from the repo's org); suspend (admins only: freeze the
+	// account in the enterprise, which needs enterprise.security.write too).
+	Action *AbuseAction           `json:"action,omitempty"`
+	Note   *string                `json:"note,omitempty"`
+	State  DecideAbuseReportState `json:"state"`
+}
+
+// DecideAbuseReportState defines model for DecideAbuseReport.State.
+type DecideAbuseReportState string
+
 // DeletedOrg defines model for DeletedOrg.
 type DeletedOrg struct {
 	DeletedAt time.Time `json:"deleted_at"`
@@ -10286,6 +11209,21 @@ type EnterpriseIdentityProvider struct {
 // EnterpriseIdentityProviderPage defines model for EnterpriseIdentityProviderPage.
 type EnterpriseIdentityProviderPage struct {
 	Items []EnterpriseIdentityProvider `json:"items"`
+}
+
+// EnterpriseStorage defines model for EnterpriseStorage.
+type EnterpriseStorage struct {
+	// Categories The enterprise's orgs' storage together.
+	Categories []StorageCategory `json:"categories"`
+
+	// DefaultQuota The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+	DefaultQuota *int64 `json:"default_quota,omitempty"`
+
+	// InstanceQuota The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none.
+	InstanceQuota int64 `json:"instance_quota"`
+
+	// WarnPercent The share of its limit at which an org's owners are warned.
+	WarnPercent int `json:"warn_percent"`
 }
 
 // Environment defines model for Environment.
@@ -12055,6 +12993,189 @@ type GraphUpgradeUse struct {
 	Node GraphNode `json:"node"`
 }
 
+// Health The cell's health (docs/design/org-quotas-and-health.md, part 2).
+type Health struct {
+	Counts   HealthCounts   `json:"counts"`
+	Database HealthDatabase `json:"database"`
+
+	// Errors The answering process's latest error-level log records, newest first (at most 50).
+	Errors []HealthError `json:"errors"`
+	Gitdb  HealthGitdb   `json:"gitdb"`
+
+	// Licence The cell's licence, as Hagane judges it now (docs/design/shipping.md,
+	// §3). With no licence installed, the cell is in its 30-day trial;
+	// owners are told from 30 days before the licence expires; for 30 days
+	// after it, everything still works; then the cell is read-only until a
+	// new licence is installed with `hagane licence install`. Reads, clones,
+	// sign-in and org export always work.
+	Licence Licence `json:"licence"`
+
+	// Process The host of the process that answered, whose workers and errors these are.
+	Process   string          `json:"process"`
+	Processes []HealthProcess `json:"processes"`
+	Queues    []HealthQueue   `json:"queues"`
+	ReadAt    time.Time       `json:"read_at"`
+	Release   string          `json:"release"`
+	Revision  *string         `json:"revision,omitempty"`
+	Runners   []HealthRunners `json:"runners"`
+	Services  []HealthService `json:"services"`
+
+	// Storage The enterprise's orgs' storage together.
+	Storage []StorageCategory `json:"storage"`
+	Workers []HealthWorker    `json:"workers"`
+}
+
+// HealthCounts defines model for HealthCounts.
+type HealthCounts struct {
+	Agents int64 `json:"agents"`
+	Bots   int64 `json:"bots"`
+
+	// DeletedRepos Deleted and not yet purged.
+	DeletedRepos int64 `json:"deleted_repos"`
+	Orgs         int64 `json:"orgs"`
+	Repos        int64 `json:"repos"`
+	Users        int64 `json:"users"`
+}
+
+// HealthDatabase defines model for HealthDatabase.
+type HealthDatabase struct {
+	// Connections Client connections to the database, from every process.
+	Connections *int    `json:"connections,omitempty"`
+	Error       *string `json:"error,omitempty"`
+
+	// LongTransactions Transactions open more than a minute.
+	LongTransactions *int `json:"long_transactions,omitempty"`
+
+	// MaxConnections The server's limit.
+	MaxConnections   *int   `json:"max_connections,omitempty"`
+	MigrationApplied *int64 `json:"migration_applied,omitempty"`
+
+	// MigrationBuilt The newest migration the answering binary has.
+	MigrationBuilt int64 `json:"migration_built"`
+
+	// Pool A connection pool of the answering process.
+	Pool *HealthPool `json:"pool,omitempty"`
+
+	// PostgresVersion server_version_num.
+	PostgresVersion *int   `json:"postgres_version,omitempty"`
+	SizeBytes       *int64 `json:"size_bytes,omitempty"`
+
+	// StandbyLagSeconds The largest standby's replay lag.
+	StandbyLagSeconds *float64 `json:"standby_lag_seconds,omitempty"`
+
+	// Standbys Streaming standbys, as far as Hagane's role may see (pg_monitor).
+	Standbys *int `json:"standbys,omitempty"`
+	Up       bool `json:"up"`
+}
+
+// HealthError defines model for HealthError.
+type HealthError struct {
+	At      time.Time `json:"at"`
+	Error   *string   `json:"error,omitempty"`
+	Message string    `json:"message"`
+	Worker  *string   `json:"worker,omitempty"`
+}
+
+// HealthGitdb defines model for HealthGitdb.
+type HealthGitdb struct {
+	Configured bool `json:"configured"`
+
+	// NodesReported false while gitdb has no way to say its nodes and their quorum; its own metrics have them.
+	NodesReported  bool    `json:"nodes_reported"`
+	ReadOnly       *bool   `json:"read_only,omitempty"`
+	ReadOnlyReason *string `json:"read_only_reason,omitempty"`
+	Revision       *string `json:"revision,omitempty"`
+	Schema         *int64  `json:"schema,omitempty"`
+	Version        *string `json:"version,omitempty"`
+}
+
+// HealthPool A connection pool of the answering process.
+type HealthPool struct {
+	Acquired int `json:"acquired"`
+	Idle     int `json:"idle"`
+	Max      int `json:"max"`
+	Total    int `json:"total"`
+}
+
+// HealthProcess defines model for HealthProcess.
+type HealthProcess struct {
+	Host     string             `json:"host"`
+	Id       openapi_types.UUID `json:"id"`
+	Kind     HealthProcessKind  `json:"kind"`
+	Release  string             `json:"release"`
+	Revision string             `json:"revision"`
+
+	// Schema The newest migration the process's binary has.
+	Schema    int64     `json:"schema"`
+	SeenAt    time.Time `json:"seen_at"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// HealthProcessKind defines model for HealthProcess.Kind.
+type HealthProcessKind string
+
+// HealthQueue defines model for HealthQueue.
+type HealthQueue struct {
+	// Class An Actions job's runner class; empty otherwise.
+	Class         string  `json:"class"`
+	OldestSeconds float64 `json:"oldest_seconds"`
+
+	// Queue webhook_deliveries, actions_jobs or emails.
+	Queue   string `json:"queue"`
+	Waiting int64  `json:"waiting"`
+}
+
+// HealthRunners defines model for HealthRunners.
+type HealthRunners struct {
+	Class string `json:"class"`
+
+	// Online Seen in the last minute.
+	Online     int64 `json:"online"`
+	Registered int64 `json:"registered"`
+}
+
+// HealthService Something the cell talks to, probed when asked.
+type HealthService struct {
+	// Configured false when the cell doesn't use it.
+	Configured bool `json:"configured"`
+
+	// Detail What it says of itself: gitdb's release, schema and mode; the store's name.
+	Detail    *string           `json:"detail,omitempty"`
+	Error     *string           `json:"error,omitempty"`
+	LatencyMs *float64          `json:"latency_ms,omitempty"`
+	Name      HealthServiceName `json:"name"`
+
+	// Pool A connection pool of the answering process.
+	Pool *HealthPool `json:"pool,omitempty"`
+	Up   bool        `json:"up"`
+}
+
+// HealthServiceName defines model for HealthService.Name.
+type HealthServiceName string
+
+// HealthWorker defines model for HealthWorker.
+type HealthWorker struct {
+	Failures      int64      `json:"failures"`
+	LastError     *string    `json:"last_error,omitempty"`
+	LastErrorAt   *time.Time `json:"last_error_at,omitempty"`
+	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+	Name          string     `json:"name"`
+
+	// Paused Passes the maintenance mode skipped.
+	Paused *int64 `json:"paused,omitempty"`
+
+	// Runs Passes that ended well.
+	Runs int64 `json:"runs"`
+}
+
+// HiddenReason defines model for HiddenReason.
+type HiddenReason string
+
+// HideComment defines model for HideComment.
+type HideComment struct {
+	Reason HiddenReason `json:"reason"`
+}
+
 // HighlightRun [class, text]
 type HighlightRun = []string
 
@@ -12203,6 +13324,41 @@ type IdpSAMLSPCertificate struct {
 	// Sha256 The certificate's SHA-256 fingerprint, hex.
 	Sha256  string `json:"sha256"`
 	Subject string `json:"subject"`
+}
+
+// Impersonation An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while.
+type Impersonation struct {
+	Active bool `json:"active"`
+
+	// Admin Who impersonates (login).
+	Admin string `json:"admin"`
+
+	// EndedAt When it was ended early.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// EndedBy Who ended it early (login).
+	EndedBy *string `json:"ended_by,omitempty"`
+
+	// EndsAt When it ends on its own.
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+	Mode      ImpersonationMode `json:"mode"`
+	Reason    string            `json:"reason"`
+	StartedAt time.Time         `json:"started_at"`
+
+	// Subject Whom (login).
+	Subject string `json:"subject"`
+}
+
+// ImpersonationMode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+type ImpersonationMode string
+
+// ImpersonationPage defines model for ImpersonationPage.
+type ImpersonationPage struct {
+	Items      []Impersonation `json:"items"`
+	NextCursor *string         `json:"next_cursor,omitempty"`
 }
 
 // Import defines model for Import.
@@ -12697,10 +13853,13 @@ type IssueComment struct {
 	BodyHtml *string `json:"body_html,omitempty"`
 
 	// Confidential Only its author and those with repo.issues.confidential.read see it; the issue's author and assignees do not, unless they wrote it. GitLab calls it an internal note. Once set, it stays.
-	Confidential bool               `json:"confidential"`
-	CreatedAt    time.Time          `json:"created_at"`
-	EditedAt     *time.Time         `json:"edited_at"`
-	Id           openapi_types.UUID `json:"id"`
+	Confidential bool       `json:"confidential"`
+	CreatedAt    time.Time  `json:"created_at"`
+	EditedAt     *time.Time `json:"edited_at"`
+
+	// Hidden The comment is shown collapsed; it can still be opened.
+	Hidden *CommentHidden     `json:"hidden,omitempty"`
+	Id     openapi_types.UUID `json:"id"`
 
 	// Reactions How many of each reaction, and which of them the caller gave.
 	Reactions Reactions `json:"reactions"`
@@ -13862,10 +15021,10 @@ type NewWorkloadToken struct {
 // the rest, and repository to draft empty. A message in an issue's chat
 // is the issue's, with message_id.
 type Notification struct {
-	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
+	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.
 	AccessKind *NotificationAccessKind `json:"access_kind,omitempty"`
 
-	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name.
+	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, for tenant_key the enterprise's slug, or for storage the org's login.
 	AccessName *string `json:"access_name,omitempty"`
 
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -13887,7 +15046,7 @@ type Notification struct {
 	ConversationName *string `json:"conversation_name,omitempty"`
 	Draft            bool    `json:"draft"`
 
-	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
+	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.
 	//
 	// Example: issue_comment.created
 	Event string `json:"event"`
@@ -13939,7 +15098,7 @@ type Notification struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
+// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.
 type NotificationAccessKind string
 
 // NotificationConversationKind defines model for Notification.ConversationKind.
@@ -13989,6 +15148,19 @@ type OauthFinish struct {
 type OauthStart struct {
 	AuthorizeUrl string `json:"authorize_url"`
 	RedirectUri  string `json:"redirect_uri"`
+}
+
+// OrgBlock defines model for OrgBlock.
+type OrgBlock struct {
+	BlockedBy string    `json:"blocked_by"`
+	CreatedAt time.Time `json:"created_at"`
+	Login     string    `json:"login"`
+	Reason    string    `json:"reason"`
+}
+
+// OrgBlockList defines model for OrgBlockList.
+type OrgBlockList struct {
+	Items []OrgBlock `json:"items"`
 }
 
 // OrgChatRetention How long an org keeps its chat messages, separately for its channels
@@ -14221,6 +15393,67 @@ type OrgSlack struct {
 	RedirectUri *string `json:"redirect_uri,omitempty"`
 	TeamId      *string `json:"team_id,omitempty"`
 	TeamName    *string `json:"team_name,omitempty"`
+}
+
+// OrgStorage An org's storage (docs/design/org-quotas-and-health.md). The total is
+// kept as things are written and reconciled with what is there about
+// hourly; git is measured then.
+type OrgStorage struct {
+	Categories []StorageCategory `json:"categories"`
+
+	// Level full refuses pushes and uploads; reading and deleting still work.
+	Level OrgStorageLevel `json:"level"`
+
+	// Quota The limit in bytes; 0 for none.
+	Quota int64 `json:"quota"`
+
+	// QuotaFrom Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA).
+	QuotaFrom OrgStorageQuotaFrom `json:"quota_from"`
+
+	// ReconciledAt When the total was last checked against what is stored.
+	ReconciledAt *time.Time `json:"reconciled_at,omitempty"`
+
+	// Used Bytes stored, every kind together.
+	Used int64 `json:"used"`
+
+	// WarnAt The bytes at which owners are warned; 0 with no limit.
+	WarnAt int64 `json:"warn_at"`
+}
+
+// OrgStorageLevel full refuses pushes and uploads; reading and deleting still work.
+type OrgStorageLevel string
+
+// OrgStorageQuotaFrom Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA).
+type OrgStorageQuotaFrom string
+
+// OrgStorageLimit defines model for OrgStorageLimit.
+type OrgStorageLimit struct {
+	Level OrgStorageLimitLevel `json:"level"`
+
+	// Org The org's login.
+	Org string `json:"org"`
+
+	// Override The org's own limit, when it has one.
+	Override *int64 `json:"override,omitempty"`
+
+	// Quota The limit that applies, 0 for none.
+	Quota        int64                    `json:"quota"`
+	QuotaFrom    OrgStorageLimitQuotaFrom `json:"quota_from"`
+	ReconciledAt *time.Time               `json:"reconciled_at,omitempty"`
+	Used         int64                    `json:"used"`
+}
+
+// OrgStorageLimitLevel defines model for OrgStorageLimit.Level.
+type OrgStorageLimitLevel string
+
+// OrgStorageLimitQuotaFrom defines model for OrgStorageLimit.QuotaFrom.
+type OrgStorageLimitQuotaFrom string
+
+// OrgStorageLimits defines model for OrgStorageLimits.
+type OrgStorageLimits struct {
+	// Next The after of the next page, when there may be one.
+	Next *string           `json:"next,omitempty"`
+	Orgs []OrgStorageLimit `json:"orgs"`
 }
 
 // Organization defines model for Organization.
@@ -14485,6 +15718,146 @@ type PackageVersionPage struct {
 	NextCursor *string          `json:"next_cursor"`
 }
 
+// Passkey defines model for Passkey.
+type Passkey struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastUsedAt When it last answered a check; absent when it hasn't.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	Name       string     `json:"name"`
+
+	// Synced Whether the authenticator may sync it to your other devices (WebAuthn's backup eligible).
+	Synced bool `json:"synced"`
+}
+
+// PasskeyApproval defines model for PasskeyApproval.
+type PasskeyApproval struct {
+	// Body The request's body, with fields whose names say secret, password, private or token masked.
+	Body      map[string]any `json:"body"`
+	ExpiresAt time.Time      `json:"expires_at"`
+
+	// Id The requester's check.
+	Id          openapi_types.UUID `json:"id"`
+	Method      string             `json:"method"`
+	Operation   string             `json:"operation"`
+	Path        string             `json:"path"`
+	RequestedAt time.Time          `json:"requested_at"`
+	Requester   string             `json:"requester"`
+}
+
+// PasskeyApprovalPage defines model for PasskeyApprovalPage.
+type PasskeyApprovalPage struct {
+	Items []PasskeyApproval `json:"items"`
+}
+
+// PasskeyChallenge Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.
+type PasskeyChallenge struct {
+	CheckId *openapi_types.UUID `json:"check_id,omitempty"`
+
+	// Enrol Where to add a passkey, such as /settings/passkeys.
+	Enrol     *string    `json:"enrol,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Operation The operation that asked.
+	Operation string `json:"operation"`
+
+	// Options WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.
+	Options *WebAuthnOptions `json:"options,omitempty"`
+
+	// TwoPerson A second admin must approve the request too, once you have answered.
+	TwoPerson *bool `json:"two_person,omitempty"`
+}
+
+// PasskeyCheck defines model for PasskeyCheck.
+type PasskeyCheck struct {
+	// DecidedBy The second admin who approved or rejected it.
+	DecidedBy *string `json:"decided_by,omitempty"`
+
+	// ExpiresAt When it must be answered, decided or used by.
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Method    string             `json:"method"`
+	Operation string             `json:"operation"`
+	Path      string             `json:"path"`
+
+	// Reason Why they rejected it.
+	Reason *string `json:"reason,omitempty"`
+
+	// State open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.
+	State     PasskeyCheckState `json:"state"`
+	TwoPerson bool              `json:"two_person"`
+}
+
+// PasskeyCheckState open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.
+type PasskeyCheckState string
+
+// PasskeyDecision defines model for PasskeyDecision.
+type PasskeyDecision struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// PasskeyEnrolment defines model for PasskeyEnrolment.
+type PasskeyEnrolment struct {
+	EnterpriseOwner bool       `json:"enterprise_owner"`
+	LastUsedAt      *time.Time `json:"last_used_at,omitempty"`
+	Login           string     `json:"login"`
+
+	// OrgOwner How many orgs they own.
+	OrgOwner int `json:"org_owner"`
+	Passkeys int `json:"passkeys"`
+}
+
+// PasskeyEnrolmentPage defines model for PasskeyEnrolmentPage.
+type PasskeyEnrolmentPage struct {
+	Items []PasskeyEnrolment `json:"items"`
+}
+
+// PasskeyList defines model for PasskeyList.
+type PasskeyList struct {
+	// Admin Whether you are one: an enterprise owner or an org owner.
+	Admin bool `json:"admin"`
+
+	// EnrolBy When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.
+	EnrolBy *time.Time `json:"enrol_by,omitempty"`
+	Items   []Passkey  `json:"items"`
+
+	// Required Whether the enterprise requires passkeys of admins.
+	Required bool `json:"required"`
+}
+
+// PasskeyPolicy defines model for PasskeyPolicy.
+type PasskeyPolicy struct {
+	// EnrolBy When the grace ends.
+	EnrolBy       *time.Time        `json:"enrol_by,omitempty"`
+	GraceDays     int               `json:"grace_days"`
+	Mode          PasskeyPolicyMode `json:"mode"`
+	RequiredSince *time.Time        `json:"required_since,omitempty"`
+
+	// TwoPerson The riskiest operations need a second admin's approval too.
+	TwoPerson bool       `json:"two_person"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// PasskeyPolicyMode defines model for PasskeyPolicyMode.
+type PasskeyPolicyMode string
+
+// PasskeyRegistration defines model for PasskeyRegistration.
+type PasskeyRegistration struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id Give it back with the new passkey.
+	Id openapi_types.UUID `json:"id"`
+
+	// Options WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.
+	Options WebAuthnOptions `json:"options"`
+}
+
+// PasskeyReset defines model for PasskeyReset.
+type PasskeyReset struct {
+	Removed int `json:"removed"`
+}
+
 // PatternCondition Globs: * matches within one path segment, ** across them, ? one
 // character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
 // matches everything. Ref patterns match the branch or tag name, without
@@ -14535,7 +15908,7 @@ type Problem struct {
 	// ApprovalId Set with trust_boundary and agent_fan_out: the approval the agent's person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.
 	ApprovalId *openapi_types.UUID `json:"approval_id,omitempty"`
 
-	// Code A stable machine-readable code, e.g. `agent_approval_required`.
+	// Code A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`.
 	Code   *string       `json:"code,omitempty"`
 	Detail *string       `json:"detail,omitempty"`
 	Errors *[]FieldError `json:"errors,omitempty"`
@@ -14543,7 +15916,10 @@ type Problem struct {
 	// Instance The request id.
 	Instance *string `json:"instance,omitempty"`
 
-	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.
+	// Passkey Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.
+	Passkey *PasskeyChallenge `json:"passkey,omitempty"`
+
+	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to.
 	SignIn *string `json:"sign_in,omitempty"`
 	Status int     `json:"status"`
 	Title  string  `json:"title"`
@@ -16098,6 +17474,14 @@ type RotateScalerToken struct {
 	ExpiresIn *int `json:"expires_in,omitempty"`
 }
 
+// RotateTenantKey defines model for RotateTenantKey.
+type RotateTenantKey struct {
+	// Deks Also replace every data-encryption key. Secrets sealed under the old
+	// ones are sealed again in the background; stored files keep theirs,
+	// which stay wrapped by the KEK.
+	Deks *bool `json:"deks,omitempty"`
+}
+
 // RotatedScalerToken defines model for RotatedScalerToken.
 type RotatedScalerToken struct {
 	ExpiresAt   time.Time          `json:"expires_at"`
@@ -16720,20 +18104,42 @@ type SecurityFindingState string
 
 // SecurityNotice defines model for SecurityNotice.
 type SecurityNotice struct {
+	// Actor Who did it: the owner who reset your passkeys, or who asks for approval.
+	Actor         string             `json:"actor"`
 	AppealFrom    string             `json:"appeal_from"`
 	AppealMessage string             `json:"appeal_message"`
 	At            time.Time          `json:"at"`
 	FindingId     string             `json:"finding_id"`
 	Id            openapi_types.UUID `json:"id"`
-	Read          bool               `json:"read"`
 
-	// Reason Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+	// Impersonation For an impersonation: who, in what mode, why, and until when (or when it was ended).
+	Impersonation *struct {
+		By     string             `json:"by"`
+		EndsAt time.Time          `json:"ends_at"`
+		Id     openapi_types.UUID `json:"id"`
+
+		// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+		Mode   ImpersonationMode `json:"mode"`
+		Reason string            `json:"reason"`
+	} `json:"impersonation,omitempty"`
+
+	// PasskeyCheckId For approval: the request, a uuid.
+	PasskeyCheckId *string `json:"passkey_check_id,omitempty"`
+
+	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+	PasskeyEvent SecurityNoticePasskeyEvent `json:"passkey_event"`
+	Read         bool                       `json:"read"`
+
+	// Reason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
 	Reason   SecurityNoticeReason `json:"reason"`
 	Rule     string               `json:"rule"`
 	Severity string               `json:"severity"`
 }
 
-// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+type SecurityNoticePasskeyEvent string
+
+// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
 type SecurityNoticeReason string
 
 // SecurityRule A built-in detection rule and the enterprise's settings for it
@@ -16957,6 +18363,31 @@ type SetAgentTaskBudget struct {
 	MonthlyCost *int64 `json:"monthly_cost,omitempty"`
 }
 
+// SetAuditLake defines model for SetAuditLake.
+type SetAuditLake struct {
+	AccessKeyId *string `json:"access_key_id,omitempty"`
+	Audience    *string `json:"audience,omitempty"`
+
+	// Auth static: an access key and its secret. web_identity: Hagane signs a
+	// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+	// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+	// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+	Auth    AuditLakeAuth `json:"auth"`
+	Enabled *bool         `json:"enabled,omitempty"`
+
+	// Endpoint Empty for AWS. http only when the operator allows private addresses.
+	Endpoint        *string `json:"endpoint,omitempty"`
+	IntervalMinutes *int    `json:"interval_minutes,omitempty"`
+	PathStyle       *bool   `json:"path_style,omitempty"`
+	Region          *string `json:"region,omitempty"`
+	RoleArn         *string `json:"role_arn,omitempty"`
+
+	// SecretAccessKey For static. Sealed in the secret store, never shown again; omit to keep the one set.
+	SecretAccessKey *string `json:"secret_access_key,omitempty"`
+	StsEndpoint     *string `json:"sts_endpoint,omitempty"`
+	Warehouse       string  `json:"warehouse"`
+}
+
 // SetCollaborator defines model for SetCollaborator.
 type SetCollaborator struct {
 	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
@@ -16984,6 +18415,13 @@ type SetEnterpriseRepoProperties struct {
 
 	// Repositories Repos as org/name.
 	Repositories []string `json:"repositories"`
+}
+
+// SetEnterpriseStorage defines model for SetEnterpriseStorage.
+type SetEnterpriseStorage struct {
+	// DefaultQuota Bytes, 0 for no limit; absent or null takes the instance's.
+	DefaultQuota *int64 `json:"default_quota"`
+	WarnPercent  int    `json:"warn_percent"`
 }
 
 // SetIssueEstimate defines model for SetIssueEstimate.
@@ -17038,6 +18476,12 @@ type SetOrgMember struct {
 type SetOrgSSO struct {
 	// IdentityProvider A provider of the enterprise; "" lifts the requirement.
 	IdentityProvider string `json:"identity_provider"`
+}
+
+// SetOrgStorageQuota defines model for SetOrgStorageQuota.
+type SetOrgStorageQuota struct {
+	// Quota Bytes; 0 for no limit.
+	Quota int64 `json:"quota"`
 }
 
 // SetPackageSettings defines model for SetPackageSettings.
@@ -17124,6 +18568,24 @@ type SetTeamRepository struct {
 	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own.
 	Role string `json:"role"`
 }
+
+// SetTenantKey A key for the enterprise. Hagane reaches it as itself (workload
+// identity, IRSA or a managed identity): no long-lived credential is
+// taken. Give the role, service account or app for a key in another
+// account.
+type SetTenantKey struct {
+	ClientId       *string              `json:"client_id,omitempty"`
+	ExternalId     *string              `json:"external_id,omitempty"`
+	Key            string               `json:"key"`
+	Provider       SetTenantKeyProvider `json:"provider"`
+	Region         *string              `json:"region,omitempty"`
+	RoleArn        *string              `json:"role_arn,omitempty"`
+	ServiceAccount *string              `json:"service_account,omitempty"`
+	TenantId       *string              `json:"tenant_id,omitempty"`
+}
+
+// SetTenantKeyProvider defines model for SetTenantKey.Provider.
+type SetTenantKeyProvider string
 
 // SetTokenPolicy A token policy; a field left out is no limit.
 type SetTokenPolicy struct {
@@ -17543,6 +19005,21 @@ type StartGitlabOauth struct {
 	Name string `json:"name"`
 }
 
+// StartImpersonation defines model for StartImpersonation.
+type StartImpersonation struct {
+	// Login A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates.
+	Login string `json:"login"`
+
+	// Minutes How long it lasts. It can't be extended.
+	Minutes *int `json:"minutes,omitempty"`
+
+	// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+	Mode *ImpersonationMode `json:"mode,omitempty"`
+
+	// Reason Why: in the audit log, and in what the person is told.
+	Reason string `json:"reason"`
+}
+
 // StateReason Why the issue is in its state; reopened after a reopen.
 type StateReason string
 
@@ -17564,6 +19041,25 @@ type StepSummary struct {
 type StepSummaryPage struct {
 	Items []StepSummary `json:"items"`
 }
+
+// StorageCategory One kind of stored bytes, counted as its own quota counts it.
+type StorageCategory struct {
+	Bytes int64 `json:"bytes"`
+
+	// Category git: the repos' git data (once gitdb reports it); lfs: LFS files,
+	// each once a repo; packages: container images' layers and
+	// manifests; artifacts and caches: Actions', by the org their run was
+	// in; attachments: in issues and pull requests; releases: release
+	// files; chat: attachments in the org's channels.
+	Category StorageCategoryCategory `json:"category"`
+}
+
+// StorageCategoryCategory git: the repos' git data (once gitdb reports it); lfs: LFS files,
+// each once a repo; packages: container images' layers and
+// manifests; artifacts and caches: Actions', by the org their run was
+// in; attachments: in issues and pull requests; releases: release
+// files; chat: attachments in the org's channels.
+type StorageCategoryCategory string
 
 // SubIssuesSummary The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
 type SubIssuesSummary struct {
@@ -17728,6 +19224,73 @@ type TemplateOption struct {
 	// Required A checkbox that must be ticked.
 	Required bool `json:"required"`
 }
+
+// TenantKey The enterprise's own encryption key (docs/design/customer-kms.md): a
+// key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+// its secrets and stored files are sealed under. While it is
+// unavailable, the enterprise's data can't be read, and its requests
+// answer 503 tenant_key_unavailable.
+type TenantKey struct {
+	// ClientId Azure only, the multi-tenant app in it that Hagane federates into.
+	ClientId  *string    `json:"client_id,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// Deks Data-encryption keys in use, one per org and one for the enterprise.
+	Deks int `json:"deks"`
+
+	// ExternalId AWS only, the external id it assumes the role with.
+	ExternalId *string `json:"external_id,omitempty"`
+
+	// Key The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key's name. Empty for none and instance.
+	Key string `json:"key"`
+
+	// LastCheckedAt When Hagane last tried the key; absent before the first check.
+	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
+
+	// LastError What the last failed check said; empty after one that worked.
+	LastError string `json:"last_error"`
+
+	// Provider Where the key is: none (the instance's secret store seals the
+	// enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+	// Vault, a named OpenBao Transit key, or instance (the instance's
+	// store wraps the enterprise's keys, as it does once a KEK is
+	// removed).
+	Provider TenantKeyProvider `json:"provider"`
+
+	// Region AWS only, when it isn't the ARN's.
+	Region *string `json:"region,omitempty"`
+
+	// RetiredDeks Data-encryption keys replaced by a rotation, kept to open what they sealed.
+	RetiredDeks int `json:"retired_deks"`
+
+	// RoleArn AWS only, the role in the key's account Hagane assumes.
+	RoleArn *string `json:"role_arn,omitempty"`
+
+	// ServiceAccount Cloud KMS only, the service account Hagane impersonates.
+	ServiceAccount *string        `json:"service_account,omitempty"`
+	State          TenantKeyState `json:"state"`
+	StateChangedAt time.Time      `json:"state_changed_at"`
+
+	// StateReason Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row.
+	StateReason TenantKeyStateReason `json:"state_reason"`
+
+	// TenantId Azure only, the customer's tenant.
+	TenantId  *string    `json:"tenant_id,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// TenantKeyProvider Where the key is: none (the instance's secret store seals the
+// enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+// Vault, a named OpenBao Transit key, or instance (the instance's
+// store wraps the enterprise's keys, as it does once a KEK is
+// removed).
+type TenantKeyProvider string
+
+// TenantKeyState defines model for TenantKey.State.
+type TenantKeyState string
+
+// TenantKeyStateReason Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row.
+type TenantKeyStateReason string
 
 // TestCounts defines model for TestCounts.
 type TestCounts struct {
@@ -18298,6 +19861,18 @@ type UpdateOrganization struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// UpdatePasskey defines model for UpdatePasskey.
+type UpdatePasskey struct {
+	Name *string `json:"name,omitempty"`
+}
+
+// UpdatePasskeyPolicy defines model for UpdatePasskeyPolicy.
+type UpdatePasskeyPolicy struct {
+	GraceDays *int               `json:"grace_days,omitempty"`
+	Mode      *PasskeyPolicyMode `json:"mode,omitempty"`
+	TwoPerson *bool              `json:"two_person,omitempty"`
+}
+
 // UpdateProject defines model for UpdateProject.
 type UpdateProject struct {
 	BaseRole         *ProjectBaseRole `json:"base_role,omitempty"`
@@ -18835,6 +20410,12 @@ type WagWorkspacePage struct {
 	Items []WagWorkspace `json:"items"`
 }
 
+// WebAuthnCredential The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).
+type WebAuthnCredential map[string]any
+
+// WebAuthnOptions WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.
+type WebAuthnOptions map[string]any
+
 // Webhook defines model for Webhook.
 type Webhook struct {
 	Active bool `json:"active"`
@@ -19212,6 +20793,12 @@ type WorkloadTokenPage struct {
 	Items []WorkloadToken `json:"items"`
 }
 
+// AbuseReportIDParam defines model for AbuseReportIDParam.
+type AbuseReportIDParam = openapi_types.UUID
+
+// AbuseReportStateFilterParam defines model for AbuseReportStateFilterParam.
+type AbuseReportStateFilterParam string
+
 // ActionsNameParam defines model for ActionsNameParam.
 type ActionsNameParam = string
 
@@ -19329,6 +20916,9 @@ type IfMatchParam = string
 // IfNoneMatchParam defines model for IfNoneMatchParam.
 type IfNoneMatchParam = string
 
+// ImpersonationIDParam defines model for ImpersonationIDParam.
+type ImpersonationIDParam = openapi_types.UUID
+
 // ImportConnectionParam defines model for ImportConnectionParam.
 type ImportConnectionParam = openapi_types.UUID
 
@@ -19430,6 +21020,12 @@ type OwnerParam = string
 
 // PackageImageParam defines model for PackageImageParam.
 type PackageImageParam = string
+
+// PasskeyCheckIDParam defines model for PasskeyCheckIDParam.
+type PasskeyCheckIDParam = openapi_types.UUID
+
+// PasskeyIDParam defines model for PasskeyIDParam.
+type PasskeyIDParam = openapi_types.UUID
 
 // ProjectFieldIDParam defines model for ProjectFieldIDParam.
 type ProjectFieldIDParam = openapi_types.UUID
@@ -19666,6 +21262,20 @@ type UpdateConversationMessageParams struct {
 // UpdateConversationMessageParamsRender defines parameters for UpdateConversationMessage.
 type UpdateConversationMessageParamsRender string
 
+// ListEnterpriseAbuseReportsParams defines parameters for ListEnterpriseAbuseReports.
+type ListEnterpriseAbuseReportsParams struct {
+	// State Open (the default), resolved, dismissed, or all.
+	State *ListEnterpriseAbuseReportsParamsState `form:"state,omitempty" json:"state,omitempty"`
+	Route *AbuseRoute                            `form:"route,omitempty" json:"route,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEnterpriseAbuseReportsParamsState defines parameters for ListEnterpriseAbuseReports.
+type ListEnterpriseAbuseReportsParamsState string
+
 // ListEnterpriseAuditLogParams defines parameters for ListEnterpriseAuditLog.
 type ListEnterpriseAuditLogParams struct {
 	// Actor The actor's login.
@@ -19729,6 +21339,16 @@ type VerifyEnterpriseAuditLogParams struct {
 
 // ListEnterpriseBotsParams defines parameters for ListEnterpriseBots.
 type ListEnterpriseBotsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListImpersonationsParams defines parameters for ListImpersonations.
+type ListImpersonationsParams struct {
+	// Active Only those still active.
+	Active *bool `form:"active,omitempty" json:"active,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -19932,6 +21552,14 @@ type VerifyEnterpriseSignalsParams struct {
 
 	// Until Check the hours before this; now by default. At most 31 days after since.
 	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+}
+
+// ListEnterpriseStorageOrgsParams defines parameters for ListEnterpriseStorageOrgs.
+type ListEnterpriseStorageOrgsParams struct {
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The last login of the page before.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
 }
 
 // ListOrgRunnersParams defines parameters for ListOrgRunners.
@@ -20390,6 +22018,19 @@ type UpdateRepositoryParams struct {
 	// 428, and a changed resource gives 412.
 	IfMatch *IfMatchParam `json:"If-Match,omitempty"`
 }
+
+// ListRepoAbuseReportsParams defines parameters for ListRepoAbuseReports.
+type ListRepoAbuseReportsParams struct {
+	// State Open (the default), resolved, dismissed, or all.
+	State *ListRepoAbuseReportsParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListRepoAbuseReportsParamsState defines parameters for ListRepoAbuseReports.
+type ListRepoAbuseReportsParamsState string
 
 // DeleteActionsCachesByKeyParams defines parameters for DeleteActionsCachesByKey.
 type DeleteActionsCachesByKeyParams struct {
@@ -22140,6 +23781,13 @@ type SearchRepositoriesParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListMyAbuseReportsParams defines parameters for ListMyAbuseReports.
+type ListMyAbuseReportsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListMyActivityParams defines parameters for ListMyActivity.
 type ListMyActivityParams struct {
 	// Before The cursor from the last page's `next_before`; none for the newest.
@@ -22320,6 +23968,9 @@ type ListUserRepositoriesParams struct {
 // ListUserRepositoriesParamsState defines parameters for ListUserRepositories.
 type ListUserRepositoriesParamsState string
 
+// CreateAbuseReportJSONRequestBody defines body for CreateAbuseReport for application/json ContentType.
+type CreateAbuseReportJSONRequestBody = CreateAbuseReport
+
 // ApproveApprovalJSONRequestBody defines body for ApproveApproval for application/json ContentType.
 type ApproveApprovalJSONRequestBody = ApprovalDecision
 
@@ -22350,11 +24001,20 @@ type MuteConversationJSONRequestBody = ConversationMute
 // MarkConversationReadJSONRequestBody defines body for MarkConversationRead for application/json ContentType.
 type MarkConversationReadJSONRequestBody = ChatReadMarker
 
+// DecideEnterpriseAbuseReportJSONRequestBody defines body for DecideEnterpriseAbuseReport for application/json ContentType.
+type DecideEnterpriseAbuseReportJSONRequestBody = DecideAbuseReport
+
 // CreateAgentIssuerJSONRequestBody defines body for CreateAgentIssuer for application/json ContentType.
 type CreateAgentIssuerJSONRequestBody = CreateAgentIssuer
 
+// UpdateAuditLakeJSONRequestBody defines body for UpdateAuditLake for application/json ContentType.
+type UpdateAuditLakeJSONRequestBody = SetAuditLake
+
 // UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
 type UpdateAuditSettingsJSONRequestBody = UpdateAuditSettings
+
+// ShredAuditSubjectJSONRequestBody defines body for ShredAuditSubject for application/json ContentType.
+type ShredAuditSubjectJSONRequestBody = CreateAuditShred
 
 // CreateAuditStreamJSONRequestBody defines body for CreateAuditStream for application/json ContentType.
 type CreateAuditStreamJSONRequestBody = CreateAuditStream
@@ -22383,6 +24043,9 @@ type UpdateEnterpriseIdentityProviderJSONRequestBody = UpdateEnterpriseIdentityP
 // SetIdentityProviderSsfJSONRequestBody defines body for SetIdentityProviderSsf for application/json ContentType.
 type SetIdentityProviderSsfJSONRequestBody = SetSSFReceiver
 
+// StartImpersonationJSONRequestBody defines body for StartImpersonation for application/json ContentType.
+type StartImpersonationJSONRequestBody = StartImpersonation
+
 // CreateImportConnectionJSONRequestBody defines body for CreateImportConnection for application/json ContentType.
 type CreateImportConnectionJSONRequestBody = CreateImportConnection
 
@@ -22409,6 +24072,12 @@ type CheckImportIdentitiesJSONRequestBody = MapImportIdentities
 
 // SetEnterpriseIPAllowlistJSONRequestBody defines body for SetEnterpriseIPAllowlist for application/json ContentType.
 type SetEnterpriseIPAllowlistJSONRequestBody = IPAllowlist
+
+// SetTenantKeyJSONRequestBody defines body for SetTenantKey for application/json ContentType.
+type SetTenantKeyJSONRequestBody = SetTenantKey
+
+// RotateTenantKeyJSONRequestBody defines body for RotateTenantKey for application/json ContentType.
+type RotateTenantKeyJSONRequestBody = RotateTenantKey
 
 // CreateLegalHoldJSONRequestBody defines body for CreateLegalHold for application/json ContentType.
 type CreateLegalHoldJSONRequestBody = CreateLegalHold
@@ -22439,6 +24108,9 @@ type SetOrgSsoJSONRequestBody = SetOrgSSO
 
 // StartEmergencyOverrideJSONRequestBody defines body for StartEmergencyOverride for application/json ContentType.
 type StartEmergencyOverrideJSONRequestBody = StartEmergencyOverride
+
+// UpdatePasskeyPolicyJSONRequestBody defines body for UpdatePasskeyPolicy for application/json ContentType.
+type UpdatePasskeyPolicyJSONRequestBody = UpdatePasskeyPolicy
 
 // CreatePropertyDefinitionJSONRequestBody defines body for CreatePropertyDefinition for application/json ContentType.
 type CreatePropertyDefinitionJSONRequestBody = CreatePropertyDefinition
@@ -22496,6 +24168,12 @@ type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
 
 // AddEnterpriseSSHCertificateAuthorityJSONRequestBody defines body for AddEnterpriseSSHCertificateAuthority for application/json ContentType.
 type AddEnterpriseSSHCertificateAuthorityJSONRequestBody = AddSSHCertificateAuthority
+
+// SetEnterpriseStorageJSONRequestBody defines body for SetEnterpriseStorage for application/json ContentType.
+type SetEnterpriseStorageJSONRequestBody = SetEnterpriseStorage
+
+// SetOrgStorageQuotaJSONRequestBody defines body for SetOrgStorageQuota for application/json ContentType.
+type SetOrgStorageQuotaJSONRequestBody = SetOrgStorageQuota
 
 // SetEnterpriseTokenPolicyJSONRequestBody defines body for SetEnterpriseTokenPolicy for application/json ContentType.
 type SetEnterpriseTokenPolicyJSONRequestBody = SetTokenPolicy
@@ -22565,6 +24243,9 @@ type UpdateOrgApprovalRuleJSONRequestBody = UpdateApprovalRule
 
 // CreateOrgAutolinkJSONRequestBody defines body for CreateOrgAutolink for application/json ContentType.
 type CreateOrgAutolinkJSONRequestBody = CreateAutolink
+
+// BlockOrgPersonJSONRequestBody defines body for BlockOrgPerson for application/json ContentType.
+type BlockOrgPersonJSONRequestBody = BlockOrgPerson
 
 // CreateBotJSONRequestBody defines body for CreateBot for application/json ContentType.
 type CreateBotJSONRequestBody = CreateBot
@@ -22770,6 +24451,9 @@ type UpdateProjectWorkflowJSONRequestBody = UpdateProjectWorkflow
 // UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
 type UpdateRepositoryJSONRequestBody = UpdateRepository
 
+// DecideRepoAbuseReportJSONRequestBody defines body for DecideRepoAbuseReport for application/json ContentType.
+type DecideRepoAbuseReportJSONRequestBody = DecideAbuseReport
+
 // LintWorkflowJSONRequestBody defines body for LintWorkflow for application/json ContentType.
 type LintWorkflowJSONRequestBody = LintWorkflow
 
@@ -22916,6 +24600,9 @@ type CreateIssueCommentJSONRequestBody = IssueCommentBody
 
 // UpdateIssueCommentJSONRequestBody defines body for UpdateIssueComment for application/json ContentType.
 type UpdateIssueCommentJSONRequestBody = IssueCommentBody
+
+// HideIssueCommentJSONRequestBody defines body for HideIssueComment for application/json ContentType.
+type HideIssueCommentJSONRequestBody = HideComment
 
 // AddIssueCommentReactionJSONRequestBody defines body for AddIssueCommentReaction for application/json ContentType.
 type AddIssueCommentReactionJSONRequestBody = CreateReaction
@@ -23126,6 +24813,21 @@ type SetEmailSettingsJSONRequestBody = SetEmailSettings
 
 // MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONRequestBody = MarkNotification
+
+// ApprovePasskeyApprovalJSONRequestBody defines body for ApprovePasskeyApproval for application/json ContentType.
+type ApprovePasskeyApprovalJSONRequestBody = PasskeyDecision
+
+// RejectPasskeyApprovalJSONRequestBody defines body for RejectPasskeyApproval for application/json ContentType.
+type RejectPasskeyApprovalJSONRequestBody = PasskeyDecision
+
+// AnswerPasskeyCheckJSONRequestBody defines body for AnswerPasskeyCheck for application/json ContentType.
+type AnswerPasskeyCheckJSONRequestBody = AnswerPasskeyCheck
+
+// CreateUserPasskeyJSONRequestBody defines body for CreateUserPasskey for application/json ContentType.
+type CreateUserPasskeyJSONRequestBody = CreatePasskey
+
+// UpdateUserPasskeyJSONRequestBody defines body for UpdateUserPasskey for application/json ContentType.
+type UpdateUserPasskeyJSONRequestBody = UpdatePasskey
 
 // CreateUserProjectJSONRequestBody defines body for CreateUserProject for application/json ContentType.
 type CreateUserProjectJSONRequestBody = CreateProject
@@ -23386,6 +25088,34 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// CreateAbuseReportWithBody Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAbuseReport Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReport(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetApproval Get an approval request
 	//
@@ -23718,6 +25448,37 @@ type ClientInterface interface {
 	// Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 	MarkConversationRead(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListEnterpriseAbuseReports List the enterprise's reports
+	//
+	// Newest first; both routes unless route says one.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+	ListEnterpriseAbuseReports(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideEnterpriseAbuseReportWithBody Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReportWithBody(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideEnterpriseAbuseReport Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReport(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAgentIssuers List the agent platforms' issuers the enterprise trusts
 	//
 	// Corresponds with GET /enterprises/{enterprise}/agent-issuers (the `ListAgentIssuers` operationId).
@@ -23784,6 +25545,48 @@ type ClientInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
 	ExportEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteAuditLake Stop exporting the audit log to the bucket
+	//
+	// The table stays in the bucket; Hagane stops writing it.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+	DeleteAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAuditLake Get the audit log's Iceberg export
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+	GetAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditLakeWithBody Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLakeWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditLake Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLake(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAuditSettings Get the audit log's retention and status
 	//
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
@@ -23810,6 +25613,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
 	UpdateAuditSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAuditShreds List the audit trails shredded
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+	ListAuditShreds(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ShredAuditSubjectWithBody Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubjectWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ShredAuditSubject Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubject(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAuditStreams List the audit log's streams
 	//
@@ -24010,6 +25848,19 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEnterpriseHealth Get the cell's health
+	//
+	// What the cell runs and how its parts are: the processes and their
+	// releases, the licence, the database, gitdb, Valkey, S3 and the code
+	// graph, the background workers, queues and runners, and recent errors;
+	// with the enterprise's storage and its counts of people, orgs and
+	// repos. Read when asked, at most every 10 seconds by each process. The
+	// workers' figures and the errors are the answering process's own
+	// (`process`); Prometheus has the whole cell's.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+	GetEnterpriseHealth(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListEnterpriseIdentityProviders List the enterprise's identity providers
 	//
 	// Their settings, never their client secrets.
@@ -24121,6 +25972,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
 	SetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListImpersonations List the enterprise's impersonations
+	//
+	// Newest first.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+	ListImpersonations(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartImpersonationWithBody See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonationWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartImpersonation See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonation(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EndEnterpriseImpersonation End an impersonation
+	//
+	// Yours, or anyone's. Ending one that has ended changes nothing.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+	EndEnterpriseImpersonation(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListImportConnections List the enterprise's connections to other forges
 	//
@@ -24373,6 +26272,99 @@ type ClientInterface interface {
 	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
 	SetEnterpriseIPAllowlist(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteTenantKey Remove the enterprise's own encryption key
+	//
+	// The enterprise's data-encryption keys are wrapped again by the
+	// instance's secret store, so nothing needs decrypting and the key can
+	// then be revoked without locking anything. The key must still work, and
+	// the instance must have a secret store.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+	DeleteTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTenantKey Get the enterprise's own encryption key
+	//
+	// Where the enterprise's key-encryption key is, whether Hagane can use
+	// it, and when it last checked (every minute). It answers while the key
+	// is unavailable, so an owner can see why.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+	GetTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetTenantKeyWithBody Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetTenantKey Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKey(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateTenantKeyWithBody Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateTenantKey Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKey(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLegalHolds List the enterprise's legal holds
 	//
 	// Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -24573,6 +26565,21 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
 	FreezeEnterpriseMember(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ResetMemberPasskeys Reset a member's passkeys
+	//
+	// For someone who lost theirs: removes them all, and tells them by
+	// email. Needs your own passkey; not for yourself.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+	ResetMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMemberPasskeys List a member's passkeys
+	//
+	// Their names and dates, never their keys.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+	ListMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UnfreezeEnterpriseMemberWithBody Unfreeze a member
 	//
 	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -24693,6 +26700,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
 	EndEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPasskeyEnrolment List the admins and their passkeys
+	//
+	// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+	ListPasskeyEnrolment(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPasskeyPolicy Get the enterprise's passkey policy
+	//
+	// Whether admins (enterprise and org owners) must have a passkey, how
+	// long they have to add one, and whether the riskiest operations need a
+	// second admin (docs/design/passkey-admin-approval.md §4).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+	GetPasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePasskeyPolicyWithBody Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePasskeyPolicy Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPropertyDefinitions List the enterprise's custom repository properties
 	//
@@ -25251,6 +27296,77 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
 	RemoveEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseStorage Get the enterprise's storage limits
+	//
+	// The default limit of the enterprise's orgs (those without one of their
+	// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+	// enterprise sets none), the warning, and the orgs' storage together, by
+	// kind.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+	GetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseStorageWithBody Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorageWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseStorage Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseStorageOrgs List the orgs' storage
+	//
+	// The enterprise's orgs by login, each with its total, its limit and
+	// where the limit comes from. After `after`, a login, for the next page.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+	ListEnterpriseStorageOrgs(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgStorageQuota Remove an org's storage limit
+	//
+	// The org then has the enterprise's default.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+	DeleteOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgStorageQuotaWithBody Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuotaWithBody(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgStorageQuota Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEnterpriseTokenPolicy Get the enterprise's token policy
 	//
@@ -26068,6 +28184,40 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
 	SetOrganizationAvatarWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgBlocks List the people blocked from the org
+	//
+	// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+	ListOrgBlocks(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnblockOrgPerson Unblock someone from the org
+	//
+	// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+	UnblockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BlockOrgPersonWithBody Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPersonWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BlockOrgPerson Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBots List the org's bots
 	//
@@ -27522,6 +29672,18 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 	ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetOrgStorage Get what an org stores
+	//
+	// The org's storage total against its limit, by kind: git, LFS files,
+	// packages, Actions artifacts and caches, attachments, release files and
+	// chat attachments. Each kind counts as its own quota counts it. At the
+	// limit, pushes and uploads in the org are refused; reading and deleting
+	// still work. Owners are told in their inbox at the warning and at the
+	// limit. For the org's owners and the enterprise's.
+	//
+	// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+	GetOrgStorage(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTeams List an org's teams
 	//
 	// Corresponds with GET /orgs/{org}/teams (the `ListTeams` operationId).
@@ -28168,6 +30330,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoAbuseReports List the reports for the repo's maintainers
+	//
+	// Newest first; those routed to the maintainers, about threads you can read.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+	ListRepoAbuseReports(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideRepoAbuseReportWithBody Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideRepoAbuseReport Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EscalateRepoAbuseReport Hand a report to the enterprise's admins
+	//
+	// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+	EscalateRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteArtifact Delete an artifact
 	//
@@ -30378,6 +32576,29 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
 	ListIssueCommentEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UnhideIssueComment Show a hidden comment again
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+	UnhideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HideIssueCommentWithBody Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HideIssueComment Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueCommentReactionWithBody React to a comment
 	//
 	// Takes any type of body and a specified content type.
@@ -32495,6 +34716,13 @@ type ClientInterface interface {
 	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 	GetAuthenticatedUser(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMyAbuseReports List your reports
+	//
+	// Newest first, with their state.
+	//
+	// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+	ListMyAbuseReports(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMyActivity Read your dashboard's activity
 	//
 	// What happened in the orgs you belong to and in your own repos, newest
@@ -32783,6 +35011,13 @@ type ClientInterface interface {
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// EndMyImpersonation End the impersonation this session is in
+	//
+	// Back to your own view. 404 when this session isn't impersonating.
+	//
+	// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+	EndMyImpersonation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListUserIssueFields List your own issue fields
 	//
 	// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
@@ -32967,6 +35202,155 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
 	ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPasskeyApprovals List requests waiting on your approval
+	//
+	// Other admins' requests that need a second admin's passkey (the
+	// enterprise's two-person rule), on what you could do yourself: the org's
+	// or the enterprise's permission the operation needs.
+	//
+	// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+	ListPasskeyApprovals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApprovePasskeyApprovalWithBody Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApprovePasskeyApproval Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectPasskeyApprovalWithBody Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectPasskeyApproval Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPasskeyCheck Get one of your passkey checks
+	//
+	// Where it is, for a request waiting on a second admin.
+	//
+	// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+	GetPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerPasskeyCheckWithBody Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheckWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerPasskeyCheck Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartPasskeyRegistration Start adding a passkey
+	//
+	// The options for navigator.credentials.create: a challenge for this
+	// session, good for 5 minutes, and your passkeys to exclude.
+	//
+	// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+	StartPasskeyRegistration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserPasskeys List your passkeys
+	//
+	// The passkeys you registered in Hagane, a second factor beside your
+	// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+	// and whether the enterprise requires one of you.
+	//
+	// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+	ListUserPasskeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserPasskeyWithBody Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserPasskey Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskey(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserPasskey Remove a passkey
+	//
+	// Needs a passkey check, or a sign-in at your identity provider within
+	// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
+	// while the enterprise requires one of you: an owner resets you instead.
+	// You're told by email.
+	//
+	// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+	DeleteUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserPasskeyWithBody Rename a passkey
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskeyWithBody(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserPasskey Rename a passkey
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateUserProjectWithBody Make a project of your own
 	//
@@ -33376,6 +35760,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
 	ListUserRepositories(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// CreateAbuseReportWithBody Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *Client) CreateAbuseReportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAbuseReportRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAbuseReport Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *Client) CreateAbuseReport(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAbuseReportRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetApproval Get an approval request
@@ -34059,6 +36491,67 @@ func (c *Client) MarkConversationRead(ctx context.Context, conversationId Conver
 	return c.Client.Do(req)
 }
 
+// ListEnterpriseAbuseReports List the enterprise's reports
+//
+// Newest first; both routes unless route says one.
+//
+// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+func (c *Client) ListEnterpriseAbuseReports(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseAbuseReportsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideEnterpriseAbuseReportWithBody Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *Client) DecideEnterpriseAbuseReportWithBody(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideEnterpriseAbuseReportRequestWithBody(c.Server, enterprise, reportId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideEnterpriseAbuseReport Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *Client) DecideEnterpriseAbuseReport(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideEnterpriseAbuseReportRequest(c.Server, enterprise, reportId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAgentIssuers List the agent platforms' issuers the enterprise trusts
 //
 // Corresponds with GET /enterprises/{enterprise}/agent-issuers (the `ListAgentIssuers` operationId).
@@ -34205,6 +36698,88 @@ func (c *Client) ExportEnterpriseAuditLog(ctx context.Context, enterprise Enterp
 	return c.Client.Do(req)
 }
 
+// DeleteAuditLake Stop exporting the audit log to the bucket
+//
+// The table stays in the bucket; Hagane stops writing it.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+func (c *Client) DeleteAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAuditLakeRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAuditLake Get the audit log's Iceberg export
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+func (c *Client) GetAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAuditLakeRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditLakeWithBody Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *Client) UpdateAuditLakeWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditLakeRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditLake Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *Client) UpdateAuditLake(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditLakeRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAuditSettings Get the audit log's retention and status
 //
 // Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
@@ -34252,6 +36827,71 @@ func (c *Client) UpdateAuditSettingsWithBody(ctx context.Context, enterprise Ent
 // Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
 func (c *Client) UpdateAuditSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAuditSettingsRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAuditShreds List the audit trails shredded
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+func (c *Client) ListAuditShreds(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditShredsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ShredAuditSubjectWithBody Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *Client) ShredAuditSubjectWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShredAuditSubjectRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ShredAuditSubject Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *Client) ShredAuditSubject(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShredAuditSubjectRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -34701,6 +37341,29 @@ func (c *Client) RestoreOrganization(ctx context.Context, enterprise EnterpriseP
 	return c.Client.Do(req)
 }
 
+// GetEnterpriseHealth Get the cell's health
+//
+// What the cell runs and how its parts are: the processes and their
+// releases, the licence, the database, gitdb, Valkey, S3 and the code
+// graph, the background workers, queues and runners, and recent errors;
+// with the enterprise's storage and its counts of people, orgs and
+// repos. Read when asked, at most every 10 seconds by each process. The
+// workers' figures and the errors are the answering process's own
+// (`process`); Prometheus has the whole cell's.
+//
+// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+func (c *Client) GetEnterpriseHealth(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseHealthRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListEnterpriseIdentityProviders List the enterprise's identity providers
 //
 // Their settings, never their client secrets.
@@ -34913,6 +37576,94 @@ func (c *Client) SetIdentityProviderSsfWithBody(ctx context.Context, enterprise 
 // Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
 func (c *Client) SetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetIdentityProviderSsfRequest(c.Server, enterprise, idp, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListImpersonations List the enterprise's impersonations
+//
+// Newest first.
+//
+// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+func (c *Client) ListImpersonations(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListImpersonationsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartImpersonationWithBody See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *Client) StartImpersonationWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartImpersonationRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartImpersonation See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *Client) StartImpersonation(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartImpersonationRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EndEnterpriseImpersonation End an impersonation
+//
+// Yours, or anyone's. Ending one that has ended changes nothing.
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+func (c *Client) EndEnterpriseImpersonation(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEndEnterpriseImpersonationRequest(c.Server, enterprise, impersonationId)
 	if err != nil {
 		return nil, err
 	}
@@ -35414,6 +38165,159 @@ func (c *Client) SetEnterpriseIPAllowlist(ctx context.Context, enterprise Enterp
 	return c.Client.Do(req)
 }
 
+// DeleteTenantKey Remove the enterprise's own encryption key
+//
+// The enterprise's data-encryption keys are wrapped again by the
+// instance's secret store, so nothing needs decrypting and the key can
+// then be revoked without locking anything. The key must still work, and
+// the instance must have a secret store.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+func (c *Client) DeleteTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteTenantKeyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTenantKey Get the enterprise's own encryption key
+//
+// Where the enterprise's key-encryption key is, whether Hagane can use
+// it, and when it last checked (every minute). It answers while the key
+// is unavailable, so an owner can see why.
+//
+// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+func (c *Client) GetTenantKey(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTenantKeyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetTenantKeyWithBody Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *Client) SetTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetTenantKeyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetTenantKey Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *Client) SetTenantKey(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetTenantKeyRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateTenantKeyWithBody Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *Client) RotateTenantKeyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateTenantKeyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateTenantKey Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *Client) RotateTenantKey(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateTenantKeyRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLegalHolds List the enterprise's legal holds
 //
 // Corresponds with GET /enterprises/{enterprise}/legal-holds (the `ListLegalHolds` operationId).
@@ -35854,6 +38758,41 @@ func (c *Client) FreezeEnterpriseMember(ctx context.Context, enterprise Enterpri
 	return c.Client.Do(req)
 }
 
+// ResetMemberPasskeys Reset a member's passkeys
+//
+// For someone who lost theirs: removes them all, and tells them by
+// email. Needs your own passkey; not for yourself.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+func (c *Client) ResetMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResetMemberPasskeysRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMemberPasskeys List a member's passkeys
+//
+// Their names and dates, never their keys.
+//
+// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+func (c *Client) ListMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMemberPasskeysRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // UnfreezeEnterpriseMemberWithBody Unfreeze a member
 //
 // Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -36075,6 +39014,84 @@ func (c *Client) StartEmergencyOverride(ctx context.Context, enterprise Enterpri
 // Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
 func (c *Client) EndEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEndEmergencyOverrideRequest(c.Server, enterprise, overrideId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPasskeyEnrolment List the admins and their passkeys
+//
+// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+func (c *Client) ListPasskeyEnrolment(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPasskeyEnrolmentRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPasskeyPolicy Get the enterprise's passkey policy
+//
+// Whether admins (enterprise and org owners) must have a passkey, how
+// long they have to add one, and whether the riskiest operations need a
+// second admin (docs/design/passkey-admin-approval.md §4).
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+func (c *Client) GetPasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPasskeyPolicyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePasskeyPolicyWithBody Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *Client) UpdatePasskeyPolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePasskeyPolicyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePasskeyPolicy Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *Client) UpdatePasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePasskeyPolicyRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -37273,6 +40290,147 @@ func (c *Client) AddEnterpriseSSHCertificateAuthority(ctx context.Context, enter
 // Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
 func (c *Client) RemoveEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoveEnterpriseSSHCertificateAuthorityRequest(c.Server, enterprise, caId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseStorage Get the enterprise's storage limits
+//
+// The default limit of the enterprise's orgs (those without one of their
+// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+// enterprise sets none), the warning, and the orgs' storage together, by
+// kind.
+//
+// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+func (c *Client) GetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseStorageRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseStorageWithBody Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *Client) SetEnterpriseStorageWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseStorageRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseStorage Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *Client) SetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseStorageRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseStorageOrgs List the orgs' storage
+//
+// The enterprise's orgs by login, each with its total, its limit and
+// where the limit comes from. After `after`, a login, for the next page.
+//
+// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+func (c *Client) ListEnterpriseStorageOrgs(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseStorageOrgsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgStorageQuota Remove an org's storage limit
+//
+// The org then has the enterprise's default.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+func (c *Client) DeleteOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgStorageQuotaRequest(c.Server, enterprise, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgStorageQuotaWithBody Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *Client) SetOrgStorageQuotaWithBody(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgStorageQuotaRequestWithBody(c.Server, enterprise, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgStorageQuota Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *Client) SetOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgStorageQuotaRequest(c.Server, enterprise, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -38990,6 +42148,80 @@ func (c *Client) GetOrganizationAvatar(ctx context.Context, org OrgParam, params
 // Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
 func (c *Client) SetOrganizationAvatarWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOrganizationAvatarRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgBlocks List the people blocked from the org
+//
+// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+func (c *Client) ListOrgBlocks(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgBlocksRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnblockOrgPerson Unblock someone from the org
+//
+// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+func (c *Client) UnblockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnblockOrgPersonRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BlockOrgPersonWithBody Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *Client) BlockOrgPersonWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBlockOrgPersonRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BlockOrgPerson Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *Client) BlockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBlockOrgPersonRequest(c.Server, org, login, body)
 	if err != nil {
 		return nil, err
 	}
@@ -42113,6 +45345,28 @@ func (c *Client) ListOrgSignals(ctx context.Context, org OrgParam, params *ListO
 	return c.Client.Do(req)
 }
 
+// GetOrgStorage Get what an org stores
+//
+// The org's storage total against its limit, by kind: git, LFS files,
+// packages, Actions artifacts and caches, attachments, release files and
+// chat attachments. Each kind counts as its own quota counts it. At the
+// limit, pushes and uploads in the org are refused; reading and deleting
+// still work. Owners are told in their inbox at the warning and at the
+// limit. For the org's owners and the enterprise's.
+//
+// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+func (c *Client) GetOrgStorage(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgStorageRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListTeams List an org's teams
 //
 // Corresponds with GET /orgs/{org}/teams (the `ListTeams` operationId).
@@ -43500,6 +46754,82 @@ func (c *Client) UpdateRepositoryWithBody(ctx context.Context, owner OwnerParam,
 // Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 func (c *Client) UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRepositoryRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoAbuseReports List the reports for the repo's maintainers
+//
+// Newest first; those routed to the maintainers, about threads you can read.
+//
+// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+func (c *Client) ListRepoAbuseReports(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoAbuseReportsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideRepoAbuseReportWithBody Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *Client) DecideRepoAbuseReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideRepoAbuseReportRequestWithBody(c.Server, owner, repo, reportId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideRepoAbuseReport Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *Client) DecideRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideRepoAbuseReportRequest(c.Server, owner, repo, reportId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EscalateRepoAbuseReport Hand a report to the enterprise's admins
+//
+// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+func (c *Client) EscalateRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEscalateRepoAbuseReportRequest(c.Server, owner, repo, reportId)
 	if err != nil {
 		return nil, err
 	}
@@ -48049,6 +51379,59 @@ func (c *Client) ListIssueCommentEdits(ctx context.Context, owner OwnerParam, re
 	return c.Client.Do(req)
 }
 
+// UnhideIssueComment Show a hidden comment again
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+func (c *Client) UnhideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnhideIssueCommentRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HideIssueCommentWithBody Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *Client) HideIssueCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHideIssueCommentRequestWithBody(c.Server, owner, repo, number, commentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HideIssueComment Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *Client) HideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHideIssueCommentRequest(c.Server, owner, repo, number, commentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueCommentReactionWithBody React to a comment
 //
 // Takes any type of body and a specified content type.
@@ -52556,6 +55939,23 @@ func (c *Client) GetAuthenticatedUser(ctx context.Context, reqEditors ...Request
 	return c.Client.Do(req)
 }
 
+// ListMyAbuseReports List your reports
+//
+// Newest first, with their state.
+//
+// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+func (c *Client) ListMyAbuseReports(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMyAbuseReportsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListMyActivity Read your dashboard's activity
 //
 // What happened in the orgs you belong to and in your own repos, newest
@@ -53154,6 +56554,23 @@ func (c *Client) CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequ
 	return c.Client.Do(req)
 }
 
+// EndMyImpersonation End the impersonation this session is in
+//
+// Back to your own view. 404 when this session isn't impersonating.
+//
+// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+func (c *Client) EndMyImpersonation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEndMyImpersonationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListUserIssueFields List your own issue fields
 //
 // Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
@@ -53549,6 +56966,305 @@ func (c *Client) MarkNotification(ctx context.Context, notificationId openapi_ty
 // Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
 func (c *Client) ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAuthenticatedUserOrgsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPasskeyApprovals List requests waiting on your approval
+//
+// Other admins' requests that need a second admin's passkey (the
+// enterprise's two-person rule), on what you could do yourself: the org's
+// or the enterprise's permission the operation needs.
+//
+// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+func (c *Client) ListPasskeyApprovals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPasskeyApprovalsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApprovePasskeyApprovalWithBody Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *Client) ApprovePasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApprovePasskeyApprovalRequestWithBody(c.Server, checkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApprovePasskeyApproval Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *Client) ApprovePasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApprovePasskeyApprovalRequest(c.Server, checkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectPasskeyApprovalWithBody Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *Client) RejectPasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectPasskeyApprovalRequestWithBody(c.Server, checkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectPasskeyApproval Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *Client) RejectPasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectPasskeyApprovalRequest(c.Server, checkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPasskeyCheck Get one of your passkey checks
+//
+// Where it is, for a request waiting on a second admin.
+//
+// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+func (c *Client) GetPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPasskeyCheckRequest(c.Server, checkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerPasskeyCheckWithBody Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *Client) AnswerPasskeyCheckWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerPasskeyCheckRequestWithBody(c.Server, checkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerPasskeyCheck Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *Client) AnswerPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerPasskeyCheckRequest(c.Server, checkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartPasskeyRegistration Start adding a passkey
+//
+// The options for navigator.credentials.create: a challenge for this
+// session, good for 5 minutes, and your passkeys to exclude.
+//
+// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+func (c *Client) StartPasskeyRegistration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartPasskeyRegistrationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserPasskeys List your passkeys
+//
+// The passkeys you registered in Hagane, a second factor beside your
+// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+// and whether the enterprise requires one of you.
+//
+// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+func (c *Client) ListUserPasskeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserPasskeysRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserPasskeyWithBody Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *Client) CreateUserPasskeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserPasskeyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserPasskey Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *Client) CreateUserPasskey(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserPasskeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserPasskey Remove a passkey
+//
+// Needs a passkey check, or a sign-in at your identity provider within
+// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
+// while the enterprise requires one of you: an owner resets you instead.
+// You're told by email.
+//
+// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+func (c *Client) DeleteUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserPasskeyRequest(c.Server, passkeyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserPasskeyWithBody Rename a passkey
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *Client) UpdateUserPasskeyWithBody(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserPasskeyRequestWithBody(c.Server, passkeyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserPasskey Rename a passkey
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *Client) UpdateUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserPasskeyRequest(c.Server, passkeyId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -54396,6 +58112,46 @@ func (c *Client) ListUserRepositories(ctx context.Context, login LoginParam, par
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewCreateAbuseReportRequest calls the generic CreateAbuseReport builder with application/json body
+func NewCreateAbuseReportRequest(server string, body CreateAbuseReportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAbuseReportRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateAbuseReportRequestWithBody constructs an http.Request for the CreateAbuseReport method, with any body, and a specified content type
+func NewCreateAbuseReportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewGetApprovalRequest constructs an http.Request for the GetApproval method
@@ -55625,6 +59381,157 @@ func NewMarkConversationReadRequestWithBody(server string, conversationId Conver
 	return req, nil
 }
 
+// NewListEnterpriseAbuseReportsRequest constructs an http.Request for the ListEnterpriseAbuseReports method
+func NewListEnterpriseAbuseReportsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Route != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "route", *params.Route, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDecideEnterpriseAbuseReportRequest calls the generic DecideEnterpriseAbuseReport builder with application/json body
+func NewDecideEnterpriseAbuseReportRequest(server string, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDecideEnterpriseAbuseReportRequestWithBody(server, enterprise, reportId, "application/json", bodyReader)
+}
+
+// NewDecideEnterpriseAbuseReportRequestWithBody constructs an http.Request for the DecideEnterpriseAbuseReport method, with any body, and a specified content type
+func NewDecideEnterpriseAbuseReportRequestWithBody(server string, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "report_id", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/abuse-reports/" + pathParam1 + "/decision"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListAgentIssuersRequest constructs an http.Request for the ListAgentIssuers method
 func NewListAgentIssuersRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -56187,6 +60094,121 @@ func NewExportEnterpriseAuditLogRequest(server string, enterprise EnterprisePara
 	return req, nil
 }
 
+// NewDeleteAuditLakeRequest constructs an http.Request for the DeleteAuditLake method
+func NewDeleteAuditLakeRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/lake"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAuditLakeRequest constructs an http.Request for the GetAuditLake method
+func NewGetAuditLakeRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/lake"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateAuditLakeRequest calls the generic UpdateAuditLake builder with application/json body
+func NewUpdateAuditLakeRequest(server string, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAuditLakeRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateAuditLakeRequestWithBody constructs an http.Request for the UpdateAuditLake method, with any body, and a specified content type
+func NewUpdateAuditLakeRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/lake"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetAuditSettingsRequest constructs an http.Request for the GetAuditSettings method
 func NewGetAuditSettingsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -56259,6 +60281,87 @@ func NewUpdateAuditSettingsRequestWithBody(server string, enterprise EnterpriseP
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListAuditShredsRequest constructs an http.Request for the ListAuditShreds method
+func NewListAuditShredsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/shreds"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewShredAuditSubjectRequest calls the generic ShredAuditSubject builder with application/json body
+func NewShredAuditSubjectRequest(server string, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewShredAuditSubjectRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewShredAuditSubjectRequestWithBody constructs an http.Request for the ShredAuditSubject method, with any body, and a specified content type
+func NewShredAuditSubjectRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/shreds"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -57101,6 +61204,40 @@ func NewRestoreOrganizationRequest(server string, enterprise EnterpriseParam, de
 	return req, nil
 }
 
+// NewGetEnterpriseHealthRequest constructs an http.Request for the GetEnterpriseHealth method
+func NewGetEnterpriseHealthRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/health"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListEnterpriseIdentityProvidersRequest constructs an http.Request for the ListEnterpriseIdentityProviders method
 func NewListEnterpriseIdentityProvidersRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -57450,6 +61587,179 @@ func NewSetIdentityProviderSsfRequestWithBody(server string, enterprise Enterpri
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListImpersonationsRequest constructs an http.Request for the ListImpersonations method
+func NewListImpersonationsRequest(server string, enterprise EnterpriseParam, params *ListImpersonationsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/impersonations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Active != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "active", *params.Active, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartImpersonationRequest calls the generic StartImpersonation builder with application/json body
+func NewStartImpersonationRequest(server string, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartImpersonationRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewStartImpersonationRequestWithBody constructs an http.Request for the StartImpersonation method, with any body, and a specified content type
+func NewStartImpersonationRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/impersonations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEndEnterpriseImpersonationRequest constructs an http.Request for the EndEnterpriseImpersonation method
+func NewEndEnterpriseImpersonationRequest(server string, enterprise EnterpriseParam, impersonationId ImpersonationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "impersonation_id", impersonationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/impersonations/" + pathParam1 + "/end"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -58175,6 +62485,168 @@ func NewSetEnterpriseIPAllowlistRequestWithBody(server string, enterprise Enterp
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteTenantKeyRequest constructs an http.Request for the DeleteTenantKey method
+func NewDeleteTenantKeyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTenantKeyRequest constructs an http.Request for the GetTenantKey method
+func NewGetTenantKeyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetTenantKeyRequest calls the generic SetTenantKey builder with application/json body
+func NewSetTenantKeyRequest(server string, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetTenantKeyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetTenantKeyRequestWithBody constructs an http.Request for the SetTenantKey method, with any body, and a specified content type
+func NewSetTenantKeyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRotateTenantKeyRequest calls the generic RotateTenantKey builder with application/json body
+func NewRotateTenantKeyRequest(server string, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRotateTenantKeyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewRotateTenantKeyRequestWithBody constructs an http.Request for the RotateTenantKey method, with any body, and a specified content type
+func NewRotateTenantKeyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/keys/rotate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -59061,6 +63533,88 @@ func NewFreezeEnterpriseMemberRequestWithBody(server string, enterprise Enterpri
 	return req, nil
 }
 
+// NewResetMemberPasskeysRequest constructs an http.Request for the ResetMemberPasskeys method
+func NewResetMemberPasskeysRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListMemberPasskeysRequest constructs an http.Request for the ListMemberPasskeys method
+func NewListMemberPasskeysRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUnfreezeEnterpriseMemberRequest calls the generic UnfreezeEnterpriseMember builder with application/json body
 func NewUnfreezeEnterpriseMemberRequest(server string, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -59426,6 +63980,121 @@ func NewEndEmergencyOverrideRequest(server string, enterprise EnterpriseParam, o
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListPasskeyEnrolmentRequest constructs an http.Request for the ListPasskeyEnrolment method
+func NewListPasskeyEnrolmentRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/passkey-enrolment"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPasskeyPolicyRequest constructs an http.Request for the GetPasskeyPolicy method
+func NewGetPasskeyPolicyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/passkey-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePasskeyPolicyRequest calls the generic UpdatePasskeyPolicy builder with application/json body
+func NewUpdatePasskeyPolicyRequest(server string, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePasskeyPolicyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdatePasskeyPolicyRequestWithBody constructs an http.Request for the UpdatePasskeyPolicy method, with any body, and a specified content type
+func NewUpdatePasskeyPolicyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/passkey-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -62034,6 +66703,255 @@ func NewRemoveEnterpriseSSHCertificateAuthorityRequest(server string, enterprise
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseStorageRequest constructs an http.Request for the GetEnterpriseStorage method
+func NewGetEnterpriseStorageRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEnterpriseStorageRequest calls the generic SetEnterpriseStorage builder with application/json body
+func NewSetEnterpriseStorageRequest(server string, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseStorageRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseStorageRequestWithBody constructs an http.Request for the SetEnterpriseStorage method, with any body, and a specified content type
+func NewSetEnterpriseStorageRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEnterpriseStorageOrgsRequest constructs an http.Request for the ListEnterpriseStorageOrgs method
+func NewListEnterpriseStorageOrgsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage/orgs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteOrgStorageQuotaRequest constructs an http.Request for the DeleteOrgStorageQuota method
+func NewDeleteOrgStorageQuotaRequest(server string, enterprise EnterpriseParam, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage/orgs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgStorageQuotaRequest calls the generic SetOrgStorageQuota builder with application/json body
+func NewSetOrgStorageQuotaRequest(server string, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgStorageQuotaRequestWithBody(server, enterprise, org, "application/json", bodyReader)
+}
+
+// NewSetOrgStorageQuotaRequestWithBody constructs an http.Request for the SetOrgStorageQuota method, with any body, and a specified content type
+func NewSetOrgStorageQuotaRequestWithBody(server string, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage/orgs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -65360,6 +70278,135 @@ func NewSetOrganizationAvatarRequestWithBody(server string, org OrgParam, conten
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgBlocksRequest constructs an http.Request for the ListOrgBlocks method
+func NewListOrgBlocksRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/blocks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnblockOrgPersonRequest constructs an http.Request for the UnblockOrgPerson method
+func NewUnblockOrgPersonRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/blocks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBlockOrgPersonRequest calls the generic BlockOrgPerson builder with application/json body
+func NewBlockOrgPersonRequest(server string, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBlockOrgPersonRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewBlockOrgPersonRequestWithBody constructs an http.Request for the BlockOrgPerson method, with any body, and a specified content type
+func NewBlockOrgPersonRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/blocks/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -71712,6 +76759,40 @@ func NewListOrgSignalsRequest(server string, org OrgParam, params *ListOrgSignal
 	return req, nil
 }
 
+// NewGetOrgStorageRequest constructs an http.Request for the GetOrgStorage method
+func NewGetOrgStorageRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/storage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListTeamsRequest constructs an http.Request for the ListTeams method
 func NewListTeamsRequest(server string, org OrgParam, params *ListTeamsParams) (*http.Request, error) {
 	var err error
@@ -74590,6 +79671,207 @@ func NewUpdateRepositoryRequestWithBody(server string, owner OwnerParam, repo Re
 			req.Header.Set("If-Match", headerParam1)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListRepoAbuseReportsRequest constructs an http.Request for the ListRepoAbuseReports method
+func NewListRepoAbuseReportsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDecideRepoAbuseReportRequest calls the generic DecideRepoAbuseReport builder with application/json body
+func NewDecideRepoAbuseReportRequest(server string, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDecideRepoAbuseReportRequestWithBody(server, owner, repo, reportId, "application/json", bodyReader)
+}
+
+// NewDecideRepoAbuseReportRequestWithBody constructs an http.Request for the DecideRepoAbuseReport method, with any body, and a specified content type
+func NewDecideRepoAbuseReportRequestWithBody(server string, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "report_id", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/abuse-reports/" + pathParam2 + "/decision"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEscalateRepoAbuseReportRequest constructs an http.Request for the EscalateRepoAbuseReport method
+func NewEscalateRepoAbuseReportRequest(server string, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "report_id", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/abuse-reports/" + pathParam2 + "/escalate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -88078,6 +93360,129 @@ func NewListIssueCommentEditsRequest(server string, owner OwnerParam, repo RepoP
 	return req, nil
 }
 
+// NewUnhideIssueCommentRequest constructs an http.Request for the UnhideIssueComment method
+func NewUnhideIssueCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/comments/" + pathParam3 + "/hidden"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewHideIssueCommentRequest calls the generic HideIssueComment builder with application/json body
+func NewHideIssueCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewHideIssueCommentRequestWithBody(server, owner, repo, number, commentId, "application/json", bodyReader)
+}
+
+// NewHideIssueCommentRequestWithBody constructs an http.Request for the HideIssueComment method, with any body, and a specified content type
+func NewHideIssueCommentRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/comments/" + pathParam3 + "/hidden"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAddIssueCommentReactionRequest calls the generic AddIssueCommentReaction builder with application/json body
 func NewAddIssueCommentReactionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body AddIssueCommentReactionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -99501,6 +104906,72 @@ func NewGetAuthenticatedUserRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListMyAbuseReportsRequest constructs an http.Request for the ListMyAbuseReports method
+func NewListMyAbuseReportsRequest(server string, params *ListMyAbuseReportsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyActivityRequest constructs an http.Request for the ListMyActivity method
 func NewListMyActivityRequest(server string, params *ListMyActivityParams) (*http.Request, error) {
 	var err error
@@ -100617,6 +106088,33 @@ func NewCreateGitTokenRequestWithBody(server string, contentType string, body io
 	return req, nil
 }
 
+// NewEndMyImpersonationRequest constructs an http.Request for the EndMyImpersonation method
+func NewEndMyImpersonationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/impersonation"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListUserIssueFieldsRequest constructs an http.Request for the ListUserIssueFields method
 func NewListUserIssueFieldsRequest(server string) (*http.Request, error) {
 	var err error
@@ -101273,6 +106771,383 @@ func NewListAuthenticatedUserOrgsRequest(server string, params *ListAuthenticate
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListPasskeyApprovalsRequest constructs an http.Request for the ListPasskeyApprovals method
+func NewListPasskeyApprovalsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-approvals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApprovePasskeyApprovalRequest calls the generic ApprovePasskeyApproval builder with application/json body
+func NewApprovePasskeyApprovalRequest(server string, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApprovePasskeyApprovalRequestWithBody(server, checkId, "application/json", bodyReader)
+}
+
+// NewApprovePasskeyApprovalRequestWithBody constructs an http.Request for the ApprovePasskeyApproval method, with any body, and a specified content type
+func NewApprovePasskeyApprovalRequestWithBody(server string, checkId PasskeyCheckIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-approvals/" + pathParam0 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRejectPasskeyApprovalRequest calls the generic RejectPasskeyApproval builder with application/json body
+func NewRejectPasskeyApprovalRequest(server string, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRejectPasskeyApprovalRequestWithBody(server, checkId, "application/json", bodyReader)
+}
+
+// NewRejectPasskeyApprovalRequestWithBody constructs an http.Request for the RejectPasskeyApproval method, with any body, and a specified content type
+func NewRejectPasskeyApprovalRequestWithBody(server string, checkId PasskeyCheckIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-approvals/" + pathParam0 + "/reject"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPasskeyCheckRequest constructs an http.Request for the GetPasskeyCheck method
+func NewGetPasskeyCheckRequest(server string, checkId PasskeyCheckIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-checks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAnswerPasskeyCheckRequest calls the generic AnswerPasskeyCheck builder with application/json body
+func NewAnswerPasskeyCheckRequest(server string, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerPasskeyCheckRequestWithBody(server, checkId, "application/json", bodyReader)
+}
+
+// NewAnswerPasskeyCheckRequestWithBody constructs an http.Request for the AnswerPasskeyCheck method, with any body, and a specified content type
+func NewAnswerPasskeyCheckRequestWithBody(server string, checkId PasskeyCheckIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-checks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartPasskeyRegistrationRequest constructs an http.Request for the StartPasskeyRegistration method
+func NewStartPasskeyRegistrationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-registrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUserPasskeysRequest constructs an http.Request for the ListUserPasskeys method
+func NewListUserPasskeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateUserPasskeyRequest calls the generic CreateUserPasskey builder with application/json body
+func NewCreateUserPasskeyRequest(server string, body CreateUserPasskeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateUserPasskeyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateUserPasskeyRequestWithBody constructs an http.Request for the CreateUserPasskey method, with any body, and a specified content type
+func NewCreateUserPasskeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserPasskeyRequest constructs an http.Request for the DeleteUserPasskey method
+func NewDeleteUserPasskeyRequest(server string, passkeyId PasskeyIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "passkey_id", passkeyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateUserPasskeyRequest calls the generic UpdateUserPasskey builder with application/json body
+func NewUpdateUserPasskeyRequest(server string, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateUserPasskeyRequestWithBody(server, passkeyId, "application/json", bodyReader)
+}
+
+// NewUpdateUserPasskeyRequestWithBody constructs an http.Request for the UpdateUserPasskey method, with any body, and a specified content type
+func NewUpdateUserPasskeyRequestWithBody(server string, passkeyId PasskeyIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "passkey_id", passkeyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -102840,6 +108715,34 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// CreateAbuseReportWithBodyWithResponse Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error)
+
+	// CreateAbuseReportWithResponse Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReportWithResponse(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error)
+
 	// GetApprovalWithResponse Get an approval request
 	//
 	// Visible to the agent that made it and the human it acts for.
@@ -103199,6 +109102,39 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 	MarkConversationReadWithResponse(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkConversationReadResponse, error)
 
+	// ListEnterpriseAbuseReportsWithResponse List the enterprise's reports
+	//
+	// Newest first; both routes unless route says one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+	ListEnterpriseAbuseReportsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAbuseReportsResponse, error)
+
+	// DecideEnterpriseAbuseReportWithBodyWithResponse Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReportWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error)
+
+	// DecideEnterpriseAbuseReportWithResponse Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReportWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error)
+
 	// ListAgentIssuersWithResponse List the agent platforms' issuers the enterprise trusts
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -103277,6 +109213,52 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
 	ExportEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ExportEnterpriseAuditLogResponse, error)
 
+	// DeleteAuditLakeWithResponse Stop exporting the audit log to the bucket
+	//
+	// The table stays in the bucket; Hagane stops writing it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+	DeleteAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteAuditLakeResponse, error)
+
+	// GetAuditLakeWithResponse Get the audit log's Iceberg export
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+	GetAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetAuditLakeResponse, error)
+
+	// UpdateAuditLakeWithBodyWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLakeWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error)
+
+	// UpdateAuditLakeWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error)
+
 	// GetAuditSettingsWithResponse Get the audit log's retention and status
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -103305,6 +109287,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
 	UpdateAuditSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
+	// ListAuditShredsWithResponse List the audit trails shredded
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+	ListAuditShredsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAuditShredsResponse, error)
+
+	// ShredAuditSubjectWithBodyWithResponse Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubjectWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error)
+
+	// ShredAuditSubjectWithResponse Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubjectWithResponse(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error)
 
 	// ListAuditStreamsWithResponse List the audit log's streams
 	//
@@ -103529,6 +109548,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganizationWithResponse(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*RestoreOrganizationResponse, error)
 
+	// GetEnterpriseHealthWithResponse Get the cell's health
+	//
+	// What the cell runs and how its parts are: the processes and their
+	// releases, the licence, the database, gitdb, Valkey, S3 and the code
+	// graph, the background workers, queues and runners, and recent errors;
+	// with the enterprise's storage and its counts of people, orgs and
+	// repos. Read when asked, at most every 10 seconds by each process. The
+	// workers' figures and the errors are the answering process's own
+	// (`process`); Prometheus has the whole cell's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+	GetEnterpriseHealthWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseHealthResponse, error)
+
 	// ListEnterpriseIdentityProvidersWithResponse List the enterprise's identity providers
 	//
 	// Their settings, never their client secrets.
@@ -103650,6 +109684,58 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
 	SetIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIdentityProviderSsfResponse, error)
+
+	// ListImpersonationsWithResponse List the enterprise's impersonations
+	//
+	// Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+	ListImpersonationsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*ListImpersonationsResponse, error)
+
+	// StartImpersonationWithBodyWithResponse See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonationWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error)
+
+	// StartImpersonationWithResponse See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error)
+
+	// EndEnterpriseImpersonationWithResponse End an impersonation
+	//
+	// Yours, or anyone's. Ending one that has ended changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+	EndEnterpriseImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*EndEnterpriseImpersonationResponse, error)
 
 	// ListImportConnectionsWithResponse List the enterprise's connections to other forges
 	//
@@ -103914,6 +110000,103 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /enterprises/{enterprise}/ip-allowlist (the `SetEnterpriseIPAllowlist` operationId).
 	SetEnterpriseIPAllowlistWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseIPAllowlistJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseIPAllowlistResponse, error)
 
+	// DeleteTenantKeyWithResponse Remove the enterprise's own encryption key
+	//
+	// The enterprise's data-encryption keys are wrapped again by the
+	// instance's secret store, so nothing needs decrypting and the key can
+	// then be revoked without locking anything. The key must still work, and
+	// the instance must have a secret store.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+	DeleteTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteTenantKeyResponse, error)
+
+	// GetTenantKeyWithResponse Get the enterprise's own encryption key
+	//
+	// Where the enterprise's key-encryption key is, whether Hagane can use
+	// it, and when it last checked (every minute). It answers while the key
+	// is unavailable, so an owner can see why.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+	GetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetTenantKeyResponse, error)
+
+	// SetTenantKeyWithBodyWithResponse Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error)
+
+	// SetTenantKeyWithResponse Set or change the enterprise's own encryption key
+	//
+	// From then on the enterprise's secrets (identity providers, webhooks,
+	// Actions and environment secrets, integrations, mirrors) and the files
+	// Hagane stores for it (LFS, artifacts, caches, release assets,
+	// attachments) are sealed under data-encryption keys this key wraps.
+	// Secrets sealed before are sealed again in the background; files stored
+	// before stay as they are. LFS no longer goes to the bucket directly.
+	//
+	// Hagane must be able to encrypt and decrypt with the key: it tries both
+	// before anything depends on it (422 otherwise). Changing to another key
+	// needs the current one to work too, since every data-encryption key is
+	// unwrapped with it and wrapped with the new one. Once the key is set,
+	// revoking it locks the enterprise; losing it for good loses everything
+	// it keeps.
+	//
+	// Not covered: registry and package blobs, and git data on gitdb's
+	// disks (encrypted at rest by the operator's key, not this one).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+	SetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error)
+
+	// RotateTenantKeyWithBodyWithResponse Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error)
+
+	// RotateTenantKeyWithResponse Rotate under the enterprise's own encryption key
+	//
+	// Every data-encryption key is unwrapped and wrapped again, so it is
+	// under the key's newest version (the KMS rotates the key itself); after
+	// that the old versions can be disabled. With deks, every
+	// data-encryption key is replaced too, and secrets are sealed again in
+	// the background.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+	RotateTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error)
+
 	// ListLegalHoldsWithResponse List the enterprise's legal holds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -104138,6 +110321,25 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
 	FreezeEnterpriseMemberWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberResponse, error)
 
+	// ResetMemberPasskeysWithResponse Reset a member's passkeys
+	//
+	// For someone who lost theirs: removes them all, and tells them by
+	// email. Needs your own passkey; not for yourself.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+	ResetMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ResetMemberPasskeysResponse, error)
+
+	// ListMemberPasskeysWithResponse List a member's passkeys
+	//
+	// Their names and dates, never their keys.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+	ListMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListMemberPasskeysResponse, error)
+
 	// UnfreezeEnterpriseMemberWithBodyWithResponse Unfreeze a member
 	//
 	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -104264,6 +110466,48 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
 	EndEmergencyOverrideWithResponse(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*EndEmergencyOverrideResponse, error)
+
+	// ListPasskeyEnrolmentWithResponse List the admins and their passkeys
+	//
+	// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+	ListPasskeyEnrolmentWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListPasskeyEnrolmentResponse, error)
+
+	// GetPasskeyPolicyWithResponse Get the enterprise's passkey policy
+	//
+	// Whether admins (enterprise and org owners) must have a passkey, how
+	// long they have to add one, and whether the riskiest operations need a
+	// second admin (docs/design/passkey-admin-approval.md §4).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+	GetPasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetPasskeyPolicyResponse, error)
+
+	// UpdatePasskeyPolicyWithBodyWithResponse Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error)
+
+	// UpdatePasskeyPolicyWithResponse Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error)
 
 	// ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
 	//
@@ -104874,6 +111118,83 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
 	RemoveEnterpriseSSHCertificateAuthorityWithResponse(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveEnterpriseSSHCertificateAuthorityResponse, error)
+
+	// GetEnterpriseStorageWithResponse Get the enterprise's storage limits
+	//
+	// The default limit of the enterprise's orgs (those without one of their
+	// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+	// enterprise sets none), the warning, and the orgs' storage together, by
+	// kind.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+	GetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseStorageResponse, error)
+
+	// SetEnterpriseStorageWithBodyWithResponse Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorageWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error)
+
+	// SetEnterpriseStorageWithResponse Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error)
+
+	// ListEnterpriseStorageOrgsWithResponse List the orgs' storage
+	//
+	// The enterprise's orgs by login, each with its total, its limit and
+	// where the limit comes from. After `after`, a login, for the next page.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+	ListEnterpriseStorageOrgsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseStorageOrgsResponse, error)
+
+	// DeleteOrgStorageQuotaWithResponse Remove an org's storage limit
+	//
+	// The org then has the enterprise's default.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+	DeleteOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrgStorageQuotaResponse, error)
+
+	// SetOrgStorageQuotaWithBodyWithResponse Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuotaWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error)
+
+	// SetOrgStorageQuotaWithResponse Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error)
 
 	// GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
 	//
@@ -105777,6 +112098,44 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
 	SetOrganizationAvatarWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrganizationAvatarResponse, error)
+
+	// ListOrgBlocksWithResponse List the people blocked from the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+	ListOrgBlocksWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgBlocksResponse, error)
+
+	// UnblockOrgPersonWithResponse Unblock someone from the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+	UnblockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*UnblockOrgPersonResponse, error)
+
+	// BlockOrgPersonWithBodyWithResponse Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPersonWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error)
+
+	// BlockOrgPersonWithResponse Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error)
 
 	// ListBotsWithResponse List the org's bots
 	//
@@ -107377,6 +113736,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 	ListOrgSignalsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*ListOrgSignalsResponse, error)
 
+	// GetOrgStorageWithResponse Get what an org stores
+	//
+	// The org's storage total against its limit, by kind: git, LFS files,
+	// packages, Actions artifacts and caches, attachments, release files and
+	// chat attachments. Each kind counts as its own quota counts it. At the
+	// limit, pushes and uploads in the org are refused; reading and deleting
+	// still work. Owners are told in their inbox at the warning and at the
+	// limit. For the org's owners and the enterprise's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+	GetOrgStorageWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgStorageResponse, error)
+
 	// ListTeamsWithResponse List an org's teams
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -108085,6 +114458,46 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
+
+	// ListRepoAbuseReportsWithResponse List the reports for the repo's maintainers
+	//
+	// Newest first; those routed to the maintainers, about threads you can read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+	ListRepoAbuseReportsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListRepoAbuseReportsResponse, error)
+
+	// DecideRepoAbuseReportWithBodyWithResponse Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error)
+
+	// DecideRepoAbuseReportWithResponse Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error)
+
+	// EscalateRepoAbuseReportWithResponse Hand a report to the enterprise's admins
+	//
+	// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+	EscalateRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*EscalateRepoAbuseReportResponse, error)
 
 	// DeleteArtifactWithResponse Delete an artifact
 	//
@@ -110561,6 +116974,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
 	ListIssueCommentEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*ListIssueCommentEditsResponse, error)
 
+	// UnhideIssueCommentWithResponse Show a hidden comment again
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+	UnhideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*UnhideIssueCommentResponse, error)
+
+	// HideIssueCommentWithBodyWithResponse Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error)
+
+	// HideIssueCommentWithResponse Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error)
+
 	// AddIssueCommentReactionWithBodyWithResponse React to a comment
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -112922,6 +119360,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 	GetAuthenticatedUserWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuthenticatedUserResponse, error)
 
+	// ListMyAbuseReportsWithResponse List your reports
+	//
+	// Newest first, with their state.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+	ListMyAbuseReportsWithResponse(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListMyAbuseReportsResponse, error)
+
 	// ListMyActivityWithResponse Read your dashboard's activity
 	//
 	// What happened in the orgs you belong to and in your own repos, newest
@@ -113250,6 +119697,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
 
+	// EndMyImpersonationWithResponse End the impersonation this session is in
+	//
+	// Back to your own view. 404 when this session isn't impersonating.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+	EndMyImpersonationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*EndMyImpersonationResponse, error)
+
 	// ListUserIssueFieldsWithResponse List your own issue fields
 	//
 	// Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
@@ -113450,6 +119906,165 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
 	ListAuthenticatedUserOrgsWithResponse(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*ListAuthenticatedUserOrgsResponse, error)
+
+	// ListPasskeyApprovalsWithResponse List requests waiting on your approval
+	//
+	// Other admins' requests that need a second admin's passkey (the
+	// enterprise's two-person rule), on what you could do yourself: the org's
+	// or the enterprise's permission the operation needs.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+	ListPasskeyApprovalsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPasskeyApprovalsResponse, error)
+
+	// ApprovePasskeyApprovalWithBodyWithResponse Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error)
+
+	// ApprovePasskeyApprovalWithResponse Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error)
+
+	// RejectPasskeyApprovalWithBodyWithResponse Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error)
+
+	// RejectPasskeyApprovalWithResponse Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error)
+
+	// GetPasskeyCheckWithResponse Get one of your passkey checks
+	//
+	// Where it is, for a request waiting on a second admin.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+	GetPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*GetPasskeyCheckResponse, error)
+
+	// AnswerPasskeyCheckWithBodyWithResponse Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheckWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error)
+
+	// AnswerPasskeyCheckWithResponse Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error)
+
+	// StartPasskeyRegistrationWithResponse Start adding a passkey
+	//
+	// The options for navigator.credentials.create: a challenge for this
+	// session, good for 5 minutes, and your passkeys to exclude.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+	StartPasskeyRegistrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartPasskeyRegistrationResponse, error)
+
+	// ListUserPasskeysWithResponse List your passkeys
+	//
+	// The passkeys you registered in Hagane, a second factor beside your
+	// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+	// and whether the enterprise requires one of you.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+	ListUserPasskeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserPasskeysResponse, error)
+
+	// CreateUserPasskeyWithBodyWithResponse Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error)
+
+	// CreateUserPasskeyWithResponse Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskeyWithResponse(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error)
+
+	// DeleteUserPasskeyWithResponse Remove a passkey
+	//
+	// Needs a passkey check, or a sign-in at your identity provider within
+	// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
+	// while the enterprise requires one of you: an owner resets you instead.
+	// You're told by email.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+	DeleteUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*DeleteUserPasskeyResponse, error)
+
+	// UpdateUserPasskeyWithBodyWithResponse Rename a passkey
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskeyWithBodyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error)
+
+	// UpdateUserPasskeyWithResponse Rename a passkey
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error)
 
 	// CreateUserProjectWithBodyWithResponse Make a project of your own
 	//
@@ -113905,6 +120520,75 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
 	ListUserRepositoriesWithResponse(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*ListUserRepositoriesResponse, error)
+}
+
+type CreateAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AbuseReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAbuseReportResponse) GetJSON201() *AbuseReport {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAbuseReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetApprovalResponse struct {
@@ -115527,6 +122211,137 @@ func (r MarkConversationReadResponse) ContentType() string {
 	return ""
 }
 
+type ListEnterpriseAbuseReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseAbuseReportsResponse) GetJSON200() *AbuseReportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListEnterpriseAbuseReportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseAbuseReportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseAbuseReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseAbuseReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseAbuseReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseAbuseReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseAbuseReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DecideEnterpriseAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DecideEnterpriseAbuseReportResponse) GetJSON200() *AbuseReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DecideEnterpriseAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DecideEnterpriseAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DecideEnterpriseAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DecideEnterpriseAbuseReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListAgentIssuersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -115954,6 +122769,178 @@ func (r ExportEnterpriseAuditLogResponse) ContentType() string {
 	return ""
 }
 
+type DeleteAuditLakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteAuditLakeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteAuditLakeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAuditLakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAuditLakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAuditLakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAuditLakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAuditLakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditLake
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAuditLakeResponse) GetJSON200() *AuditLake {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAuditLakeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAuditLakeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAuditLakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAuditLakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAuditLakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAuditLakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateAuditLakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditLake
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateAuditLakeResponse) GetJSON200() *AuditLake {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateAuditLakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAuditLakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAuditLakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateAuditLakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAuditSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -116065,6 +123052,130 @@ func (r UpdateAuditSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateAuditSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAuditShredsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditShredPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditShredsResponse) GetJSON200() *AuditShredPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAuditShredsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditShredsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditShredsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditShredsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditShredsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditShredsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ShredAuditSubjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AuditShred
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ShredAuditSubjectResponse) GetJSON201() *AuditShred {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ShredAuditSubjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ShredAuditSubjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ShredAuditSubjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ShredAuditSubjectResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -117131,6 +124242,61 @@ func (r RestoreOrganizationResponse) ContentType() string {
 	return ""
 }
 
+type GetEnterpriseHealthResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Health
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseHealthResponse) GetJSON200() *Health {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseHealthResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseHealthResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseHealthResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseHealthResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseHealthResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseHealthResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListEnterpriseIdentityProvidersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -117614,6 +124780,192 @@ func (r SetIdentityProviderSsfResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetIdentityProviderSsfResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListImpersonationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImpersonationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListImpersonationsResponse) GetJSON200() *ImpersonationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListImpersonationsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListImpersonationsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListImpersonationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListImpersonationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListImpersonationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListImpersonationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListImpersonationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartImpersonationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Impersonation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartImpersonationResponse) GetJSON201() *Impersonation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartImpersonationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartImpersonationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartImpersonationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartImpersonationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EndEnterpriseImpersonationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Impersonation
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EndEnterpriseImpersonationResponse) GetJSON200() *Impersonation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EndEnterpriseImpersonationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EndEnterpriseImpersonationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EndEnterpriseImpersonationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EndEnterpriseImpersonationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EndEnterpriseImpersonationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EndEnterpriseImpersonationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -118593,6 +125945,275 @@ func (r SetEnterpriseIPAllowlistResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetEnterpriseIPAllowlistResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteTenantKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTenantKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetTenantKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateTenantKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TenantKey
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RotateTenantKeyResponse) GetJSON200() *TenantKey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSON409() *ErrorResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RotateTenantKeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateTenantKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateTenantKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateTenantKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateTenantKeyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -119625,6 +127246,123 @@ func (r FreezeEnterpriseMemberResponse) ContentType() string {
 	return ""
 }
 
+type ResetMemberPasskeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyReset
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResetMemberPasskeysResponse) GetJSON200() *PasskeyReset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResetMemberPasskeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResetMemberPasskeysResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResetMemberPasskeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResetMemberPasskeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetMemberPasskeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetMemberPasskeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResetMemberPasskeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMemberPasskeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMemberPasskeysResponse) GetJSON200() *PasskeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMemberPasskeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMemberPasskeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMemberPasskeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMemberPasskeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMemberPasskeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMemberPasskeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UnfreezeEnterpriseMemberResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -120046,6 +127784,178 @@ func (r EndEmergencyOverrideResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EndEmergencyOverrideResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPasskeyEnrolmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyEnrolmentPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPasskeyEnrolmentResponse) GetJSON200() *PasskeyEnrolmentPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPasskeyEnrolmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPasskeyEnrolmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPasskeyEnrolmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPasskeyEnrolmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPasskeyEnrolmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPasskeyEnrolmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPasskeyPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyPolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPasskeyPolicyResponse) GetJSON200() *PasskeyPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPasskeyPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPasskeyPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPasskeyPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPasskeyPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPasskeyPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPasskeyPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePasskeyPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyPolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePasskeyPolicyResponse) GetJSON200() *PasskeyPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePasskeyPolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePasskeyPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePasskeyPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePasskeyPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePasskeyPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePasskeyPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePasskeyPolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -122829,6 +130739,295 @@ func (r RemoveEnterpriseSSHCertificateAuthorityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RemoveEnterpriseSSHCertificateAuthorityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseStorage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseStorageResponse) GetJSON200() *EnterpriseStorage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseStorageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseStorageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseStorageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseStorageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseStorageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseStorage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEnterpriseStorageResponse) GetJSON200() *EnterpriseStorage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseStorageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseStorageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseStorageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseStorageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseStorageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseStorageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseStorageOrgsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorageLimits
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseStorageOrgsResponse) GetJSON200() *OrgStorageLimits {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseStorageOrgsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseStorageOrgsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseStorageOrgsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseStorageOrgsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseStorageOrgsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseStorageOrgsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgStorageQuotaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorageLimit
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteOrgStorageQuotaResponse) GetJSON200() *OrgStorageLimit {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgStorageQuotaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgStorageQuotaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgStorageQuotaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgStorageQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgStorageQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgStorageQuotaResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgStorageQuotaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorageLimit
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgStorageQuotaResponse) GetJSON200() *OrgStorageLimit {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgStorageQuotaResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgStorageQuotaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgStorageQuotaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgStorageQuotaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgStorageQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgStorageQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgStorageQuotaResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -126732,6 +134931,171 @@ func (r SetOrganizationAvatarResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetOrganizationAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgBlocksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgBlockList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgBlocksResponse) GetJSON200() *OrgBlockList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgBlocksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgBlocksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgBlocksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgBlocksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgBlocksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgBlocksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnblockOrgPersonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnblockOrgPersonResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnblockOrgPersonResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnblockOrgPersonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnblockOrgPersonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnblockOrgPersonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnblockOrgPersonResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BlockOrgPersonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BlockOrgPersonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BlockOrgPersonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BlockOrgPersonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BlockOrgPersonResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -134039,6 +142403,61 @@ func (r ListOrgSignalsResponse) ContentType() string {
 	return ""
 }
 
+type GetOrgStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgStorageResponse) GetJSON200() *OrgStorage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgStorageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgStorageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgStorageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgStorageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgStorageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTeamsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -137137,6 +145556,199 @@ func (r UpdateRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoAbuseReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoAbuseReportsResponse) GetJSON200() *AbuseReportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoAbuseReportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoAbuseReportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoAbuseReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoAbuseReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoAbuseReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoAbuseReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoAbuseReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DecideRepoAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DecideRepoAbuseReportResponse) GetJSON200() *AbuseReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DecideRepoAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DecideRepoAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DecideRepoAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DecideRepoAbuseReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EscalateRepoAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EscalateRepoAbuseReportResponse) GetJSON200() *AbuseReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EscalateRepoAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r EscalateRepoAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EscalateRepoAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EscalateRepoAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EscalateRepoAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EscalateRepoAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EscalateRepoAbuseReportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -148832,6 +157444,109 @@ func (r ListIssueCommentEditsResponse) ContentType() string {
 	return ""
 }
 
+type UnhideIssueCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnhideIssueCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnhideIssueCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnhideIssueCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnhideIssueCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnhideIssueCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnhideIssueCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type HideIssueCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r HideIssueCommentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r HideIssueCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r HideIssueCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HideIssueCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HideIssueCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HideIssueCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HideIssueCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueCommentReactionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -160080,6 +168795,61 @@ func (r GetAuthenticatedUserResponse) ContentType() string {
 	return ""
 }
 
+type ListMyAbuseReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyAbuseReportsResponse) GetJSON200() *AbuseReportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyAbuseReportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyAbuseReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyAbuseReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyAbuseReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyAbuseReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyAbuseReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyActivityResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -161615,6 +170385,61 @@ func (r CreateGitTokenResponse) ContentType() string {
 	return ""
 }
 
+type EndMyImpersonationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Impersonation
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EndMyImpersonationResponse) GetJSON200() *Impersonation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EndMyImpersonationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EndMyImpersonationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EndMyImpersonationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EndMyImpersonationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EndMyImpersonationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EndMyImpersonationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListUserIssueFieldsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -162518,6 +171343,654 @@ func (r ListAuthenticatedUserOrgsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListAuthenticatedUserOrgsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPasskeyApprovalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyApprovalPage
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPasskeyApprovalsResponse) GetJSON200() *PasskeyApprovalPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListPasskeyApprovalsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPasskeyApprovalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPasskeyApprovalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPasskeyApprovalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPasskeyApprovalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPasskeyApprovalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPasskeyApprovalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApprovePasskeyApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ApprovePasskeyApprovalResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApprovePasskeyApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApprovePasskeyApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApprovePasskeyApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApprovePasskeyApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApprovePasskeyApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApprovePasskeyApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RejectPasskeyApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RejectPasskeyApprovalResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RejectPasskeyApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RejectPasskeyApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RejectPasskeyApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectPasskeyApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectPasskeyApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RejectPasskeyApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPasskeyCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyCheck
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPasskeyCheckResponse) GetJSON200() *PasskeyCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetPasskeyCheckResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPasskeyCheckResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPasskeyCheckResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPasskeyCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPasskeyCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPasskeyCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPasskeyCheckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerPasskeyCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyCheck
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerPasskeyCheckResponse) GetJSON200() *PasskeyCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerPasskeyCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerPasskeyCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerPasskeyCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerPasskeyCheckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartPasskeyRegistrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PasskeyRegistration
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartPasskeyRegistrationResponse) GetJSON201() *PasskeyRegistration {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartPasskeyRegistrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartPasskeyRegistrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartPasskeyRegistrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartPasskeyRegistrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUserPasskeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserPasskeysResponse) GetJSON200() *PasskeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListUserPasskeysResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListUserPasskeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserPasskeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserPasskeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserPasskeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserPasskeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserPasskeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateUserPasskeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Passkey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateUserPasskeyResponse) GetJSON201() *Passkey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateUserPasskeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateUserPasskeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateUserPasskeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateUserPasskeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserPasskeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserPasskeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserPasskeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserPasskeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserPasskeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateUserPasskeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Passkey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateUserPasskeyResponse) GetJSON200() *Passkey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateUserPasskeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateUserPasskeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateUserPasskeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateUserPasskeyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -164501,6 +173974,46 @@ func (r ListUserRepositoriesResponse) ContentType() string {
 	return ""
 }
 
+// CreateAbuseReportWithBodyWithResponse Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *ClientWithResponses) CreateAbuseReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error) {
+	rsp, err := c.CreateAbuseReportWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAbuseReportResponse(rsp)
+}
+
+// CreateAbuseReportWithResponse Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *ClientWithResponses) CreateAbuseReportWithResponse(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error) {
+	rsp, err := c.CreateAbuseReport(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAbuseReportResponse(rsp)
+}
+
 // GetApprovalWithResponse Get an approval request
 //
 // Visible to the agent that made it and the human it acts for.
@@ -165070,6 +174583,57 @@ func (c *ClientWithResponses) MarkConversationReadWithResponse(ctx context.Conte
 	return ParseMarkConversationReadResponse(rsp)
 }
 
+// ListEnterpriseAbuseReportsWithResponse List the enterprise's reports
+//
+// Newest first; both routes unless route says one.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+func (c *ClientWithResponses) ListEnterpriseAbuseReportsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAbuseReportsResponse, error) {
+	rsp, err := c.ListEnterpriseAbuseReports(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseAbuseReportsResponse(rsp)
+}
+
+// DecideEnterpriseAbuseReportWithBodyWithResponse Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *ClientWithResponses) DecideEnterpriseAbuseReportWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error) {
+	rsp, err := c.DecideEnterpriseAbuseReportWithBody(ctx, enterprise, reportId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideEnterpriseAbuseReportResponse(rsp)
+}
+
+// DecideEnterpriseAbuseReportWithResponse Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *ClientWithResponses) DecideEnterpriseAbuseReportWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error) {
+	rsp, err := c.DecideEnterpriseAbuseReport(ctx, enterprise, reportId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideEnterpriseAbuseReportResponse(rsp)
+}
+
 // ListAgentIssuersWithResponse List the agent platforms' issuers the enterprise trusts
 //
 // Returns a wrapper object for the known response body format(s).
@@ -165196,6 +174760,76 @@ func (c *ClientWithResponses) ExportEnterpriseAuditLogWithResponse(ctx context.C
 	return ParseExportEnterpriseAuditLogResponse(rsp)
 }
 
+// DeleteAuditLakeWithResponse Stop exporting the audit log to the bucket
+//
+// The table stays in the bucket; Hagane stops writing it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+func (c *ClientWithResponses) DeleteAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteAuditLakeResponse, error) {
+	rsp, err := c.DeleteAuditLake(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAuditLakeResponse(rsp)
+}
+
+// GetAuditLakeWithResponse Get the audit log's Iceberg export
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+func (c *ClientWithResponses) GetAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetAuditLakeResponse, error) {
+	rsp, err := c.GetAuditLake(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAuditLakeResponse(rsp)
+}
+
+// UpdateAuditLakeWithBodyWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *ClientWithResponses) UpdateAuditLakeWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error) {
+	rsp, err := c.UpdateAuditLakeWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditLakeResponse(rsp)
+}
+
+// UpdateAuditLakeWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *ClientWithResponses) UpdateAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error) {
+	rsp, err := c.UpdateAuditLake(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditLakeResponse(rsp)
+}
+
 // GetAuditSettingsWithResponse Get the audit log's retention and status
 //
 // Returns a wrapper object for the known response body format(s).
@@ -165241,6 +174875,61 @@ func (c *ClientWithResponses) UpdateAuditSettingsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
+// ListAuditShredsWithResponse List the audit trails shredded
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+func (c *ClientWithResponses) ListAuditShredsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAuditShredsResponse, error) {
+	rsp, err := c.ListAuditShreds(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditShredsResponse(rsp)
+}
+
+// ShredAuditSubjectWithBodyWithResponse Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *ClientWithResponses) ShredAuditSubjectWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error) {
+	rsp, err := c.ShredAuditSubjectWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseShredAuditSubjectResponse(rsp)
+}
+
+// ShredAuditSubjectWithResponse Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *ClientWithResponses) ShredAuditSubjectWithResponse(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error) {
+	rsp, err := c.ShredAuditSubject(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseShredAuditSubjectResponse(rsp)
 }
 
 // ListAuditStreamsWithResponse List the audit log's streams
@@ -165610,6 +175299,27 @@ func (c *ClientWithResponses) RestoreOrganizationWithResponse(ctx context.Contex
 	return ParseRestoreOrganizationResponse(rsp)
 }
 
+// GetEnterpriseHealthWithResponse Get the cell's health
+//
+// What the cell runs and how its parts are: the processes and their
+// releases, the licence, the database, gitdb, Valkey, S3 and the code
+// graph, the background workers, queues and runners, and recent errors;
+// with the enterprise's storage and its counts of people, orgs and
+// repos. Read when asked, at most every 10 seconds by each process. The
+// workers' figures and the errors are the answering process's own
+// (`process`); Prometheus has the whole cell's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+func (c *ClientWithResponses) GetEnterpriseHealthWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseHealthResponse, error) {
+	rsp, err := c.GetEnterpriseHealth(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseHealthResponse(rsp)
+}
+
 // ListEnterpriseIdentityProvidersWithResponse List the enterprise's identity providers
 //
 // Their settings, never their client secrets.
@@ -165796,6 +175506,82 @@ func (c *ClientWithResponses) SetIdentityProviderSsfWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseSetIdentityProviderSsfResponse(rsp)
+}
+
+// ListImpersonationsWithResponse List the enterprise's impersonations
+//
+// Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+func (c *ClientWithResponses) ListImpersonationsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*ListImpersonationsResponse, error) {
+	rsp, err := c.ListImpersonations(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListImpersonationsResponse(rsp)
+}
+
+// StartImpersonationWithBodyWithResponse See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *ClientWithResponses) StartImpersonationWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error) {
+	rsp, err := c.StartImpersonationWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartImpersonationResponse(rsp)
+}
+
+// StartImpersonationWithResponse See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *ClientWithResponses) StartImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error) {
+	rsp, err := c.StartImpersonation(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartImpersonationResponse(rsp)
+}
+
+// EndEnterpriseImpersonationWithResponse End an impersonation
+//
+// Yours, or anyone's. Ending one that has ended changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+func (c *ClientWithResponses) EndEnterpriseImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*EndEnterpriseImpersonationResponse, error) {
+	rsp, err := c.EndEnterpriseImpersonation(ctx, enterprise, impersonationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEndEnterpriseImpersonationResponse(rsp)
 }
 
 // ListImportConnectionsWithResponse List the enterprise's connections to other forges
@@ -166205,6 +175991,139 @@ func (c *ClientWithResponses) SetEnterpriseIPAllowlistWithResponse(ctx context.C
 	return ParseSetEnterpriseIPAllowlistResponse(rsp)
 }
 
+// DeleteTenantKeyWithResponse Remove the enterprise's own encryption key
+//
+// The enterprise's data-encryption keys are wrapped again by the
+// instance's secret store, so nothing needs decrypting and the key can
+// then be revoked without locking anything. The key must still work, and
+// the instance must have a secret store.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/keys (the `DeleteTenantKey` operationId).
+func (c *ClientWithResponses) DeleteTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteTenantKeyResponse, error) {
+	rsp, err := c.DeleteTenantKey(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteTenantKeyResponse(rsp)
+}
+
+// GetTenantKeyWithResponse Get the enterprise's own encryption key
+//
+// Where the enterprise's key-encryption key is, whether Hagane can use
+// it, and when it last checked (every minute). It answers while the key
+// is unavailable, so an owner can see why.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/keys (the `GetTenantKey` operationId).
+func (c *ClientWithResponses) GetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetTenantKeyResponse, error) {
+	rsp, err := c.GetTenantKey(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTenantKeyResponse(rsp)
+}
+
+// SetTenantKeyWithBodyWithResponse Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *ClientWithResponses) SetTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error) {
+	rsp, err := c.SetTenantKeyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetTenantKeyResponse(rsp)
+}
+
+// SetTenantKeyWithResponse Set or change the enterprise's own encryption key
+//
+// From then on the enterprise's secrets (identity providers, webhooks,
+// Actions and environment secrets, integrations, mirrors) and the files
+// Hagane stores for it (LFS, artifacts, caches, release assets,
+// attachments) are sealed under data-encryption keys this key wraps.
+// Secrets sealed before are sealed again in the background; files stored
+// before stay as they are. LFS no longer goes to the bucket directly.
+//
+// Hagane must be able to encrypt and decrypt with the key: it tries both
+// before anything depends on it (422 otherwise). Changing to another key
+// needs the current one to work too, since every data-encryption key is
+// unwrapped with it and wrapped with the new one. Once the key is set,
+// revoking it locks the enterprise; losing it for good loses everything
+// it keeps.
+//
+// Not covered: registry and package blobs, and git data on gitdb's
+// disks (encrypted at rest by the operator's key, not this one).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/keys (the `SetTenantKey` operationId).
+func (c *ClientWithResponses) SetTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetTenantKeyResponse, error) {
+	rsp, err := c.SetTenantKey(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetTenantKeyResponse(rsp)
+}
+
+// RotateTenantKeyWithBodyWithResponse Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *ClientWithResponses) RotateTenantKeyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error) {
+	rsp, err := c.RotateTenantKeyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateTenantKeyResponse(rsp)
+}
+
+// RotateTenantKeyWithResponse Rotate under the enterprise's own encryption key
+//
+// Every data-encryption key is unwrapped and wrapped again, so it is
+// under the key's newest version (the KMS rotates the key itself); after
+// that the old versions can be disabled. With deks, every
+// data-encryption key is replaced too, and secrets are sealed again in
+// the background.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/keys/rotate (the `RotateTenantKey` operationId).
+func (c *ClientWithResponses) RotateTenantKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, body RotateTenantKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateTenantKeyResponse, error) {
+	rsp, err := c.RotateTenantKey(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateTenantKeyResponse(rsp)
+}
+
 // ListLegalHoldsWithResponse List the enterprise's legal holds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -166573,6 +176492,37 @@ func (c *ClientWithResponses) FreezeEnterpriseMemberWithResponse(ctx context.Con
 	return ParseFreezeEnterpriseMemberResponse(rsp)
 }
 
+// ResetMemberPasskeysWithResponse Reset a member's passkeys
+//
+// For someone who lost theirs: removes them all, and tells them by
+// email. Needs your own passkey; not for yourself.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+func (c *ClientWithResponses) ResetMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ResetMemberPasskeysResponse, error) {
+	rsp, err := c.ResetMemberPasskeys(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResetMemberPasskeysResponse(rsp)
+}
+
+// ListMemberPasskeysWithResponse List a member's passkeys
+//
+// Their names and dates, never their keys.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+func (c *ClientWithResponses) ListMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListMemberPasskeysResponse, error) {
+	rsp, err := c.ListMemberPasskeys(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMemberPasskeysResponse(rsp)
+}
+
 // UnfreezeEnterpriseMemberWithBodyWithResponse Unfreeze a member
 //
 // Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -166764,6 +176714,72 @@ func (c *ClientWithResponses) EndEmergencyOverrideWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseEndEmergencyOverrideResponse(rsp)
+}
+
+// ListPasskeyEnrolmentWithResponse List the admins and their passkeys
+//
+// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+func (c *ClientWithResponses) ListPasskeyEnrolmentWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListPasskeyEnrolmentResponse, error) {
+	rsp, err := c.ListPasskeyEnrolment(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPasskeyEnrolmentResponse(rsp)
+}
+
+// GetPasskeyPolicyWithResponse Get the enterprise's passkey policy
+//
+// Whether admins (enterprise and org owners) must have a passkey, how
+// long they have to add one, and whether the riskiest operations need a
+// second admin (docs/design/passkey-admin-approval.md §4).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+func (c *ClientWithResponses) GetPasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetPasskeyPolicyResponse, error) {
+	rsp, err := c.GetPasskeyPolicy(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPasskeyPolicyResponse(rsp)
+}
+
+// UpdatePasskeyPolicyWithBodyWithResponse Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *ClientWithResponses) UpdatePasskeyPolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error) {
+	rsp, err := c.UpdatePasskeyPolicyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePasskeyPolicyResponse(rsp)
+}
+
+// UpdatePasskeyPolicyWithResponse Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *ClientWithResponses) UpdatePasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error) {
+	rsp, err := c.UpdatePasskeyPolicy(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePasskeyPolicyResponse(rsp)
 }
 
 // ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
@@ -167758,6 +177774,125 @@ func (c *ClientWithResponses) RemoveEnterpriseSSHCertificateAuthorityWithRespons
 		return nil, err
 	}
 	return ParseRemoveEnterpriseSSHCertificateAuthorityResponse(rsp)
+}
+
+// GetEnterpriseStorageWithResponse Get the enterprise's storage limits
+//
+// The default limit of the enterprise's orgs (those without one of their
+// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+// enterprise sets none), the warning, and the orgs' storage together, by
+// kind.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+func (c *ClientWithResponses) GetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseStorageResponse, error) {
+	rsp, err := c.GetEnterpriseStorage(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseStorageResponse(rsp)
+}
+
+// SetEnterpriseStorageWithBodyWithResponse Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *ClientWithResponses) SetEnterpriseStorageWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error) {
+	rsp, err := c.SetEnterpriseStorageWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseStorageResponse(rsp)
+}
+
+// SetEnterpriseStorageWithResponse Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *ClientWithResponses) SetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error) {
+	rsp, err := c.SetEnterpriseStorage(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseStorageResponse(rsp)
+}
+
+// ListEnterpriseStorageOrgsWithResponse List the orgs' storage
+//
+// The enterprise's orgs by login, each with its total, its limit and
+// where the limit comes from. After `after`, a login, for the next page.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+func (c *ClientWithResponses) ListEnterpriseStorageOrgsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseStorageOrgsResponse, error) {
+	rsp, err := c.ListEnterpriseStorageOrgs(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseStorageOrgsResponse(rsp)
+}
+
+// DeleteOrgStorageQuotaWithResponse Remove an org's storage limit
+//
+// The org then has the enterprise's default.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+func (c *ClientWithResponses) DeleteOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrgStorageQuotaResponse, error) {
+	rsp, err := c.DeleteOrgStorageQuota(ctx, enterprise, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgStorageQuotaResponse(rsp)
+}
+
+// SetOrgStorageQuotaWithBodyWithResponse Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *ClientWithResponses) SetOrgStorageQuotaWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error) {
+	rsp, err := c.SetOrgStorageQuotaWithBody(ctx, enterprise, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgStorageQuotaResponse(rsp)
+}
+
+// SetOrgStorageQuotaWithResponse Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *ClientWithResponses) SetOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error) {
+	rsp, err := c.SetOrgStorageQuota(ctx, enterprise, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgStorageQuotaResponse(rsp)
 }
 
 // GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
@@ -169201,6 +179336,68 @@ func (c *ClientWithResponses) SetOrganizationAvatarWithBodyWithResponse(ctx cont
 		return nil, err
 	}
 	return ParseSetOrganizationAvatarResponse(rsp)
+}
+
+// ListOrgBlocksWithResponse List the people blocked from the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+func (c *ClientWithResponses) ListOrgBlocksWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgBlocksResponse, error) {
+	rsp, err := c.ListOrgBlocks(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgBlocksResponse(rsp)
+}
+
+// UnblockOrgPersonWithResponse Unblock someone from the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+func (c *ClientWithResponses) UnblockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*UnblockOrgPersonResponse, error) {
+	rsp, err := c.UnblockOrgPerson(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnblockOrgPersonResponse(rsp)
+}
+
+// BlockOrgPersonWithBodyWithResponse Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *ClientWithResponses) BlockOrgPersonWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error) {
+	rsp, err := c.BlockOrgPersonWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBlockOrgPersonResponse(rsp)
+}
+
+// BlockOrgPersonWithResponse Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *ClientWithResponses) BlockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error) {
+	rsp, err := c.BlockOrgPerson(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBlockOrgPersonResponse(rsp)
 }
 
 // ListBotsWithResponse List the org's bots
@@ -171798,6 +181995,26 @@ func (c *ClientWithResponses) ListOrgSignalsWithResponse(ctx context.Context, or
 	return ParseListOrgSignalsResponse(rsp)
 }
 
+// GetOrgStorageWithResponse Get what an org stores
+//
+// The org's storage total against its limit, by kind: git, LFS files,
+// packages, Actions artifacts and caches, attachments, release files and
+// chat attachments. Each kind counts as its own quota counts it. At the
+// limit, pushes and uploads in the org are refused; reading and deleting
+// still work. Owners are told in their inbox at the warning and at the
+// limit. For the org's owners and the enterprise's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+func (c *ClientWithResponses) GetOrgStorageWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgStorageResponse, error) {
+	rsp, err := c.GetOrgStorage(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgStorageResponse(rsp)
+}
+
 // ListTeamsWithResponse List an org's teams
 //
 // Returns a wrapper object for the known response body format(s).
@@ -172955,6 +183172,70 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateRepositoryResponse(rsp)
+}
+
+// ListRepoAbuseReportsWithResponse List the reports for the repo's maintainers
+//
+// Newest first; those routed to the maintainers, about threads you can read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+func (c *ClientWithResponses) ListRepoAbuseReportsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListRepoAbuseReportsResponse, error) {
+	rsp, err := c.ListRepoAbuseReports(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoAbuseReportsResponse(rsp)
+}
+
+// DecideRepoAbuseReportWithBodyWithResponse Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *ClientWithResponses) DecideRepoAbuseReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error) {
+	rsp, err := c.DecideRepoAbuseReportWithBody(ctx, owner, repo, reportId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideRepoAbuseReportResponse(rsp)
+}
+
+// DecideRepoAbuseReportWithResponse Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *ClientWithResponses) DecideRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error) {
+	rsp, err := c.DecideRepoAbuseReport(ctx, owner, repo, reportId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideRepoAbuseReportResponse(rsp)
+}
+
+// EscalateRepoAbuseReportWithResponse Hand a report to the enterprise's admins
+//
+// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+func (c *ClientWithResponses) EscalateRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*EscalateRepoAbuseReportResponse, error) {
+	rsp, err := c.EscalateRepoAbuseReport(ctx, owner, repo, reportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEscalateRepoAbuseReportResponse(rsp)
 }
 
 // DeleteArtifactWithResponse Delete an artifact
@@ -176830,6 +187111,49 @@ func (c *ClientWithResponses) ListIssueCommentEditsWithResponse(ctx context.Cont
 	return ParseListIssueCommentEditsResponse(rsp)
 }
 
+// UnhideIssueCommentWithResponse Show a hidden comment again
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+func (c *ClientWithResponses) UnhideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*UnhideIssueCommentResponse, error) {
+	rsp, err := c.UnhideIssueComment(ctx, owner, repo, number, commentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnhideIssueCommentResponse(rsp)
+}
+
+// HideIssueCommentWithBodyWithResponse Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *ClientWithResponses) HideIssueCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error) {
+	rsp, err := c.HideIssueCommentWithBody(ctx, owner, repo, number, commentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHideIssueCommentResponse(rsp)
+}
+
+// HideIssueCommentWithResponse Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *ClientWithResponses) HideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error) {
+	rsp, err := c.HideIssueComment(ctx, owner, repo, number, commentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHideIssueCommentResponse(rsp)
+}
+
 // AddIssueCommentReactionWithBodyWithResponse React to a comment
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -180625,6 +190949,21 @@ func (c *ClientWithResponses) GetAuthenticatedUserWithResponse(ctx context.Conte
 	return ParseGetAuthenticatedUserResponse(rsp)
 }
 
+// ListMyAbuseReportsWithResponse List your reports
+//
+// Newest first, with their state.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+func (c *ClientWithResponses) ListMyAbuseReportsWithResponse(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListMyAbuseReportsResponse, error) {
+	rsp, err := c.ListMyAbuseReports(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyAbuseReportsResponse(rsp)
+}
+
 // ListMyActivityWithResponse Read your dashboard's activity
 //
 // What happened in the orgs you belong to and in your own repos, newest
@@ -181139,6 +191478,21 @@ func (c *ClientWithResponses) CreateGitTokenWithResponse(ctx context.Context, bo
 	return ParseCreateGitTokenResponse(rsp)
 }
 
+// EndMyImpersonationWithResponse End the impersonation this session is in
+//
+// Back to your own view. 404 when this session isn't impersonating.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+func (c *ClientWithResponses) EndMyImpersonationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*EndMyImpersonationResponse, error) {
+	rsp, err := c.EndMyImpersonation(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEndMyImpersonationResponse(rsp)
+}
+
 // ListUserIssueFieldsWithResponse List your own issue fields
 //
 // Your own, for your personal repositories, in order, archived ones too. None until you have a personal org (your first repository, or your first issue field).
@@ -181470,6 +191824,255 @@ func (c *ClientWithResponses) ListAuthenticatedUserOrgsWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseListAuthenticatedUserOrgsResponse(rsp)
+}
+
+// ListPasskeyApprovalsWithResponse List requests waiting on your approval
+//
+// Other admins' requests that need a second admin's passkey (the
+// enterprise's two-person rule), on what you could do yourself: the org's
+// or the enterprise's permission the operation needs.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+func (c *ClientWithResponses) ListPasskeyApprovalsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPasskeyApprovalsResponse, error) {
+	rsp, err := c.ListPasskeyApprovals(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPasskeyApprovalsResponse(rsp)
+}
+
+// ApprovePasskeyApprovalWithBodyWithResponse Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *ClientWithResponses) ApprovePasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error) {
+	rsp, err := c.ApprovePasskeyApprovalWithBody(ctx, checkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApprovePasskeyApprovalResponse(rsp)
+}
+
+// ApprovePasskeyApprovalWithResponse Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *ClientWithResponses) ApprovePasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error) {
+	rsp, err := c.ApprovePasskeyApproval(ctx, checkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApprovePasskeyApprovalResponse(rsp)
+}
+
+// RejectPasskeyApprovalWithBodyWithResponse Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *ClientWithResponses) RejectPasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error) {
+	rsp, err := c.RejectPasskeyApprovalWithBody(ctx, checkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectPasskeyApprovalResponse(rsp)
+}
+
+// RejectPasskeyApprovalWithResponse Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *ClientWithResponses) RejectPasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error) {
+	rsp, err := c.RejectPasskeyApproval(ctx, checkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectPasskeyApprovalResponse(rsp)
+}
+
+// GetPasskeyCheckWithResponse Get one of your passkey checks
+//
+// Where it is, for a request waiting on a second admin.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+func (c *ClientWithResponses) GetPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*GetPasskeyCheckResponse, error) {
+	rsp, err := c.GetPasskeyCheck(ctx, checkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPasskeyCheckResponse(rsp)
+}
+
+// AnswerPasskeyCheckWithBodyWithResponse Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *ClientWithResponses) AnswerPasskeyCheckWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error) {
+	rsp, err := c.AnswerPasskeyCheckWithBody(ctx, checkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerPasskeyCheckResponse(rsp)
+}
+
+// AnswerPasskeyCheckWithResponse Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *ClientWithResponses) AnswerPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error) {
+	rsp, err := c.AnswerPasskeyCheck(ctx, checkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerPasskeyCheckResponse(rsp)
+}
+
+// StartPasskeyRegistrationWithResponse Start adding a passkey
+//
+// The options for navigator.credentials.create: a challenge for this
+// session, good for 5 minutes, and your passkeys to exclude.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+func (c *ClientWithResponses) StartPasskeyRegistrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartPasskeyRegistrationResponse, error) {
+	rsp, err := c.StartPasskeyRegistration(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartPasskeyRegistrationResponse(rsp)
+}
+
+// ListUserPasskeysWithResponse List your passkeys
+//
+// The passkeys you registered in Hagane, a second factor beside your
+// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+// and whether the enterprise requires one of you.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+func (c *ClientWithResponses) ListUserPasskeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserPasskeysResponse, error) {
+	rsp, err := c.ListUserPasskeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserPasskeysResponse(rsp)
+}
+
+// CreateUserPasskeyWithBodyWithResponse Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *ClientWithResponses) CreateUserPasskeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error) {
+	rsp, err := c.CreateUserPasskeyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserPasskeyResponse(rsp)
+}
+
+// CreateUserPasskeyWithResponse Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *ClientWithResponses) CreateUserPasskeyWithResponse(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error) {
+	rsp, err := c.CreateUserPasskey(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserPasskeyResponse(rsp)
+}
+
+// DeleteUserPasskeyWithResponse Remove a passkey
+//
+// Needs a passkey check, or a sign-in at your identity provider within
+// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
+// while the enterprise requires one of you: an owner resets you instead.
+// You're told by email.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+func (c *ClientWithResponses) DeleteUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*DeleteUserPasskeyResponse, error) {
+	rsp, err := c.DeleteUserPasskey(ctx, passkeyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserPasskeyResponse(rsp)
+}
+
+// UpdateUserPasskeyWithBodyWithResponse Rename a passkey
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *ClientWithResponses) UpdateUserPasskeyWithBodyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error) {
+	rsp, err := c.UpdateUserPasskeyWithBody(ctx, passkeyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserPasskeyResponse(rsp)
+}
+
+// UpdateUserPasskeyWithResponse Rename a passkey
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *ClientWithResponses) UpdateUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error) {
+	rsp, err := c.UpdateUserPasskey(ctx, passkeyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserPasskeyResponse(rsp)
 }
 
 // CreateUserProjectWithBodyWithResponse Make a project of your own
@@ -182183,6 +192786,60 @@ func (c *ClientWithResponses) ListUserRepositoriesWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseListUserRepositoriesResponse(rsp)
+}
+
+// ParseCreateAbuseReportResponse parses an HTTP response from a CreateAbuseReportWithResponse call
+func ParseCreateAbuseReportResponse(rsp *http.Response) (*CreateAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseGetApprovalResponse parses an HTTP response from a GetApprovalWithResponse call
@@ -183451,6 +194108,107 @@ func ParseMarkConversationReadResponse(rsp *http.Response) (*MarkConversationRea
 	return response, nil
 }
 
+// ParseListEnterpriseAbuseReportsResponse parses an HTTP response from a ListEnterpriseAbuseReportsWithResponse call
+func ParseListEnterpriseAbuseReportsResponse(rsp *http.Response) (*ListEnterpriseAbuseReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseAbuseReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDecideEnterpriseAbuseReportResponse parses an HTTP response from a DecideEnterpriseAbuseReportWithResponse call
+func ParseDecideEnterpriseAbuseReportResponse(rsp *http.Response) (*DecideEnterpriseAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DecideEnterpriseAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListAgentIssuersResponse parses an HTTP response from a ListAgentIssuersWithResponse call
 func ParseListAgentIssuersResponse(rsp *http.Response) (*ListAgentIssuersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -183782,6 +194540,136 @@ func ParseExportEnterpriseAuditLogResponse(rsp *http.Response) (*ExportEnterpris
 	return response, nil
 }
 
+// ParseDeleteAuditLakeResponse parses an HTTP response from a DeleteAuditLakeWithResponse call
+func ParseDeleteAuditLakeResponse(rsp *http.Response) (*DeleteAuditLakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAuditLakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAuditLakeResponse parses an HTTP response from a GetAuditLakeWithResponse call
+func ParseGetAuditLakeResponse(rsp *http.Response) (*GetAuditLakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAuditLakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditLake
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAuditLakeResponse parses an HTTP response from a UpdateAuditLakeWithResponse call
+func ParseUpdateAuditLakeResponse(rsp *http.Response) (*UpdateAuditLakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAuditLakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditLake
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetAuditSettingsResponse parses an HTTP response from a GetAuditSettingsWithResponse call
 func ParseGetAuditSettingsResponse(rsp *http.Response) (*GetAuditSettingsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -183856,6 +194744,100 @@ func ParseUpdateAuditSettingsResponse(rsp *http.Response) (*UpdateAuditSettingsR
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAuditShredsResponse parses an HTTP response from a ListAuditShredsWithResponse call
+func ParseListAuditShredsResponse(rsp *http.Response) (*ListAuditShredsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditShredsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditShredPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseShredAuditSubjectResponse parses an HTTP response from a ShredAuditSubjectWithResponse call
+func ParseShredAuditSubjectResponse(rsp *http.Response) (*ShredAuditSubjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ShredAuditSubjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AuditShred
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -184671,6 +195653,46 @@ func ParseRestoreOrganizationResponse(rsp *http.Response) (*RestoreOrganizationR
 	return response, nil
 }
 
+// ParseGetEnterpriseHealthResponse parses an HTTP response from a GetEnterpriseHealthWithResponse call
+func ParseGetEnterpriseHealthResponse(rsp *http.Response) (*GetEnterpriseHealthResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseHealthResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Health
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListEnterpriseIdentityProvidersResponse parses an HTTP response from a ListEnterpriseIdentityProvidersWithResponse call
 func ParseListEnterpriseIdentityProvidersResponse(rsp *http.Response) (*ListEnterpriseIdentityProvidersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -185023,6 +196045,147 @@ func ParseSetIdentityProviderSsfResponse(rsp *http.Response) (*SetIdentityProvid
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListImpersonationsResponse parses an HTTP response from a ListImpersonationsWithResponse call
+func ParseListImpersonationsResponse(rsp *http.Response) (*ListImpersonationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListImpersonationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImpersonationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartImpersonationResponse parses an HTTP response from a StartImpersonationWithResponse call
+func ParseStartImpersonationResponse(rsp *http.Response) (*StartImpersonationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartImpersonationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Impersonation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEndEnterpriseImpersonationResponse parses an HTTP response from a EndEnterpriseImpersonationWithResponse call
+func ParseEndEnterpriseImpersonationResponse(rsp *http.Response) (*EndEnterpriseImpersonationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EndEnterpriseImpersonationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Impersonation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -185787,6 +196950,215 @@ func ParseSetEnterpriseIPAllowlistResponse(rsp *http.Response) (*SetEnterpriseIP
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteTenantKeyResponse parses an HTTP response from a DeleteTenantKeyWithResponse call
+func ParseDeleteTenantKeyResponse(rsp *http.Response) (*DeleteTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTenantKeyResponse parses an HTTP response from a GetTenantKeyWithResponse call
+func ParseGetTenantKeyResponse(rsp *http.Response) (*GetTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetTenantKeyResponse parses an HTTP response from a SetTenantKeyWithResponse call
+func ParseSetTenantKeyResponse(rsp *http.Response) (*SetTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateTenantKeyResponse parses an HTTP response from a RotateTenantKeyWithResponse call
+func ParseRotateTenantKeyResponse(rsp *http.Response) (*RotateTenantKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateTenantKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TenantKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -186577,6 +197949,93 @@ func ParseFreezeEnterpriseMemberResponse(rsp *http.Response) (*FreezeEnterpriseM
 	return response, nil
 }
 
+// ParseResetMemberPasskeysResponse parses an HTTP response from a ResetMemberPasskeysWithResponse call
+func ParseResetMemberPasskeysResponse(rsp *http.Response) (*ResetMemberPasskeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResetMemberPasskeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyReset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMemberPasskeysResponse parses an HTTP response from a ListMemberPasskeysWithResponse call
+func ParseListMemberPasskeysResponse(rsp *http.Response) (*ListMemberPasskeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMemberPasskeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUnfreezeEnterpriseMemberResponse parses an HTTP response from a UnfreezeEnterpriseMemberWithResponse call
 func ParseUnfreezeEnterpriseMemberResponse(rsp *http.Response) (*UnfreezeEnterpriseMemberResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -186879,6 +198338,133 @@ func ParseEndEmergencyOverrideResponse(rsp *http.Response) (*EndEmergencyOverrid
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPasskeyEnrolmentResponse parses an HTTP response from a ListPasskeyEnrolmentWithResponse call
+func ParseListPasskeyEnrolmentResponse(rsp *http.Response) (*ListPasskeyEnrolmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPasskeyEnrolmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyEnrolmentPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPasskeyPolicyResponse parses an HTTP response from a GetPasskeyPolicyWithResponse call
+func ParseGetPasskeyPolicyResponse(rsp *http.Response) (*GetPasskeyPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPasskeyPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePasskeyPolicyResponse parses an HTTP response from a UpdatePasskeyPolicyWithResponse call
+func ParseUpdatePasskeyPolicyResponse(rsp *http.Response) (*UpdatePasskeyPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePasskeyPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -189036,6 +200622,220 @@ func ParseRemoveEnterpriseSSHCertificateAuthorityResponse(rsp *http.Response) (*
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseStorageResponse parses an HTTP response from a GetEnterpriseStorageWithResponse call
+func ParseGetEnterpriseStorageResponse(rsp *http.Response) (*GetEnterpriseStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseStorage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseStorageResponse parses an HTTP response from a SetEnterpriseStorageWithResponse call
+func ParseSetEnterpriseStorageResponse(rsp *http.Response) (*SetEnterpriseStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseStorage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseStorageOrgsResponse parses an HTTP response from a ListEnterpriseStorageOrgsWithResponse call
+func ParseListEnterpriseStorageOrgsResponse(rsp *http.Response) (*ListEnterpriseStorageOrgsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseStorageOrgsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorageLimits
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgStorageQuotaResponse parses an HTTP response from a DeleteOrgStorageQuotaWithResponse call
+func ParseDeleteOrgStorageQuotaResponse(rsp *http.Response) (*DeleteOrgStorageQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgStorageQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorageLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgStorageQuotaResponse parses an HTTP response from a SetOrgStorageQuotaWithResponse call
+func ParseSetOrgStorageQuotaResponse(rsp *http.Response) (*SetOrgStorageQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgStorageQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorageLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -192018,6 +203818,132 @@ func ParseSetOrganizationAvatarResponse(rsp *http.Response) (*SetOrganizationAva
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgBlocksResponse parses an HTTP response from a ListOrgBlocksWithResponse call
+func ParseListOrgBlocksResponse(rsp *http.Response) (*ListOrgBlocksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgBlocksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgBlockList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnblockOrgPersonResponse parses an HTTP response from a UnblockOrgPersonWithResponse call
+func ParseUnblockOrgPersonResponse(rsp *http.Response) (*UnblockOrgPersonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnblockOrgPersonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBlockOrgPersonResponse parses an HTTP response from a BlockOrgPersonWithResponse call
+func ParseBlockOrgPersonResponse(rsp *http.Response) (*BlockOrgPersonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BlockOrgPersonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -197634,6 +209560,46 @@ func ParseListOrgSignalsResponse(rsp *http.Response) (*ListOrgSignalsResponse, e
 	return response, nil
 }
 
+// ParseGetOrgStorageResponse parses an HTTP response from a GetOrgStorageWithResponse call
+func ParseGetOrgStorageResponse(rsp *http.Response) (*GetOrgStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListTeamsResponse parses an HTTP response from a ListTeamsWithResponse call
 func ParseListTeamsResponse(rsp *http.Response) (*ListTeamsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -199992,6 +211958,154 @@ func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryRespons
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListRepoAbuseReportsResponse parses an HTTP response from a ListRepoAbuseReportsWithResponse call
+func ParseListRepoAbuseReportsResponse(rsp *http.Response) (*ListRepoAbuseReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoAbuseReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDecideRepoAbuseReportResponse parses an HTTP response from a DecideRepoAbuseReportWithResponse call
+func ParseDecideRepoAbuseReportResponse(rsp *http.Response) (*DecideRepoAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DecideRepoAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEscalateRepoAbuseReportResponse parses an HTTP response from a EscalateRepoAbuseReportWithResponse call
+func ParseEscalateRepoAbuseReportResponse(rsp *http.Response) (*EscalateRepoAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EscalateRepoAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -209739,6 +221853,85 @@ func ParseListIssueCommentEditsResponse(rsp *http.Response) (*ListIssueCommentEd
 	return response, nil
 }
 
+// ParseUnhideIssueCommentResponse parses an HTTP response from a UnhideIssueCommentWithResponse call
+func ParseUnhideIssueCommentResponse(rsp *http.Response) (*UnhideIssueCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnhideIssueCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHideIssueCommentResponse parses an HTTP response from a HideIssueCommentWithResponse call
+func ParseHideIssueCommentResponse(rsp *http.Response) (*HideIssueCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HideIssueCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueCommentReactionResponse parses an HTTP response from a AddIssueCommentReactionWithResponse call
 func ParseAddIssueCommentReactionResponse(rsp *http.Response) (*AddIssueCommentReactionResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -218545,6 +230738,46 @@ func ParseGetAuthenticatedUserResponse(rsp *http.Response) (*GetAuthenticatedUse
 	return response, nil
 }
 
+// ParseListMyAbuseReportsResponse parses an HTTP response from a ListMyAbuseReportsWithResponse call
+func ParseListMyAbuseReportsResponse(rsp *http.Response) (*ListMyAbuseReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyAbuseReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListMyActivityResponse parses an HTTP response from a ListMyActivityWithResponse call
 func ParseListMyActivityResponse(rsp *http.Response) (*ListMyActivityResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -219714,6 +231947,46 @@ func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, e
 	return response, nil
 }
 
+// ParseEndMyImpersonationResponse parses an HTTP response from a EndMyImpersonationWithResponse call
+func ParseEndMyImpersonationResponse(rsp *http.Response) (*EndMyImpersonationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EndMyImpersonationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Impersonation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListUserIssueFieldsResponse parses an HTTP response from a ListUserIssueFieldsWithResponse call
 func ParseListUserIssueFieldsResponse(rsp *http.Response) (*ListUserIssueFieldsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -220391,6 +232664,513 @@ func ParseListAuthenticatedUserOrgsResponse(rsp *http.Response) (*ListAuthentica
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPasskeyApprovalsResponse parses an HTTP response from a ListPasskeyApprovalsWithResponse call
+func ParseListPasskeyApprovalsResponse(rsp *http.Response) (*ListPasskeyApprovalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPasskeyApprovalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyApprovalPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApprovePasskeyApprovalResponse parses an HTTP response from a ApprovePasskeyApprovalWithResponse call
+func ParseApprovePasskeyApprovalResponse(rsp *http.Response) (*ApprovePasskeyApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApprovePasskeyApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectPasskeyApprovalResponse parses an HTTP response from a RejectPasskeyApprovalWithResponse call
+func ParseRejectPasskeyApprovalResponse(rsp *http.Response) (*RejectPasskeyApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectPasskeyApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPasskeyCheckResponse parses an HTTP response from a GetPasskeyCheckWithResponse call
+func ParseGetPasskeyCheckResponse(rsp *http.Response) (*GetPasskeyCheckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPasskeyCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerPasskeyCheckResponse parses an HTTP response from a AnswerPasskeyCheckWithResponse call
+func ParseAnswerPasskeyCheckResponse(rsp *http.Response) (*AnswerPasskeyCheckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerPasskeyCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartPasskeyRegistrationResponse parses an HTTP response from a StartPasskeyRegistrationWithResponse call
+func ParseStartPasskeyRegistrationResponse(rsp *http.Response) (*StartPasskeyRegistrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartPasskeyRegistrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PasskeyRegistration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserPasskeysResponse parses an HTTP response from a ListUserPasskeysWithResponse call
+func ParseListUserPasskeysResponse(rsp *http.Response) (*ListUserPasskeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserPasskeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateUserPasskeyResponse parses an HTTP response from a CreateUserPasskeyWithResponse call
+func ParseCreateUserPasskeyResponse(rsp *http.Response) (*CreateUserPasskeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateUserPasskeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Passkey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserPasskeyResponse parses an HTTP response from a DeleteUserPasskeyWithResponse call
+func ParseDeleteUserPasskeyResponse(rsp *http.Response) (*DeleteUserPasskeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserPasskeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateUserPasskeyResponse parses an HTTP response from a UpdateUserPasskeyWithResponse call
+func ParseUpdateUserPasskeyResponse(rsp *http.Response) (*UpdateUserPasskeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateUserPasskeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Passkey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

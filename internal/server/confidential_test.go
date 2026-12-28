@@ -534,6 +534,14 @@ var checkedFunctions = map[string]string{
 	// the pull request (hagane_sees_issue); the ref stream's is its own
 	// pull request's. It returns approvers, nothing of the issue.
 	"hagane_request_rule_reviews": "checks",
+	// Abuse reports and hidden comments (00501): a report's thread or
+	// comment is one its reporter saw (hagane_sees_issue); a maintainer
+	// decides only while they see it (hagane_abuse_maintains), an admin as
+	// enterprise.abuse.write.
+	"hagane_abuse_report":    "checks",
+	"hagane_comment_hide":    "checks",
+	"hagane_comment_hide_as": "not hagane_app's to call: hagane_comment_hide and hagane_abuse_decide check",
+	"hagane_abuse_decide":    "a report's own thread or comment, for a maintainer who sees it (hagane_abuse_maintains) or an admin; returns nothing of it",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

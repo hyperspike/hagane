@@ -1,7 +1,7 @@
 -- Files hidden from agents (docs/design/agent-hidden-files.md): check
 -- runs' output (title, summary, text), their annotations' titles,
 -- messages and details, and their test reports are CI output, as logs are
--- (00480). An agent on a repo that hides files from it reads them only of
+-- (00541). An agent on a repo that hides files from it reads them only of
 -- check runs from its own runs.
 
 -- +goose Up

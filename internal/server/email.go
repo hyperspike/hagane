@@ -387,10 +387,17 @@ func (s *Server) securityMessage(r db.SecurityNoticesDueRow) mail.Message {
 	link := s.baseURL + "/settings/security"
 	key := "other"
 	switch r.Reason {
-	case "appeal", "subject", "human":
+	case "appeal", "subject", "human", "impersonation":
 		key = r.Reason
+	case "passkey":
+		key = "passkey." + r.PasskeyEvent
+		if r.PasskeyEvent == "approval" {
+			link = s.baseURL + "/settings/passkeys#approvals"
+		} else {
+			link = s.baseURL + "/settings/passkeys"
+		}
 	}
-	args := i18n.Args{"login": r.AppealLogin, "severity": r.Severity, "rule": r.RuleID}
+	args := i18n.Args{"login": r.AppealLogin, "severity": r.Severity, "rule": r.RuleID, "actor": r.ActorLogin}
 	subject, what := i18n.T(loc, "email.security."+key+".subject", args), i18n.T(loc, "email.security."+key, args)
 	host := "hagane.invalid"
 	if u, err := url.Parse(s.baseURL); err == nil && u.Hostname() != "" {

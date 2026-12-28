@@ -40,6 +40,7 @@
 //	                 backup window (docs/design/backup-restore.md); fails
 //	                 unless every database can be restored
 //	hagane audit verify <dir>
+//	hagane audit shred --enterprise <slug> --subject <login> --reason <why>
 //	                 checks the audit log of an org export unpacked in dir,
 //	                 without Hagane (docs/reference/export-format.md)
 //	hagane restore save-tail --cut <name> [--out <file>]
@@ -64,10 +65,16 @@
 //	                 make an enterprise, as the schema owner: a new install's
 //	                 first step; again for one that exists changes nothing
 //	hagane enterprise-owner <enterprise> <login> [-remove]
+//	hagane passkeys reset <enterprise> <login>
+//	                 remove all of a person's passkeys, as the schema owner,
+//	                 for the only owner who lost theirs; they're told
 //	hagane ip-allowlist disable <enterprise> [<org>]
 //	                 make a user an owner of its enterprise (who manages the
 //	                 enterprise's custom roles), or no longer one, as the
 //	                 schema owner
+//	hagane kms status
+//	                 every enterprise with its own key, and whether Hagane
+//	                 can use it, as the schema owner
 //	hagane scim-token <idp>
 //	                 mint the identity provider's SCIM token, as the schema
 //	                 owner; its earlier tokens work for a day more
@@ -260,12 +267,21 @@
 //	                             (default 10 GiB)
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
 //	HAGANE_LFS_QUOTA             bytes of Git LFS files uploaded to a repo (default 50 GiB)
+//	HAGANE_ORG_STORAGE_QUOTA     the bytes an org may store, everything
+//	                             together, unless its enterprise or the org
+//	                             has a limit of its own; unset or 0, none
+//	                             (docs/design/org-quotas-and-health.md)
 //	HAGANE_LFS_MAX_OBJECT        a Git LFS file's bytes (default 10 GiB)
 //	HAGANE_LFS_DIRECT            "on" sends git-lfs to the S3 bucket itself, "off"
 //	                             has every file go through Hagane; default on,
 //	                             but off with HAGANE_BLOB_S3_ENDPOINT and no
 //	                             HAGANE_BLOB_S3_PUBLIC_ENDPOINT, as clients may
-//	                             not reach it
+//	                             not reach it; off for an enterprise with its
+//	                             own key, whatever this says
+//	HAGANE_KMS_AWS_ENDPOINT      an endpoint for AWS KMS and STS other than
+//	                             AWS's, such as LocalStack, for enterprises'
+//	                             own keys (docs/design/customer-kms.md); the
+//	                             clouds' credentials are their SDKs' usual
 //	HAGANE_REGISTRY_STORAGE_URL  the private registry (CNCF distribution 3.1.5 or
 //	                             later) that keeps packages' bytes; unset serves
 //	                             no registry (docs/guides/registry.md). With it:
@@ -379,6 +395,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
+	"github.com/hyperspike/hagane/internal/auditlake"
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/backup"
@@ -390,6 +407,7 @@ import (
 	"github.com/hyperspike/hagane/internal/giteacompat"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/issuesem"
+	"github.com/hyperspike/hagane/internal/kms"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
@@ -415,7 +433,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -457,8 +475,12 @@ func main() {
 		err = enterpriseCmd(ctx, os.Args[2:], os.Stdout)
 	case "ip-allowlist":
 		err = ipAllowlistCmd(ctx, os.Args[2:])
+	case "passkeys":
+		err = passkeysCmd(ctx, os.Args[2:])
 	case "secrets":
 		err = secretsCmd(ctx, os.Args[2:])
+	case "kms":
+		err = kmsCmd(ctx, os.Args[2:])
 	case "graph":
 		err = graphCmd(ctx, os.Args[2:])
 	case "setup-roles":
@@ -582,6 +604,7 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool, result
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	metrics.Pool(pool, graphdb.RoleApp)
+	graphProbe = func(ctx context.Context) (string, error) { return "", pool.Ping(ctx) }
 	if err := graphdb.CheckRuntimeRole(ctx, pool, graphdb.RoleApp); err != nil {
 		pool.Close()
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
@@ -1024,11 +1047,16 @@ func serve(ctx context.Context, args []string) error {
 			slog.Warn("gitdb calls for signed-in users will be refused", "err", err)
 		}
 	}
-	seal, err := serveSecrets(ctx)
+	base0, err := serveSecrets(ctx)
 	if err != nil {
 		return err
 	}
-	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(seal, pool)})
+	// Enterprises' own keys (docs/design/customer-kms.md): what is sealed
+	// in an enterprise's scope goes under its DEKs; the rest, and the
+	// instance's own keys, under the instance sealer.
+	keys := kms.NewKeyring(base0, db.New(pool), kms.ProvidersFromEnv(base0))
+	var seal secrets.Sealer = keys
+	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(base0, pool)})
 	if err := is.Init(ctx); err != nil {
 		return err
 	}
@@ -1099,6 +1127,10 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_RELEASE_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	orgStorageQuota, err := orgStorageQuotaEnv()
+	if err != nil {
+		return err
+	}
 	var lfsQuota, lfsMaxObject int64
 	for name, to := range map[string]*int64{"HAGANE_LFS_QUOTA": &lfsQuota, "HAGANE_LFS_MAX_OBJECT": &lfsMaxObject} {
 		if v := os.Getenv(name); v != "" {
@@ -1110,6 +1142,11 @@ func serve(ctx context.Context, args []string) error {
 	lfsDirect, err := lfsDirect(os.Getenv("HAGANE_LFS_DIRECT"), blobs)
 	if err != nil {
 		return err
+	}
+	if blobs != nil {
+		// Under an enterprise's own key when what is written is in its
+		// scope; as before otherwise, and for every blob already there.
+		blobs = blobstore.NewEncrypted(blobs, keys)
 	}
 	var cacheQuota int64
 	if v := os.Getenv("HAGANE_ACTIONS_CACHE_QUOTA"); v != "" {
@@ -1179,9 +1216,10 @@ func serve(ctx context.Context, args []string) error {
 	wakes := wake.New()
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
+		OrgStorageQuota: orgStorageQuota, Health: healthOptions(valkeyState, blobs)})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1204,7 +1242,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
 	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, DefaultActionsURL: defaultActionsURL(base), Secrets: seal, OIDC: oidc, Blobs: blobs,
-		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow, Maintenance: maint})
+		ArtifactQuota: quota, CacheQuota: cacheQuota, OrgStorageQuota: orgStorageQuota, BlobWindow: backupWindow, Maintenance: maint})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	// Signing in and out, and SCIM's provisioning (deprovisioning above
@@ -1288,7 +1326,7 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	worker, err := auditWorker(pool, seal, sigs, anchors)
+	worker, err := auditWorker(pool, seal, sigs, anchors, oidc)
 	if err != nil {
 		return err
 	}
@@ -1324,6 +1362,9 @@ func serve(ctx context.Context, args []string) error {
 	if os.Getenv("HAGANE_AUTH_CACHE") != "off" {
 		go srv.RunAuthCache(ctx)
 	}
+	// Enterprises' own keys: checked every minute, and what was sealed
+	// under a retired DEK or before the key sealed again.
+	go keys.Run(ctx, pool)
 	// Security signals: gitdb's git access stream, the writer, anchors and
 	// retention.
 	go srv.RunSignals(ctx)
@@ -1358,9 +1399,11 @@ func serve(ctx context.Context, args []string) error {
 	// gone runners, expired artifacts, runs past retention.
 	go runs.RunHousekeeping(ctx, time.Minute)
 	go srv.RunAttachments(ctx, 10*time.Minute)
+	// Org storage: counters reconciled, owners warned (00510).
+	go srv.RunStorage(ctx, time.Minute)
 	// Org exports (#12): written to the blob store in parts, kept 7 days.
 	if bundles, ok := git.(export.Bundles); ok && blobs != nil {
-		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, Packages: srv, Host: strings.TrimSuffix(os.Getenv("HAGANE_BASE_URL"), "/"), TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+		go export.New(export.Options{Pool: pool, Keys: auditKeys(seal), Blobs: blobs, Bundles: bundles, Packages: srv, Host: strings.TrimSuffix(os.Getenv("HAGANE_BASE_URL"), "/"), TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
 	}
 	// Exports brought into an empty org (E3): gitdb must take bundles.
 	if repos := srv.ExportRepos(); repos != nil && blobs != nil {
@@ -1504,8 +1547,14 @@ func anchorStore(ctx context.Context) (*auditlog.S3, error) {
 // auditWorker is the audit log's background worker: anchors (into
 // anchors, if any), SIEM streams (with sigs' signals, if any) and
 // retention.
-func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3) (*auditlog.Worker, error) {
+func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3, oidc auditlake.Signer) (*auditlog.Worker, error) {
 	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal, Signals: sigs}
+	// People in audit records are sealed under a key each, so a shred can
+	// destroy them (00520); without a secret store they stay as written.
+	if opt.Keys = auditKeys(seal); opt.Keys == nil {
+		slog.Warn("audit: no secret store, so people in audit records aren't sealed and a shred only blanks them (HAGANE_BAO_ADDR)")
+	}
+	opt.Lake = lakeRun{auditlake.New(pool, auditlake.Options{Secrets: seal, Keys: opt.Keys, Tokens: oidc})}
 	if anchors != nil {
 		opt.Anchors = anchors
 	}
@@ -1518,6 +1567,19 @@ func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, a
 	}
 	return auditlog.New(pool, opt), nil
 }
+
+// auditKeys opens audit records' people, or nil without a secret store.
+func auditKeys(seal secrets.Sealer) *auditlog.Keys {
+	if w := auditlog.SealerWrapper(seal); auditlog.CanSeal(w) {
+		return auditlog.NewKeys(w)
+	}
+	return nil
+}
+
+// lakeRun is the Iceberg export as one of the audit worker's steps.
+type lakeRun struct{ x *auditlake.Exporter }
+
+func (l lakeRun) Run(ctx context.Context) error { _, err := l.x.Run(ctx); return err }
 
 // fakePurge purges nothing from the fake gitdb: its repos live in memory.
 type fakePurge struct{}
@@ -1562,7 +1624,11 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 	}
 	hook := os.Getenv("HAGANE_GITDB_POLICY_HOOK") == "1"
 	maint := srv.Maintenance()
-	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook, Refusing: refusing(maint)})
+	orgStorageQuota, err := orgStorageQuotaEnv()
+	if err != nil {
+		return nil, err
+	}
+	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook, Refusing: refusing(maint), OrgStorageQuota: orgStorageQuota})
 	// A change of mode the database didn't announce (HAGANE_READ_ONLY,
 	// Postgres read-only) still makes gitdb ask again.
 	maint.OnChange(func(maintenance.State) { prov.Invalidate(&authzv1.Invalidation{All: true}) })
@@ -1663,6 +1729,29 @@ func enterpriseOwner(ctx context.Context, args []string) error {
 		return err
 	}
 	slog.Info("enterprise owners changed", "enterprise", args[0], "login", args[1], "owner", !*remove)
+	return nil
+}
+
+// passkeysCmd is `hagane passkeys reset <enterprise> <login>`
+// (docs/design/passkey-admin-approval.md §5).
+func passkeysCmd(ctx context.Context, args []string) error {
+	if len(args) != 3 || args[0] != "reset" {
+		return errors.New("usage: hagane passkeys reset <enterprise> <login>")
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	n, err := store.ResetPasskeys(ctx, pool, args[1], args[2], time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	slog.Info("passkeys reset", "enterprise", args[1], "login", args[2], "removed", n)
 	return nil
 }
 
@@ -1932,4 +2021,46 @@ func defaultActionsURL(base string) string {
 		return base
 	}
 	return "https://github.com"
+}
+
+// orgStorageQuotaEnv is HAGANE_ORG_STORAGE_QUOTA: 0 when unset.
+func orgStorageQuotaEnv() (int64, error) {
+	v := os.Getenv("HAGANE_ORG_STORAGE_QUOTA")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("HAGANE_ORG_STORAGE_QUOTA %q isn't a number of bytes", v)
+	}
+	return n, nil
+}
+
+// graphProbe pings the code graph's database, once openGraph has opened it.
+var graphProbe func(ctx context.Context) (string, error)
+
+// healthOptions are what the health page probes: Valkey, the blob store
+// and the code graph, each when the cell has it.
+func healthOptions(valkey *cache.Cache, blobs blobstore.Store) server.HealthOptions {
+	var o server.HealthOptions
+	vk := server.HealthProbe{Name: "valkey"}
+	if valkey != nil {
+		vk.Probe = func(ctx context.Context) (string, error) { return "", valkey.Ping(ctx) }
+	}
+	s3 := server.HealthProbe{Name: "s3"}
+	if blobs != nil {
+		s3.Probe = func(ctx context.Context) (string, error) {
+			// A key nobody writes: not found is the store answering.
+			rc, err := blobs.Get(ctx, "health/probe")
+			if err == nil {
+				_ = rc.Close()
+			} else if errors.Is(err, blobstore.ErrNotFound) {
+				err = nil
+			}
+			return blobs.Name(), err
+		}
+	}
+	graph := server.HealthProbe{Name: "graph", Pool: graphdb.RoleApp, Probe: graphProbe}
+	o.Services = []server.HealthProbe{vk, s3, graph}
+	return o
 }

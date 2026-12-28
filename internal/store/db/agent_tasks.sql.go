@@ -315,7 +315,7 @@ type AgentTaskRereviewParams struct {
 	At         time.Time
 }
 
-// The same for a pull request's new commits, where the repo asks (00490).
+// The same for a pull request's new commits, where the repo asks (00543).
 func (q *Queries) AgentTaskRereview(ctx context.Context, arg AgentTaskRereviewParams) (int32, error) {
 	row := q.db.QueryRow(ctx, agentTaskRereview,
 		arg.Enterprise,

@@ -202,6 +202,7 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 - distribution **v3.1.5 or later**: that release fixed several security problems. Its debug port off, and reachable only from the door.
 - Several replicas share one bucket and one `http.secret`. The bucket or prefix is its own, apart from `HAGANE_BLOB_URL`'s.
 - Small installs: one replica with a directory.
+- **Encryption at rest** is the instance's, not each enterprise's: distribution's S3 driver takes `encrypt: true` and `keyid: <KMS key ARN>` for SSE-KMS on its bucket. An enterprise's own key (customer-kms.md) doesn't cover images and packages yet, since distribution shares a layer between every repo that pushes it (customer-kms.md §3.3).
 - forge-operator deploys it as a resource of its own. It can also renew clusters' pull secrets, which need a bot's token with `packages:read`: Hagane's tokens always expire.
 
 ## 10. Slices

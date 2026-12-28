@@ -36,7 +36,7 @@ func timePtr(t time.Time) *time.Time {
 	return &t
 }
 
-func auditPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f auditFilter) (api.AuditEventPage, error) {
+func (s *Server) auditPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f auditFilter) (api.AuditEventPage, error) {
 	after, err := cursorOr(f.cursor)
 	if err != nil {
 		return api.AuditEventPage{}, err
@@ -55,12 +55,16 @@ func auditPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f auditFilter
 		return api.AuditEventPage{}, internalError(err)
 	}
 	page := api.AuditEventPage{Items: []api.AuditEvent{}}
+	if len(rows) > limit {
+		page.NextCursor = encodeCursor(strconv.FormatInt(rows[limit-1].Seq, 10))
+		rows = rows[:limit]
+	}
+	rv, err := s.reveal(ctx, eid, rows)
+	if err != nil {
+		return api.AuditEventPage{}, err
+	}
 	for i, r := range rows {
-		if i == limit {
-			page.NextCursor = encodeCursor(strconv.FormatInt(rows[limit-1].Seq, 10))
-			break
-		}
-		page.Items = append(page.Items, auditlog.Event(r))
+		page.Items = append(page.Items, auditlog.EventOf(r, rv[i]))
 	}
 	return page, nil
 }
@@ -71,7 +75,7 @@ func (s *Server) ListEnterpriseAuditLog(ctx context.Context, req api.ListEnterpr
 		return nil, err
 	}
 	p := req.Params
-	page, err := auditPage(ctx, eid, nil, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, run: p.Run, org: p.Org,
+	page, err := s.auditPage(ctx, eid, nil, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, run: p.Run, org: p.Org,
 		since: p.Since, until: p.Until, cursor: p.Cursor, limit: p.Limit})
 	if err != nil {
 		return nil, err
@@ -89,7 +93,7 @@ func (s *Server) ListOrgAuditLog(ctx context.Context, req api.ListOrgAuditLogReq
 		return nil, internalError(err)
 	}
 	p := req.Params
-	page, err := auditPage(ctx, eid, &oid, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, run: p.Run,
+	page, err := s.auditPage(ctx, eid, &oid, auditFilter{actor: p.Actor, event: p.Event, resource: p.Resource, run: p.Run,
 		since: p.Since, until: p.Until, cursor: p.Cursor, limit: p.Limit})
 	if err != nil {
 		return nil, err
@@ -126,7 +130,7 @@ type exportFilter struct {
 
 // export renders up to f.limit records, oldest first, and the from_seq of
 // the rest (0 for none).
-func export(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f exportFilter) (*bytes.Buffer, int64, error) {
+func (s *Server) export(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f exportFilter) (*bytes.Buffer, int64, error) {
 	limit := f.limit
 	if limit == 0 {
 		limit = 10000
@@ -145,11 +149,15 @@ func export(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f exportFilter) 
 	for i, r := range rows {
 		recs[i] = auditlog.Row(r)
 	}
+	rv, err := s.reveal(ctx, eid, recs)
+	if err != nil {
+		return nil, 0, err
+	}
 	var buf bytes.Buffer
 	if f.format == "csv" {
-		err = auditlog.WriteCSV(&buf, recs)
+		err = auditlog.WriteCSV(&buf, recs, rv)
 	} else {
-		err = auditlog.WriteJSONLines(&buf, recs)
+		err = auditlog.WriteJSONLines(&buf, recs, rv)
 	}
 	if err != nil {
 		return nil, 0, internalError(err)
@@ -163,7 +171,7 @@ func (s *Server) ExportEnterpriseAuditLog(ctx context.Context, req api.ExportEnt
 		return nil, err
 	}
 	p := req.Params
-	buf, next, err := export(ctx, eid, nil, exportFilter{format: string(p.Format), actor: p.Actor, event: p.Event,
+	buf, next, err := s.export(ctx, eid, nil, exportFilter{format: string(p.Format), actor: p.Actor, event: p.Event,
 		resource: p.Resource, run: p.Run, org: p.Org, since: p.Since, until: p.Until, fromSeq: p.FromSeq, limit: p.Limit})
 	if err != nil {
 		return nil, err
@@ -185,7 +193,7 @@ func (s *Server) ExportOrgAuditLog(ctx context.Context, req api.ExportOrgAuditLo
 		return nil, internalError(err)
 	}
 	p := req.Params
-	buf, next, err := export(ctx, eid, &oid, exportFilter{format: string(p.Format), actor: p.Actor, event: p.Event,
+	buf, next, err := s.export(ctx, eid, &oid, exportFilter{format: string(p.Format), actor: p.Actor, event: p.Event,
 		resource: p.Resource, run: p.Run, since: p.Since, until: p.Until, fromSeq: p.FromSeq, limit: p.Limit})
 	if err != nil {
 		return nil, err

@@ -1,0 +1,97 @@
+StorageCategory:
+  type: object
+  description: One kind of stored bytes, counted as its own quota counts it.
+  required: [category, bytes]
+  properties:
+    category:
+      type: string
+      enum: [git, lfs, packages, artifacts, caches, attachments, releases, chat]
+      x-enum-varnames: [StorageGit, StorageLFS, StoragePackages, StorageArtifacts, StorageCaches, StorageAttachments, StorageReleases, StorageChat]
+      description: |
+        git: the repos' git data (once gitdb reports it); lfs: LFS files,
+        each once a repo; packages: container images' layers and
+        manifests; artifacts and caches: Actions', by the org their run was
+        in; attachments: in issues and pull requests; releases: release
+        files; chat: attachments in the org's channels.
+    bytes: {type: integer, format: int64}
+OrgStorage:
+  type: object
+  description: |
+    An org's storage (docs/design/org-quotas-and-health.md). The total is
+    kept as things are written and reconciled with what is there about
+    hourly; git is measured then.
+  required: [used, quota, quota_from, warn_at, level, categories]
+  properties:
+    used: {type: integer, format: int64, description: "Bytes stored, every kind together."}
+    quota: {type: integer, format: int64, description: "The limit in bytes; 0 for none."}
+    quota_from:
+      type: string
+      enum: [org, enterprise, instance]
+      x-enum-varnames: [QuotaFromOrg, QuotaFromEnterprise, QuotaFromInstance]
+      description: "Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA)."
+    warn_at: {type: integer, format: int64, description: "The bytes at which owners are warned; 0 with no limit."}
+    level:
+      type: string
+      enum: [ok, warning, full]
+      x-enum-varnames: [StorageOK, StorageWarning, StorageFull]
+      description: "full refuses pushes and uploads; reading and deleting still work."
+    categories:
+      type: array
+      items: {$ref: '#/StorageCategory'}
+    reconciled_at:
+      type: string
+      format: date-time
+      description: When the total was last checked against what is stored.
+EnterpriseStorage:
+  type: object
+  required: [warn_percent, instance_quota, categories]
+  properties:
+    default_quota:
+      type: integer
+      format: int64
+      x-go-type-skip-optional-pointer: false
+      description: The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+    warn_percent: {type: integer, minimum: 1, maximum: 99, description: "The share of its limit at which an org's owners are warned."}
+    instance_quota: {type: integer, format: int64, description: "The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none."}
+    categories:
+      type: array
+      description: The enterprise's orgs' storage together.
+      items: {$ref: '#/StorageCategory'}
+SetEnterpriseStorage:
+  type: object
+  required: [warn_percent]
+  properties:
+    default_quota:
+      type: integer
+      format: int64
+      minimum: 0
+      nullable: true
+      x-go-type-skip-optional-pointer: false
+      description: Bytes, 0 for no limit; absent or null takes the instance's.
+    warn_percent: {type: integer, minimum: 1, maximum: 99}
+OrgStorageLimit:
+  type: object
+  required: [org, used, quota, quota_from, level]
+  properties:
+    org: {type: string, description: "The org's login."}
+    used: {type: integer, format: int64}
+    quota: {type: integer, format: int64, description: "The limit that applies, 0 for none."}
+    quota_from: {type: string, enum: [org, enterprise, instance], x-enum-varnames: [LimitFromOrg, LimitFromEnterprise, LimitFromInstance]}
+    override: {type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: "The org's own limit, when it has one."}
+    level: {type: string, enum: [ok, warning, full], x-enum-varnames: [LimitOK, LimitWarning, LimitFull]}
+    reconciled_at: {type: string, format: date-time}
+OrgStorageLimits:
+  type: object
+  required: [orgs]
+  properties:
+    orgs:
+      type: array
+      items: {$ref: '#/OrgStorageLimit'}
+    next:
+      type: string
+      description: The after of the next page, when there may be one.
+SetOrgStorageQuota:
+  type: object
+  required: [quota]
+  properties:
+    quota: {type: integer, format: int64, minimum: 0, description: "Bytes; 0 for no limit."}

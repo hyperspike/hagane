@@ -1,0 +1,48 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getPasskeyPolicy
+  summary: Get the enterprise's passkey policy
+  description: |
+    Whether admins (enterprise and org owners) must have a passkey, how
+    long they have to add one, and whether the riskiest operations need a
+    second admin (docs/design/passkey-admin-approval.md §4).
+  tags: [passkeys]
+  x-permission: enterprise.passkeys.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyPolicy'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updatePasskeyPolicy
+  summary: Change the enterprise's passkey policy
+  description: |
+    The grace counts from when `mode` became `required`. The two-person
+    rule needs `required`. While passkeys are required, tokens can't make
+    the operations that ask for one.
+  tags: [passkeys]
+  x-permission: enterprise.passkeys.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: two-person
+  x-audit: {event: enterprise.passkeypolicy.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdatePasskeyPolicy'}
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyPolicy'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

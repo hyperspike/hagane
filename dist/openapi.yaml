@@ -127,6 +127,11 @@ tags:
       for the enterprise's retention, then is purged; a legal hold stops
       that for what it covers, and stops the audit log being pruned, until
       it is released.
+  - name: moderation
+    description: |
+      Abuse reports and what is done about them: a queue for each repo's
+      maintainers and one for the enterprise's admins, hidden comments,
+      and people blocked from an org.
   - name: workloads
     description: |
       Bots and agents. Each belongs to an org and is a member of it, and
@@ -134,6 +139,17 @@ tags:
       service identity the org's owners manage; an agent acts for the human
       who created it and can never do more than they can. Agents can't
       create or manage either.
+  - name: passkeys
+    description: |
+      Passkeys as a second factor for admins, beside the identity
+      provider's sign-in (docs/design/passkey-admin-approval.md). An
+      operation marked `x-passkey` answers a session 403 `passkey_required`
+      with a check (`passkey.check_id` and WebAuthn options); answer it
+      with answerPasskeyCheck, then repeat the request unchanged with
+      `Passkey-Check: <check_id>`. A check is bound to the request, the
+      session and a challenge, lasts 5 minutes and is used once. With the
+      enterprise's two-person rule, the riskiest operations wait for a
+      second admin to approve the check with their own passkey.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -265,6 +281,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: org.deleted
       responses:
@@ -707,6 +724,35 @@ paths:
                 $ref: '#/components/schemas/OrgPackageSettings'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/storage:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgStorage
+      summary: Get what an org stores
+      description: |
+        The org's storage total against its limit, by kind: git, LFS files,
+        packages, Actions artifacts and caches, attachments, release files and
+        chat attachments. Each kind counts as its own quota counts it. At the
+        limit, pushes and uploads in the org are refused; reading and deleting
+        still work. Owners are told in their inbox at the warning and at the
+        limit. For the org's owners and the enterprise's.
+      tags:
+        - enterprise
+      x-permission: org.storage.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The org's storage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorage'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -2644,6 +2690,7 @@ paths:
       x-permission: enterprise.roles.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: role.created
       requestBody:
@@ -2702,6 +2749,7 @@ paths:
       x-permission: enterprise.roles.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: role.updated
       requestBody:
@@ -2734,6 +2782,7 @@ paths:
       x-permission: enterprise.roles.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: role.deleted
       responses:
@@ -3023,6 +3072,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: audit.settings.updated
       requestBody:
@@ -3079,6 +3129,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: audit.stream.created
       requestBody:
@@ -3135,6 +3186,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: audit.stream.updated
       requestBody:
@@ -3169,11 +3221,158 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: audit.stream.deleted
       responses:
         '204':
           description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/shreds:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listAuditShreds
+      summary: List the audit trails shredded
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The shreds, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditShredPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: shredAuditSubject
+      summary: Crypto-shred a person's audit trail
+      description: |
+        For an erasure request. The person's keys are destroyed, so their
+        login, address and user agent in every audit record can't be read
+        again, in Hagane, in streams not yet delivered, in exports and Iceberg
+        tables, or after a restore. The records stay and the hash chain still
+        verifies. Refused with 409 legal_hold while a legal hold covers them:
+        on the enterprise, on the user, or on an org or repo their records are
+        about. Audited as audit.subject.shredded, with the reason.
+      tags:
+        - audit
+      x-permission: enterprise.audit.shred
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-step-up: true
+      x-audit:
+        event: audit.subject.shredded
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAuditShred'
+      responses:
+        '201':
+          description: Shredded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditShred'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/lake:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getAuditLake
+      summary: Get the audit log's Iceberg export
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLake'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateAuditLake
+      summary: Export the audit log as an Iceberg table to the enterprise's bucket
+      description: |
+        Every few minutes Hagane appends the records since the last snapshot to
+        the Apache Iceberg table audit_events under warehouse (Parquet,
+        partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+        reads it in place. Each row carries the chain's hash and canonical
+        text. A crypto-shred rewrites the rows that name the person, so the
+        exporter needs delete on the table's prefix. Changing warehouse starts
+        a new table.
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: audit.lake.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAuditLake'
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLake'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteAuditLake
+      summary: Stop exporting the audit log to the bucket
+      description: The table stays in the bucket; Hagane stops writing it.
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: audit.lake.deleted
+      responses:
+        '204':
+          description: Stopped.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -3568,6 +3767,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: signals.settings.updated
       requestBody:
@@ -3786,6 +3986,7 @@ paths:
       x-permission: enterprise.security.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: enterprise.sshca.added
       requestBody:
@@ -4192,6 +4393,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4259,6 +4461,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4630,6 +4833,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4697,6 +4901,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -5419,6 +5624,7 @@ paths:
       x-permission: enterprise.agentissuers.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: enterprise.agentissuer.created
       requestBody:
@@ -5520,6 +5726,7 @@ paths:
       x-permission: enterprise.spiffe.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: spiffe.domain.created
       requestBody:
@@ -5574,6 +5781,7 @@ paths:
       x-permission: enterprise.spiffe.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: spiffe.domain.updated
       requestBody:
@@ -5766,6 +5974,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: legal.hold.released
       responses:
@@ -5985,6 +6194,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: override.started
       requestBody:
@@ -6006,6 +6216,491 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/impersonations:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listImpersonations
+      summary: List the enterprise's impersonations
+      description: Newest first.
+      tags:
+        - security
+      x-permission: enterprise.impersonation.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: active
+          in: query
+          description: Only those still active.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of impersonations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpersonationPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: startImpersonation
+      summary: See Hagane as one of the enterprise's people
+      description: |
+        From now until it ends, this browser session's requests run as the
+        person: you see what they see. read (the default) refuses every write;
+        act acts as them, and needs enterprise.impersonation.act. Neither ever
+        reaches their credentials, tokens, keys or security settings. It lasts
+        up to 60 minutes and can't be extended; it is audited with you as the
+        actor and them as on_behalf_of, and they are told at once, on their
+        security page and by email. Only a person may, from their own browser
+        session. 409 active when you have one already; 409 not_allowed for
+        yourself, a frozen person, or an admin who impersonates.
+      tags:
+        - security
+      x-permission: enterprise.impersonation.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: impersonation.started
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartImpersonation'
+      responses:
+        '201':
+          description: Started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impersonation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/impersonations/{impersonation_id}/end:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/ImpersonationIDParam'
+    post:
+      operationId: endEnterpriseImpersonation
+      summary: End an impersonation
+      description: Yours, or anyone's. Ending one that has ended changes nothing.
+      tags:
+        - security
+      x-permission: enterprise.impersonation.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: impersonation.ended
+      responses:
+        '200':
+          description: The impersonation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impersonation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/impersonation:
+    delete:
+      operationId: endMyImpersonation
+      summary: End the impersonation this session is in
+      description: Back to your own view. 404 when this session isn't impersonating.
+      tags:
+        - security
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: impersonation.ended
+      responses:
+        '200':
+          description: The impersonation, ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impersonation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /abuse-reports:
+    post:
+      operationId: createAbuseReport
+      summary: Report content or a person
+      description: |
+        A repo, an issue or pull request, a comment, a person or a package you
+        can see. It goes to the repo's maintainers when it is about a thread or
+        a comment and is abuse, off_topic or other; everything else goes to the
+        enterprise's admins. Only a person reports: never a bot or an agent. 10
+        an hour and 50 a day (429), and one open report of yours per target
+        (409).
+      tags:
+        - moderation
+      x-permission: abuse.report
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAbuseReport'
+      responses:
+        '201':
+          description: Reported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/abuse-reports:
+    get:
+      operationId: listMyAbuseReports
+      summary: List your reports
+      description: Newest first, with their state.
+      tags:
+        - moderation
+      x-permission: abuse.report
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/abuse-reports:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoAbuseReports
+      summary: List the reports for the repo's maintainers
+      description: Newest first; those routed to the maintainers, about threads you can read.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/AbuseReportStateFilterParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AbuseReportIDParam'
+    post:
+      operationId: decideRepoAbuseReport
+      summary: Decide a report as a maintainer
+      description: |
+        Resolve it, with an action or none, or dismiss it; once. hide needs a
+        comment; lock a thread; block needs org.members.write in the repo's
+        org; suspend is for admins. 409 decided when it has been.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.decided
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideAbuseReport'
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AbuseReportIDParam'
+    post:
+      operationId: escalateRepoAbuseReport
+      summary: Hand a report to the enterprise's admins
+      description: It leaves the maintainers' queue, open. 409 decided when it has been decided.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.escalated
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/abuse-reports:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseAbuseReports
+      summary: List the enterprise's reports
+      description: Newest first; both routes unless route says one.
+      tags:
+        - moderation
+      x-permission: enterprise.abuse.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/AbuseReportStateFilterParam'
+        - name: route
+          in: query
+          schema:
+            $ref: '#/components/schemas/AbuseRoute'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/abuse-reports/{report_id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/AbuseReportIDParam'
+    post:
+      operationId: decideEnterpriseAbuseReport
+      summary: Decide a report as an admin
+      description: |
+        Any report of the enterprise, either route. Resolve it, with an action
+        or none, or dismiss it; once. suspend freezes the account in the
+        enterprise and needs enterprise.security.write too. 409 decided when it
+        has been.
+      tags:
+        - moderation
+      x-permission: enterprise.abuse.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.decided
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideAbuseReport'
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/IssueCommentIDParam'
+    put:
+      operationId: hideIssueComment
+      summary: Hide a comment
+      description: Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.comment.hidden
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HideComment'
+      responses:
+        '204':
+          description: Hidden.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unhideIssueComment
+      summary: Show a hidden comment again
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.comment.unhidden
+      responses:
+        '204':
+          description: Shown, or wasn't hidden.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/blocks:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgBlocks
+      summary: List the people blocked from the org
+      tags:
+        - moderation
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Who is blocked, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgBlockList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/blocks/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: blockOrgPerson
+      summary: Block someone from the org
+      description: |
+        They still read what anyone may, but every write they make in the org,
+        its repos and its projects is refused (403 blocked), as is every write
+        an agent makes for them. Not an org member (409 member: freeze them in
+        the org instead). Blocking again changes nothing.
+      tags:
+        - moderation
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: org.block.added
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockOrgPerson'
+      responses:
+        '204':
+          description: Blocked.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unblockOrgPerson
+      summary: Unblock someone from the org
+      tags:
+        - moderation
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.block.removed
+      responses:
+        '204':
+          description: Unblocked, or wasn't blocked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/overrides/{override_id}/end:
@@ -6068,6 +6763,7 @@ paths:
       x-permission: enterprise.retention.write
       x-surface: both
       x-agent: deny
+      x-passkey: two-person
       x-audit:
         event: retention.updated
       requestBody:
@@ -6111,6 +6807,192 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Licence'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/health:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseHealth
+      summary: Get the cell's health
+      description: |
+        What the cell runs and how its parts are: the processes and their
+        releases, the licence, the database, gitdb, Valkey, S3 and the code
+        graph, the background workers, queues and runners, and recent errors;
+        with the enterprise's storage and its counts of people, orgs and
+        repos. Read when asked, at most every 10 seconds by each process. The
+        workers' figures and the errors are the answering process's own
+        (`process`); Prometheus has the whole cell's.
+      tags:
+        - enterprise
+      x-permission: enterprise.health.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The cell's health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/storage:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseStorage
+      summary: Get the enterprise's storage limits
+      description: |
+        The default limit of the enterprise's orgs (those without one of their
+        own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+        enterprise sets none), the warning, and the orgs' storage together, by
+        kind.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseStorage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setEnterpriseStorage
+      summary: Set the enterprise's storage limits
+      description: |
+        Sets the default limit (`default_quota`; absent or null takes the
+        instance's, 0 is none) and the warning (`warn_percent`, 80 by
+        default). A limit lowered below what an org stores refuses its pushes
+        and uploads at once.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: enterprise.storage.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetEnterpriseStorage'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseStorage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/storage/orgs:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseStorageOrgs
+      summary: List the orgs' storage
+      description: |
+        The enterprise's orgs by login, each with its total, its limit and
+        where the limit comes from. After `after`, a login, for the next page.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - name: after
+          in: query
+          description: The last login of the page before.
+          schema:
+            type: string
+            maxLength: 39
+      responses:
+        '200':
+          description: A page of orgs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorageLimits'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/storage/orgs/{org}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/OrgParam'
+    put:
+      operationId: setOrgStorageQuota
+      summary: Set an org's storage limit
+      description: |
+        The org's own limit in bytes, over the enterprise's default; 0 is
+        none. Lowered below what the org stores, its pushes and uploads are
+        refused at once.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: org.storage.quota.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetOrgStorageQuota'
+      responses:
+        '200':
+          description: The org's limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorageLimit'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgStorageQuota
+      summary: Remove an org's storage limit
+      description: The org then has the enterprise's default.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: org.storage.quota.removed
+      responses:
+        '200':
+          description: The org's limit now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorageLimit'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -6211,6 +7093,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: idp.created
       requestBody:
@@ -6273,6 +7156,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: idp.updated
       requestBody:
@@ -6395,6 +7279,7 @@ paths:
       x-permission: enterprise.idps.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: idp.samlkey.rotated
       responses:
@@ -7539,6 +8424,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: org.sso.updated
       requestBody:
@@ -7596,6 +8482,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: enterprise.ipallowlist.updated
       requestBody:
@@ -7678,6 +8565,290 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/keys:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getTenantKey
+      summary: Get the enterprise's own encryption key
+      description: |
+        Where the enterprise's key-encryption key is, whether Hagane can use
+        it, and when it last checked (every minute). It answers while the key
+        is unavailable, so an owner can see why.
+      tags:
+        - security
+      x-permission: enterprise.keys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setTenantKey
+      summary: Set or change the enterprise's own encryption key
+      description: |
+        From then on the enterprise's secrets (identity providers, webhooks,
+        Actions and environment secrets, integrations, mirrors) and the files
+        Hagane stores for it (LFS, artifacts, caches, release assets,
+        attachments) are sealed under data-encryption keys this key wraps.
+        Secrets sealed before are sealed again in the background; files stored
+        before stay as they are. LFS no longer goes to the bucket directly.
+
+        Hagane must be able to encrypt and decrypt with the key: it tries both
+        before anything depends on it (422 otherwise). Changing to another key
+        needs the current one to work too, since every data-encryption key is
+        unwrapped with it and wrapped with the new one. Once the key is set,
+        revoking it locks the enterprise; losing it for good loses everything
+        it keeps.
+
+        Not covered: registry and package blobs, and git data on gitdb's
+        disks (encrypted at rest by the operator's key, not this one).
+      tags:
+        - security
+      x-permission: enterprise.keys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: tenantkey.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetTenantKey'
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteTenantKey
+      summary: Remove the enterprise's own encryption key
+      description: |
+        The enterprise's data-encryption keys are wrapped again by the
+        instance's secret store, so nothing needs decrypting and the key can
+        then be revoked without locking anything. The key must still work, and
+        the instance must have a secret store.
+      tags:
+        - security
+      x-permission: enterprise.keys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-step-up: true
+      x-audit:
+        event: tenantkey.removed
+      responses:
+        '200':
+          description: The key, now the instance's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/keys/rotate:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: rotateTenantKey
+      summary: Rotate under the enterprise's own encryption key
+      description: |
+        Every data-encryption key is unwrapped and wrapped again, so it is
+        under the key's newest version (the KMS rotates the key itself); after
+        that the old versions can be disabled. With deks, every
+        data-encryption key is replaced too, and secrets are sealed again in
+        the background.
+      tags:
+        - security
+      x-permission: enterprise.keys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: tenantkey.rotated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateTenantKey'
+      responses:
+        '200':
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantKey'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/passkey-policy:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getPasskeyPolicy
+      summary: Get the enterprise's passkey policy
+      description: |
+        Whether admins (enterprise and org owners) must have a passkey, how
+        long they have to add one, and whether the riskiest operations need a
+        second admin (docs/design/passkey-admin-approval.md §4).
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyPolicy'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updatePasskeyPolicy
+      summary: Change the enterprise's passkey policy
+      description: |
+        The grace counts from when `mode` became `required`. The two-person
+        rule needs `required`. While passkeys are required, tokens can't make
+        the operations that ask for one.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-audit:
+        event: enterprise.passkeypolicy.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasskeyPolicy'
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/passkey-enrolment:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listPasskeyEnrolment
+      summary: List the admins and their passkeys
+      description: The enterprise's owners and its orgs' owners, and how many passkeys each has.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The admins, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyEnrolmentPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/passkeys:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listMemberPasskeys
+      summary: List a member's passkeys
+      description: Their names and dates, never their keys.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The passkeys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: resetMemberPasskeys
+      summary: Reset a member's passkeys
+      description: |
+        For someone who lost theirs: removes them all, and tells them by
+        email. Needs your own passkey; not for yourself.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: passkey.reset
+      responses:
+        '200':
+          description: How many were removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyReset'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/token-policy:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -7717,6 +8888,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: enterprise.tokenpolicy.updated
       requestBody:
@@ -7908,6 +9080,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: bot.token.created
       requestBody:
@@ -8346,6 +9519,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: org.ipallowlist.updated
       requestBody:
@@ -8408,6 +9582,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: org.tokenpolicy.updated
       requestBody:
@@ -26970,6 +28145,314 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/passkeys:
+    get:
+      operationId: listUserPasskeys
+      summary: List your passkeys
+      description: |
+        The passkeys you registered in Hagane, a second factor beside your
+        identity provider's sign-in (docs/design/passkey-admin-approval.md),
+        and whether the enterprise requires one of you.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: Your passkeys, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createUserPasskey
+      summary: Add a passkey
+      description: |
+        Finishes a registration (startPasskeyRegistration) with the credential
+        the browser made. At most 10. Adding one when you have one already
+        needs a passkey check, so a stolen session can't add its own. You're
+        told by email.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: passkey.registered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePasskey'
+      responses:
+        '201':
+          description: The passkey.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkeys/{passkey_id}:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyIDParam'
+    patch:
+      operationId: updateUserPasskey
+      summary: Rename a passkey
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.renamed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasskey'
+      responses:
+        '200':
+          description: The passkey.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteUserPasskey
+      summary: Remove a passkey
+      description: |
+        Needs a passkey check, or a sign-in at your identity provider within
+        the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
+        while the enterprise requires one of you: an owner resets you instead.
+        You're told by email.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: or-step-up
+      x-step-up: true
+      x-audit:
+        event: passkey.removed
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-registrations:
+    post:
+      operationId: startPasskeyRegistration
+      summary: Start adding a passkey
+      description: |
+        The options for navigator.credentials.create: a challenge for this
+        session, good for 5 minutes, and your passkeys to exclude.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.registration.started
+      responses:
+        '201':
+          description: The registration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRegistration'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-checks/{check_id}:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyCheckIDParam'
+    get:
+      operationId: getPasskeyCheck
+      summary: Get one of your passkey checks
+      description: Where it is, for a request waiting on a second admin.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCheck'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: answerPasskeyCheck
+      summary: Answer a passkey check
+      description: |
+        With the assertion navigator.credentials.get made from the check's
+        options, which must be verified by the user (PIN or biometric). Then
+        repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+        within 5 minutes; or, when the check is two-person, once a second admin
+        has approved it. A wrong answer is audited, and the check stays open
+        until it expires.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.check.answered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerPasskeyCheck'
+      responses:
+        '200':
+          description: The check, answered or pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCheck'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-approvals:
+    get:
+      operationId: listPasskeyApprovals
+      summary: List requests waiting on your approval
+      description: |
+        Other admins' requests that need a second admin's passkey (the
+        enterprise's two-person rule), on what you could do yourself: the org's
+        or the enterprise's permission the operation needs.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The requests, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyApprovalPage'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-approvals/{check_id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyCheckIDParam'
+    post:
+      operationId: approvePasskeyApproval
+      summary: Approve another admin's request
+      description: |
+        With your own passkey (this operation's check is bound to the
+        request you approve). Not your own request. The requester then has 15
+        minutes to repeat it.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: passkey.approval.approved
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyDecision'
+      responses:
+        '204':
+          description: Approved.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-approvals/{check_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyCheckIDParam'
+    post:
+      operationId: rejectPasskeyApproval
+      summary: Reject another admin's request
+      description: The requester is told, with your reason.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.approval.rejected
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyDecision'
+      responses:
+        '204':
+          description: Rejected.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/sessions/{session_id}:
     parameters:
       - $ref: '#/components/parameters/SessionIDParam'
@@ -27105,6 +28588,7 @@ components:
             enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
             enterprise:limits: Manage the enterprise's rate limits and who is exempt.
+            enterprise:keys: See and manage the enterprise's own encryption key.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:export: Export an org whole and download it, as its owners may.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
@@ -27118,9 +28602,10 @@ components:
             user:notifications: Read your inbox, mark what is in it, and choose what is mailed.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
+            user:passkeys: See your passkeys and decide other admins' requests (in the browser only).
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
-            audit:admin: Stream the enterprise's audit log and set its retention.
+            audit:admin: Stream the enterprise's audit log, export it to its bucket, set its retention, and shred a person's trail.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
             org:chat: Turn the chat of orgs you own on or off, and manage their channels.
@@ -27130,6 +28615,9 @@ components:
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
             overrides: Start and end emergency overrides, and see them.
+            impersonation: See the enterprise's impersonations, and end them. Starting one needs a browser session.
+            enterprise:abuse: See and decide the enterprise's abuse reports.
+            abuse:report: Report content or a person, and see your reports.
             issues:read: Read issues, their comments, labels and milestones.
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
@@ -27158,6 +28646,9 @@ components:
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
+            org:storage: See what orgs you own store, against their storage limits.
+            enterprise:storage: See and set the enterprise's storage limits, its default and each org's.
+            enterprise:health: See the cell's health and the enterprise's counts and storage.
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
             enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
@@ -27205,6 +28696,20 @@ components:
       schema:
         type: string
         pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+    PasskeyIDParam:
+      name: passkey_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PasskeyCheckIDParam:
+      name: check_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EnterpriseParam:
       name: enterprise
       in: path
@@ -27281,6 +28786,37 @@ components:
       schema:
         type: string
         format: uuid
+    ImpersonationIDParam:
+      name: impersonation_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AbuseReportIDParam:
+      name: report_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AbuseReportStateFilterParam:
+      name: state
+      in: query
+      description: Open (the default), resolved, dismissed, or all.
+      schema:
+        type: string
+        enum:
+          - open
+          - resolved
+          - dismissed
+          - all
+        default: open
+        x-enum-varnames:
+          - ReportsOpen
+          - ReportsResolved
+          - ReportsDismissed
+          - ReportsAll
     LegalHoldParam:
       name: hold_id
       in: path
@@ -29144,6 +30680,401 @@ components:
           maximum: 240
           default: 60
           description: How long it lasts.
+    Impersonation:
+      type: object
+      description: An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while.
+      required:
+        - id
+        - admin
+        - subject
+        - mode
+        - reason
+        - active
+        - started_at
+        - ends_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        admin:
+          type: string
+          description: Who impersonates (login).
+        subject:
+          type: string
+          description: Whom (login).
+        mode:
+          $ref: '#/components/schemas/ImpersonationMode'
+        reason:
+          type: string
+        active:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          description: When it ends on its own.
+        ended_at:
+          type: string
+          format: date-time
+          description: When it was ended early.
+        ended_by:
+          type: string
+          description: Who ended it early (login).
+    ImpersonationMode:
+      type: string
+      enum:
+        - read
+        - act
+      x-enum-varnames:
+        - ImpersonationRead
+        - ImpersonationAct
+      description: 'read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.'
+    ImpersonationPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Impersonation'
+        next_cursor:
+          type: string
+    StartImpersonation:
+      type: object
+      required:
+        - login
+        - reason
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: 'A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates.'
+        reason:
+          type: string
+          minLength: 20
+          maxLength: 2000
+          description: 'Why: in the audit log, and in what the person is told.'
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 30
+          description: How long it lasts. It can't be extended.
+        mode:
+          $ref: '#/components/schemas/ImpersonationMode'
+    CurrentImpersonation:
+      type: object
+      description: The impersonation this session is in.
+      required:
+        - id
+        - by
+        - mode
+        - reason
+        - ends_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        by:
+          type: string
+          description: The admin (login).
+        mode:
+          $ref: '#/components/schemas/ImpersonationMode'
+        reason:
+          type: string
+        ends_at:
+          type: string
+          format: date-time
+    AbuseCategory:
+      type: string
+      enum:
+        - spam
+        - malware
+        - abuse
+        - off_topic
+        - sensitive_data
+        - copyright
+        - tos
+        - other
+      x-enum-varnames:
+        - AbuseSpam
+        - AbuseMalware
+        - AbuseAbuse
+        - AbuseOffTopic
+        - AbuseSensitiveData
+        - AbuseCopyright
+        - AbuseTos
+        - AbuseOther
+      description: |
+        spam; malware; abuse (harassment, hate, threats); off_topic;
+        sensitive_data (personal data, doxxing); copyright; tos (another breach
+        of the terms of service); other (details required).
+    AbuseTargetKind:
+      type: string
+      enum:
+        - repo
+        - issue
+        - comment
+        - user
+        - package
+      x-enum-varnames:
+        - AbuseTargetRepo
+        - AbuseTargetIssue
+        - AbuseTargetComment
+        - AbuseTargetUser
+        - AbuseTargetPackage
+    AbuseTarget:
+      type: object
+      description: |
+        What is reported. repo: repo. issue: repo and number (an issue or a
+        pull request). comment: repo, number and comment_id. user: login.
+        package: repo and package (the image below the repo, '' for the
+        repo's own).
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: '#/components/schemas/AbuseTargetKind'
+        repo:
+          type: string
+          description: owner/name.
+        number:
+          type: integer
+          format: int64
+          minimum: 1
+        comment_id:
+          type: string
+          format: uuid
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+        package:
+          type: string
+          maxLength: 200
+    CreateAbuseReport:
+      type: object
+      required:
+        - target
+        - category
+      properties:
+        target:
+          $ref: '#/components/schemas/AbuseTarget'
+        category:
+          $ref: '#/components/schemas/AbuseCategory'
+        details:
+          type: string
+          maxLength: 2000
+          description: What's wrong; required for other.
+    AbuseRoute:
+      type: string
+      enum:
+        - maintainers
+        - admins
+      x-enum-varnames:
+        - RouteMaintainers
+        - RouteAdmins
+      description: 'Who triages it: the repo''s maintainers (repo.issues.triage), or the enterprise''s admins (enterprise.abuse.*).'
+    AbuseReportState:
+      type: string
+      enum:
+        - open
+        - resolved
+        - dismissed
+      x-enum-varnames:
+        - AbuseReportOpen
+        - AbuseReportResolved
+        - AbuseReportDismissed
+    AbuseAction:
+      type: string
+      enum:
+        - none
+        - hide
+        - lock
+        - block
+        - suspend
+      x-enum-varnames:
+        - ActionNone
+        - ActionHide
+        - ActionLock
+        - ActionBlock
+        - ActionSuspend
+      description: |
+        none; hide (a comment); lock (the thread); block (the author, or the
+        person reported, from the repo's org); suspend (admins only: freeze the
+        account in the enterprise, which needs enterprise.security.write too).
+    AbuseReport:
+      type: object
+      required:
+        - id
+        - target
+        - category
+        - details
+        - route
+        - state
+        - action
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        target:
+          type: object
+          required:
+            - kind
+            - label
+          properties:
+            kind:
+              $ref: '#/components/schemas/AbuseTargetKind'
+            label:
+              type: string
+              description: 'What it was called when reported: acme/widgets#12, a login, a package.'
+            repo:
+              type: string
+              description: owner/name, as it is named now.
+            number:
+              type: integer
+              format: int64
+            comment_id:
+              type: string
+              format: uuid
+            login:
+              type: string
+            package:
+              type: string
+        category:
+          $ref: '#/components/schemas/AbuseCategory'
+        details:
+          type: string
+        route:
+          $ref: '#/components/schemas/AbuseRoute'
+        state:
+          $ref: '#/components/schemas/AbuseReportState'
+        action:
+          $ref: '#/components/schemas/AbuseAction'
+        reporter:
+          type: string
+          description: Who reported it (login); for its triagers.
+        subject:
+          type: string
+          description: 'Whom it is about: the content''s author, or the person reported (login); for its triagers.'
+        excerpt:
+          type: string
+          description: Its text as it was when reported, up to 4000 characters; for its triagers.
+        note:
+          type: string
+          description: The decider's note; for its triagers.
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+          description: Who decided it (login); for its triagers.
+    AbuseReportPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbuseReport'
+        next_cursor:
+          type: string
+    DecideAbuseReport:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - resolved
+            - dismissed
+          x-enum-varnames:
+            - DecideResolved
+            - DecideDismissed
+        action:
+          $ref: '#/components/schemas/AbuseAction'
+        note:
+          type: string
+          maxLength: 2000
+    HiddenReason:
+      type: string
+      enum:
+        - spam
+        - abuse
+        - off_topic
+        - outdated
+        - duplicate
+        - resolved
+      x-enum-varnames:
+        - HiddenSpam
+        - HiddenAbuse
+        - HiddenOffTopic
+        - HiddenOutdated
+        - HiddenDuplicate
+        - HiddenResolved
+    HideComment:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          $ref: '#/components/schemas/HiddenReason'
+    CommentHidden:
+      type: object
+      description: The comment is shown collapsed; it can still be opened.
+      required:
+        - reason
+        - by
+        - at
+      properties:
+        reason:
+          $ref: '#/components/schemas/HiddenReason'
+        by:
+          type: string
+          description: Who hid it (login).
+        at:
+          type: string
+          format: date-time
+    OrgBlock:
+      type: object
+      required:
+        - login
+        - reason
+        - blocked_by
+        - created_at
+      properties:
+        login:
+          type: string
+        reason:
+          type: string
+        blocked_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    OrgBlockList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgBlock'
+    BlockOrgPerson:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1024
     MergeBlocker:
       type: object
       required:
@@ -37382,23 +39313,27 @@ components:
             - repo
             - agent
             - token
+            - tenant_key
+            - storage
           x-enum-varnames:
             - AccessOrg
             - AccessTeam
             - AccessRepo
             - AccessAgent
             - AccessToken
-          description: 'An access entry''s: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token''s approval there.'
+            - AccessTenantKey
+            - AccessStorage
+          description: 'An access entry''s: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token''s approval there; or, tenant_key, your enterprise''s own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.'
         access_name:
           type: string
-          description: 'An access entry''s: the org''s login, org/team, owner/repo, org/agent, or for a token org/the token''s name.'
+          description: 'An access entry''s: the org''s login, org/team, owner/repo, org/agent, for a token org/the token''s name, for tenant_key the enterprise''s slug, or for storage the org''s login.'
         reason:
           $ref: '#/components/schemas/NotificationReason'
         state:
           $ref: '#/components/schemas/NotificationState'
         event:
           type: string
-          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
+          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.
           example: issue_comment.created
         actor:
           $ref: '#/components/schemas/PrincipalRef'
@@ -38234,6 +40169,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        hidden:
+          $ref: '#/components/schemas/CommentHidden'
         viewer_can:
           type: object
           required:
@@ -38571,18 +40508,20 @@ components:
           description: The request id.
         code:
           type: string
-          description: A stable machine-readable code, e.g. `agent_approval_required`.
+          description: A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`.
         errors:
           type: array
           items:
             $ref: '#/components/schemas/FieldError'
         sign_in:
           type: string
-          description: 'Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.'
+          description: 'Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to.'
         approval_id:
           type: string
           format: uuid
           description: 'Set with trust_boundary and agent_fan_out: the approval the agent''s person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.'
+        passkey:
+          $ref: '#/components/schemas/PasskeyChallenge'
     FieldError:
       type: object
       required:
@@ -39235,6 +41174,8 @@ components:
           description: |
             What the caller may do across its enterprise, as the token's scopes
             allow (enterprise.orgs.create shows "New organization"); sorted.
+        impersonation:
+          $ref: '#/components/schemas/CurrentImpersonation'
     Meta:
       type: object
       required:
@@ -39461,6 +41402,146 @@ components:
           maxItems: 1000
           items:
             type: string
+    TenantKey:
+      type: object
+      description: |
+        The enterprise's own encryption key (docs/design/customer-kms.md): a
+        key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+        its secrets and stored files are sealed under. While it is
+        unavailable, the enterprise's data can't be read, and its requests
+        answer 503 tenant_key_unavailable.
+      required:
+        - provider
+        - key
+        - state
+        - state_reason
+        - state_changed_at
+        - last_error
+        - deks
+        - retired_deks
+      properties:
+        provider:
+          type: string
+          enum:
+            - none
+            - aws
+            - gcp
+            - azure
+            - openbao
+            - instance
+          description: |
+            Where the key is: none (the instance's secret store seals the
+            enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+            Vault, a named OpenBao Transit key, or instance (the instance's
+            store wraps the enterprise's keys, as it does once a KEK is
+            removed).
+        key:
+          type: string
+          description: 'The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key''s name. Empty for none and instance.'
+        role_arn:
+          type: string
+          description: AWS only, the role in the key's account Hagane assumes.
+        external_id:
+          type: string
+          description: AWS only, the external id it assumes the role with.
+        region:
+          type: string
+          description: AWS only, when it isn't the ARN's.
+        service_account:
+          type: string
+          description: Cloud KMS only, the service account Hagane impersonates.
+        tenant_id:
+          type: string
+          description: Azure only, the customer's tenant.
+        client_id:
+          type: string
+          description: Azure only, the multi-tenant app in it that Hagane federates into.
+        state:
+          type: string
+          enum:
+            - available
+            - unavailable
+        state_reason:
+          type: string
+          enum:
+            - ''
+            - refused
+            - unreachable
+          description: 'Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn''t answer three checks in a row.'
+        state_changed_at:
+          type: string
+          format: date-time
+        last_checked_at:
+          type: string
+          format: date-time
+          description: When Hagane last tried the key; absent before the first check.
+        last_error:
+          type: string
+          description: What the last failed check said; empty after one that worked.
+        deks:
+          type: integer
+          description: Data-encryption keys in use, one per org and one for the enterprise.
+        retired_deks:
+          type: integer
+          description: Data-encryption keys replaced by a rotation, kept to open what they sealed.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SetTenantKey:
+      type: object
+      description: |
+        A key for the enterprise. Hagane reaches it as itself (workload
+        identity, IRSA or a managed identity): no long-lived credential is
+        taken. Give the role, service account or app for a key in another
+        account.
+      required:
+        - provider
+        - key
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+            - aws
+            - gcp
+            - azure
+            - openbao
+        key:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        role_arn:
+          type: string
+          maxLength: 2048
+        external_id:
+          type: string
+          maxLength: 1224
+        region:
+          type: string
+          maxLength: 64
+        service_account:
+          type: string
+          maxLength: 320
+        tenant_id:
+          type: string
+          maxLength: 64
+        client_id:
+          type: string
+          maxLength: 64
+    RotateTenantKey:
+      type: object
+      additionalProperties: false
+      properties:
+        deks:
+          type: boolean
+          default: false
+          description: |
+            Also replace every data-encryption key. Secrets sealed under the old
+            ones are sealed again in the background; stored files keep theirs,
+            which stay wrapped by the KEK.
     RateBudget:
       type: object
       description: A token bucket that holds `burst` requests and refills at `per_hour`.
@@ -46818,6 +48899,317 @@ components:
           type: string
         appealed:
           type: boolean
+    Passkey:
+      type: object
+      required:
+        - id
+        - name
+        - synced
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        synced:
+          type: boolean
+          description: Whether the authenticator may sync it to your other devices (WebAuthn's backup eligible).
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When it last answered a check; absent when it hasn't.
+    PasskeyList:
+      type: object
+      required:
+        - items
+        - required
+        - admin
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passkey'
+        required:
+          type: boolean
+          description: Whether the enterprise requires passkeys of admins.
+        admin:
+          type: boolean
+          description: 'Whether you are one: an enterprise owner or an org owner.'
+        enrol_by:
+          type: string
+          format: date-time
+          description: 'When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.'
+    WebAuthnOptions:
+      type: object
+      additionalProperties: true
+      description: 'WebAuthn''s options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.'
+    WebAuthnCredential:
+      type: object
+      additionalProperties: true
+      description: 'The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).'
+    PasskeyRegistration:
+      type: object
+      required:
+        - id
+        - options
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Give it back with the new passkey.
+        options:
+          $ref: '#/components/schemas/WebAuthnOptions'
+        expires_at:
+          type: string
+          format: date-time
+    CreatePasskey:
+      type: object
+      required:
+        - registration_id
+        - credential
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: What to call it; Passkey by default.
+        credential:
+          $ref: '#/components/schemas/WebAuthnCredential'
+    UpdatePasskey:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          x-go-type-skip-optional-pointer: false
+    PasskeyChallenge:
+      type: object
+      description: 'Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.'
+      required:
+        - operation
+      properties:
+        operation:
+          type: string
+          description: The operation that asked.
+        check_id:
+          type: string
+          format: uuid
+        options:
+          $ref: '#/components/schemas/WebAuthnOptions'
+        expires_at:
+          type: string
+          format: date-time
+        enrol:
+          type: string
+          description: Where to add a passkey, such as /settings/passkeys.
+        two_person:
+          type: boolean
+          description: A second admin must approve the request too, once you have answered.
+    PasskeyCheckState:
+      type: string
+      enum:
+        - open
+        - answered
+        - pending
+        - approved
+        - rejected
+        - used
+        - expired
+      x-enum-varnames:
+        - PasskeyCheckOpen
+        - PasskeyCheckAnswered
+        - PasskeyCheckPending
+        - PasskeyCheckApproved
+        - PasskeyCheckRejected
+        - PasskeyCheckUsed
+        - PasskeyCheckExpired
+      description: 'open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.'
+    PasskeyCheck:
+      type: object
+      required:
+        - id
+        - operation
+        - method
+        - path
+        - state
+        - two_person
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+        method:
+          type: string
+        path:
+          type: string
+        state:
+          $ref: '#/components/schemas/PasskeyCheckState'
+        two_person:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+          description: When it must be answered, decided or used by.
+        decided_by:
+          type: string
+          description: The second admin who approved or rejected it.
+        reason:
+          type: string
+          description: Why they rejected it.
+    AnswerPasskeyCheck:
+      type: object
+      required:
+        - credential
+      properties:
+        credential:
+          $ref: '#/components/schemas/WebAuthnCredential'
+    PasskeyApproval:
+      type: object
+      required:
+        - id
+        - requester
+        - operation
+        - method
+        - path
+        - body
+        - requested_at
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The requester's check.
+        requester:
+          type: string
+        operation:
+          type: string
+        method:
+          type: string
+        path:
+          type: string
+        body:
+          type: object
+          additionalProperties: true
+          description: The request's body, with fields whose names say secret, password, private or token masked.
+        requested_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    PasskeyApprovalPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyApproval'
+    PasskeyDecision:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+    PasskeyPolicyMode:
+      type: string
+      enum:
+        - 'off'
+        - required
+      x-enum-varnames:
+        - PasskeyPolicyOff
+        - PasskeyPolicyRequired
+    PasskeyPolicy:
+      type: object
+      required:
+        - mode
+        - grace_days
+        - two_person
+      properties:
+        mode:
+          $ref: '#/components/schemas/PasskeyPolicyMode'
+        grace_days:
+          type: integer
+          minimum: 0
+          maximum: 90
+        two_person:
+          type: boolean
+          description: The riskiest operations need a second admin's approval too.
+        required_since:
+          type: string
+          format: date-time
+        enrol_by:
+          type: string
+          format: date-time
+          description: When the grace ends.
+        updated_at:
+          type: string
+          format: date-time
+    UpdatePasskeyPolicy:
+      type: object
+      properties:
+        mode:
+          allOf:
+            - $ref: '#/components/schemas/PasskeyPolicyMode'
+          x-go-type-skip-optional-pointer: false
+        grace_days:
+          type: integer
+          minimum: 0
+          maximum: 90
+          x-go-type-skip-optional-pointer: false
+        two_person:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    PasskeyEnrolment:
+      type: object
+      required:
+        - login
+        - enterprise_owner
+        - org_owner
+        - passkeys
+      properties:
+        login:
+          type: string
+        enterprise_owner:
+          type: boolean
+        org_owner:
+          type: integer
+          description: How many orgs they own.
+        passkeys:
+          type: integer
+        last_used_at:
+          type: string
+          format: date-time
+    PasskeyEnrolmentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyEnrolment'
+    PasskeyReset:
+      type: object
+      required:
+        - removed
+      properties:
+        removed:
+          type: integer
     SecurityNotice:
       type: object
       required:
@@ -46830,6 +49222,8 @@ components:
         - severity
         - appeal_from
         - appeal_message
+        - passkey_event
+        - actor
       properties:
         id:
           type: string
@@ -46841,7 +49235,9 @@ components:
             - subject
             - human
             - appeal
-          description: 'Why you were told: you own the scope, it''s about you, about your agent, or an appeal to you.'
+            - impersonation
+            - passkey
+          description: 'Why you were told: you own the scope, it''s about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).'
         at:
           type: string
           format: date-time
@@ -46857,6 +49253,43 @@ components:
           type: string
         appeal_message:
           type: string
+        impersonation:
+          type: object
+          description: 'For an impersonation: who, in what mode, why, and until when (or when it was ended).'
+          required:
+            - id
+            - by
+            - mode
+            - reason
+            - ends_at
+          properties:
+            id:
+              type: string
+              format: uuid
+            by:
+              type: string
+            mode:
+              $ref: '#/components/schemas/ImpersonationMode'
+            reason:
+              type: string
+            ends_at:
+              type: string
+              format: date-time
+        passkey_event:
+          type: string
+          enum:
+            - ''
+            - registered
+            - removed
+            - reset
+            - approval
+          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin''s request waits on your approval.'
+        actor:
+          type: string
+          description: 'Who did it: the owner who reset your passkeys, or who asks for approval.'
+        passkey_check_id:
+          type: string
+          description: 'For approval: the request, a uuid.'
     SecurityAppeal:
       type: object
       required:
@@ -46945,6 +49378,19 @@ components:
         prev_hash:
           type: string
           description: The previous record's hash, hex; 64 zeros for the first.
+        shredded:
+          type: array
+          items:
+            type: string
+            enum:
+              - actor
+              - on_behalf
+              - approver
+          description: |
+            The roles whose person's audit trail was crypto-shredded
+            (shredAuditSubject): their login, and for the actor the address and
+            user agent, are empty and can't be read again. The hash still
+            verifies.
     AuditEventPage:
       type: object
       required:
@@ -47245,6 +49691,211 @@ components:
             $ref: '#/components/schemas/AuditStreamClass'
           x-go-type-skip-optional-pointer: false
           description: What to send. A class added now starts from now.
+    AuditShred:
+      type: object
+      required:
+        - id
+        - subject_id
+        - reason
+        - reference
+        - requested_by
+        - operator
+        - at
+        - keys
+        - envelopes
+        - records
+        - redacted
+        - seq
+      properties:
+        id:
+          type: string
+          format: uuid
+        subject_id:
+          type: string
+          format: uuid
+          description: Whose audit trail was shredded.
+        reason:
+          type: string
+        reference:
+          type: string
+          description: The erasure request's reference, if one was given.
+        requested_by:
+          type: string
+          description: Who shredded it, or empty for the operator.
+        operator:
+          type: string
+          description: The operator who ran hagane audit shred, or a restore that replayed the shred.
+        at:
+          type: string
+          format: date-time
+        keys:
+          type: integer
+          format: int64
+          description: Keys destroyed.
+        envelopes:
+          type: integer
+          format: int64
+          description: Sealed roles deleted with them.
+        records:
+          type: integer
+          format: int64
+          description: Records whose roles were blanked before they were sealed.
+        redacted:
+          type: integer
+          format: int64
+          description: Records written before crypto-shredding existed, redacted.
+        seq:
+          type: integer
+          format: int64
+          description: The audit.subject.shredded record's seq.
+    AuditShredPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditShred'
+    CreateAuditShred:
+      type: object
+      required:
+        - subject
+        - reason
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A user's login, or a principal's id.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        reference:
+          type: string
+          maxLength: 200
+          description: The erasure request's reference, such as a ticket.
+    AuditLake:
+      type: object
+      required:
+        - enabled
+        - warehouse
+        - region
+        - endpoint
+        - path_style
+        - auth
+        - access_key_id
+        - role_arn
+        - audience
+        - sts_endpoint
+        - subject
+        - interval_minutes
+        - table_location
+        - through_seq
+        - last_error
+      properties:
+        enabled:
+          type: boolean
+        warehouse:
+          type: string
+          description: 's3://bucket/prefix: the table is warehouse/audit_events.'
+        region:
+          type: string
+        endpoint:
+          type: string
+          description: An S3-compatible endpoint (MinIO, Garage); empty for AWS.
+        path_style:
+          type: boolean
+        auth:
+          $ref: '#/components/schemas/AuditLakeAuth'
+        access_key_id:
+          type: string
+        role_arn:
+          type: string
+        audience:
+          type: string
+        sts_endpoint:
+          type: string
+          description: Where to exchange the token; empty for AWS STS.
+        subject:
+          type: string
+          description: The sub of the tokens Hagane signs for web_identity, for the trust policy.
+        interval_minutes:
+          type: integer
+          description: How often a snapshot is committed; sooner when 10,000 records are waiting.
+        table_location:
+          type: string
+          description: 'The table, for a reader: DuckDB''s iceberg_scan, Spark, Trino''s register_table.'
+        through_seq:
+          type: integer
+          format: int64
+          description: Records through this seq are in the table.
+        metadata_location:
+          type: string
+          nullable: true
+          description: The current metadata file.
+        last_error:
+          type: string
+        last_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_success_at:
+          type: string
+          format: date-time
+          nullable: true
+    SetAuditLake:
+      type: object
+      required:
+        - warehouse
+        - auth
+      properties:
+        enabled:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+        warehouse:
+          type: string
+          maxLength: 1024
+          pattern: ^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/.*)?$
+        region:
+          type: string
+          maxLength: 64
+          default: us-east-1
+        endpoint:
+          type: string
+          maxLength: 2048
+          pattern: ^(https?://.+)?$
+          description: Empty for AWS. http only when the operator allows private addresses.
+        path_style:
+          type: boolean
+          default: false
+        auth:
+          $ref: '#/components/schemas/AuditLakeAuth'
+        access_key_id:
+          type: string
+          maxLength: 256
+        secret_access_key:
+          type: string
+          maxLength: 512
+          description: For static. Sealed in the secret store, never shown again; omit to keep the one set.
+        role_arn:
+          type: string
+          maxLength: 2048
+        audience:
+          type: string
+          maxLength: 256
+          default: sts.amazonaws.com
+        sts_endpoint:
+          type: string
+          maxLength: 2048
+          pattern: ^(https?://.+)?$
+        interval_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          default: 5
     Bot:
       type: object
       required:
@@ -47740,6 +50391,276 @@ components:
         installed_by:
           type: string
           description: Who installed it with `hagane licence install`, or HAGANE_LICENCE_FILE.
+    Health:
+      type: object
+      description: The cell's health (docs/design/org-quotas-and-health.md, part 2).
+      required:
+        - read_at
+        - process
+        - release
+        - processes
+        - licence
+        - database
+        - gitdb
+        - services
+        - workers
+        - queues
+        - runners
+        - storage
+        - counts
+        - errors
+      properties:
+        read_at:
+          type: string
+          format: date-time
+        process:
+          type: string
+          description: The host of the process that answered, whose workers and errors these are.
+        release:
+          type: string
+        revision:
+          type: string
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthProcess'
+        licence:
+          $ref: '#/components/schemas/Licence'
+        database:
+          $ref: '#/components/schemas/HealthDatabase'
+        gitdb:
+          $ref: '#/components/schemas/HealthGitdb'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthService'
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthWorker'
+        queues:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthQueue'
+        runners:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthRunners'
+        storage:
+          type: array
+          description: The enterprise's orgs' storage together.
+          items:
+            $ref: '#/components/schemas/StorageCategory'
+        counts:
+          $ref: '#/components/schemas/HealthCounts'
+        errors:
+          type: array
+          description: The answering process's latest error-level log records, newest first (at most 50).
+          items:
+            $ref: '#/components/schemas/HealthError'
+    OrgStorage:
+      type: object
+      description: |
+        An org's storage (docs/design/org-quotas-and-health.md). The total is
+        kept as things are written and reconciled with what is there about
+        hourly; git is measured then.
+      required:
+        - used
+        - quota
+        - quota_from
+        - warn_at
+        - level
+        - categories
+      properties:
+        used:
+          type: integer
+          format: int64
+          description: Bytes stored, every kind together.
+        quota:
+          type: integer
+          format: int64
+          description: The limit in bytes; 0 for none.
+        quota_from:
+          type: string
+          enum:
+            - org
+            - enterprise
+            - instance
+          x-enum-varnames:
+            - QuotaFromOrg
+            - QuotaFromEnterprise
+            - QuotaFromInstance
+          description: 'Where the limit is set: the org''s own, the enterprise''s default, or the instance''s (HAGANE_ORG_STORAGE_QUOTA).'
+        warn_at:
+          type: integer
+          format: int64
+          description: The bytes at which owners are warned; 0 with no limit.
+        level:
+          type: string
+          enum:
+            - ok
+            - warning
+            - full
+          x-enum-varnames:
+            - StorageOK
+            - StorageWarning
+            - StorageFull
+          description: full refuses pushes and uploads; reading and deleting still work.
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageCategory'
+        reconciled_at:
+          type: string
+          format: date-time
+          description: When the total was last checked against what is stored.
+    StorageCategory:
+      type: object
+      description: One kind of stored bytes, counted as its own quota counts it.
+      required:
+        - category
+        - bytes
+      properties:
+        category:
+          type: string
+          enum:
+            - git
+            - lfs
+            - packages
+            - artifacts
+            - caches
+            - attachments
+            - releases
+            - chat
+          x-enum-varnames:
+            - StorageGit
+            - StorageLFS
+            - StoragePackages
+            - StorageArtifacts
+            - StorageCaches
+            - StorageAttachments
+            - StorageReleases
+            - StorageChat
+          description: |
+            git: the repos' git data (once gitdb reports it); lfs: LFS files,
+            each once a repo; packages: container images' layers and
+            manifests; artifacts and caches: Actions', by the org their run was
+            in; attachments: in issues and pull requests; releases: release
+            files; chat: attachments in the org's channels.
+        bytes:
+          type: integer
+          format: int64
+    EnterpriseStorage:
+      type: object
+      required:
+        - warn_percent
+        - instance_quota
+        - categories
+      properties:
+        default_quota:
+          type: integer
+          format: int64
+          x-go-type-skip-optional-pointer: false
+          description: The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+        warn_percent:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: The share of its limit at which an org's owners are warned.
+        instance_quota:
+          type: integer
+          format: int64
+          description: The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none.
+        categories:
+          type: array
+          description: The enterprise's orgs' storage together.
+          items:
+            $ref: '#/components/schemas/StorageCategory'
+    SetEnterpriseStorage:
+      type: object
+      required:
+        - warn_percent
+      properties:
+        default_quota:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: Bytes, 0 for no limit; absent or null takes the instance's.
+        warn_percent:
+          type: integer
+          minimum: 1
+          maximum: 99
+    OrgStorageLimit:
+      type: object
+      required:
+        - org
+        - used
+        - quota
+        - quota_from
+        - level
+      properties:
+        org:
+          type: string
+          description: The org's login.
+        used:
+          type: integer
+          format: int64
+        quota:
+          type: integer
+          format: int64
+          description: The limit that applies, 0 for none.
+        quota_from:
+          type: string
+          enum:
+            - org
+            - enterprise
+            - instance
+          x-enum-varnames:
+            - LimitFromOrg
+            - LimitFromEnterprise
+            - LimitFromInstance
+        override:
+          type: integer
+          format: int64
+          x-go-type-skip-optional-pointer: false
+          description: The org's own limit, when it has one.
+        level:
+          type: string
+          enum:
+            - ok
+            - warning
+            - full
+          x-enum-varnames:
+            - LimitOK
+            - LimitWarning
+            - LimitFull
+        reconciled_at:
+          type: string
+          format: date-time
+    OrgStorageLimits:
+      type: object
+      required:
+        - orgs
+      properties:
+        orgs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgStorageLimit'
+        next:
+          type: string
+          description: The after of the next page, when there may be one.
+    SetOrgStorageQuota:
+      type: object
+      required:
+        - quota
+      properties:
+        quota:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes; 0 for no limit.
     DeletedOrg:
       type: object
       required:
@@ -50254,6 +53175,278 @@ components:
         reason:
           type: string
           maxLength: 1024
+    AuditLakeAuth:
+      type: string
+      enum:
+        - static
+        - web_identity
+      description: |
+        static: an access key and its secret. web_identity: Hagane signs a
+        token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+        aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+        sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+    HealthProcess:
+      type: object
+      required:
+        - id
+        - kind
+        - host
+        - release
+        - revision
+        - schema
+        - started_at
+        - seen_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - serve
+            - registry
+          x-enum-varnames:
+            - ProcessServe
+            - ProcessRegistry
+        host:
+          type: string
+        release:
+          type: string
+        revision:
+          type: string
+        schema:
+          type: integer
+          format: int64
+          description: The newest migration the process's binary has.
+        started_at:
+          type: string
+          format: date-time
+        seen_at:
+          type: string
+          format: date-time
+    HealthPool:
+      type: object
+      description: A connection pool of the answering process.
+      required:
+        - acquired
+        - idle
+        - total
+        - max
+      properties:
+        acquired:
+          type: integer
+        idle:
+          type: integer
+        total:
+          type: integer
+        max:
+          type: integer
+    HealthDatabase:
+      type: object
+      required:
+        - up
+        - migration_built
+      properties:
+        up:
+          type: boolean
+        error:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        connections:
+          type: integer
+          description: Client connections to the database, from every process.
+        max_connections:
+          type: integer
+          description: The server's limit.
+        long_transactions:
+          type: integer
+          description: Transactions open more than a minute.
+        standbys:
+          type: integer
+          description: Streaming standbys, as far as Hagane's role may see (pg_monitor).
+        standby_lag_seconds:
+          type: number
+          format: double
+          description: The largest standby's replay lag.
+        migration_applied:
+          type: integer
+          format: int64
+        migration_built:
+          type: integer
+          format: int64
+          description: The newest migration the answering binary has.
+        postgres_version:
+          type: integer
+          description: server_version_num.
+        pool:
+          $ref: '#/components/schemas/HealthPool'
+    HealthGitdb:
+      type: object
+      required:
+        - configured
+        - nodes_reported
+      properties:
+        configured:
+          type: boolean
+        version:
+          type: string
+        revision:
+          type: string
+        schema:
+          type: integer
+          format: int64
+        read_only:
+          type: boolean
+        read_only_reason:
+          type: string
+        nodes_reported:
+          type: boolean
+          description: false while gitdb has no way to say its nodes and their quorum; its own metrics have them.
+    HealthService:
+      type: object
+      description: Something the cell talks to, probed when asked.
+      required:
+        - name
+        - configured
+        - up
+      properties:
+        name:
+          type: string
+          enum:
+            - gitdb
+            - valkey
+            - s3
+            - graph
+          x-enum-varnames:
+            - HealthServiceNameGitdb
+            - HealthServiceNameValkey
+            - HealthServiceNameS3
+            - HealthServiceNameGraph
+        configured:
+          type: boolean
+          description: false when the cell doesn't use it.
+        up:
+          type: boolean
+        error:
+          type: string
+        latency_ms:
+          type: number
+          format: double
+        detail:
+          type: string
+          description: 'What it says of itself: gitdb''s release, schema and mode; the store''s name.'
+        pool:
+          $ref: '#/components/schemas/HealthPool'
+    HealthWorker:
+      type: object
+      required:
+        - name
+        - runs
+        - failures
+      properties:
+        name:
+          type: string
+        runs:
+          type: integer
+          format: int64
+          description: Passes that ended well.
+        failures:
+          type: integer
+          format: int64
+        paused:
+          type: integer
+          format: int64
+          description: Passes the maintenance mode skipped.
+        last_success_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        last_error_at:
+          type: string
+          format: date-time
+    HealthQueue:
+      type: object
+      required:
+        - queue
+        - class
+        - waiting
+        - oldest_seconds
+      properties:
+        queue:
+          type: string
+          description: webhook_deliveries, actions_jobs or emails.
+        class:
+          type: string
+          description: An Actions job's runner class; empty otherwise.
+        waiting:
+          type: integer
+          format: int64
+        oldest_seconds:
+          type: number
+          format: double
+    HealthRunners:
+      type: object
+      required:
+        - class
+        - online
+        - registered
+      properties:
+        class:
+          type: string
+        online:
+          type: integer
+          format: int64
+          description: Seen in the last minute.
+        registered:
+          type: integer
+          format: int64
+    HealthCounts:
+      type: object
+      required:
+        - users
+        - bots
+        - agents
+        - orgs
+        - repos
+        - deleted_repos
+      properties:
+        users:
+          type: integer
+          format: int64
+        bots:
+          type: integer
+          format: int64
+        agents:
+          type: integer
+          format: int64
+        orgs:
+          type: integer
+          format: int64
+        repos:
+          type: integer
+          format: int64
+        deleted_repos:
+          type: integer
+          format: int64
+          description: Deleted and not yet purged.
+    HealthError:
+      type: object
+      required:
+        - at
+        - message
+      properties:
+        at:
+          type: string
+          format: date-time
+        message:
+          type: string
+        worker:
+          type: string
+        error:
+          type: string
     ActivityTeam:
       type: object
       required:

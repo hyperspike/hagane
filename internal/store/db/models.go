@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AbuseReport struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	ReporterID   *uuid.UUID
+	TargetKind   string
+	RepoID       *uuid.UUID
+	OrgID        *uuid.UUID
+	IssueID      *uuid.UUID
+	CommentID    *uuid.UUID
+	PackageID    *uuid.UUID
+	Package      string
+	SubjectID    *uuid.UUID
+	TargetKey    string
+	TargetLabel  string
+	Excerpt      string
+	Category     string
+	Details      string
+	Route        string
+	State        string
+	Action       string
+	Note         string
+	CreatedAt    time.Time
+	EscalatedBy  *uuid.UUID
+	EscalatedAt  *time.Time
+	DecidedBy    *uuid.UUID
+	DecidedAt    *time.Time
+}
+
 type ActionsCach struct {
 	ID           int64
 	EnterpriseID uuid.UUID
@@ -360,6 +388,40 @@ type AuditChainStart struct {
 	Hash         []byte
 }
 
+type AuditLake struct {
+	EnterpriseID     uuid.UUID
+	Enabled          bool
+	Warehouse        string
+	Region           string
+	Endpoint         string
+	PathStyle        bool
+	Auth             string
+	AccessKeyID      string
+	Secret           string
+	RoleArn          string
+	Audience         string
+	StsEndpoint      string
+	IntervalMinutes  int32
+	Generation       int32
+	MetadataLocation *string
+	ThroughSeq       int64
+	LastError        string
+	LastAttemptAt    *time.Time
+	LastSuccessAt    *time.Time
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type AuditLakeRewrite struct {
+	EnterpriseID uuid.UUID
+	ShredID      uuid.UUID
+	SubjectID    uuid.UUID
+	Generation   int32
+	At           time.Time
+	DoneAt       *time.Time
+}
+
 type AuditLog struct {
 	ID              int64
 	EnterpriseID    uuid.UUID
@@ -384,6 +446,44 @@ type AuditLog struct {
 	PrevHash        []byte
 	Hash            []byte
 	Run             string
+	PiiVersion      int16
+	PiiSubjects     []uuid.UUID
+	PiiSalts        [][]byte
+	PiiCommits      [][]byte
+	PiiShredded     int16
+}
+
+type AuditPii struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	Role         int16
+	SubjectID    uuid.UUID
+	KeyID        uuid.UUID
+	Sealed       []byte
+}
+
+type AuditRedaction struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	ShredID      uuid.UUID
+	RestDigest   []byte
+}
+
+type AuditShred struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	SubjectID      uuid.UUID
+	Reason         string
+	Reference      string
+	RequestedBy    *uuid.UUID
+	Operator       string
+	At             time.Time
+	Keys           int64
+	Envelopes      int64
+	Unsealed       int64
+	Redacted       int64
+	RedactionsRoot []byte
+	Seq            int64
 }
 
 type AuditStream struct {
@@ -409,6 +509,16 @@ type AuditStream struct {
 	RetryAfter    *time.Time
 	FindingsAt    *time.Time
 	FindingsID    *uuid.UUID
+}
+
+type AuditSubjectKey struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	SubjectID    uuid.UUID
+	Wrapped      *string
+	CreatedAt    time.Time
+	ShreddedAt   *time.Time
+	ShredID      *uuid.UUID
 }
 
 type Autolink struct {
@@ -974,6 +1084,14 @@ type GraphPlanning struct {
 	Partials    int32
 }
 
+type HiddenComment struct {
+	CommentID uuid.UUID
+	RepoID    uuid.UUID
+	Reason    string
+	HiddenBy  *uuid.UUID
+	HiddenAt  time.Time
+}
+
 type IdempotencyKey struct {
 	PrincipalID uuid.UUID
 	Key         string
@@ -1019,6 +1137,21 @@ type IdpGroup struct {
 type IdpGroupMember struct {
 	GroupID     uuid.UUID
 	PrincipalID uuid.UUID
+}
+
+type Impersonation struct {
+	ID                uuid.UUID
+	EnterpriseID      uuid.UUID
+	AdminID           uuid.UUID
+	SubjectID         uuid.UUID
+	AdminCredentialID uuid.UUID
+	CredentialID      uuid.UUID
+	Mode              string
+	Reason            string
+	StartedAt         time.Time
+	EndsAt            time.Time
+	EndedAt           *time.Time
+	EndedBy           *uuid.UUID
 }
 
 type Import struct {
@@ -1656,6 +1789,8 @@ type Notification struct {
 	AccessTokenApprovalID *uuid.UUID
 	ReleaseID             *uuid.UUID
 	AdvisoryID            *uuid.UUID
+	StorageID             *uuid.UUID
+	TenantKeyEnterpriseID *uuid.UUID
 }
 
 type NotificationCursor struct {
@@ -1686,6 +1821,15 @@ type Org struct {
 	ChatRetentionChannelDays *int32
 	ChatRetentionThreadDays  *int32
 	ChatPrivateChannelTasks  bool
+}
+
+type OrgBlock struct {
+	OrgID        uuid.UUID
+	PrincipalID  uuid.UUID
+	EnterpriseID uuid.UUID
+	Reason       string
+	BlockedBy    *uuid.UUID
+	CreatedAt    time.Time
 }
 
 type OrgCadence struct {
@@ -1869,6 +2013,21 @@ type OrgPackageSetting struct {
 	Retention []byte
 }
 
+type OrgStorage struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	Quota        *int64
+	Level        string
+	ReconciledAt *time.Time
+	Drift        int64
+}
+
+type OrgStorageUsage struct {
+	OrgID    uuid.UUID
+	Category string
+	Bytes    int64
+}
+
 type Package struct {
 	ID        uuid.UUID
 	RepoID    uuid.UUID
@@ -1954,6 +2113,55 @@ type PackageUpstream struct {
 	UpdatedAt time.Time
 	UpdatedBy *uuid.UUID
 	Blocked   []string
+}
+
+type Passkey struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	Name         string
+	CredentialID []byte
+	Record       []byte
+	Synced       bool
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+}
+
+type PasskeyCheck struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	PrincipalID    uuid.UUID
+	CredentialID   uuid.UUID
+	Kind           string
+	Operation      string
+	Method         string
+	Path           string
+	RequestDigest  string
+	Body           []byte
+	Permission     string
+	ResourceKind   string
+	ResourceID     *uuid.UUID
+	SessionData    []byte
+	TwoPerson      bool
+	State          string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	AnsweredAt     *time.Time
+	PasskeyID      *uuid.UUID
+	DecidedBy      *uuid.UUID
+	DecidedAt      *time.Time
+	DecidedPasskey *uuid.UUID
+	Reason         string
+	UsedAt         *time.Time
+}
+
+type PasskeyPolicy struct {
+	EnterpriseID  uuid.UUID
+	Mode          string
+	GraceDays     int32
+	TwoPerson     bool
+	RequiredSince *time.Time
+	UpdatedAt     time.Time
 }
 
 type PkgFile struct {
@@ -2811,14 +3019,18 @@ type SecurityFinding struct {
 }
 
 type SecurityNotice struct {
-	ID          uuid.UUID
-	PrincipalID uuid.UUID
-	FindingID   *uuid.UUID
-	AppealID    *uuid.UUID
-	Reason      string
-	At          time.Time
-	ReadAt      *time.Time
-	Email       string
+	ID              uuid.UUID
+	PrincipalID     uuid.UUID
+	FindingID       *uuid.UUID
+	AppealID        *uuid.UUID
+	Reason          string
+	At              time.Time
+	ReadAt          *time.Time
+	Email           string
+	ImpersonationID *uuid.UUID
+	PasskeyEvent    string
+	ActorLogin      string
+	PasskeyCheckID  *uuid.UUID
 }
 
 type SecurityRule struct {
@@ -2940,6 +3152,13 @@ type SshCa struct {
 	RemovedAt    *time.Time
 }
 
+type StorageSetting struct {
+	EnterpriseID uuid.UUID
+	DefaultQuota *int64
+	WarnPercent  int32
+	UpdatedAt    time.Time
+}
+
 type Team struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
@@ -2971,6 +3190,36 @@ type TeamRepoGrant struct {
 	TeamID uuid.UUID
 	RepoID uuid.UUID
 	RoleID uuid.UUID
+}
+
+type TenantDek struct {
+	ID            uuid.UUID
+	EnterpriseID  uuid.UUID
+	Scope         string
+	ScopeID       uuid.UUID
+	Current       bool
+	Wrapped       []byte
+	KekGeneration int32
+	CreatedAt     time.Time
+	RewrappedAt   *time.Time
+	RetiredAt     *time.Time
+}
+
+type TenantKey struct {
+	EnterpriseID   uuid.UUID
+	Provider       string
+	Key            string
+	Options        []byte
+	Generation     int32
+	State          string
+	StateReason    string
+	StateChangedAt time.Time
+	Failures       int32
+	LastCheckedAt  *time.Time
+	LastError      string
+	CreatedBy      *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type TokenApproval struct {

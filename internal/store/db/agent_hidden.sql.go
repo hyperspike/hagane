@@ -41,7 +41,7 @@ type AgentCIHiddenParams struct {
 }
 
 // Whether an agent is refused a run's logs, summaries or artifacts
-// (00480): the run by id, or by one of its jobs or artifacts.
+// (00541): the run by id, or by one of its jobs or artifacts.
 func (q *Queries) AgentCIHidden(ctx context.Context, arg AgentCIHiddenParams) (bool, error) {
 	row := q.db.QueryRow(ctx, agentCIHidden,
 		arg.Repo,
@@ -63,7 +63,7 @@ type AgentChecksHiddenParams struct {
 	Ids  []uuid.UUID
 }
 
-// Of check runs, those whose output an agent is refused (00481).
+// Of check runs, those whose output an agent is refused (00542).
 func (q *Queries) AgentChecksHidden(ctx context.Context, arg AgentChecksHiddenParams) ([]uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, agentChecksHidden, arg.Repo, arg.Ids)
 	var ids []uuid.UUID
@@ -157,7 +157,7 @@ type QueueAgentHiddenRow struct {
 }
 
 // What a repo hides from whoever enqueued a queue entry, if an agent
-// (00480: by the caller then, or the principal now).
+// (00541: by the caller then, or the principal now).
 func (q *Queries) QueueAgentHidden(ctx context.Context, entry uuid.UUID) (QueueAgentHiddenRow, error) {
 	row := q.db.QueryRow(ctx, queueAgentHidden, entry)
 	var i QueueAgentHiddenRow

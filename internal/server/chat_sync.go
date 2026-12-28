@@ -75,6 +75,11 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, problem(http.StatusUnauthorized, "unauthenticated", "Sign in."))
 		return
 	}
+	// Impersonating, chat is read a page load at a time.
+	if p.Impersonation != nil {
+		writeProblem(w, r, impersonatingProblem())
+		return
+	}
 	cookie, _ := r.Cookie("__Host-session")
 	// The origin must be the forge's own (the library's default).
 	conn, err := websocket.Accept(w, r, nil)

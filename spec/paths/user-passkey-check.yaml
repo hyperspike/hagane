@@ -1,0 +1,50 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/PasskeyCheckIDParam'
+get:
+  operationId: getPasskeyCheck
+  summary: Get one of your passkey checks
+  description: Where it is, for a request waiting on a second admin.
+  tags: [passkeys]
+  x-permission: user.passkeys.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: The check.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyCheck'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: answerPasskeyCheck
+  summary: Answer a passkey check
+  description: |
+    With the assertion navigator.credentials.get made from the check's
+    options, which must be verified by the user (PIN or biometric). Then
+    repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+    within 5 minutes; or, when the check is two-person, once a second admin
+    has approved it. A wrong answer is audited, and the check stays open
+    until it expires.
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: passkey.check.answered}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/AnswerPasskeyCheck'}
+  responses:
+    '200':
+      description: The check, answered or pending.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyCheck'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

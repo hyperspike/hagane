@@ -1,0 +1,17 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: listOrgBlocks
+  summary: List the people blocked from the org
+  tags: [moderation]
+  x-permission: org.members.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Who is blocked, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgBlockList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

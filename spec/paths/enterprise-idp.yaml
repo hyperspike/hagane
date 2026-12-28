@@ -29,6 +29,7 @@ patch:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: two-person
   x-audit: {event: idp.updated}
   requestBody:
     required: true

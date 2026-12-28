@@ -2,7 +2,7 @@
 // Settings › Agent tasks: the label that starts a task, and the agent it
 // starts; whether tasks must run on Actions (require_actions); and the review
 // agent, which reviews each pull request when it's ready (00470), and after
-// new commits if asked (review_on_push, 00490). Adding the
+// new commits if asked (review_on_push, 00543). Adding the
 // label to an issue asks the agent to work on it; taking it off cancels the
 // task. For the repo's maintainers.
 import { computed, reactive, ref, watch } from "vue";

@@ -1,0 +1,50 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listAuditShreds
+  summary: List the audit trails shredded
+  tags: [audit]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The shreds, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditShredPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: shredAuditSubject
+  summary: Crypto-shred a person's audit trail
+  description: |
+    For an erasure request. The person's keys are destroyed, so their
+    login, address and user agent in every audit record can't be read
+    again, in Hagane, in streams not yet delivered, in exports and Iceberg
+    tables, or after a restore. The records stay and the hash chain still
+    verifies. Refused with 409 legal_hold while a legal hold covers them:
+    on the enterprise, on the user, or on an org or repo their records are
+    about. Audited as audit.subject.shredded, with the reason.
+  tags: [audit]
+  x-permission: enterprise.audit.shred
+  x-surface: both
+  x-agent: deny
+  x-passkey: two-person
+  x-step-up: true
+  x-audit: {event: audit.subject.shredded}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAuditShred'}
+  responses:
+    '201':
+      description: Shredded.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditShred'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

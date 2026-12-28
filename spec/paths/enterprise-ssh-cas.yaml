@@ -32,6 +32,7 @@ post:
   x-permission: enterprise.security.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: enterprise.sshca.added}
   requestBody:
     required: true

@@ -2,7 +2,7 @@
 
 The Agents section of the roadmap lists "a built-in reviewer agent". Before this, agents could review through the API and the MCP `review-branch` prompt, but Hagane shipped none. This is the one it ships.
 
-Status: built, with migrations 00470 and 00490 (re-review on new commits). Tested against fake providers and a fake Hagane, and the trigger, and the reviewer itself with a fake model, against the real server. The image builds and starts. Never run against a real model, a real runner or a real gateway (see [Not checked](#not-checked)).
+Status: built, with migrations 00470 and 00543 (re-review on new commits). Tested against fake providers and a fake Hagane, and the trigger, and the reviewer itself with a fake model, against the real server. The image builds and starts. Never run against a real model, a real runner or a real gateway (see [Not checked](#not-checked)).
 
 ## Decided
 
@@ -27,7 +27,7 @@ Dan's answers, 2026-12-28:
 4. The reviewer reads the task and the pull request through the API with `HAGANE_AGENT_TOKEN`: the pull request, the comparison, and its file patches.
 5. It asks the model once, posts a **comment review** with line comments, reports the model's tokens and cost to `.../usage`, and completes the task.
 
-A mention of the agent on a pull request asks for another review. That is the existing mention trigger, so it needs an agent that may push (see [Limits](#limits)). Where the repo turns on `review_on_push`, new commits ask for one too ([Re-review](#re-review-on-new-commits-00490)).
+A mention of the agent on a pull request asks for another review. That is the existing mention trigger, so it needs an agent that may push (see [Limits](#limits)). Where the repo turns on `review_on_push`, new commits ask for one too ([Re-review](#re-review-on-new-commits-00543)).
 
 ## The trigger (00470)
 
@@ -47,22 +47,22 @@ A mention of the agent on a pull request asks for another review. That is the ex
 - The SPA: Settings › Agent tasks has the review agent. A task's source shows as "for a pull request ready for review".
 - **No new operations.** The op count is unchanged. No new table, so org export needs no change.
 
-## Re-review on new commits (00490)
+## Re-review on new commits (00543)
 
 - **`review_on_push`** in the agent-task settings: a pull request's new commits (`pull.synchronize`, from a push or from Hagane's own writes, such as updating the branch) start another review task. **Off by default.** A PUT without it keeps it. It needs a review agent (`true` without one is a 400 on `review_on_push`), and turning the review agent off turns it off.
-- **At most one open review task per pull request, whatever the agent.** An open one (queued, held or running) is **left alone**, not replaced. A queued or held task hasn't read the pull request yet, so it reviews the newest head when it starts. Commits pushed while one runs aren't reviewed until the next push after it ends, or a mention. Replacing a running one would pay for two model calls, and its review would be posted anyway. 00490 makes this rule per pull request for the opening trigger too (00470's was per agent).
+- **At most one open review task per pull request, whatever the agent.** An open one (queued, held or running) is **left alone**, not replaced. A queued or held task hasn't read the pull request yet, so it reviews the newest head when it starts. Commits pushed while one runs aren't reviewed until the next push after it ends, or a mention. Replacing a running one would pay for two model calls, and its review would be posted anyway. 00543 makes this rule per pull request for the opening trigger too (00470's was per agent).
 - **Not for drafts**, as before. A push's event doesn't say whether the pull request is a draft, so the store checks.
 - A push the ref stream sees may have no actor that Hagane knows (a mirror, a deploy key). That doesn't matter: the requester is whoever named the review agent, as for every review task.
 - The same checks as the opening trigger apply: the requester's role, the agent's own pull requests, closed ones, budgets.
 - **Review requests start nothing, and can't.** `requestPullReviewers` asks only people: `hagane_pull_reviewer` (00040) accepts a principal of kind `user`, so an agent can't be requested as a reviewer and `pull.review_requested` never names one. That trigger is skipped until agents can be requested.
 - SPA: Settings › Agent tasks has "Review again after new commits", disabled without a review agent.
 
-## Who may be the requester (00490)
+## Who may be the requester (00543)
 
 00470 checked that the requester still had `repo.agenttasks.write`, and could see the pull request if it was confidential. Two corrections:
 
 - **Pull requests can't be confidential** (00104's `issues_confidential_kind`: a pull request's branches are readable by everyone who reads the repo). The API refuses it and the database's check does too, so the trigger's confidential clause can't be reached. It stays, in case that ever changes.
-- What could be reached: a custom role may give `repo.agenttasks.write` without `repo.pulls.read`. Such a requester got a task whose prompt holds the pull request's title, and they read the task. 00490 also requires `repo.pulls.read`.
+- What could be reached: a custom role may give `repo.agenttasks.write` without `repo.pulls.read`. Such a requester got a task whose prompt holds the pull request's title, and they read the task. 00543 also requires `repo.pulls.read`.
 
 ## The program
 
@@ -180,7 +180,7 @@ Without a gateway, in order of preference:
 
 - **00470:** `review_agent` and `review_by`; `review` as a task source; `hagane_agent_task_reviewer`, the settings functions with the review agent, and `hagane_agent_task_review` for the worker.
 - **Server:** `AgentTaskSettings.review_agent` and the `review` source in the spec, and the worker reads `pull.opened` and `pull.ready_for_review`. No new operations.
-- **00490:** `review_on_push` (with a check that it needs a review agent, and a trigger that clears it when the agent goes); the settings functions with it; `hagane_agent_task_review` replaced, one open review task per pull request and a requester who reads pull requests; `hagane_agent_task_rereview` for `pull.synchronize`. `AgentTaskSettings.review_on_push` in the spec; still no new operations (815).
+- **00543:** `review_on_push` (with a check that it needs a review agent, and a trigger that clears it when the agent goes); the settings functions with it; `hagane_agent_task_review` replaced, one open review task per pull request and a requester who reads pull requests; `hagane_agent_task_rereview` for `pull.synchronize`. `AgentTaskSettings.review_on_push` in the spec; still no new operations (815).
 - **Notices:** `scripts/notices.sh` and `scripts/notices.mjs` do both binaries; `docs/licences-reviewer.csv`; `cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt`, embedded; `hagane-reviewer notices`; the Dockerfile copies them.
 - **SPA:** the review agent in Settings › Agent tasks, and the `review` source's words.
 - **`internal/reviewer`** and **`cmd/hagane-reviewer`** as above.

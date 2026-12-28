@@ -1,0 +1,21 @@
+post:
+  operationId: startPasskeyRegistration
+  summary: Start adding a passkey
+  description: |
+    The options for navigator.credentials.create: a challenge for this
+    session, good for 5 minutes, and your passkeys to exclude.
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: passkey.registration.started}
+  responses:
+    '201':
+      description: The registration.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyRegistration'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

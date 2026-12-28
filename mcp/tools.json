@@ -8456,6 +8456,42 @@
     }
   },
   {
+    "name": "get_enterprise_storage",
+    "title": "Get the enterprise's storage limits",
+    "description": "Get the enterprise's storage limits. The default limit of the enterprise's orgs (those without one of their\nown), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the\nenterprise sets none), the warning, and the orgs' storage together, by\nkind.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getEnterpriseStorage",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/storage"
+    }
+  },
+  {
     "name": "get_enterprise_token_policy",
     "title": "Get the enterprise's token policy",
     "description": "Get the enterprise's token policy. Which API tokens may reach every org of the enterprise: how long a token may have been\nmade to live, and which scopes it may carry (docs/design/token-policy.md).",
@@ -10573,6 +10609,41 @@
     }
   },
   {
+    "name": "get_org_storage",
+    "title": "Get what an org stores",
+    "description": "Get what an org stores. The org's storage total against its limit, by kind: git, LFS files,\npackages, Actions artifacts and caches, attachments, release files and\nchat attachments. Each kind counts as its own quota counts it. At the\nlimit, pushes and uploads in the org are refused; reading and deleting\nstill work. Owners are told in their inbox at the warning and at the\nlimit. For the org's owners and the enterprise's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgStorage",
+      "method": "GET",
+      "path": "/orgs/{org}/storage"
+    }
+  },
+  {
     "name": "get_org_token_policy",
     "title": "Get the org's token policy",
     "description": "Get the org's token policy. Which API tokens may reach the org: how long a token may have been\nmade to live, and which scopes it may carry (docs/design/token-policy.md). For an org, its enterprise's policy, which holds too, is beside it.",
@@ -10843,6 +10914,42 @@
       "id": "getPackageVersion",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/packages/versions/{digest}"
+    }
+  },
+  {
+    "name": "get_passkey_policy",
+    "title": "Get the enterprise's passkey policy",
+    "description": "Get the enterprise's passkey policy. Whether admins (enterprise and org owners) must have a passkey, how\nlong they have to add one, and whether the riskiest operations need a\nsecond admin (docs/design/passkey-admin-approval.md §4).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getPasskeyPolicy",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/passkey-policy"
     }
   },
   {
@@ -12666,6 +12773,42 @@
       "id": "getTeam",
       "method": "GET",
       "path": "/orgs/{org}/teams/{team}"
+    }
+  },
+  {
+    "name": "get_tenant_key",
+    "title": "Get the enterprise's own encryption key",
+    "description": "Get the enterprise's own encryption key. Where the enterprise's key-encryption key is, whether Hagane can use\nit, and when it last checked (every minute). It answers while the key\nis unavailable, so an owner can see why.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getTenantKey",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/keys"
     }
   },
   {
@@ -14637,6 +14780,61 @@
       "id": "listEnterpriseSecurityRules",
       "method": "GET",
       "path": "/enterprises/{enterprise}/security/rules"
+    }
+  },
+  {
+    "name": "list_enterprise_storage_orgs",
+    "title": "List the orgs' storage",
+    "description": "List the orgs' storage. The enterprise's orgs by login, each with its total, its limit and\nwhere the limit comes from. After `after`, a login, for the next page.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "The last login of the page before.",
+          "maxLength": 39,
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "after": {
+          "in": "query",
+          "name": "after"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listEnterpriseStorageOrgs",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/storage/orgs"
     }
   },
   {
@@ -16715,6 +16913,52 @@
     }
   },
   {
+    "name": "list_member_passkeys",
+    "title": "List a member's passkeys",
+    "description": "List a member's passkeys. Their names and dates, never their keys.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        }
+      },
+      "id": "listMemberPasskeys",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/members/{login}/passkeys"
+    }
+  },
+  {
     "name": "list_merge_queue",
     "title": "List a branch's merge queue",
     "description": "List a branch's merge queue. Its entries in order: those being tested (batched, with their\ncandidates), then those waiting.",
@@ -18351,6 +18595,42 @@
       "id": "listPackages",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/packages"
+    }
+  },
+  {
+    "name": "list_passkey_enrolment",
+    "title": "List the admins and their passkeys",
+    "description": "List the admins and their passkeys. The enterprise's owners and its orgs' owners, and how many passkeys each has.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "listPasskeyEnrolment",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/passkey-enrolment"
     }
   },
   {

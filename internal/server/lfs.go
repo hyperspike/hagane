@@ -21,6 +21,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/orgstorage"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -298,6 +300,9 @@ func (s *Server) serveLFS(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if c.p != nil && s.tenantLocked(r.Context(), c.p.Enterprise) {
+		return lfsFail(http.StatusServiceUnavailable, tenantKeyUnavailable().Detail)
+	}
 	what := r.Method + " " + rest[0]
 	if c.deploy && r.Method == http.MethodPost && rest[0] == "locks" && (len(rest) != 2 || rest[1] != "verify") {
 		return lfsFail(http.StatusForbidden, "A deploy key can't lock files.")
@@ -402,6 +407,11 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 				return err
 			}
 		}
+		// A client can't decrypt what it would fetch from the store itself:
+		// an enterprise with its own key has its files through Hagane.
+		if direct.store != nil && s.tenantHasKey(ctx, repo.Enterprise) {
+			direct.downloads, direct.uploads = false, false
+		}
 		rid := uuid.MustParse(repo.ID)
 		oids := make([]string, len(in.Objects))
 		for i, o := range in.Objects {
@@ -416,6 +426,7 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 			has[o.Oid], keys[o.Oid] = o.Size, o.BlobKey
 		}
 		var used int64
+		var org db.RepoOrgStorageStateRow // the org's total and limit
 		if err := direct.begin(ctx, repo, oids); err != nil {
 			return err
 		}
@@ -424,6 +435,9 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 				return err
 			}
 			used += direct.pending
+			if org, err = q(ctx).RepoOrgStorageState(ctx, db.RepoOrgStorageStateParams{InstanceQuota: s.orgStorageQuota, Repo: rid}); err != nil {
+				return err
+			}
 		}
 		href := s.lfsBase(r) + "/" + repo.Owner + "/" + repo.Name + ".git/info/lfs/objects/"
 		wanted := map[string]int64{}
@@ -460,8 +474,13 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 						fail(http.StatusInsufficientStorage, lfsFull)
 						continue
 					}
+					if orgstorage.Refuses(org.Used, org.Quota, max(o.Size, 1)) {
+						fail(http.StatusInsufficientStorage, orgstorage.Message(org.Used, org.Quota))
+						continue
+					}
 					wanted[o.OID] = o.Size
 					used += o.Size
+					org.Used += o.Size
 				}
 				if direct.takes(o) {
 					a, err := direct.upload(ctx, repo, o, href)
@@ -546,6 +565,10 @@ func lfsKey(enterprise string, id uuid.UUID) string { return "lfs/" + enterprise
 // old key's removal can't take new bytes.
 func (s *Server) putLFS(ctx context.Context, enterprise, oid string, size int64, body io.Reader) (string, error) {
 	key := lfsKey(enterprise, uuid.New())
+	// An enterprise's files are its own, whichever of its repos sent them.
+	if eid, err := uuid.Parse(enterprise); err == nil {
+		ctx = secrets.ForEnterprise(ctx, eid)
+	}
 	if err := s.blobs.Put(ctx, key, newChecked(body, oid, size), size); err != nil {
 		s.dropLFS(ctx, key)
 		return "", err
@@ -576,6 +599,14 @@ func (s *Server) lfsPut(w http.ResponseWriter, r *http.Request, c lfsCaller, own
 		used, err := q(ctx).LFSBytes(ctx, uuid.MustParse(repo.ID))
 		if err == nil && used+size > s.lfsQuota {
 			return full
+		}
+		if err != nil {
+			return err
+		}
+		// The batch saw room for it; a full org now takes nothing.
+		org, err := q(ctx).RepoOrgStorageState(ctx, db.RepoOrgStorageStateParams{InstanceQuota: s.orgStorageQuota, Repo: uuid.MustParse(repo.ID)})
+		if err == nil && orgstorage.Refuses(org.Used, org.Quota, 0) {
+			return lfsFail(http.StatusInsufficientStorage, orgstorage.Message(org.Used, org.Quota))
 		}
 		return err
 	})

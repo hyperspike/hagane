@@ -1,0 +1,154 @@
+# Passkeys as a second factor for admins (docs/design/passkey-admin-approval.md).
+Passkey:
+  type: object
+  required: [id, name, synced, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string, minLength: 1, maxLength: 64}
+    synced: {type: boolean, description: 'Whether the authenticator may sync it to your other devices (WebAuthn''s backup eligible).'}
+    created_at: {type: string, format: date-time}
+    last_used_at: {type: string, format: date-time, description: When it last answered a check; absent when it hasn't.}
+PasskeyList:
+  type: object
+  required: [items, required, admin]
+  properties:
+    items: {type: array, items: {$ref: '#/Passkey'}}
+    required: {type: boolean, description: Whether the enterprise requires passkeys of admins.}
+    admin: {type: boolean, description: 'Whether you are one: an enterprise owner or an org owner.'}
+    enrol_by:
+      type: string
+      format: date-time
+      description: 'When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.'
+WebAuthnOptions:
+  type: object
+  additionalProperties: true
+  description: >-
+    WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to
+    navigator.credentials.create or get.
+WebAuthnCredential:
+  type: object
+  additionalProperties: true
+  description: >-
+    The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and
+    response, binary fields base64url).
+PasskeyRegistration:
+  type: object
+  required: [id, options, expires_at]
+  properties:
+    id: {type: string, format: uuid, description: Give it back with the new passkey.}
+    options: {$ref: '#/WebAuthnOptions'}
+    expires_at: {type: string, format: date-time}
+CreatePasskey:
+  type: object
+  required: [registration_id, credential]
+  properties:
+    registration_id: {type: string, format: uuid}
+    name: {type: string, minLength: 1, maxLength: 64, description: 'What to call it; Passkey by default.'}
+    credential: {$ref: '#/WebAuthnCredential'}
+UpdatePasskey:
+  type: object
+  properties:
+    name: {type: string, minLength: 1, maxLength: 64, x-go-type-skip-optional-pointer: false}
+PasskeyChallenge:
+  type: object
+  description: >-
+    Set with passkey_required. Either a check to answer (check_id and options: run
+    navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a
+    Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do
+    this in the browser.
+  required: [operation]
+  properties:
+    operation: {type: string, description: The operation that asked.}
+    check_id: {type: string, format: uuid}
+    options: {$ref: '#/WebAuthnOptions'}
+    expires_at: {type: string, format: date-time}
+    enrol: {type: string, description: 'Where to add a passkey, such as /settings/passkeys.'}
+    two_person: {type: boolean, description: 'A second admin must approve the request too, once you have answered.'}
+PasskeyCheckState:
+  type: string
+  enum: [open, answered, pending, approved, rejected, used, expired]
+  x-enum-varnames: [PasskeyCheckOpen, PasskeyCheckAnswered, PasskeyCheckPending, PasskeyCheckApproved, PasskeyCheckRejected, PasskeyCheckUsed, PasskeyCheckExpired]
+  description: >-
+    open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin;
+    approved: repeat the request now; rejected; used; expired.
+PasskeyCheck:
+  type: object
+  required: [id, operation, method, path, state, two_person, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    operation: {type: string}
+    method: {type: string}
+    path: {type: string}
+    state: {$ref: '#/PasskeyCheckState'}
+    two_person: {type: boolean}
+    expires_at: {type: string, format: date-time, description: 'When it must be answered, decided or used by.'}
+    decided_by: {type: string, description: The second admin who approved or rejected it.}
+    reason: {type: string, description: Why they rejected it.}
+AnswerPasskeyCheck:
+  type: object
+  required: [credential]
+  properties:
+    credential: {$ref: '#/WebAuthnCredential'}
+PasskeyApproval:
+  type: object
+  required: [id, requester, operation, method, path, body, requested_at, expires_at]
+  properties:
+    id: {type: string, format: uuid, description: The requester's check.}
+    requester: {type: string}
+    operation: {type: string}
+    method: {type: string}
+    path: {type: string}
+    body:
+      type: object
+      additionalProperties: true
+      description: The request's body, with fields whose names say secret, password, private or token masked.
+    requested_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time}
+PasskeyApprovalPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/PasskeyApproval'}}
+PasskeyDecision:
+  type: object
+  properties:
+    reason: {type: string, maxLength: 1000}
+PasskeyPolicyMode:
+  type: string
+  enum: ['off', required]
+  x-enum-varnames: [PasskeyPolicyOff, PasskeyPolicyRequired]
+PasskeyPolicy:
+  type: object
+  required: [mode, grace_days, two_person]
+  properties:
+    mode: {$ref: '#/PasskeyPolicyMode'}
+    grace_days: {type: integer, minimum: 0, maximum: 90}
+    two_person: {type: boolean, description: 'The riskiest operations need a second admin''s approval too.'}
+    required_since: {type: string, format: date-time}
+    enrol_by: {type: string, format: date-time, description: When the grace ends.}
+    updated_at: {type: string, format: date-time}
+UpdatePasskeyPolicy:
+  type: object
+  properties:
+    mode: {allOf: [{$ref: '#/PasskeyPolicyMode'}], x-go-type-skip-optional-pointer: false}
+    grace_days: {type: integer, minimum: 0, maximum: 90, x-go-type-skip-optional-pointer: false}
+    two_person: {type: boolean, x-go-type-skip-optional-pointer: false}
+PasskeyEnrolment:
+  type: object
+  required: [login, enterprise_owner, org_owner, passkeys]
+  properties:
+    login: {type: string}
+    enterprise_owner: {type: boolean}
+    org_owner: {type: integer, description: How many orgs they own.}
+    passkeys: {type: integer}
+    last_used_at: {type: string, format: date-time}
+PasskeyEnrolmentPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/PasskeyEnrolment'}}
+PasskeyReset:
+  type: object
+  required: [removed]
+  properties:
+    removed: {type: integer}

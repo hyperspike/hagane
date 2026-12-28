@@ -24,16 +24,16 @@ SELECT hagane_actions_git_hidden(sqlc.arg(secret)::bytea, sqlc.arg(now)::timesta
 
 -- name: QueueAgentHidden :one
 -- What a repo hides from whoever enqueued a queue entry, if an agent
--- (00480: by the caller then, or the principal now).
+-- (00541: by the caller then, or the principal now).
 SELECT h.org_patterns::text[] AS org_patterns, h.repo_patterns::text[] AS repo_patterns
 FROM hagane_queue_entry_agent_hidden(sqlc.arg(entry)::uuid) h;
 
 -- name: AgentCIHidden :one
 -- Whether an agent is refused a run's logs, summaries or artifacts
--- (00480): the run by id, or by one of its jobs or artifacts.
+-- (00541): the run by id, or by one of its jobs or artifacts.
 SELECT hagane_agent_ci_hidden(sqlc.arg(repo)::uuid, sqlc.narg(run)::bigint, sqlc.narg(job)::bigint,
   sqlc.narg(artifact)::bigint)::boolean AS hidden;
 
 -- name: AgentChecksHidden :one
--- Of check runs, those whose output an agent is refused (00481).
+-- Of check runs, those whose output an agent is refused (00542).
 SELECT hagane_agent_checks_hidden(sqlc.arg(repo)::uuid, sqlc.arg(ids)::uuid[])::uuid[] AS ids;

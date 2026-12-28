@@ -531,6 +531,9 @@ func (s *Server) sealSecret(ctx context.Context, table, column string, id uuid.U
 		return "", problem(http.StatusServiceUnavailable, "no_secret_store",
 			"This server has no secret store to keep the secret in (HAGANE_BAO_ADDR).")
 	}
+	if errors.Is(err, secrets.ErrTenantKeyUnavailable) {
+		return "", tenantKeyUnavailable()
+	}
 	if err != nil {
 		slog.Error("secrets: seal", "table", table, "err", err)
 		return "", problem(http.StatusServiceUnavailable, "secret_store_unavailable", "The secret store didn't answer. Try again.")

@@ -61,6 +61,8 @@ type FakeGit struct {
 	mirrorCalls []string
 	// Orgs are those CreateOrg made.
 	Orgs []string
+	// Sizes are what RepoSizes says each repo takes, by gitdb id.
+	Sizes map[int64]int64
 	// Forge are gitdb's signing keys, for ForgeKeys.
 	Forge []signing.ForgeKey
 	// SSHKeys are the keys AddSSHKey registered and RevokeSSHKey hasn't
@@ -2234,4 +2236,15 @@ func (g *FakeGit) MirrorPush(_ context.Context, key RepoKey, m MirrorRemote) (in
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return copyRefs(r, remote, m.Prune), nil, nil
+}
+
+// RepoSizes implements GitSizes: f.Sizes's, 0 for a repo it doesn't name.
+func (f *FakeGit) RepoSizes(_ context.Context, ids []int64) (map[int64]int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[int64]int64, len(ids))
+	for _, id := range ids {
+		out[id] = f.Sizes[id]
+	}
+	return out, nil
 }

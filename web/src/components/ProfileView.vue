@@ -20,6 +20,7 @@ import Loading from "./Loading.vue";
 import Icon from "./Icon.vue";
 import RelTime from "./RelTime.vue";
 import RepoList from "./RepoList.vue";
+import ReportButton from "./moderation/ReportButton.vue";
 
 const props = defineProps<{ login: string }>();
 const user = useLoad(
@@ -121,6 +122,7 @@ const block = (on: boolean) =>
           <button v-if="!blocked" type="button" class="btn btn-small" :disabled="chat.busy" @click="message"><Icon name="comment-discussion" />Message</button>
           <button v-if="!blocked" type="button" class="btn btn-small" :disabled="chat.busy" @click="block(true)"><Icon name="blocked" />Block</button>
           <button v-else type="button" class="btn btn-small" :disabled="chat.busy" @click="block(false)">Unblock</button>
+          <ReportButton :target="{ kind: 'user', login: user.data.login }" :noun="user.data.login" align="left" />
           <span v-if="chat.error" class="small text-danger" role="alert">{{ chat.error }}</span>
         </div>
       </div>

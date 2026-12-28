@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -150,6 +151,13 @@ func (s *Service) cacheReserve(w http.ResponseWriter, r *http.Request, t runtime
 	if req.CacheSize != nil {
 		size = *req.CacheSize
 	}
+	if full, err := s.orgFull(r.Context(), t.OrgID, size); err != nil {
+		s.cacheInternal(w, r, "the org's storage", err)
+		return
+	} else if full != "" {
+		cacheError(w, http.StatusRequestEntityTooLarge, full)
+		return
+	}
 	res, err := s.q().ActionsCacheReserve(r.Context(), db.ActionsCacheReserveParams{Task: t.TaskID, Key: req.Key, Version: req.Version,
 		Size: size, Quota: s.cacheQuota, Now: s.now()})
 	switch {
@@ -211,7 +219,7 @@ func (s *Service) cacheUpload(w http.ResponseWriter, r *http.Request, t runtimeT
 	rnd := make([]byte, 8)
 	_, _ = rand.Read(rnd)
 	key := fmt.Sprintf("caches/%s/%d/%d-%s", t.RepoID, id, start, hex.EncodeToString(rnd))
-	if err := s.blobs.Put(ctx, key, r.Body, size); err != nil {
+	if err := s.blobs.Put(secrets.ForOrg(ctx, t.OrgID), key, r.Body, size); err != nil {
 		slog.ErrorContext(ctx, "actions: cache: storing a chunk", "cache", id, "err", err)
 		cacheError(w, http.StatusBadRequest, "the chunk wasn't stored: is its body its Content-Range?")
 		return

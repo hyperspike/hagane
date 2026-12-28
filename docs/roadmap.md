@@ -127,13 +127,14 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Backup and restore, full export | M | Before a first customer (#11–12) |
 | Clone and fetch auditing | M | Done (00139); security signals slice 1 |
 | SAML's other parts; SSH certificates | S | Done (00178, 00179) |
-| Admin impersonation, audited | S | Later |
-| User blocking, abuse reports | S | Blocking done, for direct messages (00185); abuse reports later, needed for SaaS |
-| Storage quotas per org | S | Later; LFS, cache and packages have their own |
-| An admin health and stats page | S | Later |
-| Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
-| Crypto-shred of a user's audit trail | S | Later |
-| Customers' own keys (AWS, GCP, Azure KMS) | M | Later; OpenBao works now |
+| Admin impersonation, audited | S | Built on ent-all, not landed (00500): read-only by default, acting behind `enterprise.impersonation.act`; the person is told; starting one needs a passkey and a step-up ([design](design/impersonation-and-abuse.md)) |
+| User blocking, abuse reports | S | Blocking done, for direct messages (00185); abuse reports built on ent-all, not landed (00501): routed to maintainers or admins, with hidden comments and org blocks; blocking and suspending need a passkey ([design](design/impersonation-and-abuse.md)) |
+| Storage quotas per org | S | Built on ent-all, not landed (00510): one limit over every kind, instance and enterprise defaults and org overrides, refused at pushes and uploads, owners warned in the inbox; changing limits needs a passkey; git sizes wait on a gitdb RPC ([design](design/org-quotas-and-health.md)) |
+| An admin health and stats page | S | Built on ent-all, not landed (00511): Enterprise settings › Health, getEnterpriseHealth; gitdb's nodes and quorum wait on a gitdb RPC |
+| Audit log as Iceberg tables | M | Built on ent-all, not landed (00521): the customer's S3 bucket, static keys or web identity; changing it needs a passkey and a step-up; signals not yet ([design](design/audit-iceberg-and-shred.md)) |
+| Crypto-shred of a user's audit trail | S | Built on ent-all, not landed (00520): a key per person, under the enterprise's own KEK when it has one, refused under legal hold; two-person with passkeys; copies, streams and the lake follow ([design](design/audit-iceberg-and-shred.md)) |
+| Customers' own keys (AWS, GCP, Azure KMS) | M | Built on ent-all, not landed (00530–00531, [design](design/customer-kms.md)): an enterprise's KEK in AWS KMS, Cloud KMS, Key Vault or OpenBao wraps per-org DEKs for sealed fields, blobs and audit shred keys; fails closed; removing it is two-person. Only AWS (LocalStack) and OpenBao were run; GCP and Azure only against fakes. Left: SSH lock, registry blobs, gitdb |
+| Second factor for admins: passkeys, the two-person rule | M | Built on ent-all, not landed (00540): composed with step-up at the IdP ([design](design/passkey-admin-approval.md)) |
 | FIPS builds, residency cells, usage metering | L | Later, for government, SaaS and billing |
 | Local accounts with passkeys, for installs without an IdP | M | Later |
 | Read replicas in other regions | L | Later; gitdb replicates with a quorum |
@@ -145,9 +146,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | Agent tasks | L | Done (#7) |
 | Concurrency and budget limits per agent and org | M | Done (00162) |
-| A built-in reviewer agent | M | Built (00470, 00490, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready, and after new commits if the repo asks; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Its image builds and carries its notices. Tested only against fakes. Actions secrets still never reach agent runs |
+| A built-in reviewer agent | M | Built (00470, 00543, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready, and after new commits if the repo asks; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Its image builds and carries its notices. Tested only against fakes. Actions secrets still never reach agent runs |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
-| Hiding chosen files from agents, in the API and MCP | M | Built (00460, gaps closed in 00480 and 00481): [agent-hidden-files](design/agent-hidden-files.md) |
+| Hiding chosen files from agents, in the API and MCP | M | Built (00460, gaps closed in 00541 and 00542): [agent-hidden-files](design/agent-hidden-files.md) |
 | Allowlists of models and providers | S | Built (00450): an org's list of `provider/model` entries, narrowed per agent; a usage report naming another model ends the task; jobs get the list in `HAGANE_ALLOWED_MODELS` and their OIDC token, for agentgateway to enforce ([agent models](design/agent-models.md)). The agentgateway recipe is untried |
 
 ## Built, but not tried for real

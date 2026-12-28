@@ -70,6 +70,7 @@ type op struct {
 	AuditEvent, Taint                    string
 	Maintenance                          string // x-maintenance: licence, window, or empty
 	StepUp                               bool   // x-step-up: a session must have signed in recently
+	Passkey                              string // x-passkey: required, two-person, or-step-up, or empty
 	op                                   *openapi3.Operation
 	pathParams                           openapi3.Parameters
 }
@@ -339,6 +340,17 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 				}
 				x.StepUp = true
 			}
+			// x-passkey (docs/design/passkey-admin-approval.md §2): a
+			// sensitive write, which a session makes only with a passkey
+			// check bound to the request; two-person, with the
+			// enterprise's two-person rule, also a second admin's.
+			x.Passkey = str("x-passkey")
+			if !slices.Contains([]string{"", "required", "two-person", "or-step-up"}, x.Passkey) {
+				bad("%s: x-passkey %q is required, two-person or or-step-up", where, x.Passkey)
+			}
+			if x.Passkey != "" && !write {
+				bad("%s: x-passkey is for writes", where)
+			}
 
 			// The resource kind must be findable in the path.
 			params := append(slices.Clone(item.Parameters), o.Parameters...)
@@ -376,6 +388,11 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 					bad("%s: anyone may call it, so it must not write", where)
 				}
 			}
+			// A second admin is found by the org's or the enterprise's
+			// permission (00540's hagane_passkey_may_approve).
+			if x.Passkey == "two-person" && x.Resource != "org" && x.Resource != "enterprise" {
+				bad("%s: x-passkey two-person is for org and enterprise operations", where)
+			}
 			if x.Agent == "approve" {
 				hasHeader := slices.ContainsFunc(params, func(p *openapi3.ParameterRef) bool {
 					return strings.HasSuffix(p.Ref, "/ApprovalHeaderParam")
@@ -412,6 +429,7 @@ type Operation struct {
 	Taint            string // x-agent-taint: untrusted, none or empty
 	Maintenance      string // x-maintenance: licence, window, or empty
 	StepUp           bool   // x-step-up: a session must have signed in recently
+	Passkey          string // x-passkey: required, two-person, or-step-up, or empty
 	Scopes           []string // OAuth scopes that grant Permission
 }
 
@@ -419,8 +437,8 @@ type Operation struct {
 var Operations = map[string]Operation{
 `)
 	for _, o := range ops {
-		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Scopes: %#v},\n",
-			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Scopes)
+		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Passkey: %q, Scopes: %#v},\n",
+			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Passkey, o.Scopes)
 	}
 	b.WriteString("}\n\n// ByHandler maps the name oapi-codegen passes to strict middleware (the\n// operationId with its first letter upper-cased) to the operation.\nvar ByHandler = map[string]Operation{\n")
 	for _, o := range ops {

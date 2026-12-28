@@ -22,7 +22,7 @@ import (
 // agent, a repo's chosen label added, or an agent mentioned in a comment or
 // review makes a task, and unassigning or unlabelling cancels it. A pull
 // request made ready gets a task for the repo's review agent (00470), and
-// one with new commits too where the repo asks (00490). The store decides
+// one with new commits too where the repo asks (00543). The store decides
 // who may start one: here is only what each event asks.
 
 var agentTaskTriggerTypes = []string{"issue.opened", "issue.assigned", "issue.unassigned", "issue.labeled", "issue.unlabeled",
@@ -139,7 +139,7 @@ func (s *Server) agentTaskTrigger(ctx context.Context, qs *db.Queries, ev db.Age
 	if review {
 		// The repo's review agent, if it has one (00470): the store
 		// decides, and a draft is reviewed when it's marked ready. New
-		// commits only where the repo asks (review_on_push, 00490); the
+		// commits only where the repo asks (review_on_push, 00543); the
 		// store checks the draft again, since a push's payload doesn't say.
 		if p.Pull == nil || p.Pull.Draft {
 			return false, nil

@@ -23,6 +23,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/orgstorage"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -59,6 +60,9 @@ type Service struct {
 	quota int64
 	// cacheQuota is a repo's cache bytes.
 	cacheQuota int64
+	// orgStorageQuota is the instance's default org storage limit, under
+	// the enterprise's and the org's own (docs/design/org-quotas-and-health.md).
+	orgStorageQuota int64
 	// blobWindow is how long a blob is garbage before it's deleted.
 	blobWindow time.Duration
 	// masks are each running task's secret values, which its log lines
@@ -91,6 +95,10 @@ type Options struct {
 	ArtifactQuota int64
 	// CacheQuota is a repo's cache bytes; DefaultCacheQuota by default.
 	CacheQuota int64
+	// OrgStorageQuota is the instance's default limit on what an org
+	// stores, HAGANE_ORG_STORAGE_QUOTA; 0 is none. A full org's jobs may
+	// upload no artifact and save no cache.
+	OrgStorageQuota int64
 	// BlobWindow is how long a deleted blob stays in the store, so that a
 	// database restored to any point inside it finds the blobs it names
 	// (docs/design/backup-restore.md §4). Zero deletes at once; the
@@ -121,7 +129,7 @@ func NewService(st *store.Store, o Options) *Service {
 		o.DefaultActionsURL = "https://github.com"
 	}
 	return &Service{store: st, url: strings.TrimSuffix(o.URL, "/"), actionsURL: strings.TrimSuffix(o.DefaultActionsURL, "/"), now: o.Now, seal: o.Secrets, oidc: o.OIDC,
-		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, blobWindow: o.BlobWindow, masks: map[int64][]string{},
+		blobs: o.Blobs, quota: o.ArtifactQuota, cacheQuota: o.CacheQuota, orgStorageQuota: max(o.OrgStorageQuota, 0), blobWindow: o.BlobWindow, masks: map[int64][]string{},
 		maint: o.Maintenance}
 }
 
@@ -667,4 +675,20 @@ func summaryText(c string, masks []string) string {
 		c = strings.ToValidUTF8(c[:maxSummary], "")
 	}
 	return c
+}
+
+// orgFull is the refusal of size more bytes (0: unknown) in org, whose
+// storage is full; "" when they fit.
+func (s *Service) orgFull(ctx context.Context, org uuid.UUID, size int64) (string, error) {
+	st, err := s.q().OrgStorageState(ctx, db.OrgStorageStateParams{Org: org, InstanceQuota: s.orgStorageQuota})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if orgstorage.Refuses(st.Used, st.Quota, size) {
+		return orgstorage.Message(st.Used, st.Quota), nil
+	}
+	return "", nil
 }

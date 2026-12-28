@@ -14,6 +14,7 @@ post:
   x-permission: enterprise.idps.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: idp.samlkey.rotated}
   responses:
     '200':

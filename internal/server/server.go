@@ -28,6 +28,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
@@ -35,6 +36,7 @@ import (
 	"github.com/hyperspike/hagane/internal/i18n"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/jira"
+	"github.com/hyperspike/hagane/internal/kms"
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
@@ -82,6 +84,8 @@ type Server struct {
 	planningFrom func(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error)
 	// baseURL is Hagane's own URL, to know references written as one.
 	baseURL             string
+	// passkeyRP is the WebAuthn relying party, from baseURL (passkeys.go).
+	passkeyRP passkeyRP
 	blobs               blobstore.Store
 	attachmentQuota     int64
 	chatAttachmentQuota int64
@@ -96,6 +100,8 @@ type Server struct {
 	spiffe              *spiffe.Verifier
 	wag                 *wag.Verifier
 	seal                secrets.Sealer
+	keys                *kms.Keyring // enterprises' own keys; nil without
+	auditKeys           *auditlog.Keys // opens audit records' people; nil without a secret store
 	graph               Graph
 	// policies caches policy files read, by policy repo and commit, in
 	// this process: a parsed ruleset isn't stored elsewhere.
@@ -117,6 +123,10 @@ type Server struct {
 	registry   *registry
 	attest     *attest.Keyring
 	lic        licenceCache
+	// orgStorageQuota is the instance's default org storage limit
+	// (HAGANE_ORG_STORAGE_QUOTA), 0 for none; health is the health page's.
+	orgStorageQuota int64
+	health          healthState
 
 	// limiter is the rate limits (RateLimit); nil for none.
 	limiter *ratelimit.Limiter
@@ -163,8 +173,13 @@ type Options struct {
 	// one, POST /oauth/token is 503.
 	WAG *wag.Verifier
 	// Secrets seals the secrets the API is given (client secrets, stream
-	// secrets); without one, setting any is 503.
+	// secrets); without one, setting any is 503. With Keys, Keys seals,
+	// with this as its instance store.
 	Secrets secrets.Sealer
+	// Keys keeps enterprises' own keys (docs/design/customer-kms.md): it
+	// seals in their scope, and their requests are refused while their key
+	// is unavailable. Without it, enterprises can't set one.
+	Keys *kms.Keyring
 	// GitURL is where Hagane serves git over HTTPS (its base URL, when it
 	// proxies git to gitdb): repositories' clone_url is under it. Empty
 	// gives none.
@@ -242,11 +257,17 @@ type Options struct {
 	// Window keeps sessions, revocations and their audit records while
 	// the database can't be written (window.go); nil without Valkey.
 	Window *window.Window
+	// OrgStorageQuota is the instance's default limit on what an org
+	// stores (HAGANE_ORG_STORAGE_QUOTA), under its enterprise's and its
+	// own; 0 is none (docs/design/org-quotas-and-health.md).
+	OrgStorageQuota int64
+	// Health is what the health page probes (getEnterpriseHealth).
+	Health HealthOptions
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
 func NewServer(st *store.Store, git Git, opts Options) *Server {
-	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
+	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, keys: opts.Keys, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import, slack: opts.Slack, jira: opts.Jira, mailLocale: i18n.Default,
 		planWake: make(chan struct{}, graphPlanningWorkers)}
@@ -279,6 +300,8 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		s.lic.opt.Keys = licence.Keys
 	}
 	s.maint = opts.Maintenance
+	s.orgStorageQuota = max(opts.OrgStorageQuota, 0)
+	s.health.opt = opts.Health
 	s.win = opts.Window
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {
@@ -308,8 +331,14 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if opts.IssueIndex != nil {
 		s.search = indexSearch{ix: opts.IssueIndex}
 	}
+	if s.keys != nil {
+		s.seal = s.keys // it seals with Secrets outside enterprises' keys
+	}
 	if s.seal == nil {
 		s.seal = secrets.None{}
+	}
+	if w := auditlog.SealerWrapper(s.seal); auditlog.CanSeal(w) {
+		s.auditKeys = auditlog.NewKeys(w)
 	}
 	return s
 }
@@ -520,6 +549,15 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 					return
 				}
 				s.sight(r, p, c)
+				// An admin's session that impersonates runs as the person.
+				ip, ic, err := s.impersonating(r.Context(), p, c)
+				if err != nil {
+					writeProblem(w, r, lookupProblem(err))
+					return
+				}
+				if ip != nil {
+					p, c = ip, ic
+				}
 				ctx := context.WithValue(r.Context(), principalKey, p)
 				r = r.WithContext(context.WithValue(ctx, credentialKey, c))
 			}

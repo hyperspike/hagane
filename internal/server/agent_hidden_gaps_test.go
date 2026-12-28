@@ -18,7 +18,7 @@ import (
 )
 
 // The gaps 00460 left (docs/design/agent-hidden-files.md), closed in
-// 00480: each test is one of them.
+// 00541: each test is one of them.
 
 // TestAgentHiddenCounts: a tree's total, a pull request's changed files,
 // additions and conflicted paths, and a compare's conflicted paths leave
@@ -499,7 +499,7 @@ func TestAgentHiddenQueueRun(t *testing.T) {
 	}
 }
 
-// The small reads closed in 00481: advisories, a pull request's licences,
+// The small reads closed in 00542: advisories, a pull request's licences,
 // an LFS object's metadata (in TestAgentHiddenLFS) and check runs' output.
 
 // hiddenDeps puts a graph at main whose SBOM has one dependency only a

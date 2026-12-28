@@ -28,6 +28,7 @@ import (
 
 	resultsv1 "github.com/hyperspike/hagane/internal/actions/gen/results/v1"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -210,6 +211,11 @@ func (s *Service) createArtifact(ctx context.Context, t runtimeTask, body []byte
 	if mt, _, err := mime.ParseMediaType(req.GetMimeType().GetValue()); err == nil && mediaType.MatchString(strings.ToLower(mt)) &&
 		len(mt) <= 127 {
 		ctype = strings.ToLower(mt)
+	}
+	if full, err := s.orgFull(ctx, t.OrgID, 0); err != nil {
+		return nil, internalSt, "internal", err.Error()
+	} else if full != "" {
+		return nil, http.StatusForbidden, "resource_exhausted", full
 	}
 	now := s.now()
 	expires := now.Add(ArtifactRetention)
@@ -409,10 +415,18 @@ func (s *Service) uploadArtifact(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "a block is at most 64 MiB", http.StatusRequestEntityTooLarge)
 			return
 		}
+		if full, err := s.orgFull(ctx, t.OrgID, r.ContentLength); err != nil {
+			slog.ErrorContext(ctx, "actions: the org's storage", "artifact", artifact, "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		} else if full != "" {
+			http.Error(w, full, http.StatusRequestEntityTooLarge)
+			return
+		}
 		rnd := make([]byte, 16)
 		_, _ = rand.Read(rnd)
 		key := fmt.Sprintf("artifacts/%d/%d/%s", t.RunID, artifact, hex.EncodeToString(rnd))
-		if err := s.blobs.Put(ctx, key, r.Body, r.ContentLength); err != nil {
+		if err := s.blobs.Put(secrets.ForOrg(ctx, t.OrgID), key, r.Body, r.ContentLength); err != nil {
 			slog.ErrorContext(ctx, "actions: storing a block", "artifact", artifact, "err", err)
 			http.Error(w, "the block wasn't stored", http.StatusInternalServerError)
 			return

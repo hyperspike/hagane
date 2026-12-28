@@ -257,6 +257,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get what an org stores
+         * @description The org's storage total against its limit, by kind: git, LFS files,
+         *     packages, Actions artifacts and caches, attachments, release files and
+         *     chat attachments. Each kind counts as its own quota counts it. At the
+         *     limit, pushes and uploads in the org are refused; reading and deleting
+         *     still work. Owners are told in their inbox at the warning and at the
+         *     limit. For the org's owners and the enterprise's.
+         */
+        get: operations["getOrgStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/packages": {
         parameters: {
             query?: never;
@@ -1561,6 +1588,70 @@ export interface paths {
         head?: never;
         /** Change an audit stream */
         patch: operations["updateAuditStream"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/shreds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the audit trails shredded */
+        get: operations["listAuditShreds"];
+        put?: never;
+        /**
+         * Crypto-shred a person's audit trail
+         * @description For an erasure request. The person's keys are destroyed, so their
+         *     login, address and user agent in every audit record can't be read
+         *     again, in Hagane, in streams not yet delivered, in exports and Iceberg
+         *     tables, or after a restore. The records stay and the hash chain still
+         *     verifies. Refused with 409 legal_hold while a legal hold covers them:
+         *     on the enterprise, on the user, or on an org or repo their records are
+         *     about. Audited as audit.subject.shredded, with the reason.
+         */
+        post: operations["shredAuditSubject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/lake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** Get the audit log's Iceberg export */
+        get: operations["getAuditLake"];
+        /**
+         * Export the audit log as an Iceberg table to the enterprise's bucket
+         * @description Every few minutes Hagane appends the records since the last snapshot to
+         *     the Apache Iceberg table audit_events under warehouse (Parquet,
+         *     partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+         *     reads it in place. Each row carries the chain's hash and canonical
+         *     text. A crypto-shred rewrites the rows that name the person, so the
+         *     exporter needs delete on the table's prefix. Changing warehouse starts
+         *     a new table.
+         */
+        put: operations["updateAuditLake"];
+        post?: never;
+        /**
+         * Stop exporting the audit log to the bucket
+         * @description The table stays in the bucket; Hagane stops writing it.
+         */
+        delete: operations["deleteAuditLake"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/orgs/{org}/audit-log": {
@@ -3210,6 +3301,330 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/impersonations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's impersonations
+         * @description Newest first.
+         */
+        get: operations["listImpersonations"];
+        put?: never;
+        /**
+         * See Hagane as one of the enterprise's people
+         * @description From now until it ends, this browser session's requests run as the
+         *     person: you see what they see. read (the default) refuses every write;
+         *     act acts as them, and needs enterprise.impersonation.act. Neither ever
+         *     reaches their credentials, tokens, keys or security settings. It lasts
+         *     up to 60 minutes and can't be extended; it is audited with you as the
+         *     actor and them as on_behalf_of, and they are told at once, on their
+         *     security page and by email. Only a person may, from their own browser
+         *     session. 409 active when you have one already; 409 not_allowed for
+         *     yourself, a frozen person, or an admin who impersonates.
+         */
+        post: operations["startImpersonation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/impersonations/{impersonation_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                impersonation_id: components["parameters"]["ImpersonationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an impersonation
+         * @description Yours, or anyone's. Ending one that has ended changes nothing.
+         */
+        post: operations["endEnterpriseImpersonation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/impersonation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End the impersonation this session is in
+         * @description Back to your own view. 404 when this session isn't impersonating.
+         */
+        delete: operations["endMyImpersonation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report content or a person
+         * @description A repo, an issue or pull request, a comment, a person or a package you
+         *     can see. It goes to the repo's maintainers when it is about a thread or
+         *     a comment and is abuse, off_topic or other; everything else goes to the
+         *     enterprise's admins. Only a person reports: never a bot or an agent. 10
+         *     an hour and 50 a day (429), and one open report of yours per target
+         *     (409).
+         */
+        post: operations["createAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your reports
+         * @description Newest first, with their state.
+         */
+        get: operations["listMyAbuseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the reports for the repo's maintainers
+         * @description Newest first; those routed to the maintainers, about threads you can read.
+         */
+        get: operations["listRepoAbuseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/abuse-reports/{report_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide a report as a maintainer
+         * @description Resolve it, with an action or none, or dismiss it; once. hide needs a
+         *     comment; lock a thread; block needs org.members.write in the repo's
+         *     org; suspend is for admins. 409 decided when it has been.
+         */
+        post: operations["decideRepoAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/abuse-reports/{report_id}/escalate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand a report to the enterprise's admins
+         * @description It leaves the maintainers' queue, open. 409 decided when it has been decided.
+         */
+        post: operations["escalateRepoAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's reports
+         * @description Newest first; both routes unless route says one.
+         */
+        get: operations["listEnterpriseAbuseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/abuse-reports/{report_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide a report as an admin
+         * @description Any report of the enterprise, either route. Resolve it, with an action
+         *     or none, or dismiss it; once. suspend freezes the account in the
+         *     enterprise and needs enterprise.security.write too. 409 decided when it
+         *     has been.
+         */
+        post: operations["decideEnterpriseAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["IssueCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide a comment
+         * @description Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+         */
+        put: operations["hideIssueComment"];
+        post?: never;
+        /** Show a hidden comment again */
+        delete: operations["unhideIssueComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the people blocked from the org */
+        get: operations["listOrgBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/blocks/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Block someone from the org
+         * @description They still read what anyone may, but every write they make in the org,
+         *     its repos and its projects is refused (403 blocked), as is every write
+         *     an agent makes for them. Not an org member (409 member: freeze them in
+         *     the org instead). Blocking again changes nothing.
+         */
+        put: operations["blockOrgPerson"];
+        post?: never;
+        /** Unblock someone from the org */
+        delete: operations["unblockOrgPerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/overrides/{override_id}/end": {
         parameters: {
             query?: never;
@@ -3280,6 +3695,122 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the cell's health
+         * @description What the cell runs and how its parts are: the processes and their
+         *     releases, the licence, the database, gitdb, Valkey, S3 and the code
+         *     graph, the background workers, queues and runners, and recent errors;
+         *     with the enterprise's storage and its counts of people, orgs and
+         *     repos. Read when asked, at most every 10 seconds by each process. The
+         *     workers' figures and the errors are the answering process's own
+         *     (`process`); Prometheus has the whole cell's.
+         */
+        get: operations["getEnterpriseHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's storage limits
+         * @description The default limit of the enterprise's orgs (those without one of their
+         *     own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+         *     enterprise sets none), the warning, and the orgs' storage together, by
+         *     kind.
+         */
+        get: operations["getEnterpriseStorage"];
+        /**
+         * Set the enterprise's storage limits
+         * @description Sets the default limit (`default_quota`; absent or null takes the
+         *     instance's, 0 is none) and the warning (`warn_percent`, 80 by
+         *     default). A limit lowered below what an org stores refuses its pushes
+         *     and uploads at once.
+         */
+        put: operations["setEnterpriseStorage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/storage/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the orgs' storage
+         * @description The enterprise's orgs by login, each with its total, its limit and
+         *     where the limit comes from. After `after`, a login, for the next page.
+         */
+        get: operations["listEnterpriseStorageOrgs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/storage/orgs/{org}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an org's storage limit
+         * @description The org's own limit in bytes, over the enterprise's default; 0 is
+         *     none. Lowered below what the org stores, its pushes and uploads are
+         *     refused at once.
+         */
+        put: operations["setOrgStorageQuota"];
+        post?: never;
+        /**
+         * Remove an org's storage limit
+         * @description The org then has the enterprise's default.
+         */
+        delete: operations["deleteOrgStorageQuota"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4138,6 +4669,168 @@ export interface paths {
         put: operations["setEnterpriseRateLimits"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's own encryption key
+         * @description Where the enterprise's key-encryption key is, whether Hagane can use
+         *     it, and when it last checked (every minute). It answers while the key
+         *     is unavailable, so an owner can see why.
+         */
+        get: operations["getTenantKey"];
+        /**
+         * Set or change the enterprise's own encryption key
+         * @description From then on the enterprise's secrets (identity providers, webhooks,
+         *     Actions and environment secrets, integrations, mirrors) and the files
+         *     Hagane stores for it (LFS, artifacts, caches, release assets,
+         *     attachments) are sealed under data-encryption keys this key wraps.
+         *     Secrets sealed before are sealed again in the background; files stored
+         *     before stay as they are. LFS no longer goes to the bucket directly.
+         *
+         *     Hagane must be able to encrypt and decrypt with the key: it tries both
+         *     before anything depends on it (422 otherwise). Changing to another key
+         *     needs the current one to work too, since every data-encryption key is
+         *     unwrapped with it and wrapped with the new one. Once the key is set,
+         *     revoking it locks the enterprise; losing it for good loses everything
+         *     it keeps.
+         *
+         *     Not covered: registry and package blobs, and git data on gitdb's
+         *     disks (encrypted at rest by the operator's key, not this one).
+         */
+        put: operations["setTenantKey"];
+        post?: never;
+        /**
+         * Remove the enterprise's own encryption key
+         * @description The enterprise's data-encryption keys are wrapped again by the
+         *     instance's secret store, so nothing needs decrypting and the key can
+         *     then be revoked without locking anything. The key must still work, and
+         *     the instance must have a secret store.
+         */
+        delete: operations["deleteTenantKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/keys/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate under the enterprise's own encryption key
+         * @description Every data-encryption key is unwrapped and wrapped again, so it is
+         *     under the key's newest version (the KMS rotates the key itself); after
+         *     that the old versions can be disabled. With deks, every
+         *     data-encryption key is replaced too, and secrets are sealed again in
+         *     the background.
+         */
+        post: operations["rotateTenantKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/passkey-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's passkey policy
+         * @description Whether admins (enterprise and org owners) must have a passkey, how
+         *     long they have to add one, and whether the riskiest operations need a
+         *     second admin (docs/design/passkey-admin-approval.md §4).
+         */
+        get: operations["getPasskeyPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the enterprise's passkey policy
+         * @description The grace counts from when `mode` became `required`. The two-person
+         *     rule needs `required`. While passkeys are required, tokens can't make
+         *     the operations that ask for one.
+         */
+        patch: operations["updatePasskeyPolicy"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/passkey-enrolment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the admins and their passkeys
+         * @description The enterprise's owners and its orgs' owners, and how many passkeys each has.
+         */
+        get: operations["listPasskeyEnrolment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a member's passkeys
+         * @description Their names and dates, never their keys.
+         */
+        get: operations["listMemberPasskeys"];
+        put?: never;
+        post?: never;
+        /**
+         * Reset a member's passkeys
+         * @description For someone who lost theirs: removes them all, and tells them by
+         *     email. Needs your own passkey; not for yourself.
+         */
+        delete: operations["resetMemberPasskeys"];
         options?: never;
         head?: never;
         patch?: never;
@@ -15205,6 +15898,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your passkeys
+         * @description The passkeys you registered in Hagane, a second factor beside your
+         *     identity provider's sign-in (docs/design/passkey-admin-approval.md),
+         *     and whether the enterprise requires one of you.
+         */
+        get: operations["listUserPasskeys"];
+        put?: never;
+        /**
+         * Add a passkey
+         * @description Finishes a registration (startPasskeyRegistration) with the credential
+         *     the browser made. At most 10. Adding one when you have one already
+         *     needs a passkey check, so a stolen session can't add its own. You're
+         *     told by email.
+         */
+        post: operations["createUserPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkeys/{passkey_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: components["parameters"]["PasskeyIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a passkey
+         * @description Needs a passkey check, or a sign-in at your identity provider within
+         *     the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
+         *     while the enterprise requires one of you: an owner resets you instead.
+         *     You're told by email.
+         */
+        delete: operations["deleteUserPasskey"];
+        options?: never;
+        head?: never;
+        /** Rename a passkey */
+        patch: operations["updateUserPasskey"];
+        trace?: never;
+    };
+    "/user/passkey-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start adding a passkey
+         * @description The options for navigator.credentials.create: a challenge for this
+         *     session, good for 5 minutes, and your passkeys to exclude.
+         */
+        post: operations["startPasskeyRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-checks/{check_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get one of your passkey checks
+         * @description Where it is, for a request waiting on a second admin.
+         */
+        get: operations["getPasskeyCheck"];
+        put?: never;
+        /**
+         * Answer a passkey check
+         * @description With the assertion navigator.credentials.get made from the check's
+         *     options, which must be verified by the user (PIN or biometric). Then
+         *     repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+         *     within 5 minutes; or, when the check is two-person, once a second admin
+         *     has approved it. A wrong answer is audited, and the check stays open
+         *     until it expires.
+         */
+        post: operations["answerPasskeyCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List requests waiting on your approval
+         * @description Other admins' requests that need a second admin's passkey (the
+         *     enterprise's two-person rule), on what you could do yourself: the org's
+         *     or the enterprise's permission the operation needs.
+         */
+        get: operations["listPasskeyApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-approvals/{check_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve another admin's request
+         * @description With your own passkey (this operation's check is bound to the
+         *     request you approve). Not your own request. The requester then has 15
+         *     minutes to repeat it.
+         */
+        post: operations["approvePasskeyApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-approvals/{check_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject another admin's request
+         * @description The requester is told, with your reason.
+         */
+        post: operations["rejectPasskeyApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -15687,6 +16555,182 @@ export interface components {
              * @default 60
              */
             minutes: number;
+        };
+        /** @description An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while. */
+        Impersonation: {
+            /** Format: uuid */
+            id: string;
+            /** @description Who impersonates (login). */
+            admin: string;
+            /** @description Whom (login). */
+            subject: string;
+            mode: components["schemas"]["ImpersonationMode"];
+            reason: string;
+            active: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it ends on its own.
+             */
+            ends_at: string;
+            /**
+             * Format: date-time
+             * @description When it was ended early.
+             */
+            ended_at?: string;
+            /** @description Who ended it early (login). */
+            ended_by?: string;
+        };
+        /**
+         * @description read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+         * @enum {string}
+         */
+        ImpersonationMode: "read" | "act";
+        ImpersonationPage: {
+            items: components["schemas"]["Impersonation"][];
+            next_cursor?: string;
+        };
+        StartImpersonation: {
+            /** @description A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates. */
+            login: string;
+            /** @description Why: in the audit log, and in what the person is told. */
+            reason: string;
+            /**
+             * @description How long it lasts. It can't be extended.
+             * @default 30
+             */
+            minutes: number;
+            mode?: components["schemas"]["ImpersonationMode"];
+        };
+        /** @description The impersonation this session is in. */
+        CurrentImpersonation: {
+            /** Format: uuid */
+            id: string;
+            /** @description The admin (login). */
+            by: string;
+            mode: components["schemas"]["ImpersonationMode"];
+            reason: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
+        /**
+         * @description spam; malware; abuse (harassment, hate, threats); off_topic;
+         *     sensitive_data (personal data, doxxing); copyright; tos (another breach
+         *     of the terms of service); other (details required).
+         * @enum {string}
+         */
+        AbuseCategory: "spam" | "malware" | "abuse" | "off_topic" | "sensitive_data" | "copyright" | "tos" | "other";
+        /** @enum {string} */
+        AbuseTargetKind: "repo" | "issue" | "comment" | "user" | "package";
+        /**
+         * @description What is reported. repo: repo. issue: repo and number (an issue or a
+         *     pull request). comment: repo, number and comment_id. user: login.
+         *     package: repo and package (the image below the repo, '' for the
+         *     repo's own).
+         */
+        AbuseTarget: {
+            kind: components["schemas"]["AbuseTargetKind"];
+            /** @description owner/name. */
+            repo?: string;
+            /** Format: int64 */
+            number?: number;
+            /** Format: uuid */
+            comment_id?: string;
+            login?: string;
+            package?: string;
+        };
+        CreateAbuseReport: {
+            target: components["schemas"]["AbuseTarget"];
+            category: components["schemas"]["AbuseCategory"];
+            /** @description What's wrong; required for other. */
+            details?: string;
+        };
+        /**
+         * @description Who triages it: the repo's maintainers (repo.issues.triage), or the enterprise's admins (enterprise.abuse.*).
+         * @enum {string}
+         */
+        AbuseRoute: "maintainers" | "admins";
+        /** @enum {string} */
+        AbuseReportState: "open" | "resolved" | "dismissed";
+        /**
+         * @description none; hide (a comment); lock (the thread); block (the author, or the
+         *     person reported, from the repo's org); suspend (admins only: freeze the
+         *     account in the enterprise, which needs enterprise.security.write too).
+         * @enum {string}
+         */
+        AbuseAction: "none" | "hide" | "lock" | "block" | "suspend";
+        AbuseReport: {
+            /** Format: uuid */
+            id: string;
+            target: {
+                kind: components["schemas"]["AbuseTargetKind"];
+                /** @description What it was called when reported: acme/widgets#12, a login, a package. */
+                label: string;
+                /** @description owner/name, as it is named now. */
+                repo?: string;
+                /** Format: int64 */
+                number?: number;
+                /** Format: uuid */
+                comment_id?: string;
+                login?: string;
+                package?: string;
+            };
+            category: components["schemas"]["AbuseCategory"];
+            details: string;
+            route: components["schemas"]["AbuseRoute"];
+            state: components["schemas"]["AbuseReportState"];
+            action: components["schemas"]["AbuseAction"];
+            /** @description Who reported it (login); for its triagers. */
+            reporter?: string;
+            /** @description Whom it is about: the content's author, or the person reported (login); for its triagers. */
+            subject?: string;
+            /** @description Its text as it was when reported, up to 4000 characters; for its triagers. */
+            excerpt?: string;
+            /** @description The decider's note; for its triagers. */
+            note?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /** @description Who decided it (login); for its triagers. */
+            decided_by?: string;
+        };
+        AbuseReportPage: {
+            items: components["schemas"]["AbuseReport"][];
+            next_cursor?: string;
+        };
+        DecideAbuseReport: {
+            /** @enum {string} */
+            state: "resolved" | "dismissed";
+            action?: components["schemas"]["AbuseAction"];
+            note?: string;
+        };
+        /** @enum {string} */
+        HiddenReason: "spam" | "abuse" | "off_topic" | "outdated" | "duplicate" | "resolved";
+        HideComment: {
+            reason: components["schemas"]["HiddenReason"];
+        };
+        /** @description The comment is shown collapsed; it can still be opened. */
+        CommentHidden: {
+            reason: components["schemas"]["HiddenReason"];
+            /** @description Who hid it (login). */
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        OrgBlock: {
+            login: string;
+            reason: string;
+            blocked_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OrgBlockList: {
+            items: components["schemas"]["OrgBlock"][];
+        };
+        BlockOrgPerson: {
+            reason?: string;
         };
         MergeBlocker: {
             /**
@@ -19386,16 +20430,16 @@ export interface components {
             /** @description A release's: its tag. Its repository is in repository, and its title in title. */
             release_tag?: string;
             /**
-             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there.
+             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.
              * @enum {string}
              */
-            access_kind?: "org" | "team" | "repo" | "agent" | "token";
-            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, or for a token org/the token's name. */
+            access_kind?: "org" | "team" | "repo" | "agent" | "token" | "tenant_key" | "storage";
+            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, for tenant_key the enterprise's slug, or for storage the org's login. */
             access_name?: string;
             reason: components["schemas"]["NotificationReason"];
             state: components["schemas"]["NotificationState"];
             /**
-             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked.
+             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.
              * @example issue_comment.created
              */
             event: string;
@@ -19814,6 +20858,7 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             edited_at?: string | null;
+            hidden?: components["schemas"]["CommentHidden"];
             viewer_can: {
                 edit: boolean;
                 delete: boolean;
@@ -19961,16 +21006,17 @@ export interface components {
             detail?: string;
             /** @description The request id. */
             instance?: string;
-            /** @description A stable machine-readable code, e.g. `agent_approval_required`. */
+            /** @description A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`. */
             code?: string;
             errors?: components["schemas"]["FieldError"][];
-            /** @description Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to. */
+            /** @description Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to. */
             sign_in?: string;
             /**
              * Format: uuid
              * @description Set with trust_boundary and agent_fan_out: the approval the agent's person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.
              */
             approval_id?: string;
+            passkey?: components["schemas"]["PasskeyChallenge"];
         };
         FieldError: {
             field: string;
@@ -20305,6 +21351,7 @@ export interface components {
              *     allow (enterprise.orgs.create shows "New organization"); sorted.
              */
             enterprise_permissions: string[];
+            impersonation?: components["schemas"]["CurrentImpersonation"];
         };
         Meta: {
             /** @description The release and the commit it was built from, such as `0.42.0 (1a2b3c4d5e6f)`; `dev` for a development build. */
@@ -20410,6 +21457,88 @@ export interface components {
             budgets: components["schemas"]["RateBudgets"];
             /** @description Logins of the enterprise's users, bots and agents. */
             exempt: string[];
+        };
+        /**
+         * @description The enterprise's own encryption key (docs/design/customer-kms.md): a
+         *     key-encryption key (KEK) in its KMS, wrapping the data-encryption keys
+         *     its secrets and stored files are sealed under. While it is
+         *     unavailable, the enterprise's data can't be read, and its requests
+         *     answer 503 tenant_key_unavailable.
+         */
+        TenantKey: {
+            /**
+             * @description Where the key is: none (the instance's secret store seals the
+             *     enterprise's secrets directly), AWS KMS, Cloud KMS, Azure Key
+             *     Vault, a named OpenBao Transit key, or instance (the instance's
+             *     store wraps the enterprise's keys, as it does once a KEK is
+             *     removed).
+             * @enum {string}
+             */
+            provider: "none" | "aws" | "gcp" | "azure" | "openbao" | "instance";
+            /** @description The key: an ARN, a Cloud KMS name, a Key Vault URL or a Transit key's name. Empty for none and instance. */
+            key: string;
+            /** @description AWS only, the role in the key's account Hagane assumes. */
+            role_arn?: string;
+            /** @description AWS only, the external id it assumes the role with. */
+            external_id?: string;
+            /** @description AWS only, when it isn't the ARN's. */
+            region?: string;
+            /** @description Cloud KMS only, the service account Hagane impersonates. */
+            service_account?: string;
+            /** @description Azure only, the customer's tenant. */
+            tenant_id?: string;
+            /** @description Azure only, the multi-tenant app in it that Hagane federates into. */
+            client_id?: string;
+            /** @enum {string} */
+            state: "available" | "unavailable";
+            /**
+             * @description Why it is unavailable: the KMS refused (disabled, deleted, access taken away), or it didn't answer three checks in a row.
+             * @enum {string}
+             */
+            state_reason: "" | "refused" | "unreachable";
+            /** Format: date-time */
+            state_changed_at: string;
+            /**
+             * Format: date-time
+             * @description When Hagane last tried the key; absent before the first check.
+             */
+            last_checked_at?: string;
+            /** @description What the last failed check said; empty after one that worked. */
+            last_error: string;
+            /** @description Data-encryption keys in use, one per org and one for the enterprise. */
+            deks: number;
+            /** @description Data-encryption keys replaced by a rotation, kept to open what they sealed. */
+            retired_deks: number;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /**
+         * @description A key for the enterprise. Hagane reaches it as itself (workload
+         *     identity, IRSA or a managed identity): no long-lived credential is
+         *     taken. Give the role, service account or app for a key in another
+         *     account.
+         */
+        SetTenantKey: {
+            /** @enum {string} */
+            provider: "aws" | "gcp" | "azure" | "openbao";
+            key: string;
+            role_arn?: string;
+            external_id?: string;
+            region?: string;
+            service_account?: string;
+            tenant_id?: string;
+            client_id?: string;
+        };
+        RotateTenantKey: {
+            /**
+             * @description Also replace every data-encryption key. Secrets sealed under the old
+             *     ones are sealed again in the background; stored files keep theirs,
+             *     which stay wrapped by the KEK.
+             * @default false
+             */
+            deks: boolean;
         };
         /** @description A token bucket that holds `burst` requests and refills at `per_hour`. */
         RateBudget: {
@@ -23767,14 +24896,170 @@ export interface components {
             reason: string;
             appealed: boolean;
         };
+        Passkey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Whether the authenticator may sync it to your other devices (WebAuthn's backup eligible). */
+            synced: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it last answered a check; absent when it hasn't.
+             */
+            last_used_at?: string;
+        };
+        PasskeyList: {
+            items: components["schemas"]["Passkey"][];
+            /** @description Whether the enterprise requires passkeys of admins. */
+            required: boolean;
+            /** @description Whether you are one: an enterprise owner or an org owner. */
+            admin: boolean;
+            /**
+             * Format: date-time
+             * @description When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.
+             */
+            enrol_by?: string;
+        };
+        /** @description WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get. */
+        WebAuthnOptions: {
+            [key: string]: unknown;
+        };
+        /** @description The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url). */
+        WebAuthnCredential: {
+            [key: string]: unknown;
+        };
+        PasskeyRegistration: {
+            /**
+             * Format: uuid
+             * @description Give it back with the new passkey.
+             */
+            id: string;
+            options: components["schemas"]["WebAuthnOptions"];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CreatePasskey: {
+            /** Format: uuid */
+            registration_id: string;
+            /** @description What to call it; Passkey by default. */
+            name?: string;
+            credential: components["schemas"]["WebAuthnCredential"];
+        };
+        UpdatePasskey: {
+            name?: string;
+        };
+        /** @description Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser. */
+        PasskeyChallenge: {
+            /** @description The operation that asked. */
+            operation: string;
+            /** Format: uuid */
+            check_id?: string;
+            options?: components["schemas"]["WebAuthnOptions"];
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Where to add a passkey, such as /settings/passkeys. */
+            enrol?: string;
+            /** @description A second admin must approve the request too, once you have answered. */
+            two_person?: boolean;
+        };
+        /**
+         * @description open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.
+         * @enum {string}
+         */
+        PasskeyCheckState: "open" | "answered" | "pending" | "approved" | "rejected" | "used" | "expired";
+        PasskeyCheck: {
+            /** Format: uuid */
+            id: string;
+            operation: string;
+            method: string;
+            path: string;
+            state: components["schemas"]["PasskeyCheckState"];
+            two_person: boolean;
+            /**
+             * Format: date-time
+             * @description When it must be answered, decided or used by.
+             */
+            expires_at: string;
+            /** @description The second admin who approved or rejected it. */
+            decided_by?: string;
+            /** @description Why they rejected it. */
+            reason?: string;
+        };
+        AnswerPasskeyCheck: {
+            credential: components["schemas"]["WebAuthnCredential"];
+        };
+        PasskeyApproval: {
+            /**
+             * Format: uuid
+             * @description The requester's check.
+             */
+            id: string;
+            requester: string;
+            operation: string;
+            method: string;
+            path: string;
+            /** @description The request's body, with fields whose names say secret, password, private or token masked. */
+            body: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        PasskeyApprovalPage: {
+            items: components["schemas"]["PasskeyApproval"][];
+        };
+        PasskeyDecision: {
+            reason?: string;
+        };
+        /** @enum {string} */
+        PasskeyPolicyMode: "off" | "required";
+        PasskeyPolicy: {
+            mode: components["schemas"]["PasskeyPolicyMode"];
+            grace_days: number;
+            /** @description The riskiest operations need a second admin's approval too. */
+            two_person: boolean;
+            /** Format: date-time */
+            required_since?: string;
+            /**
+             * Format: date-time
+             * @description When the grace ends.
+             */
+            enrol_by?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        UpdatePasskeyPolicy: {
+            mode?: components["schemas"]["PasskeyPolicyMode"];
+            grace_days?: number;
+            two_person?: boolean;
+        };
+        PasskeyEnrolment: {
+            login: string;
+            enterprise_owner: boolean;
+            /** @description How many orgs they own. */
+            org_owner: number;
+            passkeys: number;
+            /** Format: date-time */
+            last_used_at?: string;
+        };
+        PasskeyEnrolmentPage: {
+            items: components["schemas"]["PasskeyEnrolment"][];
+        };
+        PasskeyReset: {
+            removed: number;
+        };
         SecurityNotice: {
             /** Format: uuid */
             id: string;
             /**
-             * @description Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+             * @description Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
              * @enum {string}
              */
-            reason: "owner" | "subject" | "human" | "appeal";
+            reason: "owner" | "subject" | "human" | "appeal" | "impersonation" | "passkey";
             /** Format: date-time */
             at: string;
             read: boolean;
@@ -23783,6 +25068,25 @@ export interface components {
             severity: string;
             appeal_from: string;
             appeal_message: string;
+            /** @description For an impersonation: who, in what mode, why, and until when (or when it was ended). */
+            impersonation?: {
+                /** Format: uuid */
+                id: string;
+                by: string;
+                mode: components["schemas"]["ImpersonationMode"];
+                reason: string;
+                /** Format: date-time */
+                ends_at: string;
+            };
+            /**
+             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+             * @enum {string}
+             */
+            passkey_event: "" | "registered" | "removed" | "reset" | "approval";
+            /** @description Who did it: the owner who reset your passkeys, or who asks for approval. */
+            actor: string;
+            /** @description For approval: the request, a uuid. */
+            passkey_check_id?: string;
         };
         SecurityAppeal: {
             message: string;
@@ -23829,6 +25133,13 @@ export interface components {
             hash: string;
             /** @description The previous record's hash, hex; 64 zeros for the first. */
             prev_hash: string;
+            /**
+             * @description The roles whose person's audit trail was crypto-shredded
+             *     (shredAuditSubject): their login, and for the actor the address and
+             *     user agent, are empty and can't be read again. The hash still
+             *     verifies.
+             */
+            shredded?: ("actor" | "on_behalf" | "approver")[];
         };
         AuditEventPage: {
             items: components["schemas"]["AuditEvent"][];
@@ -23981,6 +25292,113 @@ export interface components {
             enabled?: boolean;
             /** @description What to send. A class added now starts from now. */
             classes?: components["schemas"]["AuditStreamClass"][];
+        };
+        AuditShred: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Whose audit trail was shredded.
+             */
+            subject_id: string;
+            reason: string;
+            /** @description The erasure request's reference, if one was given. */
+            reference: string;
+            /** @description Who shredded it, or empty for the operator. */
+            requested_by: string;
+            /** @description The operator who ran hagane audit shred, or a restore that replayed the shred. */
+            operator: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: int64
+             * @description Keys destroyed.
+             */
+            keys: number;
+            /**
+             * Format: int64
+             * @description Sealed roles deleted with them.
+             */
+            envelopes: number;
+            /**
+             * Format: int64
+             * @description Records whose roles were blanked before they were sealed.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description Records written before crypto-shredding existed, redacted.
+             */
+            redacted: number;
+            /**
+             * Format: int64
+             * @description The audit.subject.shredded record's seq.
+             */
+            seq: number;
+        };
+        AuditShredPage: {
+            items: components["schemas"]["AuditShred"][];
+        };
+        CreateAuditShred: {
+            /** @description A user's login, or a principal's id. */
+            subject: string;
+            reason: string;
+            /** @description The erasure request's reference, such as a ticket. */
+            reference?: string;
+        };
+        AuditLake: {
+            enabled: boolean;
+            /** @description s3://bucket/prefix: the table is warehouse/audit_events. */
+            warehouse: string;
+            region: string;
+            /** @description An S3-compatible endpoint (MinIO, Garage); empty for AWS. */
+            endpoint: string;
+            path_style: boolean;
+            auth: components["schemas"]["AuditLakeAuth"];
+            access_key_id: string;
+            role_arn: string;
+            audience: string;
+            /** @description Where to exchange the token; empty for AWS STS. */
+            sts_endpoint: string;
+            /** @description The sub of the tokens Hagane signs for web_identity, for the trust policy. */
+            subject: string;
+            /** @description How often a snapshot is committed; sooner when 10,000 records are waiting. */
+            interval_minutes: number;
+            /** @description The table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table. */
+            table_location: string;
+            /**
+             * Format: int64
+             * @description Records through this seq are in the table.
+             */
+            through_seq: number;
+            /** @description The current metadata file. */
+            metadata_location?: string | null;
+            last_error: string;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            /** Format: date-time */
+            last_success_at?: string | null;
+        };
+        SetAuditLake: {
+            /** @default true */
+            enabled: boolean;
+            warehouse: string;
+            /** @default us-east-1 */
+            region: string;
+            /** @description Empty for AWS. http only when the operator allows private addresses. */
+            endpoint?: string;
+            /** @default false */
+            path_style: boolean;
+            auth: components["schemas"]["AuditLakeAuth"];
+            access_key_id?: string;
+            /** @description For static. Sealed in the secret store, never shown again; omit to keep the one set. */
+            secret_access_key?: string;
+            role_arn?: string;
+            /** @default sts.amazonaws.com */
+            audience: string;
+            sts_endpoint?: string;
+            /** @default 5 */
+            interval_minutes: number;
         };
         Bot: {
             login: string;
@@ -24199,6 +25617,138 @@ export interface components {
             installed_at?: string;
             /** @description Who installed it with `hagane licence install`, or HAGANE_LICENCE_FILE. */
             installed_by?: string;
+        };
+        /** @description The cell's health (docs/design/org-quotas-and-health.md, part 2). */
+        Health: {
+            /** Format: date-time */
+            read_at: string;
+            /** @description The host of the process that answered, whose workers and errors these are. */
+            process: string;
+            release: string;
+            revision?: string;
+            processes: components["schemas"]["HealthProcess"][];
+            licence: components["schemas"]["Licence"];
+            database: components["schemas"]["HealthDatabase"];
+            gitdb: components["schemas"]["HealthGitdb"];
+            services: components["schemas"]["HealthService"][];
+            workers: components["schemas"]["HealthWorker"][];
+            queues: components["schemas"]["HealthQueue"][];
+            runners: components["schemas"]["HealthRunners"][];
+            /** @description The enterprise's orgs' storage together. */
+            storage: components["schemas"]["StorageCategory"][];
+            counts: components["schemas"]["HealthCounts"];
+            /** @description The answering process's latest error-level log records, newest first (at most 50). */
+            errors: components["schemas"]["HealthError"][];
+        };
+        /**
+         * @description An org's storage (docs/design/org-quotas-and-health.md). The total is
+         *     kept as things are written and reconciled with what is there about
+         *     hourly; git is measured then.
+         */
+        OrgStorage: {
+            /**
+             * Format: int64
+             * @description Bytes stored, every kind together.
+             */
+            used: number;
+            /**
+             * Format: int64
+             * @description The limit in bytes; 0 for none.
+             */
+            quota: number;
+            /**
+             * @description Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA).
+             * @enum {string}
+             */
+            quota_from: "org" | "enterprise" | "instance";
+            /**
+             * Format: int64
+             * @description The bytes at which owners are warned; 0 with no limit.
+             */
+            warn_at: number;
+            /**
+             * @description full refuses pushes and uploads; reading and deleting still work.
+             * @enum {string}
+             */
+            level: "ok" | "warning" | "full";
+            categories: components["schemas"]["StorageCategory"][];
+            /**
+             * Format: date-time
+             * @description When the total was last checked against what is stored.
+             */
+            reconciled_at?: string;
+        };
+        /** @description One kind of stored bytes, counted as its own quota counts it. */
+        StorageCategory: {
+            /**
+             * @description git: the repos' git data (once gitdb reports it); lfs: LFS files,
+             *     each once a repo; packages: container images' layers and
+             *     manifests; artifacts and caches: Actions', by the org their run was
+             *     in; attachments: in issues and pull requests; releases: release
+             *     files; chat: attachments in the org's channels.
+             * @enum {string}
+             */
+            category: "git" | "lfs" | "packages" | "artifacts" | "caches" | "attachments" | "releases" | "chat";
+            /** Format: int64 */
+            bytes: number;
+        };
+        EnterpriseStorage: {
+            /**
+             * Format: int64
+             * @description The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+             */
+            default_quota?: number;
+            /** @description The share of its limit at which an org's owners are warned. */
+            warn_percent: number;
+            /**
+             * Format: int64
+             * @description The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none.
+             */
+            instance_quota: number;
+            /** @description The enterprise's orgs' storage together. */
+            categories: components["schemas"]["StorageCategory"][];
+        };
+        SetEnterpriseStorage: {
+            /**
+             * Format: int64
+             * @description Bytes, 0 for no limit; absent or null takes the instance's.
+             */
+            default_quota?: number | null;
+            warn_percent: number;
+        };
+        OrgStorageLimit: {
+            /** @description The org's login. */
+            org: string;
+            /** Format: int64 */
+            used: number;
+            /**
+             * Format: int64
+             * @description The limit that applies, 0 for none.
+             */
+            quota: number;
+            /** @enum {string} */
+            quota_from: "org" | "enterprise" | "instance";
+            /**
+             * Format: int64
+             * @description The org's own limit, when it has one.
+             */
+            override?: number;
+            /** @enum {string} */
+            level: "ok" | "warning" | "full";
+            /** Format: date-time */
+            reconciled_at?: string;
+        };
+        OrgStorageLimits: {
+            orgs: components["schemas"]["OrgStorageLimit"][];
+            /** @description The after of the next page, when there may be one. */
+            next?: string;
+        };
+        SetOrgStorageQuota: {
+            /**
+             * Format: int64
+             * @description Bytes; 0 for no limit.
+             */
+            quota: number;
         };
         DeletedOrg: {
             login: string;
@@ -25253,6 +26803,157 @@ export interface components {
         ApprovalDecision: {
             reason?: string;
         };
+        /**
+         * @description static: an access key and its secret. web_identity: Hagane signs a
+         *     token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+         *     aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+         *     sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+         * @enum {string}
+         */
+        AuditLakeAuth: "static" | "web_identity";
+        HealthProcess: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "serve" | "registry";
+            host: string;
+            release: string;
+            revision: string;
+            /**
+             * Format: int64
+             * @description The newest migration the process's binary has.
+             */
+            schema: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            seen_at: string;
+        };
+        /** @description A connection pool of the answering process. */
+        HealthPool: {
+            acquired: number;
+            idle: number;
+            total: number;
+            max: number;
+        };
+        HealthDatabase: {
+            up: boolean;
+            error?: string;
+            /** Format: int64 */
+            size_bytes?: number;
+            /** @description Client connections to the database, from every process. */
+            connections?: number;
+            /** @description The server's limit. */
+            max_connections?: number;
+            /** @description Transactions open more than a minute. */
+            long_transactions?: number;
+            /** @description Streaming standbys, as far as Hagane's role may see (pg_monitor). */
+            standbys?: number;
+            /**
+             * Format: double
+             * @description The largest standby's replay lag.
+             */
+            standby_lag_seconds?: number;
+            /** Format: int64 */
+            migration_applied?: number;
+            /**
+             * Format: int64
+             * @description The newest migration the answering binary has.
+             */
+            migration_built: number;
+            /** @description server_version_num. */
+            postgres_version?: number;
+            pool?: components["schemas"]["HealthPool"];
+        };
+        HealthGitdb: {
+            configured: boolean;
+            version?: string;
+            revision?: string;
+            /** Format: int64 */
+            schema?: number;
+            read_only?: boolean;
+            read_only_reason?: string;
+            /** @description false while gitdb has no way to say its nodes and their quorum; its own metrics have them. */
+            nodes_reported: boolean;
+        };
+        /** @description Something the cell talks to, probed when asked. */
+        HealthService: {
+            /** @enum {string} */
+            name: "gitdb" | "valkey" | "s3" | "graph";
+            /** @description false when the cell doesn't use it. */
+            configured: boolean;
+            up: boolean;
+            error?: string;
+            /** Format: double */
+            latency_ms?: number;
+            /** @description What it says of itself: gitdb's release, schema and mode; the store's name. */
+            detail?: string;
+            pool?: components["schemas"]["HealthPool"];
+        };
+        HealthWorker: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Passes that ended well.
+             */
+            runs: number;
+            /** Format: int64 */
+            failures: number;
+            /**
+             * Format: int64
+             * @description Passes the maintenance mode skipped.
+             */
+            paused?: number;
+            /** Format: date-time */
+            last_success_at?: string;
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+        };
+        HealthQueue: {
+            /** @description webhook_deliveries, actions_jobs or emails. */
+            queue: string;
+            /** @description An Actions job's runner class; empty otherwise. */
+            class: string;
+            /** Format: int64 */
+            waiting: number;
+            /** Format: double */
+            oldest_seconds: number;
+        };
+        HealthRunners: {
+            class: string;
+            /**
+             * Format: int64
+             * @description Seen in the last minute.
+             */
+            online: number;
+            /** Format: int64 */
+            registered: number;
+        };
+        HealthCounts: {
+            /** Format: int64 */
+            users: number;
+            /** Format: int64 */
+            bots: number;
+            /** Format: int64 */
+            agents: number;
+            /** Format: int64 */
+            orgs: number;
+            /** Format: int64 */
+            repos: number;
+            /**
+             * Format: int64
+             * @description Deleted and not yet purged.
+             */
+            deleted_repos: number;
+        };
+        HealthError: {
+            /** Format: date-time */
+            at: string;
+            message: string;
+            worker?: string;
+            error?: string;
+        };
         ActivityTeam: {
             slug: string;
             name: string;
@@ -25400,6 +27101,8 @@ export interface components {
         TeamParam: string;
         /** @description A user or bot login. */
         LoginParam: string;
+        PasskeyIDParam: string;
+        PasskeyCheckIDParam: string;
         /** @description The enterprise's slug. */
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
@@ -25412,6 +27115,10 @@ export interface components {
         PropertyParam: string;
         DeletedOrgParam: string;
         OverrideIDParam: string;
+        ImpersonationIDParam: string;
+        AbuseReportIDParam: string;
+        /** @description Open (the default), resolved, dismissed, or all. */
+        AbuseReportStateFilterParam: "open" | "resolved" | "dismissed" | "all";
         LegalHoldParam: string;
         AgentIssuerParam: string;
         WagWorkspaceParam: string;
@@ -26130,6 +27837,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The org's storage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorage"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -28475,6 +30206,141 @@ export interface operations {
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAuditShreds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shreds, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditShredPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    shredAuditSubject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAuditShred"];
+            };
+        };
+        responses: {
+            /** @description Shredded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditShred"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAuditLake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLake"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateAuditLake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAuditLake"];
+            };
+        };
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLake"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAuditLake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -31019,6 +32885,465 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listImpersonations: {
+        parameters: {
+            query?: {
+                /** @description Only those still active. */
+                active?: boolean;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of impersonations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpersonationPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartImpersonation"];
+            };
+        };
+        responses: {
+            /** @description Started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impersonation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    endEnterpriseImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                impersonation_id: components["parameters"]["ImpersonationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impersonation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impersonation"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    endMyImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impersonation, ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impersonation"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAbuseReport"];
+            };
+        };
+        responses: {
+            /** @description Reported. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMyAbuseReports: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoAbuseReports: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), resolved, dismissed, or all. */
+                state?: components["parameters"]["AbuseReportStateFilterParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    decideRepoAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAbuseReport"];
+            };
+        };
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    escalateRepoAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseAbuseReports: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), resolved, dismissed, or all. */
+                state?: components["parameters"]["AbuseReportStateFilterParam"];
+                route?: components["schemas"]["AbuseRoute"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    decideEnterpriseAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAbuseReport"];
+            };
+        };
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    hideIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["IssueCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideComment"];
+            };
+        };
+        responses: {
+            /** @description Hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unhideIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["IssueCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shown, or wasn't hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who is blocked, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgBlockList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    blockOrgPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BlockOrgPerson"];
+            };
+        };
+        responses: {
+            /** @description Blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unblockOrgPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unblocked, or wasn't blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     endEmergencyOverride: {
         parameters: {
             query?: never;
@@ -31119,6 +33444,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Licence"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cell's health. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseStorage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEnterpriseStorage"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseStorage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseStorageOrgs: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["LimitParam"];
+                /** @description The last login of the page before. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of orgs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorageLimits"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgStorageQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrgStorageQuota"];
+            };
+        };
+        responses: {
+            /** @description The org's limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorageLimit"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgStorageQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The org's limit now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorageLimit"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];
@@ -32521,6 +35012,256 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTenantKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key, now the instance's. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rotateTenantKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateTenantKey"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantKey"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPasskeyPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyPolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePasskeyPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePasskeyPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPasskeyEnrolment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The admins, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyEnrolmentPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMemberPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The passkeys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resetMemberPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many were removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyReset"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -50293,6 +53034,269 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Signed out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your passkeys, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePasskey"];
+            };
+        };
+        responses: {
+            /** @description The passkey. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: components["parameters"]["PasskeyIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: components["parameters"]["PasskeyIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePasskey"];
+            };
+        };
+        responses: {
+            /** @description The passkey. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startPasskeyRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registration. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyRegistration"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPasskeyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCheck"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    answerPasskeyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerPasskeyCheck"];
+            };
+        };
+        responses: {
+            /** @description The check, answered or pending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCheck"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPasskeyApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyApprovalPage"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approvePasskeyApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasskeyDecision"];
+            };
+        };
+        responses: {
+            /** @description Approved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rejectPasskeyApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasskeyDecision"];
+            };
+        };
+        responses: {
+            /** @description Rejected. */
             204: {
                 headers: {
                     [name: string]: unknown;

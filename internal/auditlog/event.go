@@ -42,11 +42,20 @@ func Event(r Row) api.AuditEvent {
 	return e
 }
 
+// EventOf is r as the API shows it, with what Reveal said of it.
+func EventOf(r Row, rv Revealed) api.AuditEvent {
+	e := Event(r)
+	for _, s := range rv.Shredded {
+		e.Shredded = append(e.Shredded, api.AuditEventShredded(s))
+	}
+	return e
+}
+
 // WriteJSONLines writes each record as one JSON object per line.
-func WriteJSONLines(w io.Writer, rows []Row) error {
+func WriteJSONLines(w io.Writer, rows []Row, rv []Revealed) error {
 	enc := json.NewEncoder(w)
-	for _, r := range rows {
-		if err := enc.Encode(Event(r)); err != nil {
+	for i, r := range rows {
+		if err := enc.Encode(EventOf(r, rv[i])); err != nil {
 			return err
 		}
 	}
@@ -56,7 +65,7 @@ func WriteJSONLines(w io.Writer, rows []Row) error {
 // CSVHeader is the CSV export's header row.
 var CSVHeader = []string{"seq", "at", "event", "operation", "actor", "actor_id", "actor_kind", "on_behalf_of",
 	"credential_id", "resource", "org", "approval_id", "approved_by", "source_ip", "user_agent", "detail", "hash",
-	"prev_hash", "run"}
+	"prev_hash", "run", "shredded"}
 
 // cell keeps a spreadsheet from reading a value as a formula: an actor
 // controls its user agent, and an auditor opens the export in Excel.
@@ -75,21 +84,30 @@ func idCell(id uuid.UUID) string {
 }
 
 // WriteCSV writes the header and one row per record.
-func WriteCSV(w io.Writer, rows []Row) error {
+func WriteCSV(w io.Writer, rows []Row, rv []Revealed) error {
 	cw := csv.NewWriter(w)
 	if err := cw.Write(CSVHeader); err != nil {
 		return err
 	}
-	for _, r := range rows {
-		e := Event(r)
+	for i, r := range rows {
+		e := EventOf(r, rv[i])
 		detail, _ := json.Marshal(e.Detail)
 		if err := cw.Write([]string{strconv.FormatInt(e.Seq, 10), e.At.UTC().Format(time.RFC3339Nano), cell(e.Event),
 			cell(e.Operation), cell(e.Actor), idCell(e.ActorId), cell(e.ActorKind), cell(e.OnBehalfOf),
 			idCell(e.CredentialId), cell(e.Resource), cell(e.Org), idCell(e.ApprovalId), cell(e.ApprovedBy),
-			cell(e.SourceIp), cell(e.UserAgent), cell(string(detail)), e.Hash, e.PrevHash, cell(e.Run)}); err != nil {
+			cell(e.SourceIp), cell(e.UserAgent), cell(string(detail)), e.Hash, e.PrevHash, cell(e.Run),
+			shreddedCell(e.Shredded)}); err != nil {
 			return err
 		}
 	}
 	cw.Flush()
 	return cw.Error()
+}
+
+func shreddedCell(s []api.AuditEventShredded) string {
+	out := make([]string, len(s))
+	for i, r := range s {
+		out[i] = string(r)
+	}
+	return strings.Join(out, ",")
 }

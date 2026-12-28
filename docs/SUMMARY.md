@@ -43,6 +43,7 @@
 - [Workload authorization grants (WAG)](design/wag.md)
 - [Check runs, annotations, test and coverage reports](design/check-runs.md)
 - [Emergency override](design/emergency-override.md)
+- [Admin impersonation, and abuse reports](design/impersonation-and-abuse.md)
 - [Named approval rules](design/approval-rules.md)
 - [Backup and restore](design/backup-restore.md)
 - [Maintenance mode and upgrade pre-flight](design/maintenance-and-upgrades.md)

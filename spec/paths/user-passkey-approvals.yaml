@@ -1,0 +1,20 @@
+get:
+  operationId: listPasskeyApprovals
+  summary: List requests waiting on your approval
+  description: |
+    Other admins' requests that need a second admin's passkey (the
+    enterprise's two-person rule), on what you could do yourself: the org's
+    or the enterprise's permission the operation needs.
+  tags: [passkeys]
+  x-permission: user.passkeys.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: The requests, oldest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyApprovalPage'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

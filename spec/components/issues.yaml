@@ -245,6 +245,8 @@ IssueComment:
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
     edited_at: {type: string, format: date-time, nullable: true}
+    hidden:
+      $ref: '../openapi.yaml#/components/schemas/CommentHidden'
     viewer_can:
       type: object
       required: [edit, delete]

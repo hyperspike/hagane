@@ -323,10 +323,10 @@ MyFreeze:
     appealed: {type: boolean}
 SecurityNotice:
   type: object
-  required: [id, reason, at, read, finding_id, rule, severity, appeal_from, appeal_message]
+  required: [id, reason, at, read, finding_id, rule, severity, appeal_from, appeal_message, passkey_event, actor]
   properties:
     id: {type: string, format: uuid}
-    reason: {type: string, enum: [owner, subject, human, appeal], description: 'Why you were told: you own the scope, it''s about you, about your agent, or an appeal to you.'}
+    reason: {type: string, enum: [owner, subject, human, appeal, impersonation, passkey], description: 'Why you were told: you own the scope, it''s about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).'}
     at: {type: string, format: date-time}
     read: {type: boolean}
     finding_id: {type: string}
@@ -334,6 +334,19 @@ SecurityNotice:
     severity: {type: string}
     appeal_from: {type: string}
     appeal_message: {type: string}
+    impersonation:
+      type: object
+      description: 'For an impersonation: who, in what mode, why, and until when (or when it was ended).'
+      required: [id, by, mode, reason, ends_at]
+      properties:
+        id: {type: string, format: uuid}
+        by: {type: string}
+        mode: {$ref: '../openapi.yaml#/components/schemas/ImpersonationMode'}
+        reason: {type: string}
+        ends_at: {type: string, format: date-time}
+    passkey_event: {type: string, enum: ['', registered, removed, reset, approval], description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin''s request waits on your approval.'}
+    actor: {type: string, description: 'Who did it: the owner who reset your passkeys, or who asks for approval.'}
+    passkey_check_id: {type: string, description: 'For approval: the request, a uuid.'}
 SecurityAppeal:
   type: object
   required: [message]

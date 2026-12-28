@@ -127,6 +127,11 @@ tags:
       for the enterprise's retention, then is purged; a legal hold stops
       that for what it covers, and stops the audit log being pruned, until
       it is released.
+  - name: moderation
+    description: |
+      Abuse reports and what is done about them: a queue for each repo's
+      maintainers and one for the enterprise's admins, hidden comments,
+      and people blocked from an org.
   - name: workloads
     description: |
       Bots and agents. Each belongs to an org and is a member of it, and
@@ -134,6 +139,17 @@ tags:
       service identity the org's owners manage; an agent acts for the human
       who created it and can never do more than they can. Agents can't
       create or manage either.
+  - name: passkeys
+    description: |
+      Passkeys as a second factor for admins, beside the identity
+      provider's sign-in (docs/design/passkey-admin-approval.md). An
+      operation marked `x-passkey` answers a session 403 `passkey_required`
+      with a check (`passkey.check_id` and WebAuthn options); answer it
+      with answerPasskeyCheck, then repeat the request unchanged with
+      `Passkey-Check: <check_id>`. A check is bound to the request, the
+      session and a challenge, lasts 5 minutes and is used once. With the
+      enterprise's two-person rule, the riskiest operations wait for a
+      second admin to approve the check with their own passkey.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -188,6 +204,8 @@ paths:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/package-settings:
     $ref: paths/org-package-settings.yaml
+  /orgs/{org}/storage:
+    $ref: paths/org-storage.yaml
   /orgs/{org}/packages:
     $ref: paths/org-packages.yaml
   /orgs/{org}/packages/{format}:
@@ -288,6 +306,10 @@ paths:
     $ref: paths/enterprise-audit-streams.yaml
   /enterprises/{enterprise}/audit-log/streams/{stream_id}:
     $ref: paths/enterprise-audit-stream.yaml
+  /enterprises/{enterprise}/audit-log/shreds:
+    $ref: paths/enterprise-audit-shreds.yaml
+  /enterprises/{enterprise}/audit-log/lake:
+    $ref: paths/enterprise-audit-lake.yaml
   /orgs/{org}/audit-log:
     $ref: paths/org-audit-log.yaml
   /orgs/{org}/audit-log/export:
@@ -420,12 +442,46 @@ paths:
     $ref: paths/enterprise-legal-hold-export-part.yaml
   /enterprises/{enterprise}/overrides:
     $ref: paths/enterprise-overrides.yaml
+  /enterprises/{enterprise}/impersonations:
+    $ref: paths/enterprise-impersonations.yaml
+  /enterprises/{enterprise}/impersonations/{impersonation_id}/end:
+    $ref: paths/enterprise-impersonation-end.yaml
+  /user/impersonation:
+    $ref: paths/user-impersonation.yaml
+  /abuse-reports:
+    $ref: paths/abuse-reports.yaml
+  /user/abuse-reports:
+    $ref: paths/user-abuse-reports.yaml
+  /repos/{owner}/{repo}/abuse-reports:
+    $ref: paths/repo-abuse-reports.yaml
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/decision:
+    $ref: paths/repo-abuse-report-decision.yaml
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate:
+    $ref: paths/repo-abuse-report-escalate.yaml
+  /enterprises/{enterprise}/abuse-reports:
+    $ref: paths/enterprise-abuse-reports.yaml
+  /enterprises/{enterprise}/abuse-reports/{report_id}/decision:
+    $ref: paths/enterprise-abuse-report-decision.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden:
+    $ref: paths/issue-comment-hidden.yaml
+  /orgs/{org}/blocks:
+    $ref: paths/org-blocks.yaml
+  /orgs/{org}/blocks/{login}:
+    $ref: paths/org-block.yaml
   /enterprises/{enterprise}/overrides/{override_id}/end:
     $ref: paths/enterprise-override-end.yaml
   /enterprises/{enterprise}/retention:
     $ref: paths/enterprise-retention.yaml
   /enterprises/{enterprise}/licence:
     $ref: paths/enterprise-licence.yaml
+  /enterprises/{enterprise}/health:
+    $ref: paths/enterprise-health.yaml
+  /enterprises/{enterprise}/storage:
+    $ref: paths/enterprise-storage.yaml
+  /enterprises/{enterprise}/storage/orgs:
+    $ref: paths/enterprise-storage-orgs.yaml
+  /enterprises/{enterprise}/storage/orgs/{org}:
+    $ref: paths/enterprise-storage-org.yaml
   /enterprises/{enterprise}/chat-retention:
     $ref: paths/enterprise-chat-retention.yaml
   /enterprises/{enterprise}/identity-providers:
@@ -490,6 +546,16 @@ paths:
     $ref: paths/enterprise-ip-allowlist.yaml
   /enterprises/{enterprise}/rate-limits:
     $ref: paths/enterprise-rate-limits.yaml
+  /enterprises/{enterprise}/keys:
+    $ref: paths/enterprise-keys.yaml
+  /enterprises/{enterprise}/keys/rotate:
+    $ref: paths/enterprise-keys-rotate.yaml
+  /enterprises/{enterprise}/passkey-policy:
+    $ref: paths/enterprise-passkey-policy.yaml
+  /enterprises/{enterprise}/passkey-enrolment:
+    $ref: paths/enterprise-passkey-enrolment.yaml
+  /enterprises/{enterprise}/members/{login}/passkeys:
+    $ref: paths/enterprise-member-passkeys.yaml
   /enterprises/{enterprise}/token-policy:
     $ref: paths/enterprise-token-policy.yaml
   /enterprises/{enterprise}/bots:
@@ -1310,6 +1376,20 @@ paths:
     $ref: paths/user-token.yaml
   /user/sessions:
     $ref: paths/user-sessions.yaml
+  /user/passkeys:
+    $ref: paths/user-passkeys.yaml
+  /user/passkeys/{passkey_id}:
+    $ref: paths/user-passkey.yaml
+  /user/passkey-registrations:
+    $ref: paths/user-passkey-registrations.yaml
+  /user/passkey-checks/{check_id}:
+    $ref: paths/user-passkey-check.yaml
+  /user/passkey-approvals:
+    $ref: paths/user-passkey-approvals.yaml
+  /user/passkey-approvals/{check_id}/approve:
+    $ref: paths/user-passkey-approval-approve.yaml
+  /user/passkey-approvals/{check_id}/reject:
+    $ref: paths/user-passkey-approval-reject.yaml
   /user/sessions/{session_id}:
     $ref: paths/user-session.yaml
   /approvals/{approval_id}:
@@ -1344,6 +1424,7 @@ components:
             enterprise:sso: Manage the enterprise's identity providers, which one each org requires, and its IP allowlist.
             enterprise:imports: Manage the enterprise's connections to other forges.
             enterprise:limits: Manage the enterprise's rate limits and who is exempt.
+            enterprise:keys: See and manage the enterprise's own encryption key.
             org:imports: Import repositories into orgs from other forges, and see how it goes.
             org:export: Export an org whole and download it, as its owners may.
             org:agents: See an org's agents; create and manage your own, or every one as an owner.
@@ -1357,9 +1438,10 @@ components:
             user:notifications: Read your inbox, mark what is in it, and choose what is mailed.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
+            user:passkeys: See your passkeys and decide other admins' requests (in the browser only).
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
-            audit:admin: Stream the enterprise's audit log and set its retention.
+            audit:admin: Stream the enterprise's audit log, export it to its bucket, set its retention, and shred a person's trail.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
             org:chat: Turn the chat of orgs you own on or off, and manage their channels.
@@ -1369,6 +1451,9 @@ components:
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
             overrides: Start and end emergency overrides, and see them.
+            impersonation: See the enterprise's impersonations, and end them. Starting one needs a browser session.
+            enterprise:abuse: See and decide the enterprise's abuse reports.
+            abuse:report: Report content or a person, and see your reports.
             issues:read: Read issues, their comments, labels and milestones.
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
@@ -1397,6 +1482,9 @@ components:
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
+            org:storage: See what orgs you own store, against their storage limits.
+            enterprise:storage: See and set the enterprise's storage limits, its default and each org's.
+            enterprise:health: See the cell's health and the enterprise's counts and storage.
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
             enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
@@ -1434,6 +1522,16 @@ components:
       required: true
       description: A user or bot login.
       schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    PasskeyIDParam:
+      name: passkey_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PasskeyCheckIDParam:
+      name: check_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     EnterpriseParam:
       name: enterprise
       in: path
@@ -1490,6 +1588,21 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ImpersonationIDParam:
+      name: impersonation_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AbuseReportIDParam:
+      name: report_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AbuseReportStateFilterParam:
+      name: state
+      in: query
+      description: Open (the default), resolved, dismissed, or all.
+      schema: {type: string, enum: [open, resolved, dismissed, all], default: open, x-enum-varnames: [ReportsOpen, ReportsResolved, ReportsDismissed, ReportsAll]}
     LegalHoldParam:
       name: hold_id
       in: path
@@ -2209,6 +2322,48 @@ components:
       $ref: components/overrides.yaml#/EmergencyOverridePage
     StartEmergencyOverride:
       $ref: components/overrides.yaml#/StartEmergencyOverride
+    Impersonation:
+      $ref: components/impersonation.yaml#/Impersonation
+    ImpersonationMode:
+      $ref: components/impersonation.yaml#/ImpersonationMode
+    ImpersonationPage:
+      $ref: components/impersonation.yaml#/ImpersonationPage
+    StartImpersonation:
+      $ref: components/impersonation.yaml#/StartImpersonation
+    CurrentImpersonation:
+      $ref: components/impersonation.yaml#/CurrentImpersonation
+    AbuseCategory:
+      $ref: components/moderation.yaml#/AbuseCategory
+    AbuseTargetKind:
+      $ref: components/moderation.yaml#/AbuseTargetKind
+    AbuseTarget:
+      $ref: components/moderation.yaml#/AbuseTarget
+    CreateAbuseReport:
+      $ref: components/moderation.yaml#/CreateAbuseReport
+    AbuseRoute:
+      $ref: components/moderation.yaml#/AbuseRoute
+    AbuseReportState:
+      $ref: components/moderation.yaml#/AbuseReportState
+    AbuseAction:
+      $ref: components/moderation.yaml#/AbuseAction
+    AbuseReport:
+      $ref: components/moderation.yaml#/AbuseReport
+    AbuseReportPage:
+      $ref: components/moderation.yaml#/AbuseReportPage
+    DecideAbuseReport:
+      $ref: components/moderation.yaml#/DecideAbuseReport
+    HiddenReason:
+      $ref: components/moderation.yaml#/HiddenReason
+    HideComment:
+      $ref: components/moderation.yaml#/HideComment
+    CommentHidden:
+      $ref: components/moderation.yaml#/CommentHidden
+    OrgBlock:
+      $ref: components/moderation.yaml#/OrgBlock
+    OrgBlockList:
+      $ref: components/moderation.yaml#/OrgBlockList
+    BlockOrgPerson:
+      $ref: components/moderation.yaml#/BlockOrgPerson
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     LicenceAction:
@@ -3059,6 +3214,12 @@ components:
       $ref: components/users.yaml#/TokenApprovalRef
     SetRateLimits:
       $ref: components/users.yaml#/SetRateLimits
+    TenantKey:
+      $ref: components/tenant_keys.yaml#/TenantKey
+    SetTenantKey:
+      $ref: components/tenant_keys.yaml#/SetTenantKey
+    RotateTenantKey:
+      $ref: components/tenant_keys.yaml#/RotateTenantKey
     RateBudget:
       $ref: components/users.yaml#/RateBudget
     RateBudgets:
@@ -3633,6 +3794,46 @@ components:
       $ref: components/security.yaml#/MySecurity
     MyFreeze:
       $ref: components/security.yaml#/MyFreeze
+    Passkey:
+      $ref: components/passkeys.yaml#/Passkey
+    PasskeyList:
+      $ref: components/passkeys.yaml#/PasskeyList
+    WebAuthnOptions:
+      $ref: components/passkeys.yaml#/WebAuthnOptions
+    WebAuthnCredential:
+      $ref: components/passkeys.yaml#/WebAuthnCredential
+    PasskeyRegistration:
+      $ref: components/passkeys.yaml#/PasskeyRegistration
+    CreatePasskey:
+      $ref: components/passkeys.yaml#/CreatePasskey
+    UpdatePasskey:
+      $ref: components/passkeys.yaml#/UpdatePasskey
+    PasskeyChallenge:
+      $ref: components/passkeys.yaml#/PasskeyChallenge
+    PasskeyCheckState:
+      $ref: components/passkeys.yaml#/PasskeyCheckState
+    PasskeyCheck:
+      $ref: components/passkeys.yaml#/PasskeyCheck
+    AnswerPasskeyCheck:
+      $ref: components/passkeys.yaml#/AnswerPasskeyCheck
+    PasskeyApproval:
+      $ref: components/passkeys.yaml#/PasskeyApproval
+    PasskeyApprovalPage:
+      $ref: components/passkeys.yaml#/PasskeyApprovalPage
+    PasskeyDecision:
+      $ref: components/passkeys.yaml#/PasskeyDecision
+    PasskeyPolicyMode:
+      $ref: components/passkeys.yaml#/PasskeyPolicyMode
+    PasskeyPolicy:
+      $ref: components/passkeys.yaml#/PasskeyPolicy
+    UpdatePasskeyPolicy:
+      $ref: components/passkeys.yaml#/UpdatePasskeyPolicy
+    PasskeyEnrolment:
+      $ref: components/passkeys.yaml#/PasskeyEnrolment
+    PasskeyEnrolmentPage:
+      $ref: components/passkeys.yaml#/PasskeyEnrolmentPage
+    PasskeyReset:
+      $ref: components/passkeys.yaml#/PasskeyReset
     SecurityNotice:
       $ref: components/security.yaml#/SecurityNotice
     SecurityAppeal:
@@ -3663,6 +3864,16 @@ components:
       $ref: components/audit.yaml#/CreateAuditStream
     UpdateAuditStream:
       $ref: components/audit.yaml#/UpdateAuditStream
+    AuditShred:
+      $ref: components/audit.yaml#/AuditShred
+    AuditShredPage:
+      $ref: components/audit.yaml#/AuditShredPage
+    CreateAuditShred:
+      $ref: components/audit.yaml#/CreateAuditShred
+    AuditLake:
+      $ref: components/audit.yaml#/AuditLake
+    SetAuditLake:
+      $ref: components/audit.yaml#/SetAuditLake
     Bot:
       $ref: components/workloads.yaml#/Bot
     BotPage:
@@ -3705,6 +3916,22 @@ components:
       $ref: components/legal.yaml#/Retention
     Licence:
       $ref: components/licence.yaml#/Licence
+    Health:
+      $ref: components/health.yaml#/Health
+    OrgStorage:
+      $ref: components/storage.yaml#/OrgStorage
+    StorageCategory:
+      $ref: components/storage.yaml#/StorageCategory
+    EnterpriseStorage:
+      $ref: components/storage.yaml#/EnterpriseStorage
+    SetEnterpriseStorage:
+      $ref: components/storage.yaml#/SetEnterpriseStorage
+    OrgStorageLimit:
+      $ref: components/storage.yaml#/OrgStorageLimit
+    OrgStorageLimits:
+      $ref: components/storage.yaml#/OrgStorageLimits
+    SetOrgStorageQuota:
+      $ref: components/storage.yaml#/SetOrgStorageQuota
     DeletedOrg:
       $ref: components/legal.yaml#/DeletedOrg
     IdpKind:

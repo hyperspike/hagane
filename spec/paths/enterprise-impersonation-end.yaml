@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/ImpersonationIDParam'
+post:
+  operationId: endEnterpriseImpersonation
+  summary: End an impersonation
+  description: Yours, or anyone's. Ending one that has ended changes nothing.
+  tags: [security]
+  x-permission: enterprise.impersonation.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: impersonation.ended}
+  responses:
+    '200':
+      description: The impersonation.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Impersonation'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

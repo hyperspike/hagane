@@ -1,0 +1,36 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/IssueNumberParam'
+  - $ref: '../openapi.yaml#/components/parameters/IssueCommentIDParam'
+put:
+  operationId: hideIssueComment
+  summary: Hide a comment
+  description: Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+  tags: [moderation]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.comment.hidden}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/HideComment'}
+  responses:
+    '204': {description: Hidden.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unhideIssueComment
+  summary: Show a hidden comment again
+  tags: [moderation]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: issue.comment.unhidden}
+  responses:
+    '204': {description: "Shown, or wasn't hidden."}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

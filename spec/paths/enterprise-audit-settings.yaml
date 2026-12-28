@@ -27,6 +27,7 @@ put:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: two-person
   x-audit: {event: audit.settings.updated}
   requestBody:
     required: true

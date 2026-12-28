@@ -32,16 +32,21 @@ export const SECTIONS: Section[] = [
   { key: "rules", label: "Rulesets", icon: "shield-lock", perms: ["enterprise.rulesets.read"] },
   { key: "licence-policy", label: "Licence policy", icon: "law", perms: ["enterprise.rulesets.read"] },
   { key: "idps", label: "Sign-in", icon: "key", perms: ["enterprise.idps.read"] },
+  { key: "passkeys", label: "Passkeys", icon: "passkey-fill", perms: ["enterprise.passkeys.read"] },
   { key: "ip-allowlist", label: "IP allowlist", icon: "globe", perms: ["enterprise.ipallowlist.read"] },
   { key: "ssh-cas", label: "SSH certificates", icon: "shield-lock", perms: ["enterprise.security.read"] },
   { key: "imports", label: "Imports", icon: "download", perms: ["enterprise.imports.read"] },
   { key: "workloads", label: "Workload identity", icon: "cpu", perms: ["enterprise.spiffe.read", "enterprise.agentissuers.read"] },
   { key: "holds", label: "Retention and holds", icon: "lock", perms: ["enterprise.retention.read", "enterprise.holds.read"] },
   { key: "overrides", label: "Emergency overrides", icon: "shield", perms: ["enterprise.overrides.read"] },
+  { key: "impersonation", label: "Impersonation", icon: "eye", perms: ["enterprise.impersonation.read"] },
+  { key: "abuse", label: "Abuse reports", icon: "alert", perms: ["enterprise.abuse.read"] },
   { key: "security", label: "Security", icon: "shield", perms: ["enterprise.security.read", "enterprise.vulnerabilities.read"] },
   { key: "audit", label: "Audit log", icon: "log", perms: ["enterprise.audit.read"] },
   { key: "audit-storage", label: "Audit storage", icon: "archive", perms: ["enterprise.audit.read"] },
   { key: "licence", label: "Licence", icon: "key", perms: ["enterprise.licence.read"] },
+  { key: "storage", label: "Storage", icon: "stack", perms: ["enterprise.storage.read"] },
+  { key: "health", label: "Health", icon: "pulse", perms: ["enterprise.health.read"] },
 ];
 
 /** Whether you may open your enterprise's settings at all, and where. */

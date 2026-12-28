@@ -212,6 +212,9 @@ async function sendAppeal() {
   }
 }
 const appealed = computed(() => me.data?.freezes.some((f) => f.appealed) ?? false);
+// Admins who saw Hagane as you (docs/design/impersonation-and-abuse.md):
+// who, why, read-only or acting, and until when.
+const impersonations = computed(() => (me.data?.notices ?? []).filter((n) => n.reason === "impersonation" && n.impersonation));
 </script>
 
 <template>
@@ -241,6 +244,23 @@ const appealed = computed(() => me.data?.freezes.some((f) => f.appealed) ?? fals
           <p v-if="appealError" class="text-danger" role="alert">{{ appealError }}</p>
           <div><button type="submit" class="btn btn-primary" :disabled="appealing || !appeal.trim()">Send the appeal</button></div>
         </form>
+      </div>
+    </section>
+
+    <!-- Impersonated: an admin saw Hagane as you. -->
+    <section v-if="impersonations.length" class="box impersonated" aria-labelledby="sec-imp">
+      <header class="box-header"><Icon name="eye" /><h3 id="sec-imp" class="h">An admin saw Hagane as you</h3></header>
+      <div class="box-body stack">
+        <ul class="plain stack">
+          <li v-for="n in impersonations" :key="n.id">
+            <strong>{{ n.impersonation!.by }}</strong>, {{ n.impersonation!.mode === "act" ? "able to act as you" : "read-only" }},
+            <RelTime :at="n.at" /> until <RelTime :at="n.impersonation!.ends_at" />: <q>{{ n.impersonation!.reason }}</q>
+          </li>
+        </ul>
+        <p class="small secondary">
+          They never saw your credentials, tokens, keys or these settings, and what they did is in the audit log as theirs. If you didn't expect it, ask your enterprise's
+          admins.
+        </p>
       </div>
     </section>
 
@@ -423,6 +443,10 @@ const appealed = computed(() => me.data?.freezes.some((f) => f.appealed) ?? fals
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.impersonated {
+  border-color: var(--color-attention-text);
 }
 
 .frozen {

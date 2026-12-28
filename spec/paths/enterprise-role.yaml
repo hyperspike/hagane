@@ -27,6 +27,7 @@ patch:
   x-permission: enterprise.roles.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: role.updated}
   requestBody:
     required: true
@@ -51,6 +52,7 @@ delete:
   x-permission: enterprise.roles.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: role.deleted}
   responses:
     '204': {description: Deleted.}

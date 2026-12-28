@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -37,6 +38,10 @@ type Principal struct {
 	// (credential, principal, or human for an agent whose person is), and
 	// FrozenReason why; "" when nothing is (security-signals.md §5.2).
 	Frozen, FrozenReason string
+	// Impersonation is set while an admin's session sees Hagane as this
+	// person (impersonation.go): the principal is the person, and the
+	// admin is who the audit log names as the actor.
+	Impersonation *Impersonating
 }
 
 // Credential is how the caller authenticated. A credential narrows what its
@@ -169,6 +174,14 @@ type requestState struct {
 	// renderRepo is the repo a conversation's messages render against when
 	// the path names none: a thread's, found by the handler.
 	renderRepo *repoRow
+	// subject is whom an impersonation that starts or ends is of, for the
+	// record's on_behalf_of.
+	subject *auditSubject
+}
+
+type auditSubject struct {
+	id    uuid.UUID
+	login string
 }
 
 func stateFrom(ctx context.Context) *requestState {
@@ -201,10 +214,16 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			return nil, problem(http.StatusInternalServerError, "internal", "operation has no metadata")
 		}
 		p, cred := principalFrom(ctx), credentialFrom(ctx)
+		if p != nil && p.Impersonation != nil {
+			if err := impersonationRefuses(p.Impersonation, meta, r); err != nil {
+				return nil, err
+			}
+		}
 		if p != nil && p.Frozen != "" && !(cred != nil && cred.Kind == "session" && frozenAllowed[operationID]) {
 			metrics.SecurityRefused("frozen")
 			return nil, frozenProblem(p)
 		}
+		var inOrg uuid.UUID // the org a write here is refused in, to someone blocked from it
 		switch meta.Resource {
 		case "repo":
 			arg := db.AuthorizeRepoParams{Owner: r.PathValue("owner"), Name: r.PathValue("repo")}
@@ -242,8 +261,15 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if err != nil {
 				return nil, internalError(err)
 			}
-			ctx = context.WithValue(ctx, repoKey, fromGetRepo(row))
+			// Whoever asks, and from whichever enterprise.
+			if !tenantKeyOps[operationID] && s.tenantLocked(ctx, row.EnterpriseID.String()) {
+				return nil, tenantKeyUnavailable()
+			}
+			repo := fromGetRepo(row)
+			ctx = context.WithValue(ctx, repoKey, repo)
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
+			ctx = secrets.ForOrg(ctx, row.OrgID)
+			inOrg = row.OrgID
 		case "org":
 			a, err := q(ctx).AuthorizeOrg(ctx, r.PathValue("org"))
 			if store.NotFound(err) {
@@ -260,6 +286,8 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			}
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 			ctx = context.WithValue(ctx, orgIDKey, a.OrgID)
+			ctx = secrets.ForOrg(ctx, a.OrgID)
+			inOrg = a.OrgID
 		case "team":
 			a, err := q(ctx).AuthorizeTeam(ctx, db.AuthorizeTeamParams{OrgLogin: r.PathValue("org"), Slug: r.PathValue("team")})
 			if store.NotFound(err) {
@@ -297,6 +325,10 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
 			ctx = context.WithValue(ctx, projectKey, &projectRow{ID: a.ProjectID, OrgID: a.OrgID})
+			if a.OrgID != uuid.Nil {
+				ctx = secrets.ForOrg(ctx, a.OrgID)
+			}
+			inOrg = a.OrgID
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 		case "enterprise":
 			a, err := q(ctx).AuthorizeEnterprise(ctx, r.PathValue("enterprise"))
@@ -317,6 +349,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				}
 				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
 			}
+			ctx = secrets.ForEnterprise(ctx, a.EnterpriseID)
 		case "anyone":
 			// Signed in or not, whatever the credential's scopes.
 		case "self":
@@ -327,7 +360,36 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, denied(meta, true)
 			}
 		}
-		if err := s.stepUp(ctx, meta, operationID); err != nil {
+		// An enterprise whose own key is unavailable answers only for the
+		// key and for the caller themselves (customer-kms.md §4).
+		if p != nil && meta.Resource != "self" && meta.Resource != "anyone" && !tenantKeyOps[operationID] && s.tenantLocked(ctx, p.Enterprise) {
+			return nil, tenantKeyUnavailable()
+		}
+		ctx = scoped(ctx, p)
+		// Someone blocked from an org reads there what anyone may, and
+		// writes nothing (impersonation-and-abuse.md, abuse reports §9).
+		if inOrg != uuid.Nil && p != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			blocked, err := q(ctx).BlockedInOrg(ctx, inOrg)
+			if err != nil {
+				return nil, internalError(err)
+			}
+			if blocked {
+				return nil, blockedProblem()
+			}
+		}
+		// Step-up at the IdP, then a sensitive operation's passkey check
+		// (passkey-admin-approval.md §7). A passkey check answered for
+		// this very request counts as the risky operation's step-up; it
+		// never clears a session marked for step-up.
+		ctx = withPasskeyRequest(ctx, r, req, meta)
+		pk, err := s.passkeyPeek(ctx, passkeyRequestFrom(ctx))
+		if err != nil {
+			return nil, err
+		}
+		if err := s.stepUp(ctx, meta, operationID, pk); err != nil {
+			return nil, err
+		}
+		if err := s.passkeyGate(ctx, passkeyRequestFrom(ctx), meta.Passkey); err != nil {
 			return nil, err
 		}
 		passedAuthorize(ctx)
@@ -356,6 +418,19 @@ func (s *Server) record(ctx context.Context, rec AuditRecord, approvedBy string)
 		ApprovedBy: uuidPtr(approvedBy), ApprovedByLogin: rec.ApprovedBy,
 	}
 	st := stateFrom(ctx)
+	// While impersonating, the admin is the actor and the person is whom
+	// it was on behalf of; so is it for starting or ending one, which
+	// names the person (st.subject).
+	if im := p.Impersonation; im != nil {
+		arg.ActorID, arg.ActorLogin, arg.ActorKind = &im.AdminID, im.AdminLogin, "user"
+		arg.OnBehalfOf, arg.OnBehalfLogin = uuidPtr(p.ID), p.Login
+		if rec.Detail == nil {
+			rec.Detail = map[string]any{}
+		}
+		rec.Detail["impersonation"] = im.ID
+	} else if st.subject != nil {
+		arg.OnBehalfOf, arg.OnBehalfLogin = &st.subject.id, st.subject.login
+	}
 	arg.SourceIp, arg.UserAgent = st.sourceIP, st.userAgent
 	// The org the record is about: the request's repo's, or the org in its
 	// path, so the org's owners can read it.
@@ -438,6 +513,17 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 		var approvedBy string
 		if a, ok := ctx.Value(approvalKey).(*approvalRow); ok {
 			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID
+		}
+		// A write a passkey check let through says which, and a
+		// two-person one who approved it.
+		if pr := passkeyRequestFrom(ctx); pr != nil && pr.used != nil {
+			if rec.Detail == nil {
+				rec.Detail = map[string]any{}
+			}
+			rec.Detail["passkey"] = map[string]any{"check": pr.used.check, "passkey": pr.used.passkey}
+			if pr.used.twoPerson {
+				rec.ApprovalID, rec.ApprovedBy, approvedBy = pr.used.check.String(), pr.used.approvedBy, pr.used.byID
+			}
 		}
 		if err := s.record(ctx, rec, approvedBy); err != nil {
 			var p *Problem

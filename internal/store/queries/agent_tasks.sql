@@ -83,7 +83,7 @@ SELECT hagane_agent_task_review(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigin
   sqlc.arg(pull)::bigint, sqlc.arg(at)::timestamptz)::int AS made;
 
 -- name: AgentTaskRereview :one
--- The same for a pull request's new commits, where the repo asks (00490).
+-- The same for a pull request's new commits, where the repo asks (00543).
 SELECT hagane_agent_task_rereview(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
   sqlc.arg(pull)::bigint, sqlc.arg(at)::timestamptz)::int AS made;
 

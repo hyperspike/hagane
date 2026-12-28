@@ -2,9 +2,11 @@ package authz
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -12,6 +14,7 @@ import (
 	hookv1 "github.com/hyperspike/gitdb/api/gen/gitdb/hook/v1"
 
 	"github.com/hyperspike/hagane/internal/agenthide"
+	"github.com/hyperspike/hagane/internal/orgstorage"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -53,11 +56,50 @@ func (h *Hook) Check(stream grpc.BidiStreamingServer[hookv1.CheckRequest, hookv1
 	if err == nil {
 		rej, err = h.p.scanSecrets(stream.Context(), push, objs, rej)
 	}
+	if err == nil {
+		rej, err = h.p.checkStorage(stream.Context(), push, rej)
+	}
 	if err != nil {
 		slog.Error("authz: policy hook", "err", err)
 		return status.Error(codes.Unavailable, "the policy hook is unavailable")
 	}
 	return stream.Send(&hookv1.CheckResponse{Msg: &hookv1.CheckResponse_Verdict{Verdict: &hookv1.Verdict{Rejections: rej}}})
+}
+
+// checkStorage refuses every update but a delete when the repo's org is
+// at its storage limit (docs/design/org-quotas-and-health.md), so that a
+// push can still free space. Hagane's own writes (merges, the web editor)
+// aren't held.
+func (p *Provider) checkStorage(ctx context.Context, push *hookv1.Push, rej []*hookv1.Rejection) ([]*hookv1.Rejection, error) {
+	who := push.GetPusherId()
+	if who == 0 || who == p.forge.Load() {
+		return rej, nil
+	}
+	refused := map[string]bool{}
+	for _, r := range rej {
+		refused[r.GetRefName()] = true
+	}
+	var msg string
+	for _, u := range push.GetUpdates() {
+		if zeroOID(u.GetNewOid()) || refused[u.GetRefName()] {
+			continue
+		}
+		if msg == "" {
+			st, err := p.q.GitdbOrgStorageState(ctx, db.GitdbOrgStorageStateParams{InstanceQuota: p.opt.OrgStorageQuota, Repo: push.GetRepoId()})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return rej, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			if !orgstorage.Refuses(st.Used, st.Quota, 0) {
+				return rej, nil
+			}
+			msg = orgstorage.Message(st.Used, st.Quota)
+		}
+		rej = append(rej, &hookv1.Rejection{RefName: u.GetRefName(), Message: msg})
+	}
+	return rej, nil
 }
 
 func zeroOID(oid string) bool {

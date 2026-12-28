@@ -23,6 +23,7 @@ patch:
   x-permission: enterprise.audit.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: audit.stream.updated}
   requestBody:
     required: true
@@ -48,6 +49,7 @@ delete:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: two-person
   x-audit: {event: audit.stream.deleted}
   responses:
     '204': {description: Removed.}

@@ -38,7 +38,7 @@ func (s *Server) GetAuthenticatedUser(ctx context.Context, _ api.GetAuthenticate
 	slices.Sort(perms)
 	return api.GetAuthenticatedUser200JSONResponse(api.AuthenticatedUser{Login: row.Login, DisplayName: row.DisplayName,
 		Kind: api.AuthenticatedUserKind(row.Kind), Enterprise: row.Enterprise, OnBehalfOf: row.OnBehalfOf,
-		AvatarUrl: userAvatarURL(ctx, row.Login, row.AvatarHash), EnterprisePermissions: perms}), nil
+		AvatarUrl: userAvatarURL(ctx, row.Login, row.AvatarHash), EnterprisePermissions: perms, Impersonation: currentImpersonation(ctx)}), nil
 }
 
 // UpdateOrganization sets the display name; authorize checked

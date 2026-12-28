@@ -10,6 +10,9 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 
+	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/tracing"
 )
 
@@ -25,6 +28,8 @@ type Problem struct {
 	// ApprovalID is the approval a trust-boundary refusal can be overridden with.
 	ApprovalID string
 	Header     http.Header // extra response headers, such as WWW-Authenticate
+	// Passkey is passkey_required's challenge (passkeys.go).
+	Passkey *api.PasskeyChallenge
 }
 
 // FieldError is one invalid field in a 400.
@@ -67,6 +72,9 @@ func writeProblem(w http.ResponseWriter, r *http.Request, p *Problem) {
 	if p.ApprovalID != "" {
 		body["approval_id"] = p.ApprovalID
 	}
+	if p.Passkey != nil {
+		body["passkey"] = p.Passkey
+	}
 	for k, v := range p.Header {
 		w.Header()[k] = v
 	}
@@ -95,7 +103,12 @@ func responseError(w http.ResponseWriter, r *http.Request, err error) {
 
 // internalError logs err and is a 500 that says nothing about it.
 func internalError(err error) *Problem {
+	if errors.Is(err, secrets.ErrTenantKeyUnavailable) {
+		slog.Warn("refused: the enterprise's key is unavailable", "err", err)
+		return tenantKeyUnavailable()
+	}
 	slog.Error("internal error", "err", err)
+	metrics.RecordError("", "internal error", err)
 	return problem(http.StatusInternalServerError, "internal", "Internal error.")
 }
 

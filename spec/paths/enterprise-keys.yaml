@@ -1,0 +1,89 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getTenantKey
+  summary: Get the enterprise's own encryption key
+  description: |
+    Where the enterprise's key-encryption key is, whether Hagane can use
+    it, and when it last checked (every minute). It answers while the key
+    is unavailable, so an owner can see why.
+  tags: [security]
+  x-permission: enterprise.keys.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The key.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TenantKey'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setTenantKey
+  summary: Set or change the enterprise's own encryption key
+  description: |
+    From then on the enterprise's secrets (identity providers, webhooks,
+    Actions and environment secrets, integrations, mirrors) and the files
+    Hagane stores for it (LFS, artifacts, caches, release assets,
+    attachments) are sealed under data-encryption keys this key wraps.
+    Secrets sealed before are sealed again in the background; files stored
+    before stay as they are. LFS no longer goes to the bucket directly.
+
+    Hagane must be able to encrypt and decrypt with the key: it tries both
+    before anything depends on it (422 otherwise). Changing to another key
+    needs the current one to work too, since every data-encryption key is
+    unwrapped with it and wrapped with the new one. Once the key is set,
+    revoking it locks the enterprise; losing it for good loses everything
+    it keeps.
+
+    Not covered: registry and package blobs, and git data on gitdb's
+    disks (encrypted at rest by the operator's key, not this one).
+  tags: [security]
+  x-permission: enterprise.keys.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: required
+  x-step-up: true
+  x-audit: {event: tenantkey.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetTenantKey'}
+  responses:
+    '200':
+      description: The key.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TenantKey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteTenantKey
+  summary: Remove the enterprise's own encryption key
+  description: |
+    The enterprise's data-encryption keys are wrapped again by the
+    instance's secret store, so nothing needs decrypting and the key can
+    then be revoked without locking anything. The key must still work, and
+    the instance must have a secret store.
+  tags: [security]
+  x-permission: enterprise.keys.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: two-person
+  x-step-up: true
+  x-audit: {event: tenantkey.removed}
+  responses:
+    '200':
+      description: The key, now the instance's.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/TenantKey'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -123,6 +123,9 @@ func (s *Server) live(ctx context.Context, c registryCaller) (p *Principal, cred
 	if row.Kind == "agent" {
 		p.OnBehalfOf, p.OnBehalfLogin = row.OnBehalfOf.String(), row.OnBehalfLogin
 	}
+	if s.tenantLocked(ctx, p.Enterprise) {
+		return nil, nil, false, tenantKeyUnavailable()
+	}
 	return p, &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions}, true, nil
 }
 

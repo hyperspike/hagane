@@ -186,6 +186,7 @@ func Run(ctx context.Context, name string, f func(context.Context) error) error 
 	observe(workerDuration.WithLabelValues(name), time.Since(start), tid)
 	if err != nil {
 		workerRuns.WithLabelValues(name, "error").Inc()
+		RecordError(name, "a pass failed", err)
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "worker failed")
 		return err

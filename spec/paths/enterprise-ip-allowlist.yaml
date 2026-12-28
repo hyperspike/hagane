@@ -28,6 +28,7 @@ put:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: required
   x-audit: {event: enterprise.ipallowlist.updated}
   requestBody:
     required: true

@@ -245,6 +245,9 @@ permissions:
   org.transfers.respond:
     resource: org
     description: See the repositories offered to the org, and accept or reject them.
+  org.storage.read:
+    resource: org
+    description: See what the org stores, by kind, against its storage limit.
   org.packages.read:
     resource: org
     description: See the org's package settings, such as its repos' default retention rules.
@@ -376,7 +379,10 @@ permissions:
     description: Trust an agent platform's issuer, so its orgs may bind outside agents, or stop trusting one.
   enterprise.audit.write:
     resource: enterprise
-    description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
+    description: Stream the enterprise's audit log to its SIEM, export it as Iceberg tables to its own bucket, and set how long records are kept.
+  enterprise.audit.shred:
+    resource: enterprise
+    description: Crypto-shred a person's audit trail, for an erasure request; refused while a legal hold covers them.
   enterprise.orgs.create:
     resource: enterprise
     description: Create orgs in the enterprise, owning them.
@@ -397,9 +403,39 @@ permissions:
     description: >-
       Start an emergency override, which bypasses every ruleset on a repo for up to four hours, or end one. Only a person may;
       it is always audited and the repo's org owners are told.
+  enterprise.impersonation.read:
+    resource: enterprise
+    description: See the enterprise's impersonations, and why each was started.
+  enterprise.impersonation.write:
+    resource: enterprise
+    description: >-
+      See Hagane as one of the enterprise's people, read-only, for up to an hour, for a reason; or end anyone's
+      impersonation. Only a person may; it is always audited and the person is told.
+  enterprise.impersonation.act:
+    resource: enterprise
+    description: >-
+      Also act as the person while impersonating them. Their credentials, tokens, keys and security settings stay
+      out of reach either way.
+  enterprise.abuse.read:
+    resource: enterprise
+    description: See every abuse report of the enterprise, whichever way it was routed.
+  enterprise.abuse.write:
+    resource: enterprise
+    description: Decide the enterprise's abuse reports, and act on them (hide, lock, block from an org).
   enterprise.licence.read:
     resource: enterprise
     description: See the cell's licence, its seats and when it expires.
+  enterprise.health.read:
+    resource: enterprise
+    description: >-
+      See the cell's health: its processes and versions, the database, gitdb, Valkey, S3 and the graph, the workers, queues and
+      runners, recent errors, and the enterprise's storage and counts.
+  enterprise.storage.read:
+    resource: enterprise
+    description: See the enterprise's default storage limit, and every org's storage and limit.
+  enterprise.storage.write:
+    resource: enterprise
+    description: Set the enterprise's default storage limit and warning, and each org's own limit.
   enterprise.retention.read:
     resource: enterprise
     description: See how long deleted repos and branches stay restorable.
@@ -427,6 +463,18 @@ permissions:
   enterprise.security.write:
     resource: enterprise
     description: Decide security findings, tune the detection rules, freeze, lift and revoke members' credentials, and trust SSH certificate authorities, in the whole enterprise.
+  enterprise.keys.read:
+    resource: enterprise
+    description: See the enterprise's own encryption key (its KEK, in its KMS), its state and its last check.
+  enterprise.keys.write:
+    resource: enterprise
+    description: Set, change, rotate and remove the enterprise's own encryption key. Losing the key for good loses everything it keeps.
+  enterprise.passkeys.read:
+    resource: enterprise
+    description: See the enterprise's passkey policy, which admins have passkeys, and a member's passkeys (never their keys).
+  enterprise.passkeys.write:
+    resource: enterprise
+    description: Require passkeys of admins and turn on the two-person rule, and reset a member's passkeys when they lost theirs.
   enterprise.ratelimits.read:
     resource: enterprise
     description: See the enterprise's rate limits and who is exempt from them.
@@ -504,6 +552,9 @@ permissions:
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
+  abuse.report:
+    resource: self
+    description: Report content or a person, and see your reports.
   user.git.token:
     resource: self
     description: Get a short-lived token for git over HTTPS, within your access and your credential's.
@@ -523,6 +574,12 @@ permissions:
     description: >-
       Write in the conversations you may, react, edit and delete your messages, and manage the channels you
       manage, join and leave them, and answer invitations. What each conversation allows is still checked.
+  user.passkeys.read:
+    resource: self
+    description: See your passkeys and your passkey checks, and other admins' requests waiting on your approval.
+  user.passkeys.write:
+    resource: self
+    description: Add, rename and remove your passkeys, answer passkey checks, and approve or reject other admins' requests.
   approvals.read:
     resource: self
     description: See approval requests you made (agents) or must decide (humans).
@@ -631,7 +688,7 @@ scopes:
     permissions: [enterprise.bots.read, enterprise.bots.write]
   enterprise:sso:
     permissions: [enterprise.idps.read, enterprise.idps.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
-                  enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
+                  enterprise.tokenpolicy.read, enterprise.tokenpolicy.write, enterprise.passkeys.read, enterprise.passkeys.write]
   org:security:
     permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write,
                   org.tokenapprovals.read, org.tokenapprovals.write, org.security.read, org.security.write, org.vulnerabilities.read]
@@ -641,6 +698,8 @@ scopes:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
     permissions: [enterprise.ratelimits.read, enterprise.ratelimits.write]
+  enterprise:keys:
+    permissions: [enterprise.keys.read, enterprise.keys.write]
   org:imports:
     permissions: [org.imports.read, org.imports.write]
   org:export:
@@ -672,13 +731,15 @@ scopes:
     permissions: [user.repos.create]
   user:tokens:
     permissions: [user.tokens.read, user.tokens.write]
+  user:passkeys:
+    permissions: [user.passkeys.read, user.passkeys.write]
   approvals:
     permissions: [approvals.read, approvals.decide]
   audit:read:
     permissions: [enterprise.audit.read, org.audit.read]
   audit:admin:
     extends: audit:read
-    permissions: [enterprise.audit.write]
+    permissions: [enterprise.audit.write, enterprise.audit.shred]
   org:profile:
     permissions: [org.profile.write]
   org:email:
@@ -697,9 +758,22 @@ scopes:
   legal:admin:
     extends: legal:read
     permissions: [enterprise.holds.write]
+  org:storage:
+    permissions: [org.storage.read]
+  enterprise:storage:
+    permissions: [enterprise.storage.read, enterprise.storage.write]
+  enterprise:health:
+    permissions: [enterprise.health.read]
   # Not in enterprise:admin: a token starts an override only if made to.
   overrides:
     permissions: [enterprise.overrides.read, enterprise.overrides.write]
+  # Not in enterprise:admin either; starting one needs a browser session.
+  impersonation:
+    permissions: [enterprise.impersonation.read, enterprise.impersonation.write, enterprise.impersonation.act]
+  enterprise:abuse:
+    permissions: [enterprise.abuse.read, enterprise.abuse.write]
+  abuse:report:
+    permissions: [abuse.report]
 
 roles:
   repo:
@@ -743,7 +817,7 @@ roles:
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write, org.agentmodels.read, org.agentmodels.write,
                     org.projects.admin, org.security.read, org.security.write, org.vulnerabilities.read, org.channels.admin, org.export,
-                    org.agenthidden.read, org.agenthidden.write]
+                    org.agenthidden.read, org.agenthidden.write, org.storage.read]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.
@@ -768,11 +842,14 @@ roles:
     owner:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
-                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.agentissuers.read,
+                    enterprise.audit.write, enterprise.audit.shred, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.agentissuers.read,
                     enterprise.agentissuers.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
                     enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,
-                    enterprise.licence.read]
+                    enterprise.licence.read, enterprise.keys.read, enterprise.keys.write, enterprise.health.read, enterprise.storage.read, enterprise.storage.write,
+                    enterprise.impersonation.read, enterprise.impersonation.write,
+                    enterprise.impersonation.act, enterprise.abuse.read, enterprise.abuse.write,
+                    enterprise.passkeys.read, enterprise.passkeys.write]
