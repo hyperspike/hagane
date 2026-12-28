@@ -389,6 +389,7 @@ import (
 	"github.com/hyperspike/hagane/internal/window"
 
 	"github.com/go-jose/go-jose/v4"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
@@ -1247,7 +1248,13 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	// Signing in and out, and SCIM's provisioning (deprovisioning above
 	// all), go on while only an expired licence refuses writes.
-	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: signInRefused(maint), Window: win}).Register(mux)
+	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: signInRefused(maint), Window: win,
+		GitAccount: func(ctx context.Context, id uuid.UUID) {
+			// Their first git token tries again; hagane sync-gitdb-users too.
+			if err := srv.UserInGitdb(ctx, id, "login"); err != nil {
+				slog.WarnContext(ctx, "login: the person's gitdb account", "principal", id, "err", err)
+			}
+		}}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base, Refusing: func() (string, time.Duration, bool) {
 		st := maint.State()
 		return st.Message(), st.RetryAfter(time.Now()), !st.Writable() && !st.KeepDatabase

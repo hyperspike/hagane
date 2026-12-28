@@ -22,3 +22,13 @@ UPDATE principals SET gitdb_id = sqlc.arg(gitdb_id)::bigint WHERE id = sqlc.arg(
 
 -- name: SetPrincipalGitdbIssuer :exec
 UPDATE principals SET gitdb_issuer = sqlc.arg(issuer)::text WHERE id = sqlc.arg(id);
+
+-- name: UserGitdb :one
+-- A person's gitdb account as Hagane knows it (hagane_user_gitdb).
+SELECT login::text AS login, gitdb_id::bigint AS gitdb_id, gitdb_issuer::text AS gitdb_issuer
+FROM hagane_user_gitdb(sqlc.arg(id)::uuid);
+
+-- name: UserSetGitdb :one
+-- Records a person's gitdb user or link, and audits it, if it's new.
+SELECT hagane_user_set_gitdb(sqlc.arg(id)::uuid, sqlc.arg(gitdb_id)::bigint, sqlc.arg(issuer)::text,
+  sqlc.arg(via)::text, sqlc.arg(at)::timestamptz)::boolean AS changed;

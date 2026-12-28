@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/login/idptest"
 	"github.com/hyperspike/hagane/internal/secrets"
@@ -49,6 +52,10 @@ type harness struct {
 	ts    *httptest.Server
 	clock *clock
 	key   secrets.Sealer
+	// git is the fake gitdb sign-in makes people's accounts in, under
+	// issuer.
+	git    *server.FakeGit
+	issuer string
 }
 
 // newHarness is Hagane (sign-in and /api) on the fixture, with one IdP for
@@ -77,15 +84,24 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	c := &clock{t: time.Now()}
-	srv := server.NewServer(&store.Store{Pool: d.App}, server.NewFakeGit(fixture.Now, fixture.Branches,
-		fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook), server.Options{Now: c.now})
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	is := issuer.New(d.App, issuer.Options{URL: "https://hagane.test"})
+	if err := is.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: c.now, Issuer: is})
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.New(srv))
 	ts := httptest.NewUnstartedServer(mux)
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
-	login.New(d.App, login.Options{BaseURL: ts.URL, HTTPClient: idp.Client(), Now: c.now, Secrets: key}).Register(mux)
-	return &harness{t: t, idp: idp, db: d, ts: ts, clock: c, key: key}
+	login.New(d.App, login.Options{BaseURL: ts.URL, HTTPClient: idp.Client(), Now: c.now, Secrets: key,
+		GitAccount: func(ctx context.Context, id uuid.UUID) {
+			if err := srv.UserInGitdb(ctx, id, "login"); err != nil {
+				t.Logf("gitdb account: %v", err)
+			}
+		}}).Register(mux)
+	return &harness{t: t, idp: idp, db: d, ts: ts, clock: c, key: key, git: git, issuer: is.URL()}
 }
 
 // browser is a cookie-keeping client that trusts both servers.
@@ -388,6 +404,8 @@ func TestEntra(t *testing.T) {
 	if resp := h.signIn(h.browser(), user(tenant), widgets); resp.StatusCode != 200 || resp.Request.URL.Path != widgets {
 		t.Fatalf("sign-in from the tenant ended at %s with %d", resp.Request.URL, resp.StatusCode)
 	}
+	// An Entra sign-in makes the gitdb account, as any other.
+	h.wantGitdb("alice", fixture.Alice)
 	if resp := h.signIn(h.browser(), user("99999999-2222-4333-8444-555555555555"), widgets); resp.StatusCode != 403 {
 		t.Errorf("sign-in from another tenant: %d", resp.StatusCode)
 	}

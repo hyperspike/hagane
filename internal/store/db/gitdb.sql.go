@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -124,4 +125,50 @@ func (q *Queries) UnsyncedPrincipals(ctx context.Context, arg UnsyncedPrincipals
 		return nil, err
 	}
 	return items, nil
+}
+
+const userGitdb = `-- name: UserGitdb :one
+SELECT login::text AS login, gitdb_id::bigint AS gitdb_id, gitdb_issuer::text AS gitdb_issuer
+FROM hagane_user_gitdb($1::uuid)
+`
+
+type UserGitdbRow struct {
+	Login       string
+	GitdbID     int64
+	GitdbIssuer string
+}
+
+// A person's gitdb account as Hagane knows it (hagane_user_gitdb).
+func (q *Queries) UserGitdb(ctx context.Context, id uuid.UUID) (UserGitdbRow, error) {
+	row := q.db.QueryRow(ctx, userGitdb, id)
+	var i UserGitdbRow
+	err := row.Scan(&i.Login, &i.GitdbID, &i.GitdbIssuer)
+	return i, err
+}
+
+const userSetGitdb = `-- name: UserSetGitdb :one
+SELECT hagane_user_set_gitdb($1::uuid, $2::bigint, $3::text,
+  $4::text, $5::timestamptz)::boolean AS changed
+`
+
+type UserSetGitdbParams struct {
+	ID      uuid.UUID
+	GitdbID int64
+	Issuer  string
+	Via     string
+	At      time.Time
+}
+
+// Records a person's gitdb user or link, and audits it, if it's new.
+func (q *Queries) UserSetGitdb(ctx context.Context, arg UserSetGitdbParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userSetGitdb,
+		arg.ID,
+		arg.GitdbID,
+		arg.Issuer,
+		arg.Via,
+		arg.At,
+	)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
 }

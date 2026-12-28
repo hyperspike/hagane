@@ -45,6 +45,12 @@ type FakeGit struct {
 	// gitdb user, for the events of writes made for one.
 	log     []RefEvent
 	UserIDs map[string]int64
+	// Links are LinkIdentity's, issuer and subject to the user's name
+	// ("issuer subject": name).
+	Links map[string]string
+	// UsersDown makes ProvisionUser and LinkIdentity fail as an
+	// unreachable gitdb would.
+	UsersDown bool
 	// Clock stamps the ref log's events; time.Now when nil. A test on the
 	// server's clock (Advance) sets it so pushes sort among its writes.
 	Clock func() time.Time
@@ -2006,6 +2012,9 @@ type FakeSSHKey struct {
 func (g *FakeGit) ProvisionUser(_ context.Context, login string) (int64, string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.UsersDown {
+		return 0, "", errFakeUsersDown
+	}
 	name := strings.ToLower(login)
 	if g.UserIDs == nil {
 		g.UserIDs = map[string]int64{}
@@ -2256,4 +2265,44 @@ func (f *FakeGit) RepoSizes(_ context.Context, ids []int64) (map[int64]int64, er
 		out[id] = f.Sizes[id]
 	}
 	return out, nil
+}
+
+var errFakeUsersDown = errors.New("fake gitdb: unavailable")
+
+// LinkIdentity implements gitUsers: linking again is a no-op, as gitdb's.
+func (g *FakeGit) LinkIdentity(_ context.Context, user, issuer, subject string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.UsersDown {
+		return errFakeUsersDown
+	}
+	if _, ok := g.UserIDs[strings.ToLower(user)]; !ok {
+		return problem(http.StatusNotFound, "not_found", "No user "+user+".")
+	}
+	if g.Links == nil {
+		g.Links = map[string]string{}
+	}
+	g.Links[issuer+" "+subject] = strings.ToLower(user)
+	return nil
+}
+
+// Linked is the gitdb user issuer's subject is linked to, "" if none.
+func (g *FakeGit) Linked(issuer, subject string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.Links[issuer+" "+subject]
+}
+
+// SetUsersDown makes ProvisionUser and LinkIdentity fail, or work again.
+func (g *FakeGit) SetUsersDown(down bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.UsersDown = down
+}
+
+// UserID is the gitdb id of the user name, 0 if gitdb has none.
+func (g *FakeGit) UserID(name string) int64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.UserIDs[name]
 }

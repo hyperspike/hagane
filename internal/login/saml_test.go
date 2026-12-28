@@ -260,6 +260,8 @@ func TestSAMLSignIn(t *testing.T) {
 	if email != "alice@acme.example" {
 		t.Fatalf("email %q", email)
 	}
+	// A SAML sign-in makes the gitdb account, as an OIDC one does.
+	h.wantGitdb("alice", fixture.Alice)
 
 	// The same answer again: its state was used.
 	resp, _ = h.samlPost(b, action, form)

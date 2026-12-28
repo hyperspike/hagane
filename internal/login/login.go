@@ -66,6 +66,11 @@ type Options struct {
 	// Window, when set, keeps sign-ins and sign-outs while Refusing
 	// refuses (window.go): only single logout is refused then.
 	Window *window.Window
+	// GitAccount, when set, makes the person's gitdb account after they
+	// sign in, where they haven't one (server.UserInGitdb). It answers
+	// nothing: sign-in goes on without it, and their first git token
+	// tries again.
+	GitAccount func(ctx context.Context, principal uuid.UUID)
 }
 
 // Handler serves the sign-in routes.
@@ -436,6 +441,9 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
 		fail(w, err)
 		return
+	}
+	if h.opt.GitAccount != nil {
+		h.opt.GitAccount(r.Context(), res.PrincipalID)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: secret, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode})

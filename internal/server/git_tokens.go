@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -31,11 +32,22 @@ func (s *Server) CreateGitToken(ctx context.Context, req api.CreateGitTokenReque
 	}
 	p, cred := principalFrom(ctx), credentialFrom(ctx)
 	q := q(ctx)
+	// A person whose gitdb account sign-in couldn't make (gitdb was down)
+	// gets it now, when git is wanted.
+	var made error
+	if id, err := uuid.Parse(p.ID); err == nil && p.Kind == "user" {
+		if made = s.UserInGitdb(ctx, id, "CreateGitToken"); made != nil {
+			slog.WarnContext(ctx, "git token: the person's gitdb account", "login", p.Login, "err", made)
+		}
+	}
 	gid, err := q.CurrentGitdbID(ctx)
 	if err != nil {
 		return nil, internalError(err)
 	}
 	if gid == 0 {
+		if made != nil {
+			return nil, problem(http.StatusServiceUnavailable, "unavailable", "Hagane couldn't make your gitdb account just now. Try again shortly.")
+		}
 		return nil, problem(http.StatusConflict, "not_in_gitdb", "Your account isn't in gitdb yet. Ask an administrator to sync it.")
 	}
 
