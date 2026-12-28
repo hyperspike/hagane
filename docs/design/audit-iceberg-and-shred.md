@@ -1,6 +1,6 @@
 # Audit log as Iceberg tables, and crypto-shredding a person's audit trail
 
-Status: proposed 2026-12-28, built on branch `ent-audit` (migrations 00520–00521). Every choice is listed under [Decisions taken](#decisions-taken) for Dan to review.
+Status: proposed 2026-12-28, on main a89c9856 (migrations 00520–00521). Every choice is listed under [Decisions taken](#decisions-taken) for Dan to review.
 
 Two roadmap rows from Enterprise and identity:
 

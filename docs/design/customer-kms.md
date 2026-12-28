@@ -131,11 +131,11 @@ What can be done in gitdb without a change of its trust model:
 
 | Step | What | Status |
 |---|---|---|
-| K1 | `internal/kms`: the KEK interface, the AWS, Cloud KMS, Key Vault, OpenBao and instance providers | Built on ent-kms |
-| K2 | The keyring (a `secrets.Sealer`), its cache and the `hagane_auth` notice; tables (00530) | Built on ent-kms |
-| K3 | `blobstore.Encrypted` and the scope from `authorize` | Built on ent-kms |
-| K4 | API: get, set, rotate, remove; the lock; LFS direct off | Built on ent-kms |
-| K5 | The key worker: checks, state, audit, notifications; lazy re-encryption (00531) | Built on ent-kms |
+| K1 | `internal/kms`: the KEK interface, the AWS, Cloud KMS, Key Vault, OpenBao and instance providers | On main a89c9856 |
+| K2 | The keyring (a `secrets.Sealer`), its cache and the `hagane_auth` notice; tables (00530) | On main a89c9856 |
+| K3 | `blobstore.Encrypted` and the scope from `authorize` | On main a89c9856 |
+| K4 | API: get, set, rotate, remove; the lock; LFS direct off | On main a89c9856 |
+| K5 | The key worker: checks, state, audit, notifications; lazy re-encryption (00531) | On main a89c9856 |
 
 ## Decisions taken
 
