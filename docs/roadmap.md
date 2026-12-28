@@ -145,7 +145,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | Agent tasks | L | Done (#7) |
 | Concurrency and budget limits per agent and org | M | Done (00162) |
-| A built-in reviewer agent | M | Later; agent tasks can run one on Actions, but none ships. Today agents review through the API and the MCP `review-branch` prompt |
+| A built-in reviewer agent | M | Built (00470, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Tested only against fakes. Actions secrets still never reach agent runs |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
 | Hiding chosen files from agents, in the API and MCP | M | Later |
 | Allowlists of models and providers | S | Later |

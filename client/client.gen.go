@@ -153,6 +153,7 @@ const (
 	AgentTaskSourceAssignment AgentTaskSource = "assignment"
 	AgentTaskSourceLabel      AgentTaskSource = "label"
 	AgentTaskSourceMention    AgentTaskSource = "mention"
+	AgentTaskSourceReview     AgentTaskSource = "review"
 )
 
 // Valid indicates whether the value is a known member of the AgentTaskSource enum.
@@ -165,6 +166,8 @@ func (e AgentTaskSource) Valid() bool {
 	case AgentTaskSourceLabel:
 		return true
 	case AgentTaskSourceMention:
+		return true
+	case AgentTaskSourceReview:
 		return true
 	default:
 		return false
@@ -6917,6 +6920,9 @@ type AgentTaskSettings struct {
 
 	// RequireActions Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can't claim one itself. Always in a response; a PUT without it keeps it as it is.
 	RequireActions *bool `json:"require_actions,omitempty"`
+
+	// ReviewAgent The agent that reviews each pull request when it's opened ready for review or marked ready, by login; empty for none. It must be one of the org's agents that may review here. Whoever names it is the requester of its tasks. Always in a response; a PUT without it keeps it as it is.
+	ReviewAgent *string `json:"review_agent,omitempty"`
 }
 
 // AgentTaskUsage defines model for AgentTaskUsage.
@@ -16722,7 +16728,7 @@ type TierThresholdsFrom struct {
 // agent_task_pull_opened are an agent task about the issue (held: made
 // over a budget or concurrency limit, with reason; started when it may
 // go): data task (its number), agent and
-// source (assignment, mention, label or api); parent when it follows up
+// source (assignment, mention, label, review or api); parent when it follows up
 // another task; state and reason when it finished; and pull, the pull
 // request it opened from its branch.
 type TimelineItem struct {
@@ -26620,14 +26626,14 @@ type ClientInterface interface {
 
 	// GetAgentTaskSettings Get a repo's agent-task settings
 	//
-	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
+	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once. review_agent reviews each pull request when it's ready.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
 	GetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetAgentTaskSettingsWithBody Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -26636,7 +26642,7 @@ type ClientInterface interface {
 
 	// SetAgentTaskSettings Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -41454,7 +41460,7 @@ func (c *Client) ListRepoActivity(ctx context.Context, owner OwnerParam, repo Re
 
 // GetAgentTaskSettings Get a repo's agent-task settings
 //
-// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
+// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once. review_agent reviews each pull request when it's ready.
 //
 // Corresponds with GET /repos/{owner}/{repo}/agent-task-settings (the `GetAgentTaskSettings` operationId).
 func (c *Client) GetAgentTaskSettings(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -41471,7 +41477,7 @@ func (c *Client) GetAgentTaskSettings(ctx context.Context, owner OwnerParam, rep
 
 // SetAgentTaskSettingsWithBody Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 //
 // Takes any type of body and a specified content type.
 //
@@ -41490,7 +41496,7 @@ func (c *Client) SetAgentTaskSettingsWithBody(ctx context.Context, owner OwnerPa
 
 // SetAgentTaskSettings Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -102040,7 +102046,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetAgentTaskSettingsWithResponse Get a repo's agent-task settings
 	//
-	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
+	// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once. review_agent reviews each pull request when it's ready.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -102049,7 +102055,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetAgentTaskSettingsWithBodyWithResponse Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -102058,7 +102064,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetAgentTaskSettingsWithResponse Choose a repo's agent-task settings
 	//
-	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+	// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -163555,7 +163561,7 @@ func (c *ClientWithResponses) ListRepoActivityWithResponse(ctx context.Context, 
 
 // GetAgentTaskSettingsWithResponse Get a repo's agent-task settings
 //
-// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
+// Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once. review_agent reviews each pull request when it's ready.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -163570,7 +163576,7 @@ func (c *ClientWithResponses) GetAgentTaskSettingsWithResponse(ctx context.Conte
 
 // SetAgentTaskSettingsWithBodyWithResponse Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -163585,7 +163591,7 @@ func (c *ClientWithResponses) SetAgentTaskSettingsWithBodyWithResponse(ctx conte
 
 // SetAgentTaskSettingsWithResponse Choose a repo's agent-task settings
 //
-// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+// For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

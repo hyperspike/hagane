@@ -33,6 +33,7 @@
 - [Tools made for Gitea](design/tool-compat.md)
 - [Token policy and rate limits](design/token-policy.md)
 - [Agent tasks](design/agent-tasks.md)
+- [The reviewer agent](design/reviewer-agent.md)
 - [Chat](design/chat.md)
 - [Live documents](design/live-documents.md)
 - [Caching, and state shared by replicas](design/caching.md)

@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Hagane's reviewer (docs/design/reviewer-agent.md): an image for agent
+# runners, with hagane-reviewer on PATH and a shell for the workflow's run
+# step. Use it as an agent runner's job image (forge-operator's
+# agent:kubernetes://<image> label), or COPY the binary into your own.
+#
+# The build context is this repo, with gitdb as the named context "gitdb"
+# (../gitdb), as go.mod's replace directives expect:
+#   docker build --build-context gitdb=../gitdb -f deploy/reviewer/Dockerfile .
+
+FROM golang:1.27.5-alpine AS build
+WORKDIR /src/hagane
+COPY --from=gitdb go.mod go.sum /src/gitdb/
+COPY --from=gitdb api /src/gitdb/api
+COPY --from=gitdb internal /src/gitdb/internal
+COPY go.mod go.sum ./
+COPY third_party third_party
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY client client
+COPY internal internal
+COPY cmd/hagane-reviewer cmd/hagane-reviewer
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -o /out/hagane-reviewer ./cmd/hagane-reviewer
+
+FROM alpine:3.23
+RUN apk add --no-cache ca-certificates git && adduser -D -u 10001 reviewer
+COPY --from=build /out/hagane-reviewer /usr/local/bin/hagane-reviewer
+USER reviewer
+ENTRYPOINT []

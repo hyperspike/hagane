@@ -7171,7 +7171,7 @@
   {
     "name": "get_agent_task_settings",
     "title": "Get a repo's agent-task settings",
-    "description": "Get a repo's agent-task settings. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.",
+    "description": "Get a repo's agent-task settings. Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once. review_agent reviews each pull request when it's ready.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

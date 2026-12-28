@@ -314,7 +314,7 @@ TimelineItem:
     agent_task_pull_opened are an agent task about the issue (held: made
     over a budget or concurrency limit, with reason; started when it may
     go): data task (its number), agent and
-    source (assignment, mention, label or api); parent when it follows up
+    source (assignment, mention, label, review or api); parent when it follows up
     another task; state and reason when it finished; and pull, the pull
     request it opened from its branch.
   required: [id, kind, at]

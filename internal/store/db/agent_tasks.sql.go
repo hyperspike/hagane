@@ -301,6 +301,35 @@ func (q *Queries) AgentTaskNoWorkflow(ctx context.Context, arg AgentTaskNoWorkfl
 	return failed, err
 }
 
+const agentTaskReview = `-- name: AgentTaskReview :one
+SELECT hagane_agent_task_review($1::uuid, $2::bigint, $3::uuid, $4::uuid,
+  $5::bigint, $6::timestamptz)::int AS made
+`
+
+type AgentTaskReviewParams struct {
+	Enterprise uuid.UUID
+	Seq        int64
+	Repo       uuid.UUID
+	Actor      uuid.UUID
+	Pull       int64
+	At         time.Time
+}
+
+// The repo's review agent's task for a pull request made ready (00470).
+func (q *Queries) AgentTaskReview(ctx context.Context, arg AgentTaskReviewParams) (int32, error) {
+	row := q.db.QueryRow(ctx, agentTaskReview,
+		arg.Enterprise,
+		arg.Seq,
+		arg.Repo,
+		arg.Actor,
+		arg.Pull,
+		arg.At,
+	)
+	var made int32
+	err := row.Scan(&made)
+	return made, err
+}
+
 const agentTaskRunStarted = `-- name: AgentTaskRunStarted :one
 SELECT hagane_agent_task_run_started($1::uuid, $2::bigint, $3::timestamptz)::boolean AS started
 `
@@ -319,7 +348,8 @@ func (q *Queries) AgentTaskRunStarted(ctx context.Context, arg AgentTaskRunStart
 }
 
 const agentTaskSettings = `-- name: AgentTaskSettings :many
-SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions
+SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions,
+  review_agent::text AS review_agent
 FROM hagane_agent_task_settings($1::uuid)
 `
 
@@ -327,6 +357,7 @@ type AgentTaskSettingsRow struct {
 	Label          string
 	DefaultAgent   string
 	RequireActions bool
+	ReviewAgent    string
 }
 
 func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]AgentTaskSettingsRow, error) {
@@ -338,7 +369,12 @@ func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]Agen
 	items := []AgentTaskSettingsRow{}
 	for rows.Next() {
 		var i AgentTaskSettingsRow
-		if err := rows.Scan(&i.Label, &i.DefaultAgent, &i.RequireActions); err != nil {
+		if err := rows.Scan(
+			&i.Label,
+			&i.DefaultAgent,
+			&i.RequireActions,
+			&i.ReviewAgent,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -858,7 +894,7 @@ func (q *Queries) SetAgentTaskLimits(ctx context.Context, arg SetAgentTaskLimits
 
 const setAgentTaskSettings = `-- name: SetAgentTaskSettings :one
 SELECT hagane_set_agent_task_settings($1::uuid, $2::text, $3::text,
-  $4::boolean)::text AS problem
+  $4::boolean, $5::text)::text AS problem
 `
 
 type SetAgentTaskSettingsParams struct {
@@ -866,6 +902,7 @@ type SetAgentTaskSettingsParams struct {
 	Label          string
 	Agent          string
 	RequireActions *bool
+	ReviewAgent    *string
 }
 
 func (q *Queries) SetAgentTaskSettings(ctx context.Context, arg SetAgentTaskSettingsParams) (string, error) {
@@ -874,6 +911,7 @@ func (q *Queries) SetAgentTaskSettings(ctx context.Context, arg SetAgentTaskSett
 		arg.Label,
 		arg.Agent,
 		arg.RequireActions,
+		arg.ReviewAgent,
 	)
 	var problem string
 	err := row.Scan(&problem)
