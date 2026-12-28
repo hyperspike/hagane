@@ -461,7 +461,7 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	} else if !store.NotFound(err) {
 		return nil, internalError(err)
 	}
-	n, err := q(ctx).NextIssueNumber(ctx, sc.rid)
+	n, err := q(ctx).NextIssueNumber(ctx, db.NextIssueNumberParams{RepoID: sc.rid, Kind: "pull"})
 	if err != nil {
 		return nil, internalError(err)
 	}

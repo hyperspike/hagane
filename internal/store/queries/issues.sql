@@ -1,5 +1,5 @@
 -- name: NextIssueNumber :one
-SELECT hagane_next_issue_number(sqlc.arg(repo_id)::uuid)::bigint AS number;
+SELECT hagane_next_issue_number(sqlc.arg(repo_id)::uuid, sqlc.arg(kind)::text)::bigint AS number;
 
 -- name: CreateIssue :one
 INSERT INTO issues (repo_id, number, kind, title, body, author_id, on_behalf_of, milestone_id, confidential, type_id, created_at, updated_at)

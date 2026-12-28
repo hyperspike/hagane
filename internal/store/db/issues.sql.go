@@ -1304,11 +1304,16 @@ func (q *Queries) MilestonesByID(ctx context.Context, arg MilestonesByIDParams) 
 }
 
 const nextIssueNumber = `-- name: NextIssueNumber :one
-SELECT hagane_next_issue_number($1::uuid)::bigint AS number
+SELECT hagane_next_issue_number($1::uuid, $2::text)::bigint AS number
 `
 
-func (q *Queries) NextIssueNumber(ctx context.Context, repoID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, nextIssueNumber, repoID)
+type NextIssueNumberParams struct {
+	RepoID uuid.UUID
+	Kind   string
+}
+
+func (q *Queries) NextIssueNumber(ctx context.Context, arg NextIssueNumberParams) (int64, error) {
+	row := q.db.QueryRow(ctx, nextIssueNumber, arg.RepoID, arg.Kind)
 	var number int64
 	err := row.Scan(&number)
 	return number, err

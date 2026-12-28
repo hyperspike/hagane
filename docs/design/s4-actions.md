@@ -165,7 +165,7 @@ Notes:
   - On-behalf-of is the run's actor, so audit says "Actions, for alice, in run 123".
 - **Scoped to the run's repo**, with permissions mapped from `permissions:` onto Hagane's catalogue, and capped by the trust level:
   - `contents` maps to repo.contents and repo.branches.
-  - `pull-requests` maps to repo.pulls.
+  - `pull-requests` maps to repo.pulls. As on GitHub, it is enough to open, read, review and edit a pull request without `issues`: a pull request's issue row, its number and its timeline go by either permission (migration 00570, numbered above main's 00540 and the 00560s taken by other work). It opens no issue, and the issue-shaped operations on a pull request (comments, labels, assignees, the timeline) still need `issues`, which GitHub doesn't require.
   - `issues` maps to repo.issues.
   - `statuses` maps to repo.statuses.
   - `actions` maps to repo.actions.

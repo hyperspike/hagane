@@ -715,7 +715,7 @@ func (s *Server) CreateIssue(ctx context.Context, req api.CreateIssueRequestObje
 	if typ != nil {
 		tid = &typ.ID
 	}
-	n, err := q(ctx).NextIssueNumber(ctx, sc.rid)
+	n, err := q(ctx).NextIssueNumber(ctx, db.NextIssueNumberParams{RepoID: sc.rid, Kind: "issue"})
 	if err != nil {
 		return nil, internalError(err)
 	}
