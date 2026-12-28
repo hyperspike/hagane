@@ -756,6 +756,9 @@ type mergeArgs struct {
 // deletes its head if asked: the merged pull request, and the restacks.
 func (s *Server) mergeOne(ctx context.Context, sc scope, i db.Issue, p db.Pull, a mergeArgs) (api.Pull, []api.PullRestack, error) {
 	method, head, base := a.method, a.head, a.base
+	if err := s.hiddenRange(ctx, sc.repo, base, head); err != nil {
+		return api.Pull{}, nil, err
+	}
 	msg := ""
 	switch method {
 	case api.MergeMethodMerge:
@@ -866,6 +869,16 @@ func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchR
 		return nil, headMoved(head)
 	}
 	rebase := b.Method != nil && *b.Method == api.UpdateByRebase
+	// A rebase writes the head's own commits anew; a merge, what base has
+	// that head doesn't.
+	if rebase {
+		err = s.hiddenRange(ctx, sc.repo, base, head)
+	} else {
+		err = s.hiddenRange(ctx, sc.repo, head, base)
+	}
+	if err != nil {
+		return nil, err
+	}
 	m := Merge{Target: p.HeadRef, ExpectedTarget: head, Source: base, Method: "merge",
 		Message: "Merge branch '" + p.BaseRef + "' into " + p.HeadRef + "\n", Author: authorOf(sc.p, s.now())}
 	op := rules.Update

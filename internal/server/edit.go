@@ -106,6 +106,17 @@ func (s *Server) CommitFiles(ctx context.Context, req api.CommitFilesRequestObje
 	if err != nil {
 		return nil, err
 	}
+	// An agent can't change what it can't see (the policy hook refuses
+	// such a commit too; this says why first).
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid != nil {
+		for _, ch := range changes {
+			if hid.Any(ch.Path, ch.From) {
+				return nil, hiddenWrite()
+			}
+		}
+	}
 	tip, exists, err := s.git.Branch(ctx, r.key(), b.Branch)
 	if err != nil {
 		return nil, gitError(err)

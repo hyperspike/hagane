@@ -35,6 +35,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/hyperspike/hagane/internal/agenthide"
 	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signing"
@@ -244,6 +245,23 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 				Ttl: durationpb.New(p.opt.TTL)}, nil
 		}
 	}
+	// An agent can't use git on a repo that hides files from agents
+	// (docs/design/agent-hidden-files.md): a clone can't leave files out
+	// and keep its commits' ids. gitdb learns a caller's role by asking
+	// for admin, then write, each of which grants reading, so every op
+	// is refused, a push's too. Hagane's own reads and writes for an agent
+	// (viaHagane) filter what they return and are checked by the policy
+	// hook, so they go on.
+	if !viaHagane && from.RepoFound {
+		hid, err := p.agentHidden(ctx, who, req.GetRepositoryId())
+		if err != nil {
+			slog.Error("authz: agent-hidden files", "err", err)
+			return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+		}
+		if hid != nil {
+			return &authzv1.CheckResponse{Allow: false, Reason: AgentHiddenRefusal, Ttl: durationpb.New(p.opt.TTL)}, nil
+		}
+	}
 	row := db.GitdbCheckRow{Known: from.Known, Kind: from.Kind, DefaultBranch: from.DefaultBranch, RepoFound: from.RepoFound, Perms: from.Perms}
 	if wiki {
 		row.DefaultBranch = WikiBranch
@@ -361,6 +379,23 @@ func (p *Provider) rulesets(ctx context.Context, who, repoID int64, row db.Gitdb
 		sets = append(sets, rs)
 	}
 	return sets, rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}, nil
+}
+
+// AgentHiddenRefusal is what git tells an agent that may not use git on
+// a repo.
+const AgentHiddenRefusal = "this repository hides files from agents, so an agent can't clone, fetch or push it: use Hagane's API or MCP"
+
+// agentHidden is what repo (gitdb's id) hides from gitdb principal who:
+// nil unless who is an agent and the repo hides files.
+func (p *Provider) agentHidden(ctx context.Context, who, repo int64) (*agenthide.Matcher, error) {
+	if who == 0 {
+		return nil, nil
+	}
+	row, err := p.q.GitdbAgentHidden(ctx, db.GitdbAgentHiddenParams{Principal: who, Repo: repo})
+	if err != nil {
+		return nil, err
+	}
+	return agenthide.New(row.OrgPatterns, row.RepoPatterns), nil
 }
 
 func (p *Provider) allow() *authzv1.CheckResponse {

@@ -45,6 +45,11 @@ func archiveName(repo, ref string) string {
 
 func (s *Server) GetArchive(ctx context.Context, req api.GetArchiveRequestObject) (api.GetArchiveResponseObject, error) {
 	r, p := s.repoFrom(ctx), req.Params
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid != nil {
+		return nil, hiddenArchive()
+	}
 	ref, format := p.Ref, ArchiveFormat(p.Format)
 	if ref == "" {
 		ref = "refs/heads/" + r.DefaultBranch

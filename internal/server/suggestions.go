@@ -149,8 +149,15 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 		byFile[c.Path] = append(byFile[c.Path], patch{start: start, end: int(c.Line), with: repl, comment: c})
 		applied = append(applied, c)
 	}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var files []FileChange
 	for path, ps := range byFile {
+		if hid.Hidden(path) {
+			return nil, hiddenWrite()
+		}
 		b, _, err := s.git.BlobView(ctx, sc.repo.key(), head, path)
 		var pr *Problem
 		if errors.As(err, &pr) && pr.Status == http.StatusNotFound {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"context"
 	"errors"
 	"net/http"
@@ -45,7 +46,13 @@ func (s *Server) ListPullConflicts(ctx context.Context, req api.ListPullConflict
 	if err != nil {
 		return nil, err
 	}
-	out := api.PullConflicts{HeadSha: head, BaseSha: base, Resolvable: true, Conflicts: make([]api.PullConflict, len(cs))}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n0 := len(cs)
+	cs = slices.DeleteFunc(cs, func(c Conflict) bool { return hid.Hidden(c.Path) })
+	out := api.PullConflicts{HeadSha: head, BaseSha: base, Resolvable: n0 == len(cs), Conflicts: make([]api.PullConflict, len(cs))}
 	for n, c := range cs {
 		pc := api.PullConflict{Path: c.Path, Type: api.PullConflictType(c.Type), Message: c.Message, TooLarge: c.TooLarge}
 		pc.Content = c.Merged
@@ -90,8 +97,15 @@ func (s *Server) ResolvePullConflicts(ctx context.Context, req api.ResolvePullCo
 	case len(cs) == 0:
 		return nil, problem(http.StatusConflict, "no_conflicts", "The branches merge cleanly: update the branch instead.")
 	}
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	conflicted := map[string]bool{}
 	for _, c := range cs {
+		if hid.Hidden(c.Path) {
+			return nil, hiddenWrite()
+		}
 		conflicted[c.Path] = true
 	}
 	files := map[string]*string{}

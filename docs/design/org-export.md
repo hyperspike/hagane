@@ -141,6 +141,7 @@ E1 is useful by itself: code and everything said about it, which is most of a cu
 **E5**, 2026-12-27 (00277; no operations):
 
 - **The org's files:** `labels.jsonl` (org labels; a repo's copy of one is its label with `org_label`), `cadences.jsonl`, `autolinks.jsonl`, written before any repo is made on import, so each new repo takes the org's labels; the repo's own copies then take the place of those the trigger made, as they were, and a repo's own label of an org label's name stays its own.
+- **Files hidden from agents** ([agent-hidden-files](agent-hidden-files.md)): `agent_hidden_paths.jsonl` for the org and for each repo, with the other settings.
 - **A repo's:** `edits.jsonl` (issues' and comments' edit history, deleted versions without their text), `pins.jsonl`, `forwards.jsonl`, `estimates.jsonl`, `time_entries.jsonl` (in the order recorded, which the import keeps), `autolinks.jsonl`, `mirrors.jsonl` without their secret, and `wiki.bundle` beside `git.bundle`; `repo.json` gains `wiki_enabled`, a release its `downloads` by day.
 - **Cadences:** a cadence gets a new id, and since its iterations' ids derive from it (`md5('cadence:'||id||':'||n)`), each old iteration id is recorded as its new one, as a project's options are, so a following field's iterations, items' values, views and workflows all name the new ones.
 - **The wiki:** made in gitdb as a repo being imported, `<name>.wiki` under the key `wiki-<repo id>`, so ImportBundle takes it; `hagane_gitdb_importing` counts a wiki as its repo's, and it opens when the repo does, in the end.

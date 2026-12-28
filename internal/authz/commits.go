@@ -86,6 +86,37 @@ func (c commitCheck) check(ctx context.Context, u *hookv1.RefUpdate, want []stri
 	return strings.Join(refuse, "; "), nil
 }
 
+// checkHidden refuses an agent's update that brings a commit of its own
+// (one new in this push) changing a path hidden from agents: adding,
+// changing or deleting it. Commits the repo had already are others' work,
+// and an agent may bring them onto its branch.
+func (c commitCheck) checkHidden(ctx context.Context, u *hookv1.RefUpdate) (string, error) {
+	if c.hidden == nil || zeroOID(u.GetNewOid()) {
+		return "", nil
+	}
+	fresh, err := c.objs.newCommits()
+	if err != nil {
+		return "", err
+	}
+	const key = "agent-hidden"
+	pr := probe{key: key, files: true, test: func(_ *walker, cm *commit) (string, error) {
+		if !fresh[cm.oid] {
+			return "", nil
+		}
+		for _, ch := range cm.changes {
+			if c.hidden.Hidden(ch.path) {
+				return fmt.Sprintf("%s changes a file hidden from agents: an agent can't change one", cm.short), nil
+			}
+		}
+		return "", nil
+	}}
+	whys, err := c.walk(ctx, u, []probe{pr})
+	if err != nil {
+		return "", err
+	}
+	return whys[key], nil
+}
+
 // probe is one question a walk asks of each commit it reads: why the
 // commit offends, or "". files says it reads the commit's changes.
 type probe struct {

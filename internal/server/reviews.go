@@ -241,6 +241,17 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 			return nil, internalError(err)
 		}
 	}
+	// An agent can't comment on a file hidden from it: as for reading
+	// one, the path isn't there.
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range b.Comments {
+		if hid.Hidden(c.Path) {
+			return nil, hiddenNotFound()
+		}
+	}
 	head, err := s.headNow(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
@@ -532,6 +543,13 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 			return nil, err
 		}
 		arg.Path, arg.Line, arg.StartLine, arg.Side, arg.CommitSha = b.Path, int32(b.Line), start, side, sha
+	}
+	// A comment, a suggestion or a reply on a file hidden from an agent is
+	// refused as reading the file is, so the path isn't shown to be there.
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid.Hidden(arg.Path) {
+		return nil, hiddenNotFound()
 	}
 	c, err := q(ctx).CreateReviewComment(ctx, arg)
 	if err != nil {

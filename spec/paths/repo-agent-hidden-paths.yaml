@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getRepoAgentHiddenPaths
+  summary: Get the files the repo hides from agents
+  description: >-
+    For the repo's admins: its own patterns, in gitignore syntax, and its org's (org_patterns), which apply too. An agent can't read
+    them.
+  tags: [workloads]
+  x-permission: repo.agenthidden.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The patterns.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentHiddenPaths'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setRepoAgentHiddenPaths
+  summary: Choose the files the repo hides from agents
+  description: >-
+    For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org
+    hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't
+    push a change to one. No patterns removes the repo's own. An agent can't change them.
+  tags: [workloads]
+  x-permission: repo.agenthidden.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.agenthidden.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetAgentHiddenPaths'}
+  responses:
+    '200':
+      description: The patterns.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentHiddenPaths'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

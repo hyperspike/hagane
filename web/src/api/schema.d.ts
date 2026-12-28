@@ -878,6 +878,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/agent-hidden-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the files the org hides from agents
+         * @description For the org's owners: the patterns, in gitignore syntax, that hide files from agents in every repo of the org. An agent can't read them.
+         */
+        get: operations["getOrgAgentHiddenPaths"];
+        /**
+         * Choose the files the org hides from agents
+         * @description For the org's owners. The patterns, in gitignore syntax, apply to every repo of the org, and a repo's own patterns add to them. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch a repo that hides any, and can't push a change to one. No patterns hides nothing. An agent can't change them.
+         */
+        put: operations["setOrgAgentHiddenPaths"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agent-usage": {
         parameters: {
             query?: never;
@@ -8277,6 +8303,34 @@ export interface paths {
          * @description For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
          */
         put: operations["setAgentTaskSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/agent-hidden-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the files the repo hides from agents
+         * @description For the repo's admins: its own patterns, in gitignore syntax, and its org's (org_patterns), which apply too. An agent can't read them.
+         */
+        get: operations["getRepoAgentHiddenPaths"];
+        /**
+         * Choose the files the repo hides from agents
+         * @description For the repo's admins. The patterns, in gitignore syntax, are added to the org's; a "!" pattern here can't show a file the org hides. An agent doesn't see a hidden file through the API or MCP, can't clone or fetch the repo while it hides any, and can't push a change to one. No patterns removes the repo's own. An agent can't change them.
+         */
+        put: operations["setRepoAgentHiddenPaths"];
         post?: never;
         delete?: never;
         options?: never;
@@ -17338,6 +17392,23 @@ export interface components {
             /** @description The agent that reviews each pull request when it's opened ready for review or marked ready, by login; empty for none. It must be one of the org's agents that may review here. Whoever names it is the requester of its tasks. Always in a response; a PUT without it keeps it as it is. */
             review_agent?: string;
         };
+        AgentHiddenPaths: {
+            /** @description The scope's own patterns, in gitignore syntax, one a line; none hides nothing. */
+            patterns: string[];
+            /** @description For a repo: its org's patterns, which apply to it too and which it can't take away. */
+            org_patterns?: string[];
+            /** @description Who last changed the patterns, by login; empty when there are none. */
+            updated_by?: string;
+            /**
+             * Format: date-time
+             * @description When the patterns last changed.
+             */
+            updated_at?: string;
+        };
+        SetAgentHiddenPaths: {
+            /** @description The patterns, in gitignore syntax. Blank lines are dropped; an empty list removes them. */
+            patterns: string[];
+        };
         AgentBudgets: {
             /**
              * Format: int64
@@ -18322,6 +18393,8 @@ export interface components {
             /** @description More lines matched than were returned. */
             capped: boolean;
             repositories: components["schemas"]["CodeSearchRepos"];
+            /** @description For an agent: how many matching lines in files hidden from agents were left out. Absent when none were. */
+            hidden_matches?: number;
         };
         CodeSymbolMatch: {
             repository: components["schemas"]["RepositoryName"];
@@ -21127,6 +21200,8 @@ export interface components {
             /** @description What `ref` resolved to; use it for permalinks and the next page. */
             commit_id: string;
             commit: components["schemas"]["GitCommit"];
+            /** @description For an agent: how many entries hidden from agents were left out of this page. Absent when none were. */
+            hidden_entries?: number;
             tree_id: string;
             path: string;
             /** @description The last commit to change `path` (the commit itself at the root). */
@@ -21218,6 +21293,8 @@ export interface components {
             /** Format: int64 */
             deletions: number;
             mergeable?: components["schemas"]["MergeStatus"];
+            /** @description For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were. */
+            hidden_files?: number;
         };
         /** @description A commit and its changes against its first parent, for the commit page. */
         CommitView: {
@@ -21225,12 +21302,16 @@ export interface components {
             /** @description Up to 300 with patches; later files have stats only. */
             files: components["schemas"]["FileDiff"][];
             files_truncated: boolean;
+            /** @description For an agent: how many files hidden from agents (getRepoAgentHiddenPaths) were left out. Absent when none were. */
+            hidden_files?: number;
         };
         FileDiffPage: {
             base_id: string;
             head_id: string;
             files: components["schemas"]["FileDiff"][];
             next_cursor?: string | null;
+            /** @description For an agent: how many files of this page hidden from agents were left out. Absent when none were. */
+            hidden_files?: number;
         };
         BlameRange: {
             commit_id: string;
@@ -26938,6 +27019,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentBudgets"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgAgentHiddenPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHiddenPaths"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgAgentHiddenPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentHiddenPaths"];
+            };
+        };
+        responses: {
+            /** @description The patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHiddenPaths"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
@@ -39083,6 +39218,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentTaskSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoAgentHiddenPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHiddenPaths"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setRepoAgentHiddenPaths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentHiddenPaths"];
+            };
+        };
+        responses: {
+            /** @description The patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHiddenPaths"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

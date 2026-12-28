@@ -80,6 +80,7 @@ CodeSearchResult:
     items: {type: array, items: {$ref: '#/CodeSearchMatch'}, description: 'By repo (owner/name), then path and line.'}
     capped: {type: boolean, description: More lines matched than were returned.}
     repositories: {$ref: '#/CodeSearchRepos'}
+    hidden_matches: {type: integer, description: 'For an agent: how many matching lines in files hidden from agents were left out. Absent when none were.'}
 CodeSymbolMatch:
   type: object
   required: [repository, ref, commit_id, node]

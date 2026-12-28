@@ -321,8 +321,8 @@ func New(s *Server) http.Handler {
 	for _, m := range []struct{ prefix, surface string }{{"/api/v1", "public"}, {"/api/ui", "ui"}} {
 		strict := api.NewStrictHandlerWithOptions(s,
 			// Run order is the reverse of this list: the span's name, surface, a large upload's bytes, tx, refusals, authorize,
-			// agentPolicy, audit.
-			[]StrictMiddlewareFunc{s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.refusals, s.txMiddleware, s.spoolUploads, surface(m.surface), traceOperation},
+			// agentPolicy, audit, renderBodies, hidePaths (agent-hidden files).
+			[]StrictMiddlewareFunc{s.hidePaths, s.renderBodies, s.audit, s.agentPolicy, s.authorize, s.refusals, s.txMiddleware, s.spoolUploads, surface(m.surface), traceOperation},
 			api.StrictHTTPServerOptions{RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: responseError})
 		h := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
 			BaseURL:          m.prefix,

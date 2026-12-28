@@ -141,6 +141,14 @@ func (s *Server) CreateRepoMirror(ctx context.Context, req api.CreateRepoMirrorR
 	if b.Direction != api.CreateMirrorPull && b.Direction != api.CreateMirrorPush {
 		return nil, invalid("direction", "pull or push")
 	}
+	// A push mirror sends every file elsewhere.
+	if b.Direction == api.CreateMirrorPush {
+		if hid, err := s.hidden(ctx); err != nil {
+			return nil, err
+		} else if hid != nil {
+			return nil, problem(http.StatusForbidden, "hidden_from_agents", "This repository hides files from agents, so an agent can't mirror it elsewhere.")
+		}
+	}
 	if err := s.mirrorURL(ctx, b.Url, b.KnownHosts); err != nil {
 		return nil, err
 	}

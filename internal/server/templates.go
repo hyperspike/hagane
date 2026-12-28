@@ -63,6 +63,12 @@ func (s *Server) templatePaths(ctx context.Context) (tip string, issues []api.Tr
 	if err != nil {
 		return "", nil, "", err
 	}
+	// An agent is given no template the repo hides from it: not to read,
+	// and not to fill an issue or a pull request with.
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return "", nil, "", err
+	}
 	for _, dir := range templates.Dirs {
 		in := root
 		if dir != "" {
@@ -75,6 +81,7 @@ func (s *Server) templatePaths(ctx context.Context) (tip string, issues []api.Tr
 		}
 		for _, e := range in {
 			switch {
+			case hid.Hidden(e.Path):
 			case issues == nil && e.Mode == api.TreeEntryModeN040000 && templates.IsIssueDir(e.Name):
 				if issues, err = s.entries(ctx, r.key(), tip, e.Path); err != nil {
 					return "", nil, "", err
@@ -87,6 +94,7 @@ func (s *Server) templatePaths(ctx context.Context) (tip string, issues []api.Tr
 			break
 		}
 	}
+	issues, _ = dropHidden(hid, issues, func(e api.TreeEntry) []string { return []string{e.Path} })
 	return tip, issues, pull, nil
 }
 

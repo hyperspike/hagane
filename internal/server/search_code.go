@@ -208,7 +208,15 @@ func (s *Server) SearchCode(ctx context.Context, req api.SearchCodeRequestObject
 			continue
 		}
 		out.Capped = out.Capped || r.Capped
+		hid, err := s.hiddenFor(ctx, targets[i].repo.ID)
+		if err != nil {
+			return nil, err
+		}
 		for _, m := range r.Matches {
+			if hid.Hidden(m.File) {
+				out.HiddenMatches++
+				continue
+			}
 			out.Items = append(out.Items, api.CodeSearchMatch{Repository: repoName(targets[i].repo), Ref: r.Ref, CommitId: r.CommitId,
 				File: m.File, Line: m.Line, Node: m.Node, Text: m.Text})
 		}
@@ -258,7 +266,14 @@ func (s *Server) SearchCodeSemantic(ctx context.Context, req api.SearchCodeSeman
 		if out.Model == "" {
 			out.Model = f.res.Model
 		}
+		hid, err := s.hiddenFor(ctx, f.t.repo.ID)
+		if err != nil {
+			return nil, err
+		}
 		for _, n := range f.res.Nodes {
+			if hid.Hidden(n.File) {
+				continue
+			}
 			out.Items = append(out.Items, api.CodeSymbolMatch{Repository: repoName(f.t.repo), Ref: f.res.Ref, CommitId: f.res.CommitId, Node: n})
 		}
 	}

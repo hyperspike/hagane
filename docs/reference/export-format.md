@@ -127,6 +127,16 @@ The org's autolinks, which apply in each of its repos: a prefix and a URL, so `P
 | `created_by` | |
 | `created_at` | |
 
+## `agent_hidden_paths.jsonl`
+
+The org's files hidden from agents (docs/design/agent-hidden-files.md): one record, when it has any. Each repo's add to them.
+
+| Field | |
+|---|---|
+| `patterns` | gitignore patterns, as stored, at most 200 |
+| `updated_by` | |
+| `updated_at` | |
+
 ## `avatar`
 
 The org's avatar, as uploaded, when it has one.
@@ -617,6 +627,16 @@ The repo's own, as the org's are. Self-hosted runners, by registration; their to
 | `registered_by` |  |
 | `created_at` |  |
 | `last_seen_at` |  |
+
+## `repos/<name>/agent_hidden_paths.jsonl`
+
+The repo's own files hidden from agents, as the org's are (`agent_hidden_paths.jsonl`).
+
+| Field | |
+|---|---|
+| `patterns` | |
+| `updated_by` | |
+| `updated_at` | |
 
 ## `repos/<name>/autolinks.jsonl`
 
