@@ -112,7 +112,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | SBOM export | S | Done, with VEX and declared licences (#14) |
 | Private vulnerability reports, repo advisories | M | Built on branch sec-advisories ([design](design/security-advisories.md), 00340): private reporting (off by default), drafts with CVSS 3, CWEs and packages, collaborators, a private conversation, publishing with OSV records and a webhook event, the inbox. Left: a temporary private fork, feeding the code graph, mail, credits, CVSS 4.0 |
 | Licence compliance | M | Built on branch sec-licences ([design](design/licence-compliance.md)): enterprise and org licence policies over SPDX expressions, a branch's report with CSV and JSON export, a pull request's licence changes in the merge box, and a `licence_compliance` ruleset rule that blocks merging a denied licence (00348). Left: the org export, webhooks, concluded licences |
-| A security overview across an org | M | Later. The org and enterprise security pages (00174) cover behaviour findings and freezes, not vulnerabilities |
+| A security overview across an org | M | Built on branch sec-overview (00356, docs/design/security-overview.md): dependency, code scanning and secret alerts per org and enterprise, with trends; dismissing dependency and code alerts isn't built |
 | Scanners of our own | L | Not planned; SARIF upload takes other tools' results |
 | Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC) | S each | Later; security signals' last open items |
 | Dependency-update pull requests | – | Never: Renovate, through `/compat/gitea` (decided 2026-12-24) |
