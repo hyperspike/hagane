@@ -296,6 +296,9 @@ func TestPypi(t *testing.T) {
 		}
 	}
 	p.get(bob, "simple/foo-bar", "", 301)
+	if a := p.get(bob, "", "", 302); a.h.Get("Location") != "/api/packages/acme/pypi/simple/" {
+		t.Errorf("the root: %s", a.h.Get("Location"))
+	}
 	p.upload(bob, p.dist("foo.bar", "1.1", "py3-none-any", nil), 200) // the project's, by its link
 	if doc := p.project(bob, "foo-bar"); len(doc.Versions) != 2 || doc.Versions[1] != "1.1" {
 		t.Fatalf("versions: %v", doc.Versions)

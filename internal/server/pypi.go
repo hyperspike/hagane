@@ -142,7 +142,7 @@ func (q *pypiRequest) serve(rest string) error {
 	case (rest == "" || rest == "legacy/" || rest == "legacy") && q.r.Method == http.MethodPost:
 		return q.upload()
 	case rest == "" && read:
-		http.Redirect(q.w, q.r, q.r.URL.Path+"simple/", http.StatusFound)
+		http.Redirect(q.w, q.r, PackagesPrefix+url.PathEscape(q.org)+"/pypi/simple/", http.StatusFound)
 		return nil
 	case segs[0] == "simple" && len(segs) == 1 && read:
 		http.Redirect(q.w, q.r, q.r.URL.Path+"/", http.StatusMovedPermanently)
