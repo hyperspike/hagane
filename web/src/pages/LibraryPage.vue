@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A package of npm's: how to install it, its tags, and its versions with
+// A package of npm's or PyPI's: how to install it, its tags, and its versions with
 // their provenance. Staged versions (an agent's) wait for a person to
 // release them; with repo.packages.delete, a version can be unpublished.
 import { computed, ref, watch } from "vue";
@@ -39,6 +39,11 @@ const npmrc = computed(() => {
   const r = pkg.data?.registry ?? "";
   const scope = pkg.data?.name.split("/")[0] ?? "";
   return { scope: `${scope}:registry=${r}`, auth: `${r.replace(/^https?:/, "")}:_authToken=\${NODE_AUTH_TOKEN}` };
+});
+// PyPI's: the simple index, and with a token in its address.
+const pip = computed(() => {
+  const r = pkg.data?.registry ?? "";
+  return { index: `${r}simple/`, authed: `${r.replace(/^(https?:\/\/)/, "$1__token__:TOKEN@")}simple/` };
 });
 
 const asking = ref<string | null>(null); // the version to unpublish
@@ -90,7 +95,22 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
       <p v-if="pkg.data.description" class="secondary desc">{{ pkg.data.description }}</p>
       <section class="box" aria-labelledby="install-h">
         <h2 id="install-h" class="box-header h">Install</h2>
-        <div class="pad">
+        <div v-if="format === 'pypi'" class="pad">
+          <p class="small secondary">Install from this organization's index:</p>
+          <CopyLine label="Install" :text="`pip install --index-url ${pip.index} ${pkg.data.name}`" />
+          <p class="small secondary">
+            For a private repository's packages, sign in as <span class="mono">__token__</span> with an
+            <RouterLink :to="{ name: 'user-tokens' }">API token</RouterLink> that has packages:read as the password: in the index's address, or once in
+            <span class="mono">pip.conf</span> under <span class="mono">[global]</span>. Use <span class="mono">index-url</span>, not
+            <span class="mono">extra-index-url</span>, so a name here is never fetched from elsewhere.
+          </p>
+          <CopyLine label="In pip.conf" :text="`index-url = ${pip.authed}`" />
+          <p class="small secondary">
+            To upload, with packages:write, or from a workflow with <span class="mono">permissions: {packages: write}</span> and the job's token as the password:
+          </p>
+          <CopyLine label="Upload" :text="`twine upload --repository-url ${pkg.data.registry} -u __token__ dist/*`" />
+        </div>
+        <div v-else class="pad">
           <p class="small secondary">Point npm at this organization's registry for its scope, once, in <span class="mono">.npmrc</span>:</p>
           <CopyLine label="The scope's registry" :text="npmrc.scope" />
           <p class="small secondary">
@@ -113,7 +133,7 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
               <span class="mono strong">{{ v.version }}</span>
               <span v-for="t in v.tags" :key="t" class="tag tag-outline mono">{{ t }}</span>
               <span v-if="!v.released" class="tag tag-outline" title="An agent published it: clients don't see it until a person releases it">Staged</span>
-              <span v-if="v.deprecated" class="tag tag-outline text-danger" :title="v.deprecated">Deprecated</span>
+              <span v-if="v.deprecated" class="tag tag-outline text-danger" :title="v.deprecated">{{ format === "pypi" ? "Yanked" : "Deprecated" }}</span>
               <span class="spacer" />
               <span class="muted small">{{ bytes(size(v)) }}</span>
               <button v-if="!v.released && canWrite" type="button" class="btn btn-small btn-primary" :disabled="busy" @click="release(v)">
@@ -133,7 +153,9 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
               <template v-for="(c, k) in v.claims" :key="k"> <span class="mono">{{ k }}</span> {{ c }};</template>
             </p>
             <p v-for="f in v.files" :key="f.filename" class="small muted mono file">
-              <a :href="f.url" download>{{ f.filename }}</a> sha512 {{ f.sha512.slice(0, 16) }}…
+              <a :href="f.url" download>{{ f.filename }}</a>
+              <template v-if="format === 'pypi'"> sha256 {{ f.sha256.slice(0, 16) }}…</template>
+              <template v-else> sha512 {{ f.sha512.slice(0, 16) }}…</template>
             </p>
           </li>
           <li v-if="!versions.items.length" class="item muted">No versions.</li>

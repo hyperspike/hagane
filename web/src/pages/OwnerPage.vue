@@ -60,6 +60,13 @@ const npm = usePaged(
       ? call(api.GET("/orgs/{org}/packages/{format}", { params: { path: { org: org.value, format: "npm" }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } }))
       : Promise.resolve({ items: [] }),
 );
+const pypi = usePaged(
+  () => (info.data?.login === org.value ? org.value : ""),
+  (cursor) =>
+    info.data?.login === org.value
+      ? call(api.GET("/orgs/{org}/packages/{format}", { params: { path: { org: org.value, format: "pypi" }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } }))
+      : Promise.resolve({ items: [] }),
+);
 // Repositories offered to the org, for those who may accept them: a
 // prompt, since an offered repository can't be pushed to until decided.
 const canRespond = computed(() => !!info.data?.viewer_permissions.includes("org.transfers.respond"));
@@ -133,6 +140,7 @@ const teams = usePaged(
       <div v-else-if="tab === 'packages'" class="stack">
         <PackageList :packages="packages" :waiting="!info.data" empty="This organization has no images you can see." />
         <LibraryList :libraries="npm" :waiting="!info.data" empty="This organization has no npm packages you can see." />
+        <LibraryList :libraries="pypi" :waiting="!info.data" empty="This organization has no Python packages you can see." />
       </div>
       <ActivityFeed v-else-if="tab === 'activity'" :source="`org:${org}`" :load="activity" empty="Nothing has happened here that you can see yet." />
       <template v-else>

@@ -20,6 +20,12 @@ const npm = usePaged(
   (cursor) =>
     call(api.GET("/repos/{owner}/{repo}/packages/{format}", { params: { path: { ...repoRef.value, format: "npm" }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } })),
 );
+const pypi = usePaged(
+  () => JSON.stringify(repoRef.value),
+  (cursor) =>
+    call(api.GET("/repos/{owner}/{repo}/packages/{format}", { params: { path: { ...repoRef.value, format: "pypi" }, query: { limit: 30, ...(cursor ? { cursor } : {}) } } })),
+);
+const pypiIndex = computed(() => `${location.origin}/api/packages/${repoRef.value.owner}/pypi/`);
 const registry = computed(() => `${location.origin}/api/packages/${repoRef.value.owner}/npm/`);
 const name = computed(() => repo.data?.package_name ?? "");
 const canWrite = computed(() => !repo.data?.archived && !!repo.data?.viewer_permissions?.includes("repo.packages.write"));
@@ -32,6 +38,8 @@ const canPush = computed(() => !!name.value && canWrite.value);
     <PackageList :packages="list" empty="No images yet. Container images, Helm charts and other OCI artifacts pushed to this repository are listed here." />
     <h2 class="h2">npm</h2>
     <LibraryList :libraries="npm" :empty="`No npm packages yet. Packages of the @${repoRef.owner.toLowerCase()} scope that name this repository are listed here.`" />
+    <h2 class="h2">PyPI</h2>
+    <LibraryList :libraries="pypi" empty="No Python packages yet. Projects whose Source URL names this repository are listed here." />
     <section v-if="canPush" class="box" aria-labelledby="push-h">
       <h2 id="push-h" class="box-header h">Push an image</h2>
       <div class="pad">
@@ -55,6 +63,18 @@ const canPush = computed(() => !!name.value && canWrite.value);
         <CopyLine label="The scope's registry, in .npmrc" :text="`@${repoRef.owner.toLowerCase()}:registry=${registry}`" />
         <CopyLine label="The token, in .npmrc" :text="`${registry.replace(/^https?:/, '')}:_authToken=\${NODE_AUTH_TOKEN}`" />
         <CopyLine label="Publish" text="npm publish" />
+      </div>
+    </section>
+    <section v-if="canWrite" class="box" aria-labelledby="publish-pypi-h">
+      <h2 id="publish-pypi-h" class="box-header h">Upload to PyPI</h2>
+      <div class="pad">
+        <p class="small secondary">
+          Set the project's <span class="mono">[project.urls] Source</span> to this repository: the project's permissions and visibility are this repository's. Upload
+          as <span class="mono">__token__</span> with an <RouterLink :to="{ name: 'user-tokens' }">API token</RouterLink> that has packages:write as the password, or
+          from a workflow with <span class="mono">permissions: {packages: write}</span> and its token.
+        </p>
+        <CopyLine label="Upload" :text="`twine upload --repository-url ${pypiIndex} -u __token__ dist/*`" />
+        <CopyLine label="Install" :text="`pip install --index-url ${pypiIndex}simple/ NAME`" />
       </div>
     </section>
   </div>

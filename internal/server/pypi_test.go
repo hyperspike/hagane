@@ -324,8 +324,8 @@ func TestPypi(t *testing.T) {
 	two := p.dist("Foo_Bar", "2.0", "py3-none-any", nil)
 	p.upload("", two, 401)
 	p.upload("nonsense", two, 401)
-	p.upload(fixture.TokenBobReadOnly, two, 403) // no packages:write
-	p.upload(carol, p.dist("Foo_Bar", "2.0", "py3-none-any", widgetsSource), 404)                    // they can't know of the repo
+	p.upload(fixture.TokenBobReadOnly, two, 403)                                  // no packages:write
+	p.upload(carol, p.dist("Foo_Bar", "2.0", "py3-none-any", widgetsSource), 404) // they can't know of the repo
 	p.upload(dave, p.dist("site-kit", "1.0", "py3-none-any", map[string][]string{"home_page": {"https://hagane.test/acme/site"}}), 403)
 	p.upload(bob, whl, 409)   // the same file again
 	p.upload(bob, linux, 409) // whatever its bytes
