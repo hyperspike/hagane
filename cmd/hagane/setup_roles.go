@@ -76,7 +76,7 @@ func setupRolesCmd(ctx context.Context, args []string, out io.Writer) error {
 				return err
 			}
 		}
-		fmt.Fprintln(out, "hagane_app: login set")
+		_, _ = fmt.Fprintln(out, "hagane_app: login set")
 	}
 	if len(graph) > 0 {
 		dsn, err := env("HAGANE_GRAPH_MIGRATE_DATABASE_URL")
@@ -97,7 +97,7 @@ func setupRolesCmd(ctx context.Context, args []string, out io.Writer) error {
 			if made {
 				verb = "created"
 			}
-			fmt.Fprintf(out, "%s (%s): %s\n", gl.user, gl.group, verb)
+			_, _ = fmt.Fprintf(out, "%s (%s): %s\n", gl.user, gl.group, verb)
 		}
 	}
 	return nil

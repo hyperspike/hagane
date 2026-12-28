@@ -482,7 +482,7 @@ func main() {
 		case len(os.Args) >= 3 && os.Args[2] == "set":
 			err = idpSet(ctx, os.Args[3:], os.Stdout)
 		default:
-			err = errors.New("usage: hagane idp add <slug> ... | idp secret <slug> --client-secret-file <file> | idp set <slug> ...")
+			err = errors.New("usage: hagane idp add <slug> ... | idp set <slug> ... | idp secret <slug> --client-secret-file <file>")
 		}
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])

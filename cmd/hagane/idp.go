@@ -243,7 +243,7 @@ func idpSet(ctx context.Context, args []string, out io.Writer) error {
 	if err := ch.apply(ctx, pool, slug); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Changed %s.\n", slug)
+	_, _ = fmt.Fprintf(out, "Changed %s.\n", slug)
 	return nil
 }
 

@@ -57,9 +57,9 @@ func enterpriseCmd(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if made {
-		fmt.Fprintf(out, "Created the enterprise %s (%s).\n", slug, id)
+		_, _ = fmt.Fprintf(out, "Created the enterprise %s (%s).\n", slug, id)
 	} else {
-		fmt.Fprintf(out, "The enterprise %s exists (%s); nothing changed.\n", slug, id)
+		_, _ = fmt.Fprintf(out, "The enterprise %s exists (%s); nothing changed.\n", slug, id)
 	}
 	return nil
 }
