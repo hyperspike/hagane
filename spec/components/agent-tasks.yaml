@@ -98,6 +98,13 @@ AgentTaskSettings:
         The agent that reviews each pull request when it's opened ready for review or marked ready, by login; empty for none. It must
         be one of the org's agents that may review here. Whoever names it is the requester of its tasks. Always in a response; a PUT
         without it keeps it as it is.
+    review_on_push:
+      type: boolean
+      x-go-type-skip-optional-pointer: false
+      description: >-
+        Whether a pull request's new commits start another review, unless one is still queued, held or running (it reviews the newest
+        commits when it starts). Not for drafts. Off by default; it needs a review agent, and turning the review agent off turns it off.
+        Always in a response; a PUT without it keeps it as it is.
 AgentBudgets:
   type: object
   required: [monthly_cost, max_running, spent]

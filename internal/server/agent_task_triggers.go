@@ -21,11 +21,12 @@ import (
 // A worker follows the outbox, as the inbox's does: an issue assigned to an
 // agent, a repo's chosen label added, or an agent mentioned in a comment or
 // review makes a task, and unassigning or unlabelling cancels it. A pull
-// request made ready gets a task for the repo's review agent (00470). The
-// store decides who may start one: here is only what each event asks.
+// request made ready gets a task for the repo's review agent (00470), and
+// one with new commits too where the repo asks (00490). The store decides
+// who may start one: here is only what each event asks.
 
 var agentTaskTriggerTypes = []string{"issue.opened", "issue.assigned", "issue.unassigned", "issue.labeled", "issue.unlabeled",
-	"issue_comment.created", "pull_review.submitted", "pull.opened", "pull.ready_for_review"}
+	"issue_comment.created", "pull_review.submitted", "pull.opened", "pull.ready_for_review", "pull.synchronize"}
 
 // RunAgentTaskTriggers starts and cancels tasks until ctx ends, every
 // interval.
@@ -121,7 +122,13 @@ type agentTaskPayload struct {
 // agentTaskTrigger does what ev asks; false when it asks nothing, and the
 // cursor is the caller's to move.
 func (s *Server) agentTaskTrigger(ctx context.Context, qs *db.Queries, ev db.AgentTaskEventsRow) (bool, error) {
-	if !slices.Contains(agentTaskTriggerTypes, ev.Type) || ev.RepoID == uuid.Nil || ev.ActorID == uuid.Nil {
+	if !slices.Contains(agentTaskTriggerTypes, ev.Type) || ev.RepoID == uuid.Nil {
+		return false, nil
+	}
+	review := ev.Type == "pull.opened" || ev.Type == "pull.ready_for_review" || ev.Type == "pull.synchronize"
+	// A review's requester is whoever named the review agent, so it needs
+	// no actor: a push the ref stream saw may have none.
+	if ev.ActorID == uuid.Nil && !review {
 		return false, nil
 	}
 	var p agentTaskPayload
@@ -129,14 +136,22 @@ func (s *Server) agentTaskTrigger(ctx context.Context, qs *db.Queries, ev db.Age
 		slog.Warn("agent task triggers: an event's payload", "type", ev.Type, "seq", ev.Seq, "err", err)
 		return false, nil // it will never read better
 	}
-	if ev.Type == "pull.opened" || ev.Type == "pull.ready_for_review" {
+	if review {
 		// The repo's review agent, if it has one (00470): the store
-		// decides, and a draft is reviewed when it's marked ready.
+		// decides, and a draft is reviewed when it's marked ready. New
+		// commits only where the repo asks (review_on_push, 00490); the
+		// store checks the draft again, since a push's payload doesn't say.
 		if p.Pull == nil || p.Pull.Draft {
 			return false, nil
 		}
-		_, err := qs.AgentTaskReview(ctx, db.AgentTaskReviewParams{Enterprise: ev.EnterpriseID, Seq: ev.Seq, Repo: ev.RepoID,
-			Actor: ev.ActorID, Pull: p.Pull.Number, At: s.now()})
+		var err error
+		if ev.Type == "pull.synchronize" {
+			_, err = qs.AgentTaskRereview(ctx, db.AgentTaskRereviewParams{Enterprise: ev.EnterpriseID, Seq: ev.Seq, Repo: ev.RepoID,
+				Actor: ev.ActorID, Pull: p.Pull.Number, At: s.now()})
+		} else {
+			_, err = qs.AgentTaskReview(ctx, db.AgentTaskReviewParams{Enterprise: ev.EnterpriseID, Seq: ev.Seq, Repo: ev.RepoID,
+				Actor: ev.ActorID, Pull: p.Pull.Number, At: s.now()})
+		}
 		return true, err
 	}
 	arg := db.AgentTaskTriggerParams{Enterprise: ev.EnterpriseID, Seq: ev.Seq, Repo: ev.RepoID, Actor: ev.ActorID, At: s.now(),

@@ -178,6 +178,8 @@ type AgentTaskSetting struct {
 	ReviewAgent *uuid.UUID
 	// The maintainer who chose it: the requester of its tasks
 	ReviewBy *uuid.UUID
+	// Whether a pull request's new commits start a new review
+	ReviewOnPush bool
 }
 
 type AgentTaskSpend struct {

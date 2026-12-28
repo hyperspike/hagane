@@ -70,16 +70,21 @@ SELECT hagane_gitdb_agent_login(sqlc.arg(principal)::bigint)::text AS login;
 
 -- name: AgentTaskSettings :many
 SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions,
-  review_agent::text AS review_agent
+  review_agent::text AS review_agent, review_on_push::boolean AS review_on_push
 FROM hagane_agent_task_settings(sqlc.arg(repo)::uuid);
 
 -- name: SetAgentTaskSettings :one
 SELECT hagane_set_agent_task_settings(sqlc.arg(repo)::uuid, sqlc.arg(label)::text, sqlc.arg(agent)::text,
-  sqlc.narg(require_actions)::boolean, sqlc.narg(review_agent)::text)::text AS problem;
+  sqlc.narg(require_actions)::boolean, sqlc.narg(review_agent)::text, sqlc.narg(review_on_push)::boolean)::text AS problem;
 
 -- name: AgentTaskReview :one
 -- The repo's review agent's task for a pull request made ready (00470).
 SELECT hagane_agent_task_review(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
+  sqlc.arg(pull)::bigint, sqlc.arg(at)::timestamptz)::int AS made;
+
+-- name: AgentTaskRereview :one
+-- The same for a pull request's new commits, where the repo asks (00490).
+SELECT hagane_agent_task_rereview(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
   sqlc.arg(pull)::bigint, sqlc.arg(at)::timestamptz)::int AS made;
 
 -- name: AgentTaskNoWorkflow :one
