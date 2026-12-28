@@ -1,6 +1,6 @@
 # Private vulnerability reports and repository security advisories
 
-*Design, 2026-12-28. Built on branch `sec-advisories` (migration 00340). It follows GitHub's repository security advisories, and its REST API's shapes where they fit.*
+*Design, 2026-12-28. Landed 2026-12-28 (migration 00340). It follows GitHub's repository security advisories, and its REST API's shapes where they fit.*
 
 [Confidential issues](confidential-issues.md) let an outsider report a vulnerability as an issue few can see. That covers the report, but not what comes after it: a severity, the affected packages and versions, the fix, and a public advisory that scanners can read. This is that flow.
 

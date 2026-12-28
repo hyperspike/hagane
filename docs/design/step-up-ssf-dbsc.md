@@ -2,7 +2,7 @@
 
 The last open items of [security signals](security-signals.md) (§7, slice 7, and §5.2's `step_up` response): roadmap "Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC)". Three slices, in this order.
 
-Status: built on branch `sec-stepup`, migrations 00364–00366. Not tried against a real IdP or a real browser with DBSC: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter and a software DBSC key.
+Status: landed 2026-12-28, migrations 00364–00366. Not tried against a real IdP or a real browser with DBSC: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter and a software DBSC key.
 
 ## 1. Step-up at the IdP
 
