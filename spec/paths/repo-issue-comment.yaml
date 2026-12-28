@@ -10,6 +10,7 @@ patch:
     Its author (while the issue is unlocked) or a triager. A confidential comment stays confidential: 400 for confidential false on one.
   tags: [issues]
   x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.comment.updated}
@@ -35,6 +36,7 @@ delete:
     Its author or a triager. Soft, and audited.
   tags: [issues]
   x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.comment.deleted}

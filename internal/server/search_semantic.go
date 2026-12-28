@@ -177,8 +177,8 @@ func (s *Server) ListSimilarIssues(ctx context.Context, req api.ListSimilarIssue
 	for j, f := range found {
 		ids[j], sim[f.ID] = f.ID, f.Similarity
 	}
-	// What the caller may read of them (pull requests need
-	// repo.pulls.read too), as an issue search finds it.
+	// What the caller may read of them (an issue by repo.issues.read, a
+	// pull request by it or repo.pulls.read), as an issue search finds it.
 	kept, err := s.searcher().Issues(ctx, search.Issues{Only: ids, Sort: "created", Desc: true}, search.Page{Limit: len(ids)})
 	if err != nil {
 		return nil, internalError(err)

@@ -16,6 +16,12 @@ info:
     - `x-agent`: the default for agent principals, `allow`, `approve` or `deny`,
       which enterprise and org policy can tighten.
 
+    Some issue operations also declare `x-permission-pull`: the pull request
+    permission that does as well when the `{number}` they act on is a pull
+    request (as GitHub's `pull-requests` permission does), and on what issues
+    and pull requests share (labels, milestones) when there is no `{number}`.
+    It counts for nothing on an issue.
+
     Some also declare `x-step-up: true`: a risky write, which a session
     makes only within the enterprise's step-up max age of signing in at its
     identity provider. Otherwise it answers 403 `step_up_required`, whose
@@ -11063,6 +11069,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11096,6 +11103,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11133,6 +11141,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11163,6 +11172,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11200,6 +11210,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11230,6 +11241,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
       x-surface: both
       x-agent: allow
       x-agent-taint: untrusted
@@ -11256,6 +11268,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11295,6 +11308,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11328,6 +11342,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11353,6 +11368,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11391,6 +11407,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -11772,6 +11789,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
       x-surface: both
       x-agent: allow
       x-agent-taint: untrusted
@@ -11838,6 +11856,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -12248,6 +12267,7 @@ paths:
       tags:
         - issues
       x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
       x-surface: both
       x-agent: allow
       x-audit:
@@ -12275,6 +12295,7 @@ paths:
       tags:
         - labels
       x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
       x-surface: both
       x-agent: allow
       x-agent-taint: none
@@ -12394,6 +12415,7 @@ paths:
       tags:
         - milestones
       x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
       x-surface: both
       x-agent: allow
       x-agent-taint: untrusted
@@ -13501,6 +13523,7 @@ paths:
       tags:
         - pulls
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -13538,6 +13561,7 @@ paths:
       tags:
         - pulls
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -13567,6 +13591,7 @@ paths:
       tags:
         - pulls
       x-permission: repo.issues.triage
+      x-permission-pull: repo.pulls.triage
       x-surface: both
       x-agent: allow
       x-audit:
@@ -28902,8 +28927,8 @@ components:
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
             repo:webhooks: See and manage repositories' webhooks.
-            pulls:read: Read pull requests, their reviews and their conversations.
-            pulls:write: Open, review and merge pull requests, as far as your role allows.
+            pulls:read: Read pull requests, their reviews, comments and timeline, and the repo's labels and milestones; no issues.
+            pulls:write: Open, review, comment on, label, assign and merge pull requests, and manage labels, as far as your role allows; no issues.
             packages:read: Pull the packages (container images, npm packages) of repositories you can read, and list their tags.
             packages:write: Push and publish packages to repositories you can write to, and move their tags.
             packages:delete: Delete packages, their versions and tags, as far as your role allows.

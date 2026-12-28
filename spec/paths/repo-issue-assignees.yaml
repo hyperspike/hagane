@@ -9,6 +9,7 @@ post:
     Each must be able to read the repo's issues; at most 10 per issue (400).
   tags: [issues]
   x-permission: repo.issues.triage
+  x-permission-pull: repo.pulls.triage
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.assignees.updated}

@@ -10,6 +10,7 @@ post:
     author; each team one of the repo's org. At most 15 of each at a time.
   tags: [pulls]
   x-permission: repo.issues.triage
+  x-permission-pull: repo.pulls.triage
   x-surface: both
   x-agent: allow
   x-audit: {event: pull.reviewers.requested}

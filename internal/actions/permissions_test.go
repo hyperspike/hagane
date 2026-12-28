@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/hyperspike/hagane/internal/specmeta"
 )
 
 // node is s's YAML node; an empty one for "".
@@ -34,7 +36,12 @@ func TestJobPermissions(t *testing.T) {
 		{"the job's replaces the workflow's", "write-all", "{issues: read}", "trusted", "repo.issues.read,repo.metadata.read"},
 		{"the workflow's", "{contents: write}", "", "trusted", "repo.branches.write,repo.contents.read,repo.metadata.read,repo.releases.write"},
 		{"merge takes both", "{contents: write, pull-requests: write}", "", "trusted",
-			"repo.branches.write,repo.contents.read,repo.metadata.read,repo.pulls.create,repo.pulls.merge,repo.pulls.read,repo.releases.write"},
+			"repo.branches.write,repo.contents.read,repo.labels.write,repo.metadata.read,repo.pulls.create,repo.pulls.merge,repo.pulls.read,repo.pulls.triage,repo.releases.write"},
+		// As on GitHub: a pull request's comments, labels and assignees
+		// too, and the repo's labels; no issue permission.
+		{"pull-requests", "{pull-requests: write}", "", "trusted",
+			"repo.labels.write,repo.metadata.read,repo.pulls.create,repo.pulls.read,repo.pulls.triage"},
+		{"pull-requests: read", "{pull-requests: read}", "", "trusted", "repo.metadata.read,repo.pulls.read"},
 		{"read-all", "read-all", "", "trusted", "repo.actions.read,repo.contents.read,repo.findings.read,repo.issues.read,repo.metadata.read,repo.packages.read,repo.pulls.read"},
 		{"write-all, untrusted", "write-all", "", "agent", "repo.actions.read,repo.contents.read,repo.issues.read,repo.metadata.read,repo.packages.read,repo.pulls.read"},
 		{"actions", "{actions: write}", "", "trusted", "repo.actions.read,repo.actions.write,repo.metadata.read"},
@@ -97,5 +104,28 @@ func TestAgentGrantsNoReleases(t *testing.T) {
 func TestAgentGrantsPackages(t *testing.T) {
 	if got := (Grants{Write: []string{"packages"}}).Perms(); len(got) != 1 || got[0] != "repo.packages.write" {
 		t.Errorf("granted %v", got)
+	}
+}
+
+// TestPullRequestsMatchScopes: the pull-requests key grants what the
+// pulls:read and pulls:write token scopes do, but merging, which a job
+// gets only with contents: write too (as on GitHub). Neither grants an
+// issue permission.
+func TestPullRequestsMatchScopes(t *testing.T) {
+	t.Parallel()
+	for level, scope := range []string{"pulls:read", "pulls:write"} {
+		want := slices.DeleteFunc(slices.Clone(specmeta.Scopes[scope]), func(p string) bool {
+			return p == "repo.metadata.read" || p == "repo.pulls.merge"
+		})
+		got := slices.Clone(scopes["pull-requests"][level])
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("pull-requests %d: %v, %s: %v", level, got, scope, want)
+		}
+		for _, p := range append(got, specmeta.Scopes[scope]...) {
+			if strings.HasPrefix(p, "repo.issues.") {
+				t.Errorf("%s or pull-requests grants %s", scope, p)
+			}
+		}
 	}
 }

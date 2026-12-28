@@ -19,8 +19,8 @@ export const SCOPE_GROUPS: { label: string; scopes: { scope: string; help: strin
       { scope: "issues:read", help: "Read issues, their comments, labels and milestones." },
       { scope: "issues:confidential", help: "Read confidential issues. No other scope does." },
       { scope: "issues:write", help: "Open, comment on, triage and delete issues." },
-      { scope: "pulls:read", help: "Read pull requests, their reviews and conversations." },
-      { scope: "pulls:write", help: "Open, review and merge pull requests." },
+      { scope: "pulls:read", help: "Read pull requests, their reviews and conversations, but no issues." },
+      { scope: "pulls:write", help: "Open, review, comment on, label and merge pull requests, but no issues." },
     ],
   },
   {

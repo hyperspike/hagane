@@ -23,6 +23,11 @@ SELECT hagane_hide_issue_events(sqlc.arg(id)::uuid);
 -- An issue or a pull request: the conversation is the same.
 SELECT * FROM issues WHERE repo_id = sqlc.arg(repo_id) AND number = sqlc.arg(number) AND deleted_at IS NULL;
 
+-- name: IssueKind :one
+-- Whether {number} is an issue or a pull request, as far as the request
+-- reads it (authorize's x-permission-pull).
+SELECT kind FROM issues WHERE repo_id = sqlc.arg(repo_id) AND number = sqlc.arg(number) AND deleted_at IS NULL;
+
 -- name: ListIssues :many
 -- One page of the repo's issues, filtered; offset paging, since the order varies.
 SELECT i.* FROM issues i
@@ -104,6 +109,10 @@ DELETE FROM issue_assignees WHERE issue_id = sqlc.arg(issue_id) AND principal_id
 -- name: IssueAssignee :one
 -- '' when they can't be assigned.
 SELECT coalesce(hagane_issue_assignee(sqlc.arg(repo_id)::uuid, sqlc.arg(login)::text)::text, '')::text AS id;
+
+-- name: IssueAssigneeOn :one
+-- The same for an issue or pull request that exists: by its kind (00590).
+SELECT coalesce(hagane_issue_assignee_on(sqlc.arg(issue_id)::uuid, sqlc.arg(login)::text)::text, '')::text AS id;
 
 -- name: PrincipalRefs :many
 SELECT r.id::uuid AS id, r.login::text AS login, r.kind::text AS kind, r.display_name::text AS display_name,

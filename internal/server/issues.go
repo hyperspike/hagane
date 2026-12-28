@@ -506,8 +506,9 @@ func labelEvents(ctx context.Context, is api.Issue, changes []labelChange) {
 	}
 }
 
-// assign assigns logins, refusing one who can't read the repo's issues,
-// and more than maxAssignees in all.
+// assign assigns logins, refusing one who can't read the issue's kind (a
+// pull request by repo.issues.read or repo.pulls.read), and more than
+// maxAssignees in all.
 func (s *Server) assign(ctx context.Context, sc scope, issue uuid.UUID, logins []string) ([]string, error) {
 	cur, err := q(ctx).IssueAssignees(ctx, []uuid.UUID{issue})
 	if err != nil {
@@ -516,7 +517,7 @@ func (s *Server) assign(ctx context.Context, sc scope, issue uuid.UUID, logins [
 	n := len(cur)
 	var added []string
 	for _, login := range logins {
-		v, err := q(ctx).IssueAssignee(ctx, db.IssueAssigneeParams{RepoID: sc.rid, Login: login})
+		v, err := q(ctx).IssueAssigneeOn(ctx, db.IssueAssigneeOnParams{IssueID: issue, Login: login})
 		if err != nil {
 			return nil, internalError(err)
 		}

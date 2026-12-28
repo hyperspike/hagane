@@ -67,6 +67,7 @@ type op struct {
 	Scopes                               []string // OAuth scopes that grant Permission
 	ID, Method, Path, Summary            string
 	Permission, Resource, Surface, Agent string
+	PullPermission                       string // x-permission-pull: what else counts on a pull request
 	AuditEvent, Taint                    string
 	Maintenance                          string // x-maintenance: licence, window, lease, or empty
 	StepUp                               bool   // x-step-up: a session must have signed in recently
@@ -106,7 +107,7 @@ func run() error {
 	ops := collect(doc, cat, bad)
 	for i := range ops {
 		for name, perms := range scopes {
-			if slices.Contains(perms, ops[i].Permission) {
+			if slices.Contains(perms, ops[i].Permission) || ops[i].PullPermission != "" && slices.Contains(perms, ops[i].PullPermission) {
 				ops[i].Scopes = append(ops[i].Scopes, name)
 			}
 		}
@@ -131,6 +132,15 @@ func run() error {
 		return err
 	}
 	return writeOrCheck(map[string][]byte{*goOut: goSrc, *mcpOut: tools})
+}
+
+// pullCounterpart is the pull request permission that counts as each issue
+// permission on a pull request (internal/server's pullCounterpart, and
+// 00590's hagane_issue_kind_perms).
+var pullCounterpart = map[string]string{
+	"repo.issues.read":   "repo.pulls.read",
+	"repo.issues.create": "repo.pulls.create",
+	"repo.issues.triage": "repo.pulls.triage",
 }
 
 var (
@@ -276,6 +286,7 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 				return s
 			}
 			x.Permission, x.Surface, x.Agent = str("x-permission"), str("x-surface"), str("x-agent")
+			x.PullPermission = str("x-permission-pull")
 
 			perm, ok := cat.Permissions[x.Permission]
 			switch {
@@ -287,6 +298,27 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 				bad("%s: x-permission %q is not in the catalogue", where, x.Permission)
 			default:
 				x.Resource = perm.Resource
+			}
+			// x-permission-pull (docs/design/s4-actions.md, "Pull requests
+			// are issues too"): a single x-permission can't say "either".
+			// An issue operation on {number} names the pull request
+			// permission that does as well when {number} is a pull request,
+			// as GitHub's pull-requests permission does; the middleware
+			// looks the row's kind up before it lets it count. Without
+			// {number} the operation is on what issues and pull requests
+			// share (labels, milestones), and it counts outright.
+			if x.PullPermission != "" {
+				pp, ok := cat.Permissions[x.PullPermission]
+				switch {
+				case !ok:
+					bad("%s: x-permission-pull %q is not in the catalogue", where, x.PullPermission)
+				case pp.Resource != "repo" || !strings.HasPrefix(x.PullPermission, "repo.pulls."):
+					bad("%s: x-permission-pull %q is not a repo.pulls permission", where, x.PullPermission)
+				case !strings.HasPrefix(x.Permission, "repo.issues."):
+					bad("%s: x-permission-pull is for issue operations, not %s", where, x.Permission)
+				case pullCounterpart[x.Permission] != x.PullPermission:
+					bad("%s: on a pull request %s is %s, not %s", where, x.Permission, pullCounterpart[x.Permission], x.PullPermission)
+				}
 			}
 			if !slices.Contains([]string{"both", "public", "ui"}, x.Surface) {
 				bad("%s: x-surface %q", where, x.Surface)
@@ -425,6 +457,7 @@ package specmeta
 type Operation struct {
 	ID, Method, Path string
 	Permission       string
+	PullPermission   string // x-permission-pull: counts too when the path's {number} is a pull request
 	Resource         string // repo, org, team, enterprise, self or anyone
 	Surface          string // both, public or ui
 	AuditEvent       string // empty for reads
@@ -433,15 +466,15 @@ type Operation struct {
 	Maintenance      string // x-maintenance: licence, window, lease, or empty
 	StepUp           bool   // x-step-up: a session must have signed in recently
 	Passkey          string // x-passkey: required, two-person, or-step-up, or empty
-	Scopes           []string // OAuth scopes that grant Permission
+	Scopes           []string // OAuth scopes that grant Permission (or PullPermission)
 }
 
 // Operations by operationId.
 var Operations = map[string]Operation{
 `)
 	for _, o := range ops {
-		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Passkey: %q, Scopes: %#v},\n",
-			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Passkey, o.Scopes)
+		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, PullPermission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Passkey: %q, Scopes: %#v},\n",
+			o.ID, o.ID, o.Method, o.Path, o.Permission, o.PullPermission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Passkey, o.Scopes)
 	}
 	b.WriteString("}\n\n// ByHandler maps the name oapi-codegen passes to strict middleware (the\n// operationId with its first letter upper-cased) to the operation.\nvar ByHandler = map[string]Operation{\n")
 	for _, o := range ops {
@@ -721,6 +754,10 @@ func policyDiff(basePath, basePermsPath string, head []op, cat catalogue, roles,
 		}
 		if n.Permission != o.Permission {
 			loosened = append(loosened, fmt.Sprintf("%s: x-permission %s -> %s", n.ID, o.Permission, n.Permission))
+		}
+		// Another permission that also lets the operation through.
+		if n.PullPermission != "" && n.PullPermission != o.PullPermission {
+			loosened = append(loosened, fmt.Sprintf("%s: x-permission-pull %q -> %q", n.ID, o.PullPermission, n.PullPermission))
 		}
 		if rank[n.Agent] > rank[o.Agent] {
 			loosened = append(loosened, fmt.Sprintf("%s: x-agent %s -> %s", n.ID, o.Agent, n.Agent))

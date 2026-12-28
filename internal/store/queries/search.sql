@@ -1,7 +1,7 @@
 -- Forge-wide search (internal/search, docs/design/search.md). RLS decides
 -- what each search can see, as for any read: an issue needs
--- repo.issues.read on its repo, a pull request repo.pulls.read too (its
--- pulls row is hidden otherwise), a repo repo.metadata.read, an org
+-- repo.issues.read on its repo, a pull request that or repo.pulls.read
+-- (00590), a repo repo.metadata.read, an org
 -- org.read. `fragment` is the text lowercased with LIKE's wildcards escaped,
 -- for matching fragments of names. A search gives ids; the *ByID queries
 -- read what a page shows, under RLS again.
@@ -19,10 +19,10 @@ SELECT s.id::uuid AS id, s.score::float8 AS score, s.total::integer AS total FRO
   sqlc.narg(project_id)::uuid) s;
 
 -- name: IssueSearchRepos :many
--- The repos whose issues the request may read: those semantic issue
--- search looks in. Pull requests and filters are checked after, by
+-- The repos whose issues or pull requests the request may read: those
+-- semantic issue search looks in. Kinds and filters are checked after, by
 -- SearchIssues with only.
-SELECT rp.repo_id::uuid AS repo_id FROM hagane_request_repos_perms(NULL) rp WHERE 'repo.issues.read' = ANY(rp.perms);
+SELECT rp.repo_id::uuid AS repo_id FROM hagane_request_repos_perms(NULL) rp WHERE rp.perms && hagane_issue_kind_perms('pull', 'read');
 
 -- name: IssuesChanged :many
 -- The issue embedder's next page (hagane_issues_changed), as a worker.

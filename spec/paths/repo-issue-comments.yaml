@@ -9,6 +9,7 @@ get:
     Oldest first.
   tags: [issues]
   x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
   x-surface: both
   x-agent: allow
   x-agent-taint: untrusted
@@ -31,6 +32,7 @@ post:
     409 locked on a locked issue, unless you can triage; archived on an archived repo. A confidential comment is refused (403) to a token that couldn't read it afterwards: one that doesn't name issues:confidential.
   tags: [issues]
   x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.comment.created}

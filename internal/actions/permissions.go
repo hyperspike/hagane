@@ -17,8 +17,14 @@ import (
 // (pages, discussions, ...) are accepted and grant nothing; any other key
 // is a mistake, which fails the run.
 var scopes = map[string][2][]string{
-	"contents":      {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write", "repo.releases.write"}},
-	"pull-requests": {{"repo.pulls.read"}, {"repo.pulls.read", "repo.pulls.create"}},
+	"contents": {{"repo.contents.read"}, {"repo.contents.read", "repo.branches.write", "repo.releases.write"}},
+	// As on GitHub (and Hagane's pulls:read and pulls:write scopes): a pull
+	// request's comments, labels, assignees, reactions and timeline too,
+	// which on a pull request the pull request permissions do as the issue
+	// ones would (00570, 00590, x-permission-pull), and the repo's labels
+	// and milestones; nothing on an issue. Merging takes contents: write
+	// too (below), as on GitHub.
+	"pull-requests": {{"repo.pulls.read"}, {"repo.pulls.read", "repo.pulls.create", "repo.pulls.triage", "repo.labels.write"}},
 	"issues":        {{"repo.issues.read"}, {"repo.issues.read", "repo.issues.create", "repo.issues.triage", "repo.labels.write"}},
 	"statuses":      {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},
 	"checks":        {{"repo.contents.read"}, {"repo.contents.read", "repo.statuses.write"}},

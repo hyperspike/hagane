@@ -205,6 +205,62 @@ func denied(meta specmeta.Operation, principalHas bool) error {
 	return problem(http.StatusForbidden, "forbidden", "You need "+meta.Permission+".")
 }
 
+// pullCounterpart is the pull request permission that counts as each issue
+// permission on a pull request: what GitHub's pull-requests permission
+// covers of the issue API. cmd/specgen and 00590's hagane_issue_kind_perms
+// say the same.
+var pullCounterpart = map[string]string{
+	"repo.issues.read":   "repo.pulls.read",
+	"repo.issues.create": "repo.pulls.create",
+	"repo.issues.triage": "repo.pulls.triage",
+}
+
+// onPull is what the caller may do on the request's issue or pull request.
+// On a pull request, each pull request permission they hold counts as its
+// issue permission too (pullCounterpart), so a handler's own checks (sc.has,
+// sc.triage) go by what the row is; elsewhere, and on an issue, effective
+// is unchanged. An operation the caller passed only by its
+// x-permission-pull is refused unless {number} is a pull request; without
+// {number} it is on what issues and pull requests share, and passes.
+//
+// The kind is looked up under row security, as the request: a pull request
+// the caller can't read, an issue and a number with nothing are alike.
+func onPull(ctx context.Context, meta specmeta.Operation, r *http.Request, rid uuid.UUID, effective, held []string) ([]string, error) {
+	byPull := !slices.Contains(effective, meta.Permission)
+	onNumber := strings.Contains(meta.Path, "{number}")
+	if !onNumber || (meta.PullPermission == "" && !strings.HasPrefix(meta.Path, "/repos/{owner}/{repo}/pulls/{number}")) {
+		return effective, nil
+	}
+	var extra []string
+	for issue, pull := range pullCounterpart {
+		if slices.Contains(effective, pull) && !slices.Contains(effective, issue) {
+			extra = append(extra, issue)
+		}
+	}
+	if len(extra) == 0 {
+		return effective, nil
+	}
+	n, err := strconv.ParseInt(r.PathValue("number"), 10, 64)
+	kind := ""
+	if err == nil {
+		kind, err = q(ctx).IssueKind(ctx, db.IssueKindParams{RepoID: rid, Number: n})
+		if store.NotFound(err) {
+			err = nil
+		}
+		if err != nil {
+			return nil, internalError(err)
+		}
+	}
+	if kind != "pull" {
+		if byPull {
+			return nil, denied(meta, slices.Contains(held, meta.Permission))
+		}
+		return effective, nil
+	}
+	slices.Sort(extra)
+	return append(slices.Clone(effective), extra...), nil
+}
+
 // authorize enforces x-permission with the store's permission function, the
 // same one the RLS policies call. Repos the caller can't see are 404, not
 // 403, so a probe can't learn they exist.
@@ -246,17 +302,26 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if a.Deleted && operationID != "RestoreRepository" {
 				return nil, notFound()
 			}
+			// The permission, or (x-permission-pull) the pull request one,
+			// which counts only once {number} is known to be a pull request.
+			has := func(perms []string) bool {
+				return slices.Contains(perms, meta.Permission) || meta.PullPermission != "" && slices.Contains(perms, meta.PullPermission)
+			}
 			// Someone who holds the permission but hasn't met the org's
 			// sign-on is told where to sign in, even for a private repo:
 			// they have access, and nobody else learns anything.
-			if a.Sso != "" && !slices.Contains(a.Effective, meta.Permission) && slices.Contains(a.Held, meta.Permission) {
+			if a.Sso != "" && !has(a.Effective) && has(a.Held) {
 				return nil, s.unmet(ctx, a.Sso, nil, &a.RepoID)
 			}
-			if !slices.Contains(a.Effective, "repo.metadata.read") && !slices.Contains(a.Effective, meta.Permission) {
+			if !slices.Contains(a.Effective, "repo.metadata.read") && !has(a.Effective) {
 				return nil, notFound()
 			}
-			if !slices.Contains(a.Effective, meta.Permission) {
-				return nil, denied(meta, slices.Contains(a.Held, meta.Permission))
+			if !has(a.Effective) {
+				return nil, denied(meta, has(a.Held))
+			}
+			perms, err := onPull(ctx, meta, r, a.RepoID, a.Effective, a.Held)
+			if err != nil {
+				return nil, err
 			}
 			row, err := s.getRepo(ctx, a.RepoID)
 			if err != nil {
@@ -268,7 +333,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			}
 			repo := fromGetRepo(row)
 			ctx = context.WithValue(ctx, repoKey, repo)
-			ctx = context.WithValue(ctx, viewerKey, a.Effective)
+			ctx = context.WithValue(ctx, viewerKey, perms)
 			ctx = secrets.ForOrg(ctx, row.OrgID)
 			inOrg = row.OrgID
 		case "org":

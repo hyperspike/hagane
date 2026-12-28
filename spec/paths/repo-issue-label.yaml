@@ -8,6 +8,7 @@ delete:
   summary: Remove a label from an issue
   tags: [issues]
   x-permission: repo.issues.triage
+  x-permission-pull: repo.pulls.triage
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.labels.updated}

@@ -9,6 +9,7 @@ post:
     Adding one you already gave changes nothing. 409 locked on a locked issue, unless you can triage.
   tags: [issues]
   x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.reaction.added}

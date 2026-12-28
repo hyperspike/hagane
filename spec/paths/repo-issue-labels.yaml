@@ -9,6 +9,7 @@ post:
     By name (case-insensitive). Adding a label of an exclusive scope removes the issue's other label of that scope.
   tags: [issues]
   x-permission: repo.issues.triage
+  x-permission-pull: repo.pulls.triage
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.labels.updated}
@@ -34,6 +35,7 @@ put:
     At most one label per exclusive scope (400 otherwise).
   tags: [issues]
   x-permission: repo.issues.triage
+  x-permission-pull: repo.pulls.triage
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.labels.updated}

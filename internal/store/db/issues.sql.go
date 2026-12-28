@@ -734,6 +734,23 @@ func (q *Queries) IssueAssignee(ctx context.Context, arg IssueAssigneeParams) (s
 	return id, err
 }
 
+const issueAssigneeOn = `-- name: IssueAssigneeOn :one
+SELECT coalesce(hagane_issue_assignee_on($1::uuid, $2::text)::text, '')::text AS id
+`
+
+type IssueAssigneeOnParams struct {
+	IssueID uuid.UUID
+	Login   string
+}
+
+// The same for an issue or pull request that exists: by its kind (00590).
+func (q *Queries) IssueAssigneeOn(ctx context.Context, arg IssueAssigneeOnParams) (string, error) {
+	row := q.db.QueryRow(ctx, issueAssigneeOn, arg.IssueID, arg.Login)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const issueAssignees = `-- name: IssueAssignees :many
 SELECT issue_id, principal_id FROM issue_assignees WHERE issue_id = ANY($1::uuid[]) ORDER BY principal_id
 `
@@ -756,6 +773,24 @@ func (q *Queries) IssueAssignees(ctx context.Context, ids []uuid.UUID) ([]IssueA
 		return nil, err
 	}
 	return items, nil
+}
+
+const issueKind = `-- name: IssueKind :one
+SELECT kind FROM issues WHERE repo_id = $1 AND number = $2 AND deleted_at IS NULL
+`
+
+type IssueKindParams struct {
+	RepoID uuid.UUID
+	Number int64
+}
+
+// Whether {number} is an issue or a pull request, as far as the request
+// reads it (authorize's x-permission-pull).
+func (q *Queries) IssueKind(ctx context.Context, arg IssueKindParams) (string, error) {
+	row := q.db.QueryRow(ctx, issueKind, arg.RepoID, arg.Number)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
 }
 
 const issueLabels = `-- name: IssueLabels :many

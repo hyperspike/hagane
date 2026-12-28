@@ -180,11 +180,11 @@ func (q *Queries) IssueHitsByID(ctx context.Context, ids []uuid.UUID) ([]IssueHi
 }
 
 const issueSearchRepos = `-- name: IssueSearchRepos :many
-SELECT rp.repo_id::uuid AS repo_id FROM hagane_request_repos_perms(NULL) rp WHERE 'repo.issues.read' = ANY(rp.perms)
+SELECT rp.repo_id::uuid AS repo_id FROM hagane_request_repos_perms(NULL) rp WHERE rp.perms && hagane_issue_kind_perms('pull', 'read')
 `
 
-// The repos whose issues the request may read: those semantic issue
-// search looks in. Pull requests and filters are checked after, by
+// The repos whose issues or pull requests the request may read: those
+// semantic issue search looks in. Kinds and filters are checked after, by
 // SearchIssues with only.
 func (q *Queries) IssueSearchRepos(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, issueSearchRepos)
@@ -443,8 +443,8 @@ type SearchIssuesRow struct {
 
 // Forge-wide search (internal/search, docs/design/search.md). RLS decides
 // what each search can see, as for any read: an issue needs
-// repo.issues.read on its repo, a pull request repo.pulls.read too (its
-// pulls row is hidden otherwise), a repo repo.metadata.read, an org
+// repo.issues.read on its repo, a pull request that or repo.pulls.read
+// (00590), a repo repo.metadata.read, an org
 // org.read. `fragment` is the text lowercased with LIKE's wildcards escaped,
 // for matching fragments of names. A search gives ids; the *ByID queries
 // read what a page shows, under RLS again.

@@ -8,6 +8,7 @@ delete:
   summary: Withdraw a team's review request
   tags: [pulls]
   x-permission: repo.issues.triage
+  x-permission-pull: repo.pulls.triage
   x-surface: both
   x-agent: allow
   x-audit: {event: pull.reviewers.removed}

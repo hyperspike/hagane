@@ -81,10 +81,19 @@ permissions:
     description: Create, change and delete the repo's labels and milestones.
   repo.pulls.read:
     resource: repo
-    description: Read the repo's pull requests, reviews and line comments.
+    description: >-
+      Read the repo's pull requests, reviews and line comments, a pull request's comments, reactions and timeline (as
+      repo.issues.read does), and the repo's labels and milestones.
   repo.pulls.create:
     resource: repo
-    description: Open pull requests, review them and comment on their lines; edit your own.
+    description: >-
+      Open pull requests, review them and comment on their lines; edit your own. On a pull request it counts as
+      repo.issues.create: comment and react.
+  repo.pulls.triage:
+    resource: repo
+    description: >-
+      Label, assign, ask for reviews of, lock, and edit and close anyone's pull requests and their comments. On a pull request it
+      counts as repo.issues.triage; on an issue it counts for nothing.
   repo.pulls.merge:
     resource: repo
     description: Merge pull requests, update their branches and dismiss reviews.
@@ -618,11 +627,17 @@ scopes:
   issues:write:
     extends: issues:read
     permissions: [repo.issues.create, repo.issues.triage, repo.labels.write, repo.issues.delete]
+  # As on GitHub, the pull request permissions cover a pull request's
+  # comments, labels, assignees, reactions and timeline, which are issue
+  # operations (x-permission-pull), and the repo's labels and milestones;
+  # they grant nothing on an issue. Actions' pull-requests key grants the
+  # same (internal/actions/permissions.go), except merging, which there
+  # takes contents: write too.
   pulls:read:
-    permissions: [repo.pulls.read, repo.issues.read, repo.metadata.read]
+    permissions: [repo.pulls.read, repo.metadata.read]
   pulls:write:
     extends: pulls:read
-    permissions: [repo.pulls.create, repo.pulls.merge, repo.issues.create, repo.issues.triage]
+    permissions: [repo.pulls.create, repo.pulls.triage, repo.pulls.merge, repo.labels.write]
   repo:status:
     permissions: [repo.statuses.write, repo.contents.read, repo.metadata.read]
   repo:webhooks:
@@ -784,7 +799,7 @@ roles:
     write:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
-                    repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.releases.write, repo.actions.write,
+                    repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.triage, repo.pulls.merge, repo.statuses.write, repo.releases.write, repo.actions.write,
                     repo.actions.approve, repo.findings.read, repo.findings.write, repo.packages.write, repo.agenttasks.write,
                     repo.deployments.write]
     maintain:

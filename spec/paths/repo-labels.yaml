@@ -8,6 +8,7 @@ get:
     By name.
   tags: [labels]
   x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
   x-surface: both
   x-agent: allow
   x-agent-taint: none

@@ -8,6 +8,7 @@ post:
   summary: React to a comment
   tags: [issues]
   x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
   x-surface: both
   x-agent: allow
   x-audit: {event: issue.comment.reaction.added}
