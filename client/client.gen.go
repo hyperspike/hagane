@@ -16650,6 +16650,9 @@ type PullRequestRuleParameters struct {
 	// RequireCodeOwnerReview An approval from an owner (CODEOWNERS on the base) of each changed file that has one. A team that owns a file counts its members and those of the teams below it.
 	RequireCodeOwnerReview *bool `json:"require_code_owner_review,omitempty"`
 
+	// RequireLastPushApproval As GitHub's: the approval of whoever made the most recent push to the head (or of the human an agent pusher acts for) doesn't count toward required_approving_review_count or require_code_owner_review, so someone other than the last pusher must approve. Approvals aren't dismissed: an earlier approval by someone else still counts unless dismiss_stale_reviews_on_push is set. Every push that moved the head counts, Hagane's own writes of it for someone (Update branch, applied suggestions, resolved conflicts) included. When several active pull_request rules apply, any one setting it bars the last pusher for review_tier counts too.
+	RequireLastPushApproval *bool `json:"require_last_push_approval,omitempty"`
+
 	// RequiredApprovingReviewCount Approvals from those who may merge, other than the author.
 	RequiredApprovingReviewCount *int `json:"required_approving_review_count,omitempty"`
 

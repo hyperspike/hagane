@@ -80,6 +80,7 @@ export interface RulesetForm {
   rules: Record<RuleType, boolean>;
   approvals: number;
   dismissStale: boolean;
+  lastPush: boolean;
   codeOwners: boolean;
   threads: boolean;
   checks: string;
@@ -129,6 +130,7 @@ export function blankForm(org: boolean): RulesetForm {
     rules: Object.fromEntries(RULES.map((r) => [r.type, false])) as Record<RuleType, boolean>,
     approvals: 1,
     dismissStale: false,
+    lastPush: false,
     codeOwners: false,
     threads: false,
     checks: "",
@@ -172,6 +174,7 @@ export function toForm(r: Ruleset): RulesetForm {
     rules: { ...f.rules, ...Object.fromEntries(r.rules.map((x) => [x.type, true])) },
     approvals: pr.required_approving_review_count ?? 0,
     dismissStale: !!pr.dismiss_stale_reviews_on_push,
+    lastPush: !!pr.require_last_push_approval,
     codeOwners: !!pr.require_code_owner_review,
     threads: !!pr.required_review_thread_resolution,
     checks: join(sc.required_status_checks?.map((c) => c.context)),
@@ -214,6 +217,7 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
         parameters: {
           required_approving_review_count: f.approvals,
           dismiss_stale_reviews_on_push: f.dismissStale,
+          require_last_push_approval: f.lastPush,
           require_code_owner_review: f.codeOwners,
           required_review_thread_resolution: f.threads,
         },

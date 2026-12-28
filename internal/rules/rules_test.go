@@ -132,6 +132,17 @@ func TestPullRequestRule(t *testing.T) {
 		c == nil || !slices.Equal(c.Contexts, []string{"ci"}) || !c.Strict {
 		t.Errorf("round trip %s: %v %+v %+v", raw, types, p, c)
 	}
+	// require_last_push_approval: round trip, and most restrictive wins.
+	if _, ps := ParseRules(EncodeRules([]string{PullRequest}, Params{PullRequest: &PullRequestParams{LastPush: true}})); ps.PullRequest == nil ||
+		!ps.PullRequest.LastPush {
+		t.Errorf("last push round trip: %+v", ps.PullRequest)
+	}
+	if m := (PullRequestParams{RequiredApprovals: 2}).Merge(PullRequestParams{LastPush: true}); !m.LastPush || m.RequiredApprovals != 2 {
+		t.Errorf("merge kept the less restrictive: %+v", m)
+	}
+	if m := (PullRequestParams{LastPush: true}).Merge(PullRequestParams{}); !m.LastPush {
+		t.Errorf("merge dropped last push: %+v", m)
+	}
 	if types, ps := ParseRules([]byte(`["update","agents"]`)); !slices.Equal(types, []string{UpdateRule, Agents}) || ps.PullRequest != nil || ps.StatusChecks != nil {
 		t.Errorf("legacy: %v %+v", types, ps)
 	}

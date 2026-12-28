@@ -67,7 +67,7 @@ type bypassActor struct {
 
 func prParamsAPI(p rules.PullRequestParams) *api.PullRequestRuleParameters {
 	return &api.PullRequestRuleParameters{RequiredApprovingReviewCount: p.RequiredApprovals, DismissStaleReviewsOnPush: p.DismissStale,
-		RequireCodeOwnerReview: p.CodeOwners, RequiredReviewThreadResolution: p.Threads}
+		RequireCodeOwnerReview: p.CodeOwners, RequiredReviewThreadResolution: p.Threads, RequireLastPushApproval: p.LastPush}
 }
 
 func checkParamsAPI(p rules.StatusCheckParams) *api.PullRequestRuleParameters {
@@ -92,7 +92,7 @@ func checkParams(p api.PullRequestRuleParameters) rules.StatusCheckParams {
 func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 	set := map[string]bool{
 		rules.PullRequest: p.RequiredApprovingReviewCount != 0 || p.DismissStaleReviewsOnPush || p.RequireCodeOwnerReview ||
-			p.RequiredReviewThreadResolution,
+			p.RequiredReviewThreadResolution || p.RequireLastPushApproval,
 		rules.RequiredStatusChecks:     len(p.RequiredStatusChecks) > 0 || p.StrictRequiredStatusChecksPolicy,
 		rules.MergeQueue:               p.MergeMethod != nil || p.MaxEntriesToBuild != 0 || p.CheckResponseTimeoutMinutes != 0,
 		rules.WorkflowPolicy:           p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
@@ -224,7 +224,7 @@ func tierParams(p api.PullRequestRuleParameters) (rules.TierParams, error) {
 
 func prParams(p api.PullRequestRuleParameters) rules.PullRequestParams {
 	return rules.PullRequestParams{RequiredApprovals: p.RequiredApprovingReviewCount, DismissStale: p.DismissStaleReviewsOnPush,
-		CodeOwners: p.RequireCodeOwnerReview, Threads: p.RequiredReviewThreadResolution}
+		CodeOwners: p.RequireCodeOwnerReview, Threads: p.RequiredReviewThreadResolution, LastPush: p.RequireLastPushApproval}
 }
 
 func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {

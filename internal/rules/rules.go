@@ -630,6 +630,10 @@ type PullRequestParams struct {
 	CodeOwners bool `json:"require_code_owner_review"`
 	// Threads needs every line-comment thread resolved.
 	Threads bool `json:"required_review_thread_resolution"`
+	// LastPush leaves out the approval of whoever pushed the head as it is
+	// now (and of the human an agent pusher acts for), as GitHub's
+	// require_last_push_approval: someone else must approve.
+	LastPush bool `json:"require_last_push_approval"`
 }
 
 // StatusCheckParams are the required_status_checks rule's.
@@ -658,6 +662,7 @@ func (p PullRequestParams) Merge(o PullRequestParams) PullRequestParams {
 	p.DismissStale = p.DismissStale || o.DismissStale
 	p.CodeOwners = p.CodeOwners || o.CodeOwners
 	p.Threads = p.Threads || o.Threads
+	p.LastPush = p.LastPush || o.LastPush
 	return p
 }
 

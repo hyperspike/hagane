@@ -206,6 +206,49 @@ func dismissesStale(prs []rules.PRRule) bool {
 	return false
 }
 
+// barsLastPusher says an active pull_request rule on the base leaves out
+// the approval of whoever pushed the head (require_last_push_approval).
+// Like dismissesStale, any one is enough for what the rules count
+// together, such as review tiers.
+func barsLastPusher(prs []rules.PRRule) bool {
+	return slices.ContainsFunc(prs, func(r rules.PRRule) bool { return r.Checks == nil && !r.Evaluate && r.Params.LastPush })
+}
+
+// lastPushersOf are who pushed head to i (pull_pushes, as pushersOf): the
+// pusher, and the human an agent pusher acts for.
+func lastPushersOf(ctx context.Context, i db.Issue, head string) (map[uuid.UUID]bool, error) {
+	pushes, err := q(ctx).PullPushes(ctx, i.ID)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	_, last := pushersOf(pushes, head)
+	return last, nil
+}
+
+// withoutPushers are approvers less those barred, and the logins (from by)
+// of the approvers it left out, sorted.
+func withoutPushers(approvers, barred map[uuid.UUID]bool, by map[uuid.UUID]api.PrincipalRef) (map[uuid.UUID]bool, []string) {
+	out := map[uuid.UUID]bool{}
+	var left []string
+	for id := range approvers {
+		if barred[id] {
+			left = append(left, by[id].Login)
+			continue
+		}
+		out[id] = true
+	}
+	slices.Sort(left)
+	return out, left
+}
+
+// lastPushNote says whose approval a pull_request rule didn't count.
+func lastPushNote(left []string) string {
+	if len(left) == 0 {
+		return ""
+	}
+	return " Not counting @" + strings.Join(left, ", @") + "'s approval: the rule needs someone other than whoever made the most recent push."
+}
+
 // overridden says the caller holds an emergency override on the repo.
 func overridden(ctx context.Context, sc scope) (bool, error) {
 	if sc.p == nil || sc.p.Kind != "user" {

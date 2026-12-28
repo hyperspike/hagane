@@ -149,6 +149,9 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   <input id="re-appr" v-model.number="form.approvals" type="number" min="0" max="10" class="input narrow" />
                 </div>
                 <label class="choice"><input v-model="form.dismissStale" type="checkbox" /><span>Count only approvals of the head as it is now</span></label>
+                <label class="choice"
+                  ><input v-model="form.lastPush" type="checkbox" /><span>Don't count the approval of whoever pushed the head (the most recent push)</span></label
+                >
                 <label class="choice"><input v-model="form.codeOwners" type="checkbox" /><span>Require approval from code owners</span></label>
                 <label class="choice"><input v-model="form.threads" type="checkbox" /><span>Require every line-comment thread resolved</span></label>
               </div>

@@ -16366,6 +16366,8 @@ export interface components {
             require_code_owner_review?: boolean;
             /** @description Every line-comment thread resolved. */
             required_review_thread_resolution?: boolean;
+            /** @description As GitHub's: the approval of whoever made the most recent push to the head (or of the human an agent pusher acts for) doesn't count toward required_approving_review_count or require_code_owner_review, so someone other than the last pusher must approve. Approvals aren't dismissed: an earlier approval by someone else still counts unless dismiss_stale_reviews_on_push is set. Every push that moved the head counts, Hagane's own writes of it for someone (Update branch, applied suggestions, resolved conflicts) included. When several active pull_request rules apply, any one setting it bars the last pusher for review_tier counts too. */
+            require_last_push_approval?: boolean;
             /** @description required_status_checks' statuses that must succeed on the head. */
             required_status_checks?: components["schemas"]["RequiredStatusCheck"][];
             /** @description required_status_checks': the head must also have every commit of the base, so the checks ran on what will merge. */

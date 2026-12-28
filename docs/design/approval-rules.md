@@ -47,7 +47,7 @@ GitHub's setting is "Require approval of the most recent reviewable push" (`requ
    - `except_last_pusher`: GitHub's behaviour. The approval of whoever pushed the head as it is now doesn't count for the rule. Their approval counts again once someone else pushes, and the new pusher's stops counting.
    - `except_pushers`: stricter, GitLab's idea by pusher instead of committer. Nobody who pushed to the pull request's head while it was open, or pushed the head it opened with, counts.
 
-   An agent's push bars the human it acts for too, as the author rule does. The setting is per rule, not on the ruleset's `pull_request` rule. GitHub's `require_last_push_approval` there is still open (see the open questions).
+   An agent's push bars the human it acts for too, as the author rule does. The setting is per rule. The ruleset `pull_request` rule has GitHub's `require_last_push_approval` for its own count, from the same records (see [The ruleset's last-push bar](#the-rulesets-last-push-bar)).
 2. **"Reviewable push".** Hagane counts every push that moved the head: git, the API (web edits), and Hagane's own writes of the head for someone, such as Update branch, applied suggestions and resolved conflicts, which are that person's push. A push that restores a head someone else pushed earlier makes the restorer that commit's pusher.
 3. **The records.** `pull_pushes` (00471) has one row per head commit of each pull request: who pushed it (and the human an agent acts for), how, and when. Rows are written as the push happens, never inferred from commit authors:
    - the ref stream (`handlePush`) records each git or API push that moves an open pull request's head, with the pusher gitdb reports;
@@ -56,6 +56,16 @@ GitHub's setting is "Require approval of the most recent reviewable push" (`requ
    
    Pushes made before migration 00471 aren't known. Pull requests opened before it bar nobody until their next push.
 4. **What it doesn't do.** It doesn't dismiss approvals, as GitHub doesn't: it only leaves some out of the count. Stale approvals are still the base's `pull_request` rule's (decision 5). `getPullApprovalRules` lists each rule's `pushers_excluded`: the rule's approvers whose approval it leaves out.
+
+## The ruleset's last-push bar
+
+*2026-12-28.* A ruleset's `pull_request` rule takes GitHub's `require_last_push_approval` (a boolean, default false, in the rule's `parameters` beside `dismiss_stale_reviews_on_push`).
+
+1. **What it does.** When it's true, the approval of whoever pushed the head as it is now (and of the human an agent pusher acts for) doesn't count toward that rule's `required_approving_review_count` or its `require_code_owner_review`. It is `except_last_pusher`, computed the same way (`pushersOf` over `pull_pushes`), so the two can't drift. Earlier approvals by others still count, as GitHub's docs say ("the pull request remains approved as long as someone other than the person who made the most recent changes approves it"). Nothing is dismissed.
+2. **Layers.** Each `pull_request` rule that applies is checked on its own, so an enterprise or org rule with the bar binds a repo whose own rule hasn't it. Where params are combined (two `pull_request` rules in one ruleset), it is ORed, most restrictive, like the other booleans. Review tiers' counts, which combine across rulesets, leave out the last pusher when any active `pull_request` rule on the base sets it, as they count only fresh approvals when any dismisses stale ones.
+3. **Approval rules.** They keep their own `pusher_approvals`: the ruleset setting doesn't change them, as the ruleset's count isn't changed by a rule's setting.
+4. **Telling people.** The rule's blocker says whose approval it left out: "0 of 1 required approvals. Not counting @alice's approval: the rule needs someone other than whoever made the most recent push." The SPA's ruleset editor has the checkbox, and the merge box shows the blocker's message.
+5. **Before 00471.** A pull request whose head was pushed before the push records existed has no last pusher, so the bar leaves nobody out until its next push, as for approval rules.
 
 ## Review requests
 
@@ -105,5 +115,5 @@ Anyone who reads pull requests can read the rules, the repo's and those it inher
 
 ## Open questions
 
-1. GitHub's `require_last_push_approval` on the ruleset `pull_request` rule, for the ruleset's own count. The pusher records would serve it as they are, and GitHub imports would keep the setting.
+1. ~~GitHub's `require_last_push_approval` on the ruleset `pull_request` rule.~~ Built, 2026-12-28 (see [The ruleset's last-push bar](#the-rulesets-last-push-bar)). The importers bring no rulesets, so there is nothing to carry over yet.
 2. Should `except_pushers` forget a pusher whose commits a later force-push removed? Today a push counts for as long as the pull request is open, which is the conservative choice.

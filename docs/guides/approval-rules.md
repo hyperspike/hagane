@@ -97,6 +97,13 @@ Which approvals count:
 - only approvals of the latest commit, when a ruleset on the base branch
   dismisses stale reviews on push. Otherwise an approval survives pushes.
 
+A ruleset's `pull_request` rule has its own version of the pusher bar,
+GitHub's `require_last_push_approval` ("Don't count the approval of
+whoever pushed the head" in the ruleset editor). It applies to that
+rule's approval count and code owner review, and to review tiers, but not
+to approval rules, which go by their own setting. When it leaves someone
+out, the rule's blocker in the merge box names them.
+
 When you change a rule, approvals already given count again under the
 rule as it is now.
 

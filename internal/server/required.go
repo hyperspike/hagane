@@ -213,6 +213,14 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 	for id, r := range by {
 		logins[strings.ToLower(r.Login)] = id
 	}
+	// Who pushed the head, for require_last_push_approval.
+	var lastPushers map[uuid.UUID]bool
+	if slices.ContainsFunc(prs, func(r rules.PRRule) bool { return r.Checks == nil && r.Params.LastPush }) ||
+		(len(tierRules) > 0 && barsLastPusher(prs)) {
+		if lastPushers, err = lastPushersOf(ctx, i, head); err != nil {
+			return nil, err
+		}
+	}
 	var owners *codeowners.File
 	var statuses map[string]string // the head's latest state by context
 	out := []api.MergeBlocker{}
@@ -241,8 +249,14 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 			continue
 		}
 		approvers, asked := countApprovals(i, reviews, mergers, by, head, pr.Params.DismissStale)
+		var note string // whose approval require_last_push_approval left out
+		if pr.Params.LastPush {
+			var left []string
+			approvers, left = withoutPushers(approvers, lastPushers, by)
+			note = lastPushNote(left)
+		}
 		if n := len(approvers); n < pr.Params.RequiredApprovals {
-			add(api.BlockerApprovals, fmt.Sprintf("%d of %d required approvals.", n, pr.Params.RequiredApprovals))
+			add(api.BlockerApprovals, fmt.Sprintf("%d of %d required approvals.", n, pr.Params.RequiredApprovals)+note)
 		}
 		if len(asked) > 0 {
 			slices.Sort(asked)
@@ -281,7 +295,7 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 				if len(pending) > 5 {
 					pending = append(pending[:5], fmt.Sprintf("and %d more", len(pending)-5))
 				}
-				add(api.BlockerCodeOwners, "Needs a code owner's approval: "+strings.Join(pending, "; ")+".")
+				add(api.BlockerCodeOwners, "Needs a code owner's approval: "+strings.Join(pending, "; ")+"."+note)
 			}
 		}
 		if pr.Params.Threads {
@@ -305,11 +319,17 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 			return nil, err
 		}
 		approvers, _ := countApprovals(i, reviews, mergers, by, head, dismissesStale(prs))
+		note := ""
+		if barsLastPusher(prs) {
+			var left []string
+			approvers, left = withoutPushers(approvers, lastPushers, by)
+			note = lastPushNote(left)
+		}
 		for _, r := range tierRules {
 			if need := r.Params.Approvals.For(string(tier.Tier)); len(approvers) < need {
 				out = append(out, api.MergeBlocker{Kind: api.BlockerReviewTier, Ruleset: r.Ruleset, RulesetId: uuid.MustParse(r.RulesetID),
 					Evaluate: r.Evaluate, Bypassed: r.Bypassed,
-					Message: fmt.Sprintf("Review tier %s: %d of %d required approvals.", tier.Tier, len(approvers), need)})
+					Message: fmt.Sprintf("Review tier %s: %d of %d required approvals.", tier.Tier, len(approvers), need) + note})
 			}
 		}
 	}

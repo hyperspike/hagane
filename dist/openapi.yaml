@@ -30095,6 +30095,9 @@ components:
         required_review_thread_resolution:
           type: boolean
           description: Every line-comment thread resolved.
+        require_last_push_approval:
+          type: boolean
+          description: 'As GitHub''s: the approval of whoever made the most recent push to the head (or of the human an agent pusher acts for) doesn''t count toward required_approving_review_count or require_code_owner_review, so someone other than the last pusher must approve. Approvals aren''t dismissed: an earlier approval by someone else still counts unless dismiss_stale_reviews_on_push is set. Every push that moved the head counts, Hagane''s own writes of it for someone (Update branch, applied suggestions, resolved conflicts) included. When several active pull_request rules apply, any one setting it bars the last pusher for review_tier counts too.'
         required_status_checks:
           type: array
           maxItems: 50

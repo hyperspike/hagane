@@ -7,7 +7,7 @@ const rs = {
   id: "1", name: "Protect", level: "org", source: "acme", target: "branch", enforcement: "evaluate",
   conditions: { ref_name: { include: ["~DEFAULT_BRANCH", "release/*"], exclude: ["release/old"] }, repository_name: { include: ["*"] }, repository_property: { include: [{ name: "tier", values: ["1"] }] } },
   rules: [
-    { type: "pull_request", parameters: { required_approving_review_count: 2, dismiss_stale_reviews_on_push: true } },
+    { type: "pull_request", parameters: { required_approving_review_count: 2, dismiss_stale_reviews_on_push: true, require_last_push_approval: true } },
     { type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci/build" }, { context: "ci/test" }], strict_required_status_checks_policy: true } },
     { type: "non_fast_forward" },
   ],
@@ -20,6 +20,8 @@ test("round trip, property condition kept", () => {
   assert.deepEqual(out.conditions, rs.conditions);
   assert.deepEqual(out.rules.map((r) => r.type), ["pull_request", "required_status_checks", "non_fast_forward"]);
   assert.equal(out.rules[0]!.parameters!.required_approving_review_count, 2);
+  assert.equal(out.rules[0]!.parameters!.require_last_push_approval, true);
+  assert.equal(fromForm({ ...toForm(rs), lastPush: false }, true).rules[0]!.parameters!.require_last_push_approval, false);
   assert.deepEqual(out.rules[1]!.parameters!.required_status_checks, [{ context: "ci/build" }, { context: "ci/test" }]);
   assert.equal(out.enforcement, "evaluate");
   assert.deepEqual(out.bypass_actors, [{ kind: "team", name: "release" }]);

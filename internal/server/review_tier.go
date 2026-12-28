@@ -239,6 +239,13 @@ func (s *Server) GetPullReviewTier(ctx context.Context, req api.GetPullReviewTie
 	if err != nil {
 		return nil, err
 	}
+	if barsLastPusher(prs) {
+		last, err := lastPushersOf(ctx, i, pr.Head.Sha)
+		if err != nil {
+			return nil, err
+		}
+		approvers, _ = withoutPushers(approvers, last, nil)
+	}
 	out.Approvals = len(approvers)
 	return api.GetPullReviewTier200JSONResponse(out.PullReviewTier), nil
 }
