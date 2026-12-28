@@ -37,6 +37,9 @@ func libraryInstall(format, name string) string {
 	if format == pkgNpm {
 		return "npm install " + name
 	}
+	if format == pkgPypi {
+		return "pip install " + name
+	}
 	return ""
 }
 
@@ -193,11 +196,17 @@ func (s *Server) libraryVersions(ctx context.Context, sc scope, format, name str
 				v.Claims["repository"] = u
 			}
 		}
+		if format == pkgPypi {
+			pypiClaims(m, v.Claims)
+		}
 		for _, f := range pkgFiles(r.Files) {
 			lf := api.LibraryFile{Filename: f.Filename, Size: f.Size, Sha1: f.Sha1, Sha256: f.Sha256, Sha512: f.Sha512, ContentType: f.ContentType}
 			lf.CreatedAt = r.CreatedAt
 			if format == pkgNpm {
 				lf.Url = s.libraryRegistry(format, sc.repo.Owner) + libraryName(format, sc.repo.Owner, name) + "/-/" + f.Filename
+			}
+			if format == pkgPypi {
+				lf.Url = s.libraryRegistry(format, sc.repo.Owner) + "files/" + url.PathEscape(name) + "/" + url.PathEscape(f.Filename)
 			}
 			v.Files = append(v.Files, lf)
 		}

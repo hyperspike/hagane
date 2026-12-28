@@ -71,6 +71,8 @@ func (s *Server) Packages() http.Handler {
 			http.NotFound(w, r)
 		case format == pkgNpm:
 			s.serveNpm(w, r, org, rest)
+		case format == pkgPypi:
+			s.servePypi(w, r, org, rest)
 		default:
 			http.NotFound(w, r)
 		}
