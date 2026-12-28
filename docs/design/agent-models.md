@@ -16,10 +16,11 @@ Dan's answers, 2026-12-28:
 
 1. **No model gateway in Hagane.** Integrate with agentgateway, which forge-operator already supports. Hagane says what's allowed; the gateway enforces it on every call.
 2. **Providers:** the Anthropic API, Amazon Bedrock, OpenAI, Google Cloud (Vertex AI) and Azure (Azure OpenAI and Foundry).
+   Foundry is its own provider name, `foundry`, apart from Azure OpenAI's `azure`: Claude on Foundry speaks Anthropic's API, and the shipped reviewer agent names them so.
 
 And in building it:
 
-3. **Entries are `provider/model`**, `*` a run of any characters: `anthropic/claude-*`, `bedrock/claude-sonnet-4-5*`, `*/gpt-4.1`. Providers are `anthropic`, `bedrock`, `openai`, `vertex` and `azure`, or `*` for any.
+3. **Entries are `provider/model`**, `*` a run of any characters: `anthropic/claude-*`, `bedrock/claude-sonnet-4-5*`, `*/gpt-4.1`. Providers are `anthropic`, `bedrock`, `vertex`, `foundry`, `openai` and `azure`, or `*` for any. They are the names the shipped reviewer agent uses.
 4. **An empty org list allows everything**, so nothing changes for an org until its owners set one.
 5. **An agent's list only narrows.** Each of its entries must be within one of the org's when it's set. If the org's list later shrinks, the agent's entries outside it stop counting.
 6. **A report naming a model outside the list ends the task**, as one over a budget does: `failed` with reason `model`, token revoked, run cancelled. Its cost still counts, since it was spent.
@@ -30,10 +31,11 @@ And in building it:
 A model's name is normalised before it is matched, and so is each entry when it's set. The rules (`internal/agentmodels`):
 
 - Lowercase, trimmed.
-- **The provider** is what comes before the first `/`. Other names for the five resolve to them:
+- **The provider** is what comes before the first `/`. Other names for the six resolve to them:
   - `aws`, `amazon`, `amazon-bedrock` and `aws-bedrock` are `bedrock`;
   - `google`, `gcp`, `vertex-ai`, `vertexai`, `google-vertex` and `gemini` are `vertex`;
-  - `azure-openai`, `azure-ai`, `foundry`, `azure-foundry` and `azure-ai-foundry` are `azure`;
+  - `azure-openai`, `azureopenai` and `azure-ai` are `azure`;
+  - `azure-foundry`, `azure-ai-foundry` and `microsoft-foundry` are `foundry`;
   - `claude` is `anthropic`.
   An unknown provider is refused.
 - **Bedrock's model IDs** lose their cross-region prefix (`us.`, `eu.`, `apac.`, `global.`, `us-gov.`, `jp.`, `au.`, `ca.`), their maker's prefix (`anthropic.`, `amazon.`, `meta.`, `mistral.`, `cohere.`, `ai21.`, `deepseek.`, `openai.`, `qwen.`, `writer.`, `stability.`, `twelvelabs.`, `luma.`) and their `-vN:M` version. `us.anthropic.claude-sonnet-4-5-20250929-v1:0` is `bedrock/claude-sonnet-4-5-20250929`: the Anthropic API's own name.

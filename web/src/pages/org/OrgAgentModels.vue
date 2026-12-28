@@ -60,7 +60,7 @@ async function save() {
             aria-describedby="am-help"
           />
           <span id="am-help" class="help">
-            <code>provider/model</code>, where the provider is <code>anthropic</code>, <code>bedrock</code>, <code>openai</code>, <code>vertex</code> or <code>azure</code>
+            <code>provider/model</code>, where the provider is <code>anthropic</code>, <code>bedrock</code>, <code>vertex</code>, <code>foundry</code>, <code>openai</code> or <code>azure</code>
             (or <code>*</code> for any), and <code>*</code> in a model matches anything: <code>anthropic/claude-*</code>, <code>bedrock/claude-sonnet-4-5*</code>. Bedrock's and
             Vertex's own IDs are matched without their prefixes and versions.
           </span>

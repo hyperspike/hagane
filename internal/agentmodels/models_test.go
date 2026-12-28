@@ -23,7 +23,8 @@ func TestNormalise(t *testing.T) {
 		"openai/gpt-4.1":                                "openai/gpt-4.1",
 		"gpt-4.1":                                       "/gpt-4.1",
 		"azure-openai/gpt-4o":                           "azure/gpt-4o",
-		"foundry/o3-mini":                               "azure/o3-mini",
+		"foundry/claude-sonnet-4-5":                     "foundry/claude-sonnet-4-5",
+		"azure-foundry/claude-opus-4-1":                 "foundry/claude-opus-4-1",
 		"openai.gpt-oss-120b-1:0":                       "bedrock/gpt-oss-120b-1:0",
 	} {
 		got, err := Normalise(in)

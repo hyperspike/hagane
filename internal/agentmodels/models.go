@@ -17,7 +17,9 @@ import (
 )
 
 // Providers are the providers an entry or a report may name.
-var Providers = []string{"anthropic", "bedrock", "openai", "vertex", "azure"}
+// Foundry (Microsoft Foundry, Claude on Azure) is its own: its API is
+// Anthropic's, not Azure OpenAI's.
+var Providers = []string{"anthropic", "bedrock", "vertex", "foundry", "openai", "azure"}
 
 // aliases are other names for Providers, as reports and tools spell them.
 var aliases = map[string]string{
@@ -26,8 +28,8 @@ var aliases = map[string]string{
 	"openai": "openai",
 	"vertex": "vertex", "vertex-ai": "vertex", "vertexai": "vertex", "google": "vertex", "gcp": "vertex",
 	"google-vertex": "vertex", "gemini": "vertex",
-	"azure": "azure", "azure-openai": "azure", "azureopenai": "azure", "azure-ai": "azure", "foundry": "azure",
-	"azure-foundry": "azure", "azure-ai-foundry": "azure",
+	"azure": "azure", "azure-openai": "azure", "azureopenai": "azure", "azure-ai": "azure",
+	"foundry": "foundry", "azure-foundry": "foundry", "azure-ai-foundry": "foundry", "microsoft-foundry": "foundry",
 }
 
 // Bedrock's model IDs: an optional cross-region inference profile's

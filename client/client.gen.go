@@ -23946,7 +23946,7 @@ type ClientInterface interface {
 
 	// SetAgentModelsWithBody Set the models and providers the org's agent tasks may use
 	//
-	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -23955,7 +23955,7 @@ type ClientInterface interface {
 
 	// SetAgentModels Set the models and providers the org's agent tasks may use
 	//
-	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -35675,7 +35675,7 @@ func (c *Client) GetAgentModels(ctx context.Context, org OrgParam, reqEditors ..
 
 // SetAgentModelsWithBody Set the models and providers the org's agent tasks may use
 //
-// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 //
 // Takes any type of body and a specified content type.
 //
@@ -35694,7 +35694,7 @@ func (c *Client) SetAgentModelsWithBody(ctx context.Context, org OrgParam, conte
 
 // SetAgentModels Set the models and providers the org's agent tasks may use
 //
-// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -99233,7 +99233,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetAgentModelsWithBodyWithResponse Set the models and providers the org's agent tasks may use
 	//
-	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -99242,7 +99242,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetAgentModelsWithResponse Set the models and providers the org's agent tasks may use
 	//
-	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+	// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -159021,7 +159021,7 @@ func (c *ClientWithResponses) GetAgentModelsWithResponse(ctx context.Context, or
 
 // SetAgentModelsWithBodyWithResponse Set the models and providers the org's agent tasks may use
 //
-// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -159036,7 +159036,7 @@ func (c *ClientWithResponses) SetAgentModelsWithBodyWithResponse(ctx context.Con
 
 // SetAgentModelsWithResponse Set the models and providers the org's agent tasks may use
 //
-// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+// For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

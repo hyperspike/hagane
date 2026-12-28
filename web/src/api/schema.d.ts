@@ -916,7 +916,7 @@ export interface paths {
         get: operations["getAgentModels"];
         /**
          * Set the models and providers the org's agent tasks may use
-         * @description For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, openai, vertex and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+         * @description For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
          */
         put: operations["setAgentModels"];
         post?: never;
