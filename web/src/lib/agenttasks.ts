@@ -55,7 +55,7 @@ export function reasonText(state: string, reason: string): string {
 }
 
 /** How a task was started, as a phrase. */
-export const SOURCES: Record<string, string> = { api: "through the API", assignment: "by assigning", mention: "by a mention", label: "by a label" };
+export const SOURCES: Record<string, string> = { api: "through the API", assignment: "by assigning", mention: "by a mention", label: "by a label", review: "for a pull request ready for review" };
 
 /** An allowlist typed one entry a line (or with commas), as the API takes it. */
 export const parseModels = (text: string): string[] =>

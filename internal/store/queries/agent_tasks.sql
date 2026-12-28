@@ -69,12 +69,18 @@ SELECT hagane_agent_gitdb(sqlc.arg(agent)::uuid, sqlc.arg(gitdb_id)::bigint, sql
 SELECT hagane_gitdb_agent_login(sqlc.arg(principal)::bigint)::text AS login;
 
 -- name: AgentTaskSettings :many
-SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions
+SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions,
+  review_agent::text AS review_agent
 FROM hagane_agent_task_settings(sqlc.arg(repo)::uuid);
 
 -- name: SetAgentTaskSettings :one
 SELECT hagane_set_agent_task_settings(sqlc.arg(repo)::uuid, sqlc.arg(label)::text, sqlc.arg(agent)::text,
-  sqlc.narg(require_actions)::boolean)::text AS problem;
+  sqlc.narg(require_actions)::boolean, sqlc.narg(review_agent)::text)::text AS problem;
+
+-- name: AgentTaskReview :one
+-- The repo's review agent's task for a pull request made ready (00470).
+SELECT hagane_agent_task_review(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint, sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid,
+  sqlc.arg(pull)::bigint, sqlc.arg(at)::timestamptz)::int AS made;
 
 -- name: AgentTaskNoWorkflow :one
 -- Fails a queued task no workflow took, where its repo requires Actions.

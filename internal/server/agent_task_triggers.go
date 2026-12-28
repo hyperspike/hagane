@@ -20,11 +20,12 @@ import (
 // Agent tasks' triggers (T3, 00161; docs/design/agent-tasks.md §Triggers).
 // A worker follows the outbox, as the inbox's does: an issue assigned to an
 // agent, a repo's chosen label added, or an agent mentioned in a comment or
-// review makes a task, and unassigning or unlabelling cancels it. The
+// review makes a task, and unassigning or unlabelling cancels it. A pull
+// request made ready gets a task for the repo's review agent (00470). The
 // store decides who may start one: here is only what each event asks.
 
 var agentTaskTriggerTypes = []string{"issue.opened", "issue.assigned", "issue.unassigned", "issue.labeled", "issue.unlabeled",
-	"issue_comment.created", "pull_review.submitted"}
+	"issue_comment.created", "pull_review.submitted", "pull.opened", "pull.ready_for_review"}
 
 // RunAgentTaskTriggers starts and cancels tasks until ctx ends, every
 // interval.
@@ -98,6 +99,7 @@ type agentTaskPayload struct {
 	} `json:"issue"`
 	Pull *struct {
 		Number int64 `json:"number"`
+		Draft  bool  `json:"draft"`
 	} `json:"pull"`
 	Comment *struct {
 		ID           uuid.UUID `json:"id"`
@@ -126,6 +128,16 @@ func (s *Server) agentTaskTrigger(ctx context.Context, qs *db.Queries, ev db.Age
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		slog.Warn("agent task triggers: an event's payload", "type", ev.Type, "seq", ev.Seq, "err", err)
 		return false, nil // it will never read better
+	}
+	if ev.Type == "pull.opened" || ev.Type == "pull.ready_for_review" {
+		// The repo's review agent, if it has one (00470): the store
+		// decides, and a draft is reviewed when it's marked ready.
+		if p.Pull == nil || p.Pull.Draft {
+			return false, nil
+		}
+		_, err := qs.AgentTaskReview(ctx, db.AgentTaskReviewParams{Enterprise: ev.EnterpriseID, Seq: ev.Seq, Repo: ev.RepoID,
+			Actor: ev.ActorID, Pull: p.Pull.Number, At: s.now()})
+		return true, err
 	}
 	arg := db.AgentTaskTriggerParams{Enterprise: ev.EnterpriseID, Seq: ev.Seq, Repo: ev.RepoID, Actor: ev.ActorID, At: s.now(),
 		Assignees: []string{}, Labels: []string{}, Mentions: []string{}}

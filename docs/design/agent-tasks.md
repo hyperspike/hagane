@@ -277,4 +277,4 @@ T1 and T2 are the core. T3 makes it daily use, and T4 is what makes it safe to t
   - the audit of every report.
   Exact metering needs a model gateway in Hagane, which was decided against for now. It stays possible later, with the same `usage` records.
 - **One agent per task.** Several agents on one issue are several tasks.
-- **Not here:** content exclusion for agents and a built-in reviewer agent. Each is its own roadmap row. Model and provider allowlists are built ([agent models](agent-models.md), 00450).
+- **Not here:** content exclusion for agents, which is its own roadmap row. Model and provider allowlists are built ([agent models](agent-models.md), 00450), and so is the reviewer ([its own design](reviewer-agent.md), 00470), with a pull request trigger.

@@ -166,6 +166,10 @@ type AgentTaskSetting struct {
 	Label          string
 	DefaultAgent   *uuid.UUID
 	RequireActions bool
+	// The agent that reviews each pull request when it is ready
+	ReviewAgent *uuid.UUID
+	// The maintainer who chose it: the requester of its tasks
+	ReviewBy *uuid.UUID
 }
 
 type AgentTaskSpend struct {

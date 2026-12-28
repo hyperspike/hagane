@@ -1,0 +1,52 @@
+# Hagane's built-in reviewer (docs/design/reviewer-agent.md). Commit this to
+# the default branch as .github/workflows/hagane-reviewer.yml. Agent runs
+# read workflows only from there, so an agent can't change it.
+#
+# A repo's maintainers name the reviewer agent in Settings > Agent tasks (or
+# `hagane-reviewer setup`), and each pull request opened ready for review,
+# or marked ready, gets a task. Mentioning the agent on a pull request asks
+# for another review.
+#
+# Model access, in order of preference:
+#   1. The runner's model gateway: forge-operator's agent runners set
+#      MODEL_GATEWAY_URL (agentgateway), which holds the provider's keys.
+#      Nothing to set here.
+#   2. OIDC federation: set REVIEWER_OIDC_AUDIENCE and the provider's
+#      federation settings below; the org's Actions policy must set
+#      agent_oidc for this repo. No key is stored anywhere.
+#   3. A key in the runner's own environment (a self-hosted agent runner's
+#      env). Actions secrets never reach agent runs.
+name: Hagane reviewer
+on:
+  agent_task:
+    agents: [reviewer]
+permissions:
+  contents: read
+  # For option 2 only, and only where the org's Actions policy grants
+  # agent_oidc for this repo:
+  # id-token: write
+jobs:
+  review:
+    runs-on: agents
+    timeout-minutes: 30
+    steps:
+      - name: Review
+        run: hagane-reviewer review
+        env:
+          HAGANE_AGENT_TOKEN: ${{ secrets.HAGANE_AGENT_TOKEN }}
+          # anthropic (default), bedrock, vertex, foundry, openai or azure.
+          REVIEWER_PROVIDER: anthropic
+          # Default claude-opus-5-5 (anthropic.claude-opus-5-5 on Bedrock).
+          # REVIEWER_MODEL: claude-opus-5-5
+          REVIEWER_EFFORT: high
+          REVIEWER_MAX_FILES: "100"
+          REVIEWER_MAX_BYTES: "400000"
+          # Federation, for option 2. Anthropic API:
+          # REVIEWER_OIDC_AUDIENCE: https://api.anthropic.com
+          # ANTHROPIC_FEDERATION_RULE_ID: fdrl_...
+          # ANTHROPIC_ORGANIZATION_ID: ...
+          # Bedrock: AWS_ROLE_ARN, AWS_REGION, REVIEWER_OIDC_AUDIENCE: sts.amazonaws.com
+          # Vertex: ANTHROPIC_VERTEX_PROJECT_ID, CLOUD_ML_REGION, GOOGLE_APPLICATION_CREDENTIALS
+          #   (an external_account file naming REVIEWER_OIDC_TOKEN_FILE)
+          # Foundry: ANTHROPIC_FOUNDRY_RESOURCE; Azure OpenAI: AZURE_OPENAI_ENDPOINT;
+          #   both with AZURE_CLIENT_ID, AZURE_TENANT_ID, REVIEWER_OIDC_AUDIENCE: api://AzureADTokenExchange

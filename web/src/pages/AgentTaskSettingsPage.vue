@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Settings › Agent tasks: the label that starts a task, and the agent it
-// starts; and whether tasks must run on Actions (require_actions). Adding the label to an issue asks the agent to work on it;
-// taking it off cancels the task. For the repo's maintainers.
+// starts; whether tasks must run on Actions (require_actions); and the review
+// agent, which reviews each pull request when it's ready (00470). Adding the
+// label to an issue asks the agent to work on it; taking it off cancels the
+// task. For the repo's maintainers.
 import { computed, reactive, ref, watch } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
@@ -16,15 +18,19 @@ const settings = useLoad(
   () => `${path.value.owner}/${path.value.repo}#agent-task-settings`,
   () => call(api.GET("/repos/{owner}/{repo}/agent-task-settings", { params: { path: path.value } })),
 );
-const form = reactive({ label: "", agent: "", requireActions: false });
-watch(() => settings.data, (s) => s && Object.assign(form, { label: s.label, agent: s.agent, requireActions: !!s.require_actions }), { immediate: true });
+const form = reactive({ label: "", agent: "", requireActions: false, reviewAgent: "" });
+watch(
+  () => settings.data,
+  (s) => s && Object.assign(form, { label: s.label, agent: s.agent, requireActions: !!s.require_actions, reviewAgent: s.review_agent ?? "" }),
+  { immediate: true },
+);
 const busy = ref(false);
 const error = ref("");
 const saved = ref(false);
 async function save(off = false) {
   const body = off
-    ? { label: "", agent: "", require_actions: form.requireActions }
-    : { label: form.label.trim(), agent: form.agent.trim(), require_actions: form.requireActions };
+    ? { label: "", agent: "", require_actions: form.requireActions, review_agent: form.reviewAgent.trim() }
+    : { label: form.label.trim(), agent: form.agent.trim(), require_actions: form.requireActions, review_agent: form.reviewAgent.trim() };
   if (body.label && !body.agent) return void (error.value = "Name the agent the label starts.");
   busy.value = true;
   error.value = "";
@@ -64,6 +70,14 @@ async function save(off = false) {
           </div>
         </div>
         <p class="small secondary">The label is matched without case. The agent must be one of the org's that may push here.</p>
+        <div class="field">
+          <label for="ats-review">Review agent</label>
+          <input id="ats-review" v-model="form.reviewAgent" class="input mono" autocomplete="off" spellcheck="false" placeholder="reviewer" />
+        </div>
+        <p class="small secondary">
+          Reviews each pull request when it's opened ready for review or marked ready, with comments; it never approves. You become the one who asks for those
+          reviews. Empty for none. The repo needs the reviewer's workflow (<span class="mono">hagane-reviewer workflow</span>) on its default branch.
+        </p>
         <label class="check">
           <input v-model="form.requireActions" type="checkbox" />
           <span>

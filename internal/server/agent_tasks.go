@@ -308,14 +308,14 @@ func (s *Server) noWorkflow(ctx context.Context, id uuid.UUID) error {
 // agentTaskSettings is the repo's label that starts tasks, its agent, and
 // whether tasks must run on Actions.
 func agentTaskSettings(ctx context.Context, repo uuid.UUID) (api.AgentTaskSettings, error) {
-	req := false
-	out := api.AgentTaskSettings{RequireActions: &req}
+	req, review := false, ""
+	out := api.AgentTaskSettings{RequireActions: &req, ReviewAgent: &review}
 	rows, err := q(ctx).AgentTaskSettings(ctx, repo)
 	if err != nil {
 		return out, internalError(err)
 	}
 	for _, r := range rows {
-		out.Label, out.Agent, req = r.Label, r.DefaultAgent, r.RequireActions
+		out.Label, out.Agent, req, review = r.Label, r.DefaultAgent, r.RequireActions, r.ReviewAgent
 	}
 	return out, nil
 }
@@ -335,7 +335,7 @@ func (s *Server) SetAgentTaskSettings(ctx context.Context, req api.SetAgentTaskS
 	}
 	repo := s.repoUUID(ctx)
 	p, err := q(ctx).SetAgentTaskSettings(ctx, db.SetAgentTaskSettingsParams{Repo: repo, Label: label, Agent: req.Body.Agent,
-		RequireActions: req.Body.RequireActions})
+		RequireActions: req.Body.RequireActions, ReviewAgent: req.Body.ReviewAgent})
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -347,6 +347,10 @@ func (s *Server) SetAgentTaskSettings(ctx context.Context, req api.SetAgentTaskS
 		return nil, problem(http.StatusBadRequest, "invalid_request", "The agent must be one of the org's agents.")
 	case "agent_cannot_write":
 		return nil, problem(http.StatusBadRequest, "invalid_request", "The agent must be able to push to the repo.")
+	case "review_agent":
+		return nil, problem(http.StatusBadRequest, "invalid_request", "The review agent must be one of the org's agents.")
+	case "review_cannot_review":
+		return nil, problem(http.StatusBadRequest, "invalid_request", "The review agent must be able to review the repo's pull requests.")
 	default:
 		return nil, internalError(nil)
 	}
@@ -356,7 +360,7 @@ func (s *Server) SetAgentTaskSettings(ctx context.Context, req api.SetAgentTaskS
 	}
 	st := stateFrom(ctx)
 	st.resource = "repo:" + repo.String()
-	st.detail = map[string]any{"label": out.Label, "agent": out.Agent}
+	st.detail = map[string]any{"label": out.Label, "agent": out.Agent, "review_agent": *out.ReviewAgent}
 	return api.SetAgentTaskSettings200JSONResponse(out), nil
 }
 

@@ -13,7 +13,7 @@ AgentTask:
         there and nowhere else in chat.
     agent: {type: string, description: "The agent's login."}
     requested_by: {type: string, description: 'Who asked, by login.'}
-    source: {type: string, enum: [api, assignment, mention, label]}
+    source: {type: string, enum: [api, assignment, mention, label, review]}
     issue: {type: integer, format: int64, description: "The issue it's about, by number."}
     prompt: {type: string}
     parent: {type: integer, format: int64, description: 'The task it follows up, by number.'}
@@ -91,6 +91,13 @@ AgentTaskSettings:
       description: >-
         Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can't claim one
         itself. Always in a response; a PUT without it keeps it as it is.
+    review_agent:
+      type: string
+      x-go-type-skip-optional-pointer: false
+      description: >-
+        The agent that reviews each pull request when it's opened ready for review or marked ready, by login; empty for none. It must
+        be one of the org's agents that may review here. Whoever names it is the requester of its tasks. Always in a response; a PUT
+        without it keeps it as it is.
 AgentBudgets:
   type: object
   required: [monthly_cost, max_running, spent]

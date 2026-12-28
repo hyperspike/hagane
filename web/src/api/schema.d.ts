@@ -8269,12 +8269,12 @@ export interface paths {
         };
         /**
          * Get a repo's agent-task settings
-         * @description Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once.
+         * @description Adding label to an issue makes a task for agent, and taking it off cancels the task. Both are empty when the repo has none. With require_actions, a task no workflow takes fails at once. review_agent reviews each pull request when it's ready.
          */
         get: operations["getAgentTaskSettings"];
         /**
          * Choose a repo's agent-task settings
-         * @description For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions.
+         * @description For the repo's maintainers. agent must be one of the org's agents that may push to the repo. An empty label turns the label off. require_actions, when given, says whether tasks must run on Actions. review_agent, when given, names the agent that reviews each pull request when it's ready (empty for none); the caller becomes the requester of its tasks.
          */
         put: operations["setAgentTaskSettings"];
         post?: never;
@@ -16745,7 +16745,7 @@ export interface components {
             /** @description Who asked, by login. */
             requested_by: string;
             /** @enum {string} */
-            source: "api" | "assignment" | "mention" | "label";
+            source: "api" | "assignment" | "mention" | "label" | "review";
             /**
              * Format: int64
              * @description The issue it's about, by number.
@@ -17335,6 +17335,8 @@ export interface components {
             agent: string;
             /** @description Whether a task must run on Actions: one no workflow takes fails at once (reason no_workflow), and the agent can't claim one itself. Always in a response; a PUT without it keeps it as it is. */
             require_actions?: boolean;
+            /** @description The agent that reviews each pull request when it's opened ready for review or marked ready, by login; empty for none. It must be one of the org's agents that may review here. Whoever names it is the requester of its tasks. Always in a response; a PUT without it keeps it as it is. */
+            review_agent?: string;
         };
         AgentBudgets: {
             /**
@@ -19556,7 +19558,7 @@ export interface components {
          *     agent_task_pull_opened are an agent task about the issue (held: made
          *     over a budget or concurrency limit, with reason; started when it may
          *     go): data task (its number), agent and
-         *     source (assignment, mention, label or api); parent when it follows up
+         *     source (assignment, mention, label, review or api); parent when it follows up
          *     another task; state and reason when it finished; and pull, the pull
          *     request it opened from its branch.
          */

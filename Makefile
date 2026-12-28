@@ -226,10 +226,11 @@ serve: dev-db ## Run hagane on :8080 against the dev database, seeding the fixtu
 		HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve -fixture; fi
 
 .PHONY: build
-build: web ## Build bin/hagane, with the SPA, the CLI's bin/hags and bin/hagsd, and the code graph's bin/codeboard and bin/codeboard-shim.
+build: web ## Build bin/hagane, with the SPA, the CLI's bin/hags and bin/hagsd, the reviewer's bin/hagane-reviewer, and the code graph's bin/codeboard and bin/codeboard-shim.
 	go build -o bin/hagane ./cmd/hagane
 	go build -o bin/hags ./cmd/hags
 	go build -o bin/hagsd ./cmd/hagsd
+	go build -o bin/hagane-reviewer ./cmd/hagane-reviewer
 	go build -o bin/codeboard ./cmd/codeboard
 	go build -o bin/codeboard-shim ./cmd/codeboard-shim
 
