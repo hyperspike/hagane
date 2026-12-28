@@ -176,14 +176,21 @@ func ensureLogin(ctx context.Context, p *pgxpool.Pool, gl graphLogin) (bool, err
 	if err := p.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", gl.user).Scan(&exists); err != nil {
 		return false, err
 	}
-	stmts := []string{"SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L IN ROLE %I', $1::text, $2::text, $3::text)"}
+	// Each query takes only the values it formats: Postgres can't type a
+	// parameter a statement doesn't use.
+	type query struct {
+		sql  string
+		args []any
+	}
+	stmts := []query{{"SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L IN ROLE %I', $1::text, $2::text, $3::text)",
+		[]any{gl.user, gl.password, gl.group}}}
 	if exists {
-		stmts = []string{"SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', $1::text, $2::text, $3::text)",
-			"SELECT format('GRANT %I TO %I', $3::text, $1::text)"}
+		stmts = []query{{"SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', $1::text, $2::text)", []any{gl.user, gl.password}},
+			{"SELECT format('GRANT %I TO %I', $1::text, $2::text)", []any{gl.group, gl.user}}}
 	}
 	for _, q := range stmts {
 		var stmt string
-		if err := p.QueryRow(ctx, q, gl.user, gl.password, gl.group).Scan(&stmt); err != nil {
+		if err := p.QueryRow(ctx, q.sql, q.args...).Scan(&stmt); err != nil {
 			return false, err
 		}
 		if _, err := p.Exec(ctx, stmt); err != nil {
