@@ -376,15 +376,25 @@ func blocking(bs []api.MergeBlocker) []api.MergeBlocker {
 	return out
 }
 
-// requestOwners asks the code owners of a new pull request's files for
-// their reviews: users who can read it and didn't write it, and teams of
-// the repo's org.
-func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base string, files []string) error {
+// requestOwners asks the code owners of a pull request's files for their
+// reviews: users who can read it and didn't write it, and teams of the
+// repo's org. Each CODEOWNERS entry is asked once a pull request
+// (pull_owner_requests), so marking it ready again doesn't ask someone who
+// withdrew. A draft asks nobody; marking it ready does. What it asked.
+func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base string, files []string) ([]db.RequestRuleReviewsRow, error) {
 	f, ok, err := s.codeOwnersAt(ctx, sc, base)
 	if err != nil || !ok {
-		return err
+		return nil, err
 	}
+	var asked []db.RequestRuleReviewsRow
 	seen := map[string]bool{}
+	once := func(o string) (bool, error) {
+		n, err := q(ctx).AskOwnerOnce(ctx, db.AskOwnerOnceParams{IssueID: i.ID, Owner: strings.ToLower(o), At: s.now()})
+		if err != nil {
+			return false, internalError(err)
+		}
+		return n > 0, nil
+	}
 	for _, path := range files {
 		for _, o := range f.Owners(path) {
 			if seen[o] {
@@ -396,18 +406,28 @@ func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base s
 					continue
 				}
 				if tid, err := q(ctx).RepoTeam(ctx, db.RepoTeamParams{RepoID: sc.rid, Slug: slug}); err != nil {
-					return internalError(err)
+					return nil, internalError(err)
 				} else if tid == "" {
 					continue
 				}
-				if _, err := s.requestTeam(ctx, sc, i, slug, map[string]any{"code_owner": true}); err != nil {
-					return err
+				if first, err := once(o); err != nil || !first {
+					if err != nil {
+						return nil, err
+					}
+					continue
+				}
+				made, err := s.requestTeam(ctx, sc, i, slug, map[string]any{"code_owner": true})
+				if err != nil {
+					return nil, err
+				}
+				if made {
+					asked = append(asked, db.RequestRuleReviewsRow{Team: slug})
 				}
 				continue
 			}
 			id, err := q(ctx).PullReviewer(ctx, db.PullReviewerParams{RepoID: sc.rid, Login: o})
 			if err != nil {
-				return internalError(err)
+				return nil, internalError(err)
 			}
 			if id == "" {
 				continue
@@ -416,17 +436,24 @@ func (s *Server) requestOwners(ctx context.Context, sc scope, i db.Issue, base s
 			if (i.AuthorID != nil && *i.AuthorID == pid) || (i.OnBehalfOf != nil && *i.OnBehalfOf == pid) {
 				continue
 			}
+			if first, err := once(o); err != nil || !first {
+				if err != nil {
+					return nil, err
+				}
+				continue
+			}
 			actor, _ := sc.actor()
 			n, err := q(ctx).RequestReview(ctx, db.RequestReviewParams{IssueID: i.ID, PrincipalID: pid, RequestedBy: actor, At: s.now()})
 			if err != nil {
-				return internalError(err)
+				return nil, internalError(err)
 			}
 			if n > 0 {
 				if err := s.timeline(ctx, sc, i.ID, "review_requested", map[string]any{"reviewer": o, "code_owner": true}); err != nil {
-					return internalError(err)
+					return nil, internalError(err)
 				}
+				asked = append(asked, db.RequestRuleReviewsRow{Login: o})
 			}
 		}
 	}
-	return nil
+	return asked, nil
 }

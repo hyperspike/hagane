@@ -91,10 +91,14 @@ func (s *Server) ruleRequestsLater(ctx context.Context, sc scope, i db.Issue, ba
 	return rows
 }
 
-// ruleRequestEvents sends pull.review_requested for each review asked.
+// ruleRequestEvents sends pull.review_requested for each review asked, by
+// an approval rule or (no rule name) CODEOWNERS.
 func ruleRequestEvents(ctx context.Context, out api.Pull, rows []db.RequestRuleReviewsRow) {
 	for _, r := range rows {
 		extra := map[string]any{"approval_rule": r.RuleName}
+		if r.RuleName == "" {
+			extra = map[string]any{"code_owner": true}
+		}
 		if r.Login != "" {
 			extra["reviewer"] = r.Login
 		} else {
@@ -143,4 +147,37 @@ func (s *Server) workerRuleRequests(ctx context.Context, qs *db.Queries, key Rep
 		return nil, nil
 	}
 	return qs.RequestRuleReviews(ctx, db.RequestRuleReviewsParams{IssueID: issue, RuleIds: ids, Actor: actor, At: s.now()})
+}
+
+// readyRequests asks for the reviews a draft held back, once it is marked
+// ready: its code owners' and its approval rules', as they stand now.
+func (s *Server) readyRequests(ctx context.Context, sc scope, i db.Issue, p db.Pull, baseRef string) ([]db.RequestRuleReviewsRow, error) {
+	head, err := s.headTip(ctx, sc, i.Number, p)
+	if err != nil {
+		return nil, err
+	}
+	base, _, err := s.git.Branch(ctx, sc.repo.key(), baseRef)
+	if err != nil {
+		return nil, gitError(err)
+	}
+	if head == "" || base == "" {
+		return nil, nil
+	}
+	view, _, err := s.git.CompareView(ctx, sc.repo.key(), base, head, true, false)
+	if err != nil {
+		return nil, gitError(err)
+	}
+	files := make([]string, len(view.Files))
+	for n, f := range view.Files {
+		files[n] = f.Path
+	}
+	asked, err := s.requestOwners(ctx, sc, i, base, files)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := s.requestRuleReviews(ctx, sc, i, baseRef, base, head, view.Files)
+	if err != nil {
+		return nil, err
+	}
+	return append(asked, rules...), nil
 }

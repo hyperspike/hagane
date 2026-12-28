@@ -488,16 +488,19 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	for n, f := range view.Files {
 		files[n] = f.Path
 	}
-	if err := s.requestOwners(ctx, sc, i, base, files); err != nil {
-		return nil, err
-	}
-	// Who pushed the head it opens with, and its approval rules' approvers
-	// asked for their reviews (00372).
+	// Who pushed the head it opens with (00372).
 	if err := q(ctx).PullOpenedPush(ctx, i.ID); err != nil {
 		return nil, internalError(err)
 	}
-	if _, err := s.requestRuleReviews(ctx, sc, i, b.Base, base, head, view.Files); err != nil {
-		return nil, err
+	// Its code owners and approval rules' approvers asked for their
+	// reviews; a draft waits until it's marked ready.
+	if !b.Draft {
+		if _, err := s.requestOwners(ctx, sc, i, base, files); err != nil {
+			return nil, err
+		}
+		if _, err := s.requestRuleReviews(ctx, sc, i, b.Base, base, head, view.Files); err != nil {
+			return nil, err
+		}
 	}
 	out, err := s.pullAPI(ctx, sc, i, p)
 	if err != nil {
@@ -633,9 +636,18 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 			}
 		}
 	}
-	// A new base can bring approval rules in (00372).
+	// Marked ready: the reviews a draft held back. Otherwise a new base can
+	// bring approval rules in (00372); a draft's asks nothing.
 	var asked []db.RequestRuleReviewsRow
-	if pu.BaseRef != nil && i.State == "open" {
+	baseRef := p.BaseRef
+	if pu.BaseRef != nil {
+		baseRef = *pu.BaseRef
+	}
+	if pu.Draft != nil && !*pu.Draft && i.State == "open" {
+		if asked, err = s.readyRequests(ctx, sc, i, p, baseRef); err != nil {
+			return nil, err
+		}
+	} else if pu.BaseRef != nil && i.State == "open" {
 		head, err := s.headTip(ctx, sc, i.Number, p)
 		if err != nil {
 			return nil, err

@@ -316,3 +316,109 @@ func TestApprovalRuleReviewRequests(t *testing.T) {
 		t.Fatalf("after the retarget: %q", p)
 	}
 }
+
+// TestDraftReviewRequests: a draft asks neither its code owners nor its
+// approval rules, by opening, pushing or retargeting; marking it ready asks
+// both, with pull.review_requested; a draft again keeps its requests, and
+// ready again doesn't ask whoever withdrew. Asking by hand still works.
+func TestDraftReviewRequests(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	securityTeam(t, h)
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	git := h.srv.Git
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET gitdb_id = 52 WHERE id = $1`, fixture.Bob); err != nil {
+		t.Fatal(err)
+	}
+	git.UserIDs = map[string]int64{"bob": 52}
+	drain := func() {
+		t.Helper()
+		if err := h.srv.Pushes(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
+	for _, b := range []string{"main", "release-1"} {
+		git.Push(fixture.RepoWidgets, b, "Owners", map[string]string{"CODEOWNERS": "pkg/ @alice\n"})
+	}
+	r, err := alice.CreateRepoApprovalRuleWithResponse(ctx, "acme", "widgets", client.CreateApprovalRule{Name: "Security",
+		Teams: &[]string{"security"}})
+	want(t, "rule", r, err, 201)
+	r, err = alice.CreateRepoApprovalRuleWithResponse(ctx, "acme", "widgets", client.CreateApprovalRule{Name: "Releases",
+		Users: &[]string{"erin"}, Branches: &[]string{"release-*"}})
+	want(t, "release rule", r, err, 201)
+
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main", Draft: ptr(true)})
+	want(t, "open a draft", cr, err, 201)
+	n := cr.JSON201.Number
+	requested := func() (string, string) {
+		t.Helper()
+		g, err := bob.GetPullWithResponse(ctx, "acme", "widgets", n)
+		want(t, "get", g, err, 200)
+		var people, teams []string
+		for _, r := range g.JSON200.RequestedReviewers {
+			people = append(people, r.Login)
+		}
+		for _, r := range g.JSON200.RequestedTeams {
+			teams = append(teams, r.Slug)
+		}
+		slices.Sort(people)
+		return strings.Join(people, ","), strings.Join(teams, ",")
+	}
+	if p, tm := requested(); p != "" || tm != "" {
+		t.Fatalf("a draft asked: %q %q", p, tm)
+	}
+	// Pushing and retargeting a draft ask nobody either.
+	git.PushAs(fixture.RepoWidgets, "feature/x", "More", map[string]string{"pkg/w/more.go": "package w\n"}, 52)
+	drain()
+	up, err := bob.UpdatePullWithResponse(ctx, "acme", "widgets", n, client.UpdatePull{Base: ptr("release-1")})
+	want(t, "retarget the draft", up, err, 200)
+	if p, tm := requested(); p != "" || tm != "" {
+		t.Fatalf("a draft's push or retarget asked: %q %q", p, tm)
+	}
+	// By hand, on a draft, still works.
+	rq, err := bob.RequestPullReviewersWithResponse(ctx, "acme", "widgets", n, client.PullReviewerLogins{Reviewers: &[]string{"alice"}})
+	want(t, "ask alice by hand", rq, err, 200)
+	if p, _ := requested(); p != "alice" {
+		t.Fatalf("by hand: %q", p)
+	}
+	rm, err := bob.RemovePullReviewRequestWithResponse(ctx, "acme", "widgets", n, "alice")
+	want(t, "withdraw", rm, err, 200)
+
+	events := func() int {
+		t.Helper()
+		var c int
+		if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM events WHERE repo_id = $1 AND type = 'pull.review_requested'
+			AND payload ? 'approval_rule' OR repo_id = $1 AND type = 'pull.review_requested' AND payload ? 'code_owner'`,
+			fixture.RepoWidgets).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	// Ready: the code owner (alice, the base's CODEOWNERS), Security's team
+	// and Releases' erin, the base being release-1 now.
+	up, err = bob.UpdatePullWithResponse(ctx, "acme", "widgets", n, client.UpdatePull{Draft: ptr(false)})
+	want(t, "ready", up, err, 200)
+	if p, tm := requested(); p != "alice,erin" || tm != "security" {
+		t.Fatalf("ready asked %q %q", p, tm)
+	}
+	if c := events(); c != 3 {
+		t.Fatalf("%d pull.review_requested events, want 3", c)
+	}
+	// A draft again keeps them; alice withdraws; ready again asks nobody.
+	up, err = bob.UpdatePullWithResponse(ctx, "acme", "widgets", n, client.UpdatePull{Draft: ptr(true)})
+	want(t, "draft again", up, err, 200)
+	if p, tm := requested(); p != "alice,erin" || tm != "security" {
+		t.Fatalf("a draft again lost requests: %q %q", p, tm)
+	}
+	rm, err = bob.RemovePullReviewRequestWithResponse(ctx, "acme", "widgets", n, "alice")
+	want(t, "alice withdrawn", rm, err, 200)
+	up, err = bob.UpdatePullWithResponse(ctx, "acme", "widgets", n, client.UpdatePull{Draft: ptr(false)})
+	want(t, "ready again", up, err, 200)
+	if p, _ := requested(); p != "erin" {
+		t.Fatalf("ready again asked alice: %q", p)
+	}
+	if c := events(); c != 3 {
+		t.Fatalf("%d pull.review_requested events after ready again, want 3", c)
+	}
+}

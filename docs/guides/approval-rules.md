@@ -75,6 +75,11 @@ people (never the author) and its teams, as team requests. A later push,
 or a new base, that brings a rule in asks that rule then. A rule asks
 once, so a request someone withdraws isn't made again.
 
+A draft pull request asks nobody, from its rules or from CODEOWNERS, as on
+GitHub. Marking it ready asks both, as they stand then. Turning it back
+into a draft keeps its requests, and you can still ask someone by hand on
+a draft.
+
 The merge box lists each rule that applies, how many approvals it has,
 who gave them and who else may. Until a rule has its approvals, merging,
 the merge queue and auto-merge wait. Over the API, merging answers 409

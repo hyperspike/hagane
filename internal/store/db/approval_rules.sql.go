@@ -64,6 +64,26 @@ func (q *Queries) ApprovalRuleApprovers(ctx context.Context, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const askOwnerOnce = `-- name: AskOwnerOnce :execrows
+INSERT INTO pull_owner_requests (issue_id, owner, at) VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type AskOwnerOnceParams struct {
+	IssueID uuid.UUID
+	Owner   string
+	At      time.Time
+}
+
+// 1 when the pull request hasn't asked this CODEOWNERS entry before.
+func (q *Queries) AskOwnerOnce(ctx context.Context, arg AskOwnerOnceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, askOwnerOnce, arg.IssueID, arg.Owner, arg.At)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const branchPushed = `-- name: BranchPushed :exec
 SELECT hagane_branch_pushed($1::uuid, $2::text, $3::text, $4::uuid,
   $5::text, $6::timestamptz)

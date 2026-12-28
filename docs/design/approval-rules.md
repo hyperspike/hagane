@@ -62,7 +62,14 @@ GitHub's setting is "Require approval of the most recent reviewable push" (`requ
 1. **When.** Opening a pull request asks each rule that applies, as CODEOWNERS does (`requestOwners`). A push that moves the head (ref stream or Hagane's own writes), or a new base (`updatePull`), asks each rule that applies now and hasn't asked yet. `pull_rule_requests` records that a rule asked, so a rule asks once on a pull request. Someone who withdraws a request isn't asked again on the next push.
 2. **Whom.** The rule's people who can read the repo's pull requests, as review requests are, never the author or the human an agent author acts for. An optional rule (0 needed) asks too, since it names who is expected to look. Its teams get team requests, which any member's review answers. The earlier worry about a request to every member of a large team doesn't apply, because a team request is a single request.
 3. **Records.** Each request is a `review_requested` timeline entry with `approval_rule` set to the rule's name. A request made on opening is covered by `pull.opened`'s notifications. One made later sends `pull.review_requested` with `reviewer` or `team`, so the person or team is notified as for a manual request. The ref stream asks as the pusher. A request asks as its principal, who must be able to open pull requests.
-4. **Best effort after a move.** Asking after a head or base move runs in a savepoint. If it fails, the move stands and the failure is logged. The next push tries the rules again.
+4. **Drafts wait (Dan, 2026-12-28), for CODEOWNERS too.** GitHub's docs say code owners "are not automatically requested to review draft pull requests"; they are asked when it is marked ready for review. Hagane does the same for code owners and for approval rules:
+   - opening a draft asks nobody, and a push or new base while it is a draft asks nobody;
+   - marking it ready asks its code owners (CODEOWNERS on the base as it is then) and each rule that applies then, sending `pull.review_requested` for each;
+   - turning it back into a draft keeps the requests it has;
+   - asking by hand works on a draft as before.
+
+   CODEOWNERS had no record of whom it had asked: it asked only on opening, so it never needed one. Asking on ready made it ask again after a draft-ready cycle, so `pull_owner_requests` (00372) now records each CODEOWNERS entry (a login or `org/team`) a pull request has asked. As with rules, someone who withdrew isn't asked again on the next ready.
+5. **Best effort after a move.** Asking after a head or base move runs in a savepoint. If it fails, the move stands and the failure is logged. The next push tries the rules again.
 
 ## API
 
@@ -92,7 +99,7 @@ Anyone who reads pull requests can read the rules, the repo's and those it inher
 
 ## Not doing, for now
 
-- Approval rules in an org export (#12). The export brings rulesets, and it carries none of `approval_rules` (repo or org), `approval_rule_approvers`, `pull_pushes`, `branch_last_pushes` or `pull_rule_requests`. These are left out until the export's next slice. On import the push records would come with their pull requests. `branch_last_pushes` needn't come at all.
+- Approval rules in an org export (#12). The export brings rulesets, and it carries none of `approval_rules` (repo or org), `approval_rule_approvers`, `pull_pushes`, `branch_last_pushes`, `pull_rule_requests` or `pull_owner_requests`. These are left out until the export's next slice. On import the push records would come with their pull requests. `branch_last_pushes` needn't come at all.
 - Rules at the enterprise level.
 - A per-repo override of an inherited rule (GitLab's unlocked inheritance).
 
@@ -100,4 +107,3 @@ Anyone who reads pull requests can read the rules, the repo's and those it inher
 
 1. GitHub's `require_last_push_approval` on the ruleset `pull_request` rule, for the ruleset's own count. The pusher records would serve it as they are, and GitHub imports would keep the setting.
 2. Should `except_pushers` forget a pusher whose commits a later force-push removed? Today a push counts for as long as the pull request is open, which is the conservative choice.
-3. Should a draft pull request wait until it is ready before asking for reviews, as GitHub's code owner requests do? Hagane's CODEOWNERS requests don't wait, and neither do these.

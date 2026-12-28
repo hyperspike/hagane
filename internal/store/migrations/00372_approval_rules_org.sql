@@ -156,6 +156,24 @@ CREATE POLICY pull_rule_requests_read ON pull_rule_requests FOR SELECT TO hagane
   USING (EXISTS (SELECT 1 FROM pulls p WHERE p.issue_id = pull_rule_requests.issue_id));
 GRANT SELECT ON pull_rule_requests TO hagane_app;
 
+-- The CODEOWNERS entries (a login, or org/team) a pull request has asked
+-- for a review, as pull_rule_requests for rules: each asks once, so
+-- marking a pull request ready again doesn't ask someone who withdrew.
+-- Written by whoever opens pull requests in the repo, as the request is.
+CREATE TABLE pull_owner_requests (
+  issue_id  uuid NOT NULL REFERENCES pulls(issue_id) ON DELETE CASCADE,
+  owner     text NOT NULL CHECK (owner <> ''),
+  at        timestamptz NOT NULL,
+  PRIMARY KEY (issue_id, owner)
+);
+ALTER TABLE pull_owner_requests ENABLE ROW LEVEL SECURITY;
+CREATE POLICY pull_owner_requests_read ON pull_owner_requests FOR SELECT TO hagane_app
+  USING (EXISTS (SELECT 1 FROM pulls p WHERE p.issue_id = pull_owner_requests.issue_id));
+CREATE POLICY pull_owner_requests_write ON pull_owner_requests FOR INSERT TO hagane_app
+  WITH CHECK (EXISTS (SELECT 1 FROM pulls p WHERE p.issue_id = pull_owner_requests.issue_id
+    AND 'repo.pulls.create' = ANY(hagane_request_repo_perms(p.repo_id))));
+GRANT SELECT, INSERT ON pull_owner_requests TO hagane_app;
+
 -- The ref stream: branch ref of repo rid moved to after (or went, '') by
 -- actor.
 -- +goose StatementBegin
@@ -245,7 +263,7 @@ END $$;
 -- +goose StatementEnd
 
 -- Asks the approvers of rules (which the server found apply) for their
--- review of open pull request issue, for each rule that hasn't asked yet:
+-- review of open pull request issue, unless it's a draft, for each rule that hasn't asked yet:
 -- its people who can read the repo's pull requests, never the author (or
 -- the human an agent author acts for), and its teams, as team requests.
 -- For a request, by its principal, who must be able to open pull
@@ -261,7 +279,8 @@ DECLARE
 BEGIN
   SELECT * INTO p FROM pulls WHERE issue_id = issue;
   SELECT * INTO i FROM issues WHERE id = issue;
-  IF p.issue_id IS NULL OR p.merged_at IS NOT NULL OR i.state <> 'open' THEN RETURN; END IF;
+  -- A draft asks nobody: marking it ready asks (as GitHub's code owners).
+  IF p.issue_id IS NULL OR p.merged_at IS NOT NULL OR i.state <> 'open' OR p.draft THEN RETURN; END IF;
   SELECT * INTO r FROM repos WHERE id = p.repo_id;
   IF hagane_current_principal() IS NOT NULL THEN
     IF NOT 'repo.pulls.create' = ANY(hagane_request_repo_perms(r.id)) OR NOT hagane_sees_issue(issue) THEN RETURN; END IF;
@@ -324,6 +343,7 @@ DROP FUNCTION hagane_pull_opened_push(uuid);
 DROP FUNCTION hagane_record_pull_push(uuid, text, text, text, timestamptz);
 DROP FUNCTION hagane_pull_pushed(uuid, text, text, uuid, text, timestamptz);
 DROP FUNCTION hagane_branch_pushed(uuid, text, text, uuid, text, timestamptz);
+DROP TABLE pull_owner_requests;
 DROP TABLE pull_rule_requests;
 DROP TABLE branch_last_pushes;
 DROP TABLE pull_pushes;

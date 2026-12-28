@@ -2290,6 +2290,12 @@ type PullAutoMerge struct {
 	LastError      string
 }
 
+type PullOwnerRequest struct {
+	IssueID uuid.UUID
+	Owner   string
+	At      time.Time
+}
+
 type PullPush struct {
 	IssueID    uuid.UUID
 	AfterSha   string

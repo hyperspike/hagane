@@ -110,3 +110,8 @@ SELECT rule_id FROM pull_rule_requests WHERE issue_id = sqlc.arg(issue_id);
 SELECT x.rule_name::text AS rule_name, coalesce(x.login, '')::text AS login, coalesce(x.team, '')::text AS team
 FROM hagane_request_rule_reviews(sqlc.arg(issue_id)::uuid, sqlc.arg(rule_ids)::uuid[], sqlc.narg(actor)::uuid,
   sqlc.arg(at)::timestamptz) AS x;
+
+-- name: AskOwnerOnce :execrows
+-- 1 when the pull request hasn't asked this CODEOWNERS entry before.
+INSERT INTO pull_owner_requests (issue_id, owner, at) VALUES (sqlc.arg(issue_id), sqlc.arg(owner), sqlc.arg(at))
+ON CONFLICT DO NOTHING;
