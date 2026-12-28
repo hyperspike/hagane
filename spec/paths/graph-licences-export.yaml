@@ -1,0 +1,34 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: exportGraphLicences
+  summary: Download a branch's dependency licences
+  description: |
+    getGraphLicences' report as an attachment: `csv` (the default), one
+    row per dependency version (ecosystem, name, version, licence, action,
+    decided by, level, rule, reason, direct, scope, manifests, via; lists
+    joined with spaces, and a cell that a spreadsheet would read as a
+    formula prefixed with '), or `json`, the report itself.
+    `<repo>-<commit>-licences.csv` or `.json`.
+  tags: [licences]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - name: format
+      in: query
+      schema: {type: string, enum: [csv, json], default: csv}
+  responses:
+    '200':
+      description: The report.
+      content:
+        text/csv:
+          schema: {type: string}
+        application/json:
+          schema: {type: object, additionalProperties: true}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

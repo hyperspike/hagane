@@ -6707,6 +6707,72 @@
     }
   },
   {
+    "name": "export_graph_licences",
+    "title": "Download a branch's dependency licences",
+    "description": "Download a branch's dependency licences. getGraphLicences' report as an attachment: `csv` (the default), one\nrow per dependency version (ecosystem, name, version, licence, action,\ndecided by, level, rule, reason, direct, scope, manifests, via; lists\njoined with spaces, and a cell that a spreadsheet would read as a\nformula prefixed with '), or `json`, the report itself.\n`\u003crepo\u003e-\u003ccommit\u003e-licences.csv` or `.json`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "default": "csv",
+          "enum": [
+            "csv",
+            "json"
+          ],
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "format": {
+          "in": "query",
+          "name": "format"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "exportGraphLicences",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/licences/export"
+    }
+  },
+  {
     "name": "export_org_security_rule_sigma",
     "title": "Export a detection rule as Sigma",
     "description": "Export a detection rule as Sigma. The rule as Sigma: its base rules, then a correlation per limit. first_seen and travel rules have no Sigma form (409 no_sigma).",
@@ -8189,6 +8255,42 @@
     }
   },
   {
+    "name": "get_enterprise_licence_policy",
+    "title": "Get the enterprise's licence policy",
+    "description": "Get the enterprise's licence policy. What the licences of the dependencies of every repo of the enterprise may be (docs/design/licence-compliance.md). An org's own policy applies too, and the most restrictive wins: no org can allow what this denies.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getEnterpriseLicencePolicy",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/licence-policy"
+    }
+  },
+  {
     "name": "get_enterprise_rate_limits",
     "title": "Get the enterprise's rate limits",
     "description": "Get the enterprise's rate limits. The budgets its principals' requests spend (docs/design/token-policy.md),\nwith Hagane's own for each class, and who is exempt.",
@@ -8683,6 +8785,68 @@
       "id": "getGraphIssueCode",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/graph/issues/{number}/code"
+    }
+  },
+  {
+    "name": "get_graph_licences",
+    "title": "Get a branch's dependency licences, checked against the licence policies",
+    "description": "Get a branch's dependency licences, checked against the licence policies. Every dependency version of the branch, as its code graph found them\n(the SBOM's components, getGraphSBOM), with the licence it declares\nand what the licence policies that apply to the repo decide: the\nenterprise's and the org's (getOrgLicencePolicy), the most restrictive\nwinning. A denied one says which rule it broke; each says where it\ncame from: the manifests that declare it, or the chain of dependencies\nthat brings it in. Licences are only those Hagane has read from the\narchives it fetched for the dependency graphs, so a version not fetched\nis not known, and the policy's unknown setting decides it.\nexportGraphLicences has the same as CSV or JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "if_none_match": {
+          "description": "An `ETag` from an earlier read; 304 when it still holds.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "ref": {
+          "description": "A branch name; empty is the default branch. Graphs are kept for branch heads only.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "if_none_match": {
+          "in": "header",
+          "name": "If-None-Match"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "ref": {
+          "in": "query",
+          "name": "ref"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getGraphLicences",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/graph/licences"
     }
   },
   {
@@ -10123,6 +10287,41 @@
     }
   },
   {
+    "name": "get_org_licence_policy",
+    "title": "Get the org's licence policy",
+    "description": "Get the org's licence policy. What the licences of the dependencies of the org's repos may be (docs/design/licence-compliance.md), with the enterprise's policy beside it when it has one: both apply, and the most restrictive wins.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgLicencePolicy",
+      "method": "GET",
+      "path": "/orgs/{org}/licence-policy"
+    }
+  },
+  {
     "name": "get_org_member",
     "title": "Get an org member",
     "description": "Get an org member.",
@@ -11025,6 +11224,61 @@
       "id": "getPullImpact",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/pulls/{number}/impact"
+    }
+  },
+  {
+    "name": "get_pull_licences",
+    "title": "Get the licence changes a pull request brings in",
+    "description": "Get the licence changes a pull request brings in. The dependency versions the head's code graph has and the base's\ndoesn't, where the dependency is new or its licence differs from the\nbase's, each decided by the licence policies that apply to the repo\n(getGraphLicences). A head that's a fork's is read from the fork's\ngraph.\n\nWhere a ruleset's licence_compliance rule applies to the base, a\ndenied licence blocks merging (merge blocker `licences`), and so does a\nhead whose graph isn't yet of its head commit: Hagane builds every\npushed branch's graph, and the check waits for it. Licences for review\nnever block. `rulesets` is empty when no rule applies, and then\nnothing blocks.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullLicences",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/licences"
     }
   },
   {

@@ -1,0 +1,37 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+get:
+  operationId: getGraphLicences
+  summary: Get a branch's dependency licences, checked against the licence policies
+  description: |
+    Every dependency version of the branch, as its code graph found them
+    (the SBOM's components, getGraphSBOM), with the licence it declares
+    and what the licence policies that apply to the repo decide: the
+    enterprise's and the org's (getOrgLicencePolicy), the most restrictive
+    winning. A denied one says which rule it broke; each says where it
+    came from: the manifests that declare it, or the chain of dependencies
+    that brings it in. Licences are only those Hagane has read from the
+    archives it fetched for the dependency graphs, so a version not fetched
+    is not known, and the policy's unknown setting decides it.
+    exportGraphLicences has the same as CSV or JSON.
+  tags: [licences]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/GraphBranchParam'
+    - $ref: '../openapi.yaml#/components/parameters/IfNoneMatchParam'
+  responses:
+    '200':
+      description: The report.
+      headers:
+        ETag: {$ref: '../openapi.yaml#/components/headers/ETag'}
+        Cache-Control: {$ref: '../openapi.yaml#/components/headers/CacheControl'}
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LicenceReport'}
+    '304': {$ref: '../openapi.yaml#/components/responses/NotModifiedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

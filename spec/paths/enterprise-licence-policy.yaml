@@ -1,0 +1,63 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getEnterpriseLicencePolicy
+  summary: Get the enterprise's licence policy
+  description: >-
+    What the licences of the dependencies of every repo of the enterprise
+    may be (docs/design/licence-compliance.md). An org's own policy applies
+    too, and the most restrictive wins: no org can allow what this denies.
+  tags: [licences]
+  x-permission: enterprise.rulesets.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LicencePolicy'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setEnterpriseLicencePolicy
+  summary: Replace the enterprise's licence policy
+  description: >-
+    Each rule allows, flags for review or denies a licence; unlisted is for
+    a licence no rule names, unknown for a dependency version whose licence
+    Hagane doesn't know. An OR expression is allowed when any of its
+    choices is, an AND only when all are. A denied licence blocks merging
+    a pull request that brings it in only where a ruleset's
+    licence_compliance rule applies.
+  tags: [licences]
+  x-permission: enterprise.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: licence.policy.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetLicencePolicy'}
+  responses:
+    '200':
+      description: The policy, as set.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LicencePolicy'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteEnterpriseLicencePolicy
+  summary: Remove the enterprise's licence policy
+  description: The orgs' own policies, if they have them, still apply.
+  tags: [licences]
+  x-permission: enterprise.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: licence.policy.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

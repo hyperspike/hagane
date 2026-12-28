@@ -197,7 +197,8 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 		return nil, err
 	}
 	named := approvalRuleBlockers(states)
-	if len(prs) == 0 && len(required) == 0 && len(tierRules) == 0 {
+	licenceRules := rules.LicenceRules(sets, rrepo, fullRef(p.BaseRef))
+	if len(prs) == 0 && len(required) == 0 && len(tierRules) == 0 && len(licenceRules) == 0 {
 		return append([]api.MergeBlocker{}, named...), nil
 	}
 	wbs, err := requiredBlockers(ctx, sc, head, required)
@@ -311,6 +312,13 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 					Message: fmt.Sprintf("Review tier %s: %d of %d required approvals.", tier.Tier, len(approvers), need)})
 			}
 		}
+	}
+	if len(licenceRules) > 0 {
+		lbs, err := s.licenceBlockers(ctx, sc, p, head, sets, licenceRules)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, lbs...)
 	}
 	return append(append(out, wbs...), named...), nil
 }

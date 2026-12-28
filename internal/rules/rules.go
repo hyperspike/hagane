@@ -97,11 +97,16 @@ const (
 	// lockfile (.github/workflows/actions.lock) has it. It refuses no
 	// write.
 	WorkflowLockfile = "workflow_lockfile"
+	// LicenceCompliance blocks merging a pull request into a matching
+	// branch while it brings in a dependency whose licence the licence
+	// policies deny (docs/design/licence-compliance.md). It refuses no
+	// write.
+	LicenceCompliance = "licence_compliance"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
-	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier, WorkflowLockfile,
+	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier, WorkflowLockfile, LicenceCompliance,
 	MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength,
 	CommitMessagePattern, CommitAuthorEmailPattern, CommitterEmailPattern}
 
@@ -352,6 +357,26 @@ func TierRules(sets []Ruleset, repo Repo, ref string) []TierRule {
 		}
 		out = append(out, TierRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: ReviewTier,
 			Evaluate: rs.Enforcement == "evaluate"}, Params: *rs.Tiers, Bypassed: rs.Bypassed})
+	}
+	return out
+}
+
+// LicenceRule is a licence_compliance rule that applies to a merge.
+type LicenceRule struct {
+	Hit
+	Bypassed bool
+}
+
+// LicenceRules are the licence_compliance rules that apply to a merge into
+// ref.
+func LicenceRules(sets []Ruleset, repo Repo, ref string) []LicenceRule {
+	var out []LicenceRule
+	for _, rs := range sets {
+		if !slices.Contains(rs.Rules, LicenceCompliance) || !Applies(rs, repo, ref) {
+			continue
+		}
+		out = append(out, LicenceRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: LicenceCompliance,
+			Evaluate: rs.Enforcement == "evaluate"}, Bypassed: rs.Bypassed})
 	}
 	return out
 }

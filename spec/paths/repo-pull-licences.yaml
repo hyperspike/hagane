@@ -1,0 +1,33 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: getPullLicences
+  summary: Get the licence changes a pull request brings in
+  description: |
+    The dependency versions the head's code graph has and the base's
+    doesn't, where the dependency is new or its licence differs from the
+    base's, each decided by the licence policies that apply to the repo
+    (getGraphLicences). A head that's a fork's is read from the fork's
+    graph.
+
+    Where a ruleset's licence_compliance rule applies to the base, a
+    denied licence blocks merging (merge blocker `licences`), and so does a
+    head whose graph isn't yet of its head commit: Hagane builds every
+    pushed branch's graph, and the check waits for it. Licences for review
+    never block. `rulesets` is empty when no rule applies, and then
+    nothing blocks.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The licence changes.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PullLicences'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

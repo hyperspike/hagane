@@ -110,6 +110,12 @@ tags:
       Detection and response: findings the rules raise from security
       signals, the enterprise's settings for each rule, freezing a member or
       one of their credentials, and your own security state and appeal.
+  - name: licences
+    description: |
+      Licence compliance (docs/design/licence-compliance.md): the licences
+      of a repo's dependencies, as its code graph knows them, checked
+      against the enterprise's and the org's licence policies. A ruleset's
+      licence_compliance rule makes a denied licence block merging.
   - name: compliance
     description: |
       Retention and legal hold. A deleted repo or branch stays restorable
@@ -479,6 +485,8 @@ paths:
     $ref: paths/enterprise-property.yaml
   /enterprises/{enterprise}/repo-properties:
     $ref: paths/enterprise-repo-properties.yaml
+  /enterprises/{enterprise}/licence-policy:
+    $ref: paths/enterprise-licence-policy.yaml
   /enterprises/{enterprise}/rulesets:
     $ref: paths/enterprise-rulesets.yaml
   /enterprises/{enterprise}/rulesets/{ruleset_id}:
@@ -497,6 +505,8 @@ paths:
     $ref: paths/org-token-approval-revoke.yaml
   /orgs/{org}/actions/policy:
     $ref: paths/org-actions-policy.yaml
+  /orgs/{org}/licence-policy:
+    $ref: paths/org-licence-policy.yaml
   /orgs/{org}/rulesets:
     $ref: paths/org-rulesets.yaml
   /orgs/{org}/rulesets/{ruleset_id}:
@@ -1233,6 +1243,10 @@ paths:
     $ref: paths/graph-advisories.yaml
   /repos/{owner}/{repo}/graph/sbom:
     $ref: paths/graph-sbom.yaml
+  /repos/{owner}/{repo}/graph/licences:
+    $ref: paths/graph-licences.yaml
+  /repos/{owner}/{repo}/graph/licences/export:
+    $ref: paths/graph-licences-export.yaml
   /repos/{owner}/{repo}/graph/vex:
     $ref: paths/graph-vex.yaml
   /repos/{owner}/{repo}/graph/grep:
@@ -1249,6 +1263,8 @@ paths:
     $ref: paths/repo-approval-rules.yaml
   /repos/{owner}/{repo}/approval-rules/{rule_id}:
     $ref: paths/repo-approval-rule.yaml
+  /repos/{owner}/{repo}/pulls/{number}/licences:
+    $ref: paths/repo-pull-licences.yaml
   /user/approvals:
     $ref: paths/user-approvals.yaml
   /user/git-tokens:
@@ -2105,6 +2121,34 @@ components:
       $ref: components/overrides.yaml#/StartEmergencyOverride
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
+    LicenceAction:
+      $ref: components/licences.yaml#/LicenceAction
+    LicencePolicyRule:
+      $ref: components/licences.yaml#/LicencePolicyRule
+    SetLicencePolicy:
+      $ref: components/licences.yaml#/SetLicencePolicy
+    LicencePolicyLayer:
+      $ref: components/licences.yaml#/LicencePolicyLayer
+    LicencePolicy:
+      $ref: components/licences.yaml#/LicencePolicy
+    LicenceDecision:
+      $ref: components/licences.yaml#/LicenceDecision
+    LicenceDependency:
+      $ref: components/licences.yaml#/LicenceDependency
+    LicenceCount:
+      $ref: components/licences.yaml#/LicenceCount
+    LicenceSummary:
+      $ref: components/licences.yaml#/LicenceSummary
+    LicencePolicyRef:
+      $ref: components/licences.yaml#/LicencePolicyRef
+    LicenceReport:
+      $ref: components/licences.yaml#/LicenceReport
+    LicenceChange:
+      $ref: components/licences.yaml#/LicenceChange
+    PullLicences:
+      $ref: components/licences.yaml#/PullLicences
+    PullLicenceSummary:
+      $ref: components/licences.yaml#/PullLicenceSummary
     ReviewTier:
       $ref: components/pulls.yaml#/ReviewTier
     PullReviewTier:

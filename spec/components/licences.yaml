@@ -1,0 +1,174 @@
+LicenceAction:
+  type: string
+  enum: [allow, review, deny]
+  x-enum-varnames: [LicenceAllow, LicenceReview, LicenceDeny]
+  description: 'allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset''s licence_compliance rule applies.'
+LicencePolicyRule:
+  type: object
+  required: [licence, action]
+  properties:
+    licence:
+      type: string
+      minLength: 1
+      maxLength: 1000
+      description: >-
+        An SPDX licence id (MIT, GPL-3.0-only, LicenseRef-acme), an id with
+        an exception (GPL-2.0-only WITH Classpath-exception-2.0) or a whole
+        expression (MIT OR Apache-2.0), matched whatever the case and the
+        order of its operands. Deprecated ids (GPL-2.0+) are read as the
+        ids they mean. Without a rule of its own, an id with an exception
+        is decided as the id.
+    action: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+    note: {type: string, maxLength: 500, description: 'Why, shown with what the rule decides.'}
+SetLicencePolicy:
+  type: object
+  required: [rules, unlisted, unknown]
+  properties:
+    rules: {type: array, maxItems: 500, items: {$ref: '../openapi.yaml#/components/schemas/LicencePolicyRule'}}
+    unlisted: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+    unknown: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+    ignored:
+      type: array
+      maxItems: 500
+      items: {type: string, minLength: 3, maxLength: 500}
+      description: 'Dependencies, as ecosystem:name (npm:left-pad, go:golang.org/x/net), this policy doesn''t check. Only this policy: another that applies still does.'
+    skip_development: {type: boolean, description: 'Leave out dependencies only for development or the build, as their manifests say.'}
+LicencePolicyLayer:
+  type: object
+  required: [rules, unlisted, unknown, ignored, skip_development, updated_at]
+  properties:
+    rules: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/LicencePolicyRule'}}
+    unlisted: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+    unknown: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+    ignored: {type: array, items: {type: string}}
+    skip_development: {type: boolean}
+    updated_at: {type: string, format: date-time}
+    updated_by: {type: string, description: 'Who set it last, by login.'}
+LicencePolicy:
+  type: object
+  required: [set]
+  description: >-
+    A licence policy: the enterprise's or an org's. Every one that applies
+    to a repo does, its enterprise's and its org's, and for each licence the
+    most restrictive wins: an org can't allow what its enterprise denies.
+  properties:
+    set: {type: boolean, description: 'It has one; without one, it allows everything.'}
+    policy: {$ref: '../openapi.yaml#/components/schemas/LicencePolicyLayer'}
+    enterprise: {$ref: '../openapi.yaml#/components/schemas/LicencePolicyLayer'}
+LicenceDecision:
+  type: object
+  required: [action, by, reason]
+  properties:
+    action: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+    by:
+      type: string
+      enum: [none, rule, unlisted, unknown]
+      x-enum-varnames: [LicenceByNone, LicenceByRule, LicenceByUnlisted, LicenceByUnknown]
+      description: 'What decided: no policy (or none that checks the dependency), a rule, the policy''s default for licences it doesn''t list, or its default for a licence not known.'
+    level:
+      type: string
+      enum: [enterprise, org]
+      x-enum-varnames: [LicenceLevelEnterprise, LicenceLevelOrg]
+      description: The policy that decided, the most restrictive.
+    rule: {type: string, description: 'The licence the deciding rule names.'}
+    note: {type: string}
+    reason: {type: string, description: 'The decision in words.'}
+LicenceDependency:
+  type: object
+  required: [dependency, ecosystem, name, version, licence, direct, scope, manifests, via, decision]
+  properties:
+    dependency: {type: string, description: 'ecosystem:name.'}
+    ecosystem: {type: string}
+    name: {type: string}
+    version: {type: string, description: 'Empty when the graph knows none.'}
+    licence: {type: string, description: 'The SPDX expression the version declares, as Hagane read it from what it fetched; empty when not known.'}
+    direct: {type: boolean, description: 'A manifest of the repo declares it.'}
+    scope:
+      type: string
+      enum: [required, optional, excluded]
+      x-enum-varnames: [LicenceScopeRequired, LicenceScopeOptional, LicenceScopeExcluded]
+      description: 'As the SBOM says: optional when only for development or the build, excluded when only BOMs and parent POMs name it (they ship no code, so no policy checks them).'
+    manifests: {type: array, items: {type: string}, description: 'The repo''s manifests that declare it.'}
+    via: {type: array, items: {type: string}, description: 'For a dependency no manifest declares: the shortest chain of dependencies (ecosystem:name) from one a manifest declares to the one that brings it in.'}
+    decision: {$ref: '../openapi.yaml#/components/schemas/LicenceDecision'}
+LicenceCount:
+  type: object
+  required: [licence, dependencies, action]
+  properties:
+    licence: {type: string, description: 'Empty for those not known.'}
+    dependencies: {type: integer, description: 'The dependency versions that declare it.'}
+    action: {$ref: '../openapi.yaml#/components/schemas/LicenceAction'}
+LicenceSummary:
+  type: object
+  required: [dependencies, allowed, review, denied, unknown]
+  properties:
+    dependencies: {type: integer}
+    allowed: {type: integer}
+    review: {type: integer}
+    denied: {type: integer}
+    unknown: {type: integer, description: 'Those whose licence isn''t known, whatever was decided.'}
+LicencePolicyRef:
+  type: object
+  required: [level, name]
+  properties:
+    level:
+      type: string
+      enum: [enterprise, org]
+      x-enum-varnames: [LicencePolicyEnterprise, LicencePolicyOrg]
+    name: {type: string, description: 'The enterprise''s slug or the org''s login.'}
+LicenceReport:
+  type: object
+  required: [ref, commit_id, built_at, policies, summary, licences, dependencies]
+  properties:
+    ref: {type: string}
+    commit_id: {type: string, description: 'The commit the branch''s graph is of.'}
+    built_at: {type: string, format: date-time}
+    policies: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/LicencePolicyRef'}, description: 'The policies that apply, the enterprise''s first; none, and everything is allowed.'}
+    summary: {$ref: '../openapi.yaml#/components/schemas/LicenceSummary'}
+    licences: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/LicenceCount'}, description: 'Each licence, most used first.'}
+    dependencies: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/LicenceDependency'}, description: 'One per dependency version, denied first, then for review, then by name.'}
+LicenceChange:
+  type: object
+  required: [change, dependency, previous_licences]
+  properties:
+    change:
+      type: string
+      enum: [added, changed]
+      x-enum-varnames: [LicenceAdded, LicenceChanged]
+      description: 'added: a dependency the base doesn''t have. changed: a version of one it has, whose licence differs from those of the base''s versions.'
+    dependency: {$ref: '../openapi.yaml#/components/schemas/LicenceDependency'}
+    previous_licences: {type: array, items: {type: string}, description: 'The licences of the base''s versions, for a change; empty is one not known.'}
+PullLicences:
+  type: object
+  required: [state, base_ref, head_sha, rulesets, blocking, summary, changes]
+  properties:
+    state:
+      type: string
+      enum: [checked, no_graph, building, stale, failed]
+      x-enum-varnames: [PullLicencesChecked, PullLicencesNoGraph, PullLicencesBuilding, PullLicencesStale, PullLicencesFailed]
+      description: >-
+        checked: both branches' code graphs were read, the head's at the
+        pull request's head. no_graph: a branch has none (the repo doesn't
+        build graphs, or a fork's head can't be read). building: the
+        head's graph is being built. stale: the head's graph isn't of its
+        head commit yet. failed: building the head's graph failed. Only
+        checked lists changes; where a licence_compliance rule applies,
+        any other state blocks merging until it is.
+    base_ref: {type: string}
+    base_commit_id: {type: string, description: 'The commit the base''s graph is of.'}
+    head_sha: {type: string}
+    head_commit_id: {type: string, description: 'The commit the head''s graph is of.'}
+    build_error: {type: string}
+    rulesets: {type: array, items: {type: string}, description: 'The rulesets whose licence_compliance rule applies to the base, active or evaluated; none, and nothing blocks.'}
+    blocking: {type: boolean, description: 'A denied licence (or a head not yet checked) blocks merging, by an active rule you don''t bypass.'}
+    policies: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/LicencePolicyRef'}}
+    summary: {$ref: '../openapi.yaml#/components/schemas/PullLicenceSummary'}
+    changes: {type: array, items: {$ref: '../openapi.yaml#/components/schemas/LicenceChange'}, description: 'Denied first, then for review, then the rest.'}
+PullLicenceSummary:
+  type: object
+  required: [added, changed, review, denied]
+  properties:
+    added: {type: integer}
+    changed: {type: integer}
+    review: {type: integer}
+    denied: {type: integer}

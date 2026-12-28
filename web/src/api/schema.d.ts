@@ -4130,6 +4130,37 @@ export interface paths {
         patch: operations["setEnterpriseRepoProperties"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/licence-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's licence policy
+         * @description What the licences of the dependencies of every repo of the enterprise may be (docs/design/licence-compliance.md). An org's own policy applies too, and the most restrictive wins: no org can allow what this denies.
+         */
+        get: operations["getEnterpriseLicencePolicy"];
+        /**
+         * Replace the enterprise's licence policy
+         * @description Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+         */
+        put: operations["setEnterpriseLicencePolicy"];
+        post?: never;
+        /**
+         * Remove the enterprise's licence policy
+         * @description The orgs' own policies, if they have them, still apply.
+         */
+        delete: operations["deleteEnterpriseLicencePolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/rulesets": {
         parameters: {
             query?: never;
@@ -4348,6 +4379,36 @@ export interface paths {
         put: operations["setOrgActionsPolicy"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/licence-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the org's licence policy
+         * @description What the licences of the dependencies of the org's repos may be (docs/design/licence-compliance.md), with the enterprise's policy beside it when it has one: both apply, and the most restrictive wins.
+         */
+        get: operations["getOrgLicencePolicy"];
+        /**
+         * Replace the org's licence policy
+         * @description Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+         */
+        put: operations["setOrgLicencePolicy"];
+        post?: never;
+        /**
+         * Remove the org's licence policy
+         * @description The enterprise's, if it has one, still applies.
+         */
+        delete: operations["deleteOrgLicencePolicy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -14254,6 +14315,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/graph/licences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a branch's dependency licences, checked against the licence policies
+         * @description Every dependency version of the branch, as its code graph found them
+         *     (the SBOM's components, getGraphSBOM), with the licence it declares
+         *     and what the licence policies that apply to the repo decide: the
+         *     enterprise's and the org's (getOrgLicencePolicy), the most restrictive
+         *     winning. A denied one says which rule it broke; each says where it
+         *     came from: the manifests that declare it, or the chain of dependencies
+         *     that brings it in. Licences are only those Hagane has read from the
+         *     archives it fetched for the dependency graphs, so a version not fetched
+         *     is not known, and the policy's unknown setting decides it.
+         *     exportGraphLicences has the same as CSV or JSON.
+         */
+        get: operations["getGraphLicences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/graph/licences/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a branch's dependency licences
+         * @description getGraphLicences' report as an attachment: `csv` (the default), one
+         *     row per dependency version (ecosystem, name, version, licence, action,
+         *     decided by, level, rule, reason, direct, scope, manifests, via; lists
+         *     joined with spaces, and a cell that a spreadsheet would read as a
+         *     formula prefixed with '), or `json`, the report itself.
+         *     `<repo>-<commit>-licences.csv` or `.json`.
+         */
+        get: operations["exportGraphLicences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/graph/vex": {
         parameters: {
             query?: never;
@@ -14506,6 +14629,42 @@ export interface paths {
          * @description Approvals already given count again under the rule as it is now; none is dismissed.
          */
         patch: operations["updateRepoApprovalRule"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/licences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the licence changes a pull request brings in
+         * @description The dependency versions the head's code graph has and the base's
+         *     doesn't, where the dependency is new or its licence differs from the
+         *     base's, each decided by the licence policies that apply to the repo
+         *     (getGraphLicences). A head that's a fork's is read from the fork's
+         *     graph.
+         *
+         *     Where a ruleset's licence_compliance rule applies to the base, a
+         *     denied licence blocks merging (merge blocker `licences`), and so does a
+         *     head whose graph isn't yet of its head commit: Hagane builds every
+         *     pushed branch's graph, and the check waits for it. Licences for review
+         *     never block. `rulesets` is empty when no rule applies, and then
+         *     nothing blocks.
+         */
+        get: operations["getPullLicences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/user/approvals": {
@@ -15108,10 +15267,10 @@ export interface components {
         };
         MergeBlocker: {
             /**
-             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
              * @enum {string}
              */
-            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule";
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule" | "licences";
             message: string;
             ruleset: string;
             /** Format: uuid */
@@ -15120,6 +15279,158 @@ export interface components {
             evaluate: boolean;
             /** @description You are one of its bypass actors; this doesn't block you. */
             bypassed: boolean;
+        };
+        /**
+         * @description allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+         * @enum {string}
+         */
+        LicenceAction: "allow" | "review" | "deny";
+        LicencePolicyRule: {
+            /** @description An SPDX licence id (MIT, GPL-3.0-only, LicenseRef-acme), an id with an exception (GPL-2.0-only WITH Classpath-exception-2.0) or a whole expression (MIT OR Apache-2.0), matched whatever the case and the order of its operands. Deprecated ids (GPL-2.0+) are read as the ids they mean. Without a rule of its own, an id with an exception is decided as the id. */
+            licence: string;
+            action: components["schemas"]["LicenceAction"];
+            /** @description Why, shown with what the rule decides. */
+            note?: string;
+        };
+        SetLicencePolicy: {
+            rules: components["schemas"]["LicencePolicyRule"][];
+            unlisted: components["schemas"]["LicenceAction"];
+            unknown: components["schemas"]["LicenceAction"];
+            /** @description Dependencies, as ecosystem:name (npm:left-pad, go:golang.org/x/net), this policy doesn't check. Only this policy: another that applies still does. */
+            ignored?: string[];
+            /** @description Leave out dependencies only for development or the build, as their manifests say. */
+            skip_development?: boolean;
+        };
+        LicencePolicyLayer: {
+            rules: components["schemas"]["LicencePolicyRule"][];
+            unlisted: components["schemas"]["LicenceAction"];
+            unknown: components["schemas"]["LicenceAction"];
+            ignored: string[];
+            skip_development: boolean;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Who set it last, by login. */
+            updated_by?: string;
+        };
+        /** @description A licence policy: the enterprise's or an org's. Every one that applies to a repo does, its enterprise's and its org's, and for each licence the most restrictive wins: an org can't allow what its enterprise denies. */
+        LicencePolicy: {
+            /** @description It has one; without one, it allows everything. */
+            set: boolean;
+            policy?: components["schemas"]["LicencePolicyLayer"];
+            enterprise?: components["schemas"]["LicencePolicyLayer"];
+        };
+        LicenceDecision: {
+            action: components["schemas"]["LicenceAction"];
+            /**
+             * @description What decided: no policy (or none that checks the dependency), a rule, the policy's default for licences it doesn't list, or its default for a licence not known.
+             * @enum {string}
+             */
+            by: "none" | "rule" | "unlisted" | "unknown";
+            /**
+             * @description The policy that decided, the most restrictive.
+             * @enum {string}
+             */
+            level?: "enterprise" | "org";
+            /** @description The licence the deciding rule names. */
+            rule?: string;
+            note?: string;
+            /** @description The decision in words. */
+            reason: string;
+        };
+        LicenceDependency: {
+            /** @description ecosystem:name. */
+            dependency: string;
+            ecosystem: string;
+            name: string;
+            /** @description Empty when the graph knows none. */
+            version: string;
+            /** @description The SPDX expression the version declares, as Hagane read it from what it fetched; empty when not known. */
+            licence: string;
+            /** @description A manifest of the repo declares it. */
+            direct: boolean;
+            /**
+             * @description As the SBOM says: optional when only for development or the build, excluded when only BOMs and parent POMs name it (they ship no code, so no policy checks them).
+             * @enum {string}
+             */
+            scope: "required" | "optional" | "excluded";
+            /** @description The repo's manifests that declare it. */
+            manifests: string[];
+            /** @description For a dependency no manifest declares: the shortest chain of dependencies (ecosystem:name) from one a manifest declares to the one that brings it in. */
+            via: string[];
+            decision: components["schemas"]["LicenceDecision"];
+        };
+        LicenceCount: {
+            /** @description Empty for those not known. */
+            licence: string;
+            /** @description The dependency versions that declare it. */
+            dependencies: number;
+            action: components["schemas"]["LicenceAction"];
+        };
+        LicenceSummary: {
+            dependencies: number;
+            allowed: number;
+            review: number;
+            denied: number;
+            /** @description Those whose licence isn't known, whatever was decided. */
+            unknown: number;
+        };
+        LicencePolicyRef: {
+            /** @enum {string} */
+            level: "enterprise" | "org";
+            /** @description The enterprise's slug or the org's login. */
+            name: string;
+        };
+        LicenceReport: {
+            ref: string;
+            /** @description The commit the branch's graph is of. */
+            commit_id: string;
+            /** Format: date-time */
+            built_at: string;
+            /** @description The policies that apply, the enterprise's first; none, and everything is allowed. */
+            policies: components["schemas"]["LicencePolicyRef"][];
+            summary: components["schemas"]["LicenceSummary"];
+            /** @description Each licence, most used first. */
+            licences: components["schemas"]["LicenceCount"][];
+            /** @description One per dependency version, denied first, then for review, then by name. */
+            dependencies: components["schemas"]["LicenceDependency"][];
+        };
+        LicenceChange: {
+            /**
+             * @description added: a dependency the base doesn't have. changed: a version of one it has, whose licence differs from those of the base's versions.
+             * @enum {string}
+             */
+            change: "added" | "changed";
+            dependency: components["schemas"]["LicenceDependency"];
+            /** @description The licences of the base's versions, for a change; empty is one not known. */
+            previous_licences: string[];
+        };
+        PullLicences: {
+            /**
+             * @description checked: both branches' code graphs were read, the head's at the pull request's head. no_graph: a branch has none (the repo doesn't build graphs, or a fork's head can't be read). building: the head's graph is being built. stale: the head's graph isn't of its head commit yet. failed: building the head's graph failed. Only checked lists changes; where a licence_compliance rule applies, any other state blocks merging until it is.
+             * @enum {string}
+             */
+            state: "checked" | "no_graph" | "building" | "stale" | "failed";
+            base_ref: string;
+            /** @description The commit the base's graph is of. */
+            base_commit_id?: string;
+            head_sha: string;
+            /** @description The commit the head's graph is of. */
+            head_commit_id?: string;
+            build_error?: string;
+            /** @description The rulesets whose licence_compliance rule applies to the base, active or evaluated; none, and nothing blocks. */
+            rulesets: string[];
+            /** @description A denied licence (or a head not yet checked) blocks merging, by an active rule you don't bypass. */
+            blocking: boolean;
+            policies?: components["schemas"]["LicencePolicyRef"][];
+            summary: components["schemas"]["PullLicenceSummary"];
+            /** @description Denied first, then for review, then the rest. */
+            changes: components["schemas"]["LicenceChange"][];
+        };
+        PullLicenceSummary: {
+            added: number;
+            changed: number;
+            review: number;
+            denied: number;
         };
         /**
          * @description How closely a change needs reviewing, least to most.
@@ -22129,6 +22440,10 @@ export interface components {
              *     actors don't exempt runs, and it refuses no push. A workflow the
              *     lockfile has runs each action at the commit the lockfile records,
              *     whether or not a rule applies.
+             *     licence_compliance: a pull request into a matching branch merges
+             *     only while it brings in no dependency whose licence the licence
+             *     policies deny (getPullLicences), and only once the head's code
+             *     graph is of its head commit; it refuses no push.
              *
              *     The push rules read every commit that reaches a matching ref, as
              *     required_signatures does: pushed, already in the repo, or written by
@@ -22148,7 +22463,7 @@ export interface components {
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "workflow_lockfile" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "workflow_lockfile" | "licence_compliance" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
             /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
@@ -31474,6 +31789,84 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getEnterpriseLicencePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicencePolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseLicencePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLicencePolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy, as set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicencePolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteEnterpriseLicencePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listEnterpriseRulesets: {
         parameters: {
             query?: {
@@ -31886,6 +32279,81 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgLicencePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicencePolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgLicencePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLicencePolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy, as set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicencePolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgLicencePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -47696,6 +48164,75 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getGraphLicences: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+            };
+            header?: {
+                /** @description An `ETag` from an earlier read; 304 when it still holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatchParam"];
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenceReport"];
+                };
+            };
+            304: components["responses"]["NotModifiedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    exportGraphLicences: {
+        parameters: {
+            query?: {
+                /** @description A branch name; empty is the default branch. Graphs are kept for branch heads only. */
+                ref?: components["parameters"]["GraphBranchParam"];
+                format?: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getGraphVEX: {
         parameters: {
             query?: {
@@ -48061,6 +48598,33 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullLicences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The licence changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullLicences"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

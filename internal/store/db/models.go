@@ -1494,6 +1494,19 @@ type Licence struct {
 	InstalledBy string
 }
 
+type LicencePolicy struct {
+	ID              uuid.UUID
+	EnterpriseID    uuid.UUID
+	OrgID           *uuid.UUID
+	Rules           []byte
+	Unlisted        string
+	Unknown         string
+	Ignored         []string
+	SkipDevelopment bool
+	UpdatedBy       *uuid.UUID
+	UpdatedAt       time.Time
+}
+
 type LicenceState struct {
 	One          bool
 	TrialStarted time.Time

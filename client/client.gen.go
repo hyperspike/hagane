@@ -2226,6 +2226,126 @@ func (e LicenceState) Valid() bool {
 	}
 }
 
+// Defines values for LicenceAction.
+const (
+	LicenceAllow  LicenceAction = "allow"
+	LicenceDeny   LicenceAction = "deny"
+	LicenceReview LicenceAction = "review"
+)
+
+// Valid indicates whether the value is a known member of the LicenceAction enum.
+func (e LicenceAction) Valid() bool {
+	switch e {
+	case LicenceAllow:
+		return true
+	case LicenceDeny:
+		return true
+	case LicenceReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LicenceChangeChange.
+const (
+	LicenceAdded   LicenceChangeChange = "added"
+	LicenceChanged LicenceChangeChange = "changed"
+)
+
+// Valid indicates whether the value is a known member of the LicenceChangeChange enum.
+func (e LicenceChangeChange) Valid() bool {
+	switch e {
+	case LicenceAdded:
+		return true
+	case LicenceChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LicenceDecisionBy.
+const (
+	LicenceByNone     LicenceDecisionBy = "none"
+	LicenceByRule     LicenceDecisionBy = "rule"
+	LicenceByUnknown  LicenceDecisionBy = "unknown"
+	LicenceByUnlisted LicenceDecisionBy = "unlisted"
+)
+
+// Valid indicates whether the value is a known member of the LicenceDecisionBy enum.
+func (e LicenceDecisionBy) Valid() bool {
+	switch e {
+	case LicenceByNone:
+		return true
+	case LicenceByRule:
+		return true
+	case LicenceByUnknown:
+		return true
+	case LicenceByUnlisted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LicenceDecisionLevel.
+const (
+	LicenceLevelEnterprise LicenceDecisionLevel = "enterprise"
+	LicenceLevelOrg        LicenceDecisionLevel = "org"
+)
+
+// Valid indicates whether the value is a known member of the LicenceDecisionLevel enum.
+func (e LicenceDecisionLevel) Valid() bool {
+	switch e {
+	case LicenceLevelEnterprise:
+		return true
+	case LicenceLevelOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LicenceDependencyScope.
+const (
+	LicenceScopeExcluded LicenceDependencyScope = "excluded"
+	LicenceScopeOptional LicenceDependencyScope = "optional"
+	LicenceScopeRequired LicenceDependencyScope = "required"
+)
+
+// Valid indicates whether the value is a known member of the LicenceDependencyScope enum.
+func (e LicenceDependencyScope) Valid() bool {
+	switch e {
+	case LicenceScopeExcluded:
+		return true
+	case LicenceScopeOptional:
+		return true
+	case LicenceScopeRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LicencePolicyRefLevel.
+const (
+	LicencePolicyEnterprise LicencePolicyRefLevel = "enterprise"
+	LicencePolicyOrg        LicencePolicyRefLevel = "org"
+)
+
+// Valid indicates whether the value is a known member of the LicencePolicyRefLevel enum.
+func (e LicencePolicyRefLevel) Valid() bool {
+	switch e {
+	case LicencePolicyEnterprise:
+		return true
+	case LicencePolicyOrg:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LockReason.
 const (
 	OffTopic  LockReason = "off_topic"
@@ -2365,6 +2485,7 @@ const (
 	BlockerBehind           MergeBlockerKind = "behind"
 	BlockerChangesRequested MergeBlockerKind = "changes_requested"
 	BlockerCodeOwners       MergeBlockerKind = "code_owners"
+	BlockerLicences         MergeBlockerKind = "licences"
 	BlockerReviewTier       MergeBlockerKind = "review_tier"
 	BlockerStatusChecks     MergeBlockerKind = "status_checks"
 	BlockerThreads          MergeBlockerKind = "threads"
@@ -2382,6 +2503,8 @@ func (e MergeBlockerKind) Valid() bool {
 	case BlockerChangesRequested:
 		return true
 	case BlockerCodeOwners:
+		return true
+	case BlockerLicences:
 		return true
 	case BlockerReviewTier:
 		return true
@@ -3015,6 +3138,33 @@ func (e PullConflictsReason) Valid() bool {
 	}
 }
 
+// Defines values for PullLicencesState.
+const (
+	PullLicencesBuilding PullLicencesState = "building"
+	PullLicencesChecked  PullLicencesState = "checked"
+	PullLicencesFailed   PullLicencesState = "failed"
+	PullLicencesNoGraph  PullLicencesState = "no_graph"
+	PullLicencesStale    PullLicencesState = "stale"
+)
+
+// Valid indicates whether the value is a known member of the PullLicencesState enum.
+func (e PullLicencesState) Valid() bool {
+	switch e {
+	case PullLicencesBuilding:
+		return true
+	case PullLicencesChecked:
+		return true
+	case PullLicencesFailed:
+		return true
+	case PullLicencesNoGraph:
+		return true
+	case PullLicencesStale:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PullRequestRuleParametersAgentApproval.
 const (
 	AgentApprovalAlways PullRequestRuleParametersAgentApproval = "always"
@@ -3525,6 +3675,7 @@ const (
 	RuleCommitterEmailPattern    RulesetRuleType = "committer_email_pattern"
 	RuleFileExtensionRestriction RulesetRuleType = "file_extension_restriction"
 	RuleFilePathRestriction      RulesetRuleType = "file_path_restriction"
+	RuleLicenceCompliance        RulesetRuleType = "licence_compliance"
 	RuleMaxFilePathLength        RulesetRuleType = "max_file_path_length"
 	RuleMaxFileSize              RulesetRuleType = "max_file_size"
 	RuleMergeQueue               RulesetRuleType = "merge_queue"
@@ -3563,6 +3714,8 @@ func (e RulesetRuleType) Valid() bool {
 	case RuleFileExtensionRestriction:
 		return true
 	case RuleFilePathRestriction:
+		return true
+	case RuleLicenceCompliance:
 		return true
 	case RuleMaxFilePathLength:
 		return true
@@ -5820,6 +5973,24 @@ func (e ListGraphFindingsParamsCategory) Valid() bool {
 	case ListGraphFindingsParamsCategorySecurity:
 		return true
 	case ListGraphFindingsParamsCategoryStyle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportGraphLicencesParamsFormat.
+const (
+	ExportGraphLicencesParamsFormatCsv  ExportGraphLicencesParamsFormat = "csv"
+	ExportGraphLicencesParamsFormatJson ExportGraphLicencesParamsFormat = "json"
+)
+
+// Valid indicates whether the value is a known member of the ExportGraphLicencesParamsFormat enum.
+func (e ExportGraphLicencesParamsFormat) Valid() bool {
+	switch e {
+	case ExportGraphLicencesParamsFormatCsv:
+		return true
+	case ExportGraphLicencesParamsFormatJson:
 		return true
 	default:
 		return false
@@ -12907,6 +13078,169 @@ type Licence struct {
 // LicenceState defines model for Licence.State.
 type LicenceState string
 
+// LicenceAction allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+type LicenceAction string
+
+// LicenceChange defines model for LicenceChange.
+type LicenceChange struct {
+	// Change added: a dependency the base doesn't have. changed: a version of one it has, whose licence differs from those of the base's versions.
+	Change     LicenceChangeChange `json:"change"`
+	Dependency LicenceDependency   `json:"dependency"`
+
+	// PreviousLicences The licences of the base's versions, for a change; empty is one not known.
+	PreviousLicences []string `json:"previous_licences"`
+}
+
+// LicenceChangeChange added: a dependency the base doesn't have. changed: a version of one it has, whose licence differs from those of the base's versions.
+type LicenceChangeChange string
+
+// LicenceCount defines model for LicenceCount.
+type LicenceCount struct {
+	// Action allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Action LicenceAction `json:"action"`
+
+	// Dependencies The dependency versions that declare it.
+	Dependencies int `json:"dependencies"`
+
+	// Licence Empty for those not known.
+	Licence string `json:"licence"`
+}
+
+// LicenceDecision defines model for LicenceDecision.
+type LicenceDecision struct {
+	// Action allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Action LicenceAction `json:"action"`
+
+	// By What decided: no policy (or none that checks the dependency), a rule, the policy's default for licences it doesn't list, or its default for a licence not known.
+	By LicenceDecisionBy `json:"by"`
+
+	// Level The policy that decided, the most restrictive.
+	Level *LicenceDecisionLevel `json:"level,omitempty"`
+	Note  *string               `json:"note,omitempty"`
+
+	// Reason The decision in words.
+	Reason string `json:"reason"`
+
+	// Rule The licence the deciding rule names.
+	Rule *string `json:"rule,omitempty"`
+}
+
+// LicenceDecisionBy What decided: no policy (or none that checks the dependency), a rule, the policy's default for licences it doesn't list, or its default for a licence not known.
+type LicenceDecisionBy string
+
+// LicenceDecisionLevel The policy that decided, the most restrictive.
+type LicenceDecisionLevel string
+
+// LicenceDependency defines model for LicenceDependency.
+type LicenceDependency struct {
+	Decision LicenceDecision `json:"decision"`
+
+	// Dependency ecosystem:name.
+	Dependency string `json:"dependency"`
+
+	// Direct A manifest of the repo declares it.
+	Direct    bool   `json:"direct"`
+	Ecosystem string `json:"ecosystem"`
+
+	// Licence The SPDX expression the version declares, as Hagane read it from what it fetched; empty when not known.
+	Licence string `json:"licence"`
+
+	// Manifests The repo's manifests that declare it.
+	Manifests []string `json:"manifests"`
+	Name      string   `json:"name"`
+
+	// Scope As the SBOM says: optional when only for development or the build, excluded when only BOMs and parent POMs name it (they ship no code, so no policy checks them).
+	Scope LicenceDependencyScope `json:"scope"`
+
+	// Version Empty when the graph knows none.
+	Version string `json:"version"`
+
+	// Via For a dependency no manifest declares: the shortest chain of dependencies (ecosystem:name) from one a manifest declares to the one that brings it in.
+	Via []string `json:"via"`
+}
+
+// LicenceDependencyScope As the SBOM says: optional when only for development or the build, excluded when only BOMs and parent POMs name it (they ship no code, so no policy checks them).
+type LicenceDependencyScope string
+
+// LicencePolicy A licence policy: the enterprise's or an org's. Every one that applies to a repo does, its enterprise's and its org's, and for each licence the most restrictive wins: an org can't allow what its enterprise denies.
+type LicencePolicy struct {
+	Enterprise *LicencePolicyLayer `json:"enterprise,omitempty"`
+	Policy     *LicencePolicyLayer `json:"policy,omitempty"`
+
+	// Set It has one; without one, it allows everything.
+	Set bool `json:"set"`
+}
+
+// LicencePolicyLayer defines model for LicencePolicyLayer.
+type LicencePolicyLayer struct {
+	Ignored         []string            `json:"ignored"`
+	Rules           []LicencePolicyRule `json:"rules"`
+	SkipDevelopment bool                `json:"skip_development"`
+
+	// Unknown allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Unknown LicenceAction `json:"unknown"`
+
+	// Unlisted allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Unlisted  LicenceAction `json:"unlisted"`
+	UpdatedAt time.Time     `json:"updated_at"`
+
+	// UpdatedBy Who set it last, by login.
+	UpdatedBy *string `json:"updated_by,omitempty"`
+}
+
+// LicencePolicyRef defines model for LicencePolicyRef.
+type LicencePolicyRef struct {
+	Level LicencePolicyRefLevel `json:"level"`
+
+	// Name The enterprise's slug or the org's login.
+	Name string `json:"name"`
+}
+
+// LicencePolicyRefLevel defines model for LicencePolicyRef.Level.
+type LicencePolicyRefLevel string
+
+// LicencePolicyRule defines model for LicencePolicyRule.
+type LicencePolicyRule struct {
+	// Action allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Action LicenceAction `json:"action"`
+
+	// Licence An SPDX licence id (MIT, GPL-3.0-only, LicenseRef-acme), an id with an exception (GPL-2.0-only WITH Classpath-exception-2.0) or a whole expression (MIT OR Apache-2.0), matched whatever the case and the order of its operands. Deprecated ids (GPL-2.0+) are read as the ids they mean. Without a rule of its own, an id with an exception is decided as the id.
+	Licence string `json:"licence"`
+
+	// Note Why, shown with what the rule decides.
+	Note *string `json:"note,omitempty"`
+}
+
+// LicenceReport defines model for LicenceReport.
+type LicenceReport struct {
+	BuiltAt time.Time `json:"built_at"`
+
+	// CommitId The commit the branch's graph is of.
+	CommitId string `json:"commit_id"`
+
+	// Dependencies One per dependency version, denied first, then for review, then by name.
+	Dependencies []LicenceDependency `json:"dependencies"`
+
+	// Licences Each licence, most used first.
+	Licences []LicenceCount `json:"licences"`
+
+	// Policies The policies that apply, the enterprise's first; none, and everything is allowed.
+	Policies []LicencePolicyRef `json:"policies"`
+	Ref      string             `json:"ref"`
+	Summary  LicenceSummary     `json:"summary"`
+}
+
+// LicenceSummary defines model for LicenceSummary.
+type LicenceSummary struct {
+	Allowed      int `json:"allowed"`
+	Denied       int `json:"denied"`
+	Dependencies int `json:"dependencies"`
+	Review       int `json:"review"`
+
+	// Unknown Those whose licence isn't known, whatever was decided.
+	Unknown int `json:"unknown"`
+}
+
 // LineCoverage defines model for LineCoverage.
 type LineCoverage struct {
 	Covered int `json:"covered"`
@@ -13072,14 +13406,14 @@ type MergeBlocker struct {
 	// Evaluate The ruleset is in evaluate mode; this only reports.
 	Evaluate bool `json:"evaluate"`
 
-	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
+	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
 	Kind      MergeBlockerKind   `json:"kind"`
 	Message   string             `json:"message"`
 	Ruleset   string             `json:"ruleset"`
 	RulesetId openapi_types.UUID `json:"ruleset_id"`
 }
 
-// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
+// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
 type MergeBlockerKind string
 
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
@@ -14571,6 +14905,43 @@ type PullCoverage struct {
 	Sha string `json:"sha"`
 }
 
+// PullLicenceSummary defines model for PullLicenceSummary.
+type PullLicenceSummary struct {
+	Added   int `json:"added"`
+	Changed int `json:"changed"`
+	Denied  int `json:"denied"`
+	Review  int `json:"review"`
+}
+
+// PullLicences defines model for PullLicences.
+type PullLicences struct {
+	// BaseCommitId The commit the base's graph is of.
+	BaseCommitId *string `json:"base_commit_id,omitempty"`
+	BaseRef      string  `json:"base_ref"`
+
+	// Blocking A denied licence (or a head not yet checked) blocks merging, by an active rule you don't bypass.
+	Blocking   bool    `json:"blocking"`
+	BuildError *string `json:"build_error,omitempty"`
+
+	// Changes Denied first, then for review, then the rest.
+	Changes []LicenceChange `json:"changes"`
+
+	// HeadCommitId The commit the head's graph is of.
+	HeadCommitId *string             `json:"head_commit_id,omitempty"`
+	HeadSha      string              `json:"head_sha"`
+	Policies     *[]LicencePolicyRef `json:"policies,omitempty"`
+
+	// Rulesets The rulesets whose licence_compliance rule applies to the base, active or evaluated; none, and nothing blocks.
+	Rulesets []string `json:"rulesets"`
+
+	// State checked: both branches' code graphs were read, the head's at the pull request's head. no_graph: a branch has none (the repo doesn't build graphs, or a fork's head can't be read). building: the head's graph is being built. stale: the head's graph isn't of its head commit yet. failed: building the head's graph failed. Only checked lists changes; where a licence_compliance rule applies, any other state blocks merging until it is.
+	State   PullLicencesState  `json:"state"`
+	Summary PullLicenceSummary `json:"summary"`
+}
+
+// PullLicencesState checked: both branches' code graphs were read, the head's at the pull request's head. no_graph: a branch has none (the repo doesn't build graphs, or a fork's head can't be read). building: the head's graph is being built. stale: the head's graph isn't of its head commit yet. failed: building the head's graph failed. Only checked lists changes; where a licence_compliance rule applies, any other state blocks merging until it is.
+type PullLicencesState string
+
 // PullPage defines model for PullPage.
 type PullPage struct {
 	Items      []Pull  `json:"items"`
@@ -15548,6 +15919,10 @@ type RulesetRule struct {
 	// actors don't exempt runs, and it refuses no push. A workflow the
 	// lockfile has runs each action at the commit the lockfile records,
 	// whether or not a rule applies.
+	// licence_compliance: a pull request into a matching branch merges
+	// only while it brings in no dependency whose licence the licence
+	// policies deny (getPullLicences), and only once the head's code
+	// graph is of its head commit; it refuses no push.
 	//
 	// The push rules read every commit that reaches a matching ref, as
 	// required_signatures does: pushed, already in the repo, or written by
@@ -15606,6 +15981,10 @@ type RulesetRule struct {
 // actors don't exempt runs, and it refuses no push. A workflow the
 // lockfile has runs each action at the commit the lockfile records,
 // whether or not a rule applies.
+// licence_compliance: a pull request into a matching branch merges
+// only while it brings in no dependency whose licence the licence
+// policies deny (getPullLicences), and only once the head's code
+// graph is of its head commit; it refuses no push.
 //
 // The push rules read every commit that reaches a matching ref, as
 // required_signatures does: pushed, already in the repo, or written by
@@ -16279,6 +16658,22 @@ type SetIssueFieldValue struct {
 // SetLibraryTag defines model for SetLibraryTag.
 type SetLibraryTag struct {
 	Version string `json:"version"`
+}
+
+// SetLicencePolicy defines model for SetLicencePolicy.
+type SetLicencePolicy struct {
+	// Ignored Dependencies, as ecosystem:name (npm:left-pad, go:golang.org/x/net), this policy doesn't check. Only this policy: another that applies still does.
+	Ignored *[]string           `json:"ignored,omitempty"`
+	Rules   []LicencePolicyRule `json:"rules"`
+
+	// SkipDevelopment Leave out dependencies only for development or the build, as their manifests say.
+	SkipDevelopment *bool `json:"skip_development,omitempty"`
+
+	// Unknown allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Unknown LicenceAction `json:"unknown"`
+
+	// Unlisted allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
+	Unlisted LicenceAction `json:"unlisted"`
 }
 
 // SetOrgJira defines model for SetOrgJira.
@@ -19893,6 +20288,25 @@ type GetGraphLayoutParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// GetGraphLicencesParams defines parameters for GetGraphLicences.
+type GetGraphLicencesParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref *GraphBranchParam `form:"ref,omitempty" json:"ref,omitempty"`
+
+	// IfNoneMatch An `ETag` from an earlier read; 304 when it still holds.
+	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
+}
+
+// ExportGraphLicencesParams defines parameters for ExportGraphLicences.
+type ExportGraphLicencesParams struct {
+	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
+	Ref    *GraphBranchParam                `form:"ref,omitempty" json:"ref,omitempty"`
+	Format *ExportGraphLicencesParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportGraphLicencesParamsFormat defines parameters for ExportGraphLicences.
+type ExportGraphLicencesParamsFormat string
+
 // LookupGraphParams defines parameters for LookupGraph.
 type LookupGraphParams struct {
 	// Ref A branch name; empty is the default branch. Graphs are kept for branch heads only.
@@ -21313,6 +21727,9 @@ type CreateLegalHoldJSONRequestBody = CreateLegalHold
 // CreateHoldExportJSONRequestBody defines body for CreateHoldExport for application/json ContentType.
 type CreateHoldExportJSONRequestBody = CreateHoldExport
 
+// SetEnterpriseLicencePolicyJSONRequestBody defines body for SetEnterpriseLicencePolicy for application/json ContentType.
+type SetEnterpriseLicencePolicyJSONRequestBody = SetLicencePolicy
+
 // FreezeEnterpriseMemberCredentialJSONRequestBody defines body for FreezeEnterpriseMemberCredential for application/json ContentType.
 type FreezeEnterpriseMemberCredentialJSONRequestBody = FreezeRequest
 
@@ -21519,6 +21936,9 @@ type CreateOrgLabelJSONRequestBody = CreateLabel
 
 // UpdateOrgLabelJSONRequestBody defines body for UpdateOrgLabel for application/json ContentType.
 type UpdateOrgLabelJSONRequestBody = UpdateOrgLabel
+
+// SetOrgLicencePolicyJSONRequestBody defines body for SetOrgLicencePolicy for application/json ContentType.
+type SetOrgLicencePolicyJSONRequestBody = SetLicencePolicy
 
 // SetOrgMemberJSONRequestBody defines body for SetOrgMember for application/json ContentType.
 type SetOrgMemberJSONRequestBody = SetOrgMember
@@ -23298,6 +23718,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
 	GetLicence(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteEnterpriseLicencePolicy Remove the enterprise's licence policy
+	//
+	// The orgs' own policies, if they have them, still apply.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/licence-policy (the `DeleteEnterpriseLicencePolicy` operationId).
+	DeleteEnterpriseLicencePolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseLicencePolicy Get the enterprise's licence policy
+	//
+	// What the licences of the dependencies of every repo of the enterprise may be (docs/design/licence-compliance.md). An org's own policy applies too, and the most restrictive wins: no org can allow what this denies.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/licence-policy (the `GetEnterpriseLicencePolicy` operationId).
+	GetEnterpriseLicencePolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseLicencePolicyWithBody Replace the enterprise's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+	SetEnterpriseLicencePolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseLicencePolicy Replace the enterprise's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+	SetEnterpriseLicencePolicy(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseMemberCredentials List a member's credentials
 	//
@@ -25521,6 +25973,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
 	UpdateOrgLabel(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgLicencePolicy Remove the org's licence policy
+	//
+	// The enterprise's, if it has one, still applies.
+	//
+	// Corresponds with DELETE /orgs/{org}/licence-policy (the `DeleteOrgLicencePolicy` operationId).
+	DeleteOrgLicencePolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgLicencePolicy Get the org's licence policy
+	//
+	// What the licences of the dependencies of the org's repos may be (docs/design/licence-compliance.md), with the enterprise's policy beside it when it has one: both apply, and the most restrictive wins.
+	//
+	// Corresponds with GET /orgs/{org}/licence-policy (the `GetOrgLicencePolicy` operationId).
+	GetOrgLicencePolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgLicencePolicyWithBody Replace the org's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+	SetOrgLicencePolicyWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgLicencePolicy Replace the org's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+	SetOrgLicencePolicy(ctx context.Context, org OrgParam, body SetOrgLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgMembers List an org's members
 	//
@@ -28138,6 +28622,34 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/graph/layout (the `GetGraphLayout` operationId).
 	GetGraphLayout(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetGraphLicences Get a branch's dependency licences, checked against the licence policies
+	//
+	// Every dependency version of the branch, as its code graph found them
+	// (the SBOM's components, getGraphSBOM), with the licence it declares
+	// and what the licence policies that apply to the repo decide: the
+	// enterprise's and the org's (getOrgLicencePolicy), the most restrictive
+	// winning. A denied one says which rule it broke; each says where it
+	// came from: the manifests that declare it, or the chain of dependencies
+	// that brings it in. Licences are only those Hagane has read from the
+	// archives it fetched for the dependency graphs, so a version not fetched
+	// is not known, and the policy's unknown setting decides it.
+	// exportGraphLicences has the same as CSV or JSON.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/licences (the `GetGraphLicences` operationId).
+	GetGraphLicences(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLicencesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportGraphLicences Download a branch's dependency licences
+	//
+	// getGraphLicences' report as an attachment: `csv` (the default), one
+	// row per dependency version (ecosystem, name, version, licence, action,
+	// decided by, level, rule, reason, direct, scope, manifests, via; lists
+	// joined with spaces, and a cell that a spreadsheet would read as a
+	// formula prefixed with '), or `json`, the report itself.
+	// `<repo>-<commit>-licences.csv` or `.json`.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/licences/export (the `ExportGraphLicences` operationId).
+	ExportGraphLicences(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphLicencesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// LookupGraph Look a name up in a code graph
 	//
 	// Answer a point question in plain text, one line per answer, file:line
@@ -29912,6 +30424,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
 	GetPullImpact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullLicences Get the licence changes a pull request brings in
+	//
+	// The dependency versions the head's code graph has and the base's
+	// doesn't, where the dependency is new or its licence differs from the
+	// base's, each decided by the licence policies that apply to the repo
+	// (getGraphLicences). A head that's a fork's is read from the fork's
+	// graph.
+	//
+	// Where a ruleset's licence_compliance rule applies to the base, a
+	// denied licence blocks merging (merge blocker `licences`), and so does a
+	// head whose graph isn't yet of its head commit: Hagane builds every
+	// pushed branch's graph, and the check waits for it. Licences for review
+	// never block. `rulesets` is empty when no rule applies, and then
+	// nothing blocks.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/licences (the `GetPullLicences` operationId).
+	GetPullLicences(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MergePullWithBody Merge a pull request
 	//
@@ -33967,6 +34497,78 @@ func (c *Client) ReleaseLegalHold(ctx context.Context, enterprise EnterprisePara
 // Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
 func (c *Client) GetLicence(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetLicenceRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteEnterpriseLicencePolicy Remove the enterprise's licence policy
+//
+// The orgs' own policies, if they have them, still apply.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/licence-policy (the `DeleteEnterpriseLicencePolicy` operationId).
+func (c *Client) DeleteEnterpriseLicencePolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteEnterpriseLicencePolicyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseLicencePolicy Get the enterprise's licence policy
+//
+// What the licences of the dependencies of every repo of the enterprise may be (docs/design/licence-compliance.md). An org's own policy applies too, and the most restrictive wins: no org can allow what this denies.
+//
+// Corresponds with GET /enterprises/{enterprise}/licence-policy (the `GetEnterpriseLicencePolicy` operationId).
+func (c *Client) GetEnterpriseLicencePolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseLicencePolicyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseLicencePolicyWithBody Replace the enterprise's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+func (c *Client) SetEnterpriseLicencePolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseLicencePolicyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseLicencePolicy Replace the enterprise's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+func (c *Client) SetEnterpriseLicencePolicy(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseLicencePolicyRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -38710,6 +39312,78 @@ func (c *Client) UpdateOrgLabelWithBody(ctx context.Context, org OrgParam, label
 // Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
 func (c *Client) UpdateOrgLabel(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrgLabelRequest(c.Server, org, labelId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgLicencePolicy Remove the org's licence policy
+//
+// The enterprise's, if it has one, still applies.
+//
+// Corresponds with DELETE /orgs/{org}/licence-policy (the `DeleteOrgLicencePolicy` operationId).
+func (c *Client) DeleteOrgLicencePolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgLicencePolicyRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgLicencePolicy Get the org's licence policy
+//
+// What the licences of the dependencies of the org's repos may be (docs/design/licence-compliance.md), with the enterprise's policy beside it when it has one: both apply, and the most restrictive wins.
+//
+// Corresponds with GET /orgs/{org}/licence-policy (the `GetOrgLicencePolicy` operationId).
+func (c *Client) GetOrgLicencePolicy(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgLicencePolicyRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgLicencePolicyWithBody Replace the org's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+func (c *Client) SetOrgLicencePolicyWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgLicencePolicyRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgLicencePolicy Replace the org's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+func (c *Client) SetOrgLicencePolicy(ctx context.Context, org OrgParam, body SetOrgLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgLicencePolicyRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -44286,6 +44960,54 @@ func (c *Client) GetGraphLayout(ctx context.Context, owner OwnerParam, repo Repo
 	return c.Client.Do(req)
 }
 
+// GetGraphLicences Get a branch's dependency licences, checked against the licence policies
+//
+// Every dependency version of the branch, as its code graph found them
+// (the SBOM's components, getGraphSBOM), with the licence it declares
+// and what the licence policies that apply to the repo decide: the
+// enterprise's and the org's (getOrgLicencePolicy), the most restrictive
+// winning. A denied one says which rule it broke; each says where it
+// came from: the manifests that declare it, or the chain of dependencies
+// that brings it in. Licences are only those Hagane has read from the
+// archives it fetched for the dependency graphs, so a version not fetched
+// is not known, and the policy's unknown setting decides it.
+// exportGraphLicences has the same as CSV or JSON.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/licences (the `GetGraphLicences` operationId).
+func (c *Client) GetGraphLicences(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLicencesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGraphLicencesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportGraphLicences Download a branch's dependency licences
+//
+// getGraphLicences' report as an attachment: `csv` (the default), one
+// row per dependency version (ecosystem, name, version, licence, action,
+// decided by, level, rule, reason, direct, scope, manifests, via; lists
+// joined with spaces, and a cell that a spreadsheet would read as a
+// formula prefixed with '), or `json`, the report itself.
+// `<repo>-<commit>-licences.csv` or `.json`.
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/licences/export (the `ExportGraphLicences` operationId).
+func (c *Client) ExportGraphLicences(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphLicencesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportGraphLicencesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // LookupGraph Look a name up in a code graph
 //
 // Answer a point question in plain text, one line per answer, file:line
@@ -48011,6 +48733,34 @@ func (c *Client) GetPullCoverage(ctx context.Context, owner OwnerParam, repo Rep
 // Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
 func (c *Client) GetPullImpact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPullImpactRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullLicences Get the licence changes a pull request brings in
+//
+// The dependency versions the head's code graph has and the base's
+// doesn't, where the dependency is new or its licence differs from the
+// base's, each decided by the licence policies that apply to the repo
+// (getGraphLicences). A head that's a fork's is read from the fork's
+// graph.
+//
+// Where a ruleset's licence_compliance rule applies to the base, a
+// denied licence blocks merging (merge blocker `licences`), and so does a
+// head whose graph isn't yet of its head commit: Hagane builds every
+// pushed branch's graph, and the check waits for it. Licences for review
+// never block. `rulesets` is empty when no rule applies, and then
+// nothing blocks.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/licences (the `GetPullLicences` operationId).
+func (c *Client) GetPullLicences(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullLicencesRequest(c.Server, owner, repo, number)
 	if err != nil {
 		return nil, err
 	}
@@ -56082,6 +56832,121 @@ func NewGetLicenceRequest(server string, enterprise EnterpriseParam) (*http.Requ
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDeleteEnterpriseLicencePolicyRequest constructs an http.Request for the DeleteEnterpriseLicencePolicy method
+func NewDeleteEnterpriseLicencePolicyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/licence-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseLicencePolicyRequest constructs an http.Request for the GetEnterpriseLicencePolicy method
+func NewGetEnterpriseLicencePolicyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/licence-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEnterpriseLicencePolicyRequest calls the generic SetEnterpriseLicencePolicy builder with application/json body
+func NewSetEnterpriseLicencePolicyRequest(server string, enterprise EnterpriseParam, body SetEnterpriseLicencePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseLicencePolicyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseLicencePolicyRequestWithBody constructs an http.Request for the SetEnterpriseLicencePolicy method, with any body, and a specified content type
+func NewSetEnterpriseLicencePolicyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/licence-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -65225,6 +66090,121 @@ func NewUpdateOrgLabelRequestWithBody(server string, org OrgParam, labelId Label
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgLicencePolicyRequest constructs an http.Request for the DeleteOrgLicencePolicy method
+func NewDeleteOrgLicencePolicyRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/licence-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgLicencePolicyRequest constructs an http.Request for the GetOrgLicencePolicy method
+func NewGetOrgLicencePolicyRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/licence-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgLicencePolicyRequest calls the generic SetOrgLicencePolicy builder with application/json body
+func NewSetOrgLicencePolicyRequest(server string, org OrgParam, body SetOrgLicencePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgLicencePolicyRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewSetOrgLicencePolicyRequestWithBody constructs an http.Request for the SetOrgLicencePolicy method, with any body, and a specified content type
+func NewSetOrgLicencePolicyRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/licence-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -79244,6 +80224,169 @@ func NewGetGraphLayoutRequest(server string, owner OwnerParam, repo RepoParam, p
 	return req, nil
 }
 
+// NewGetGraphLicencesRequest constructs an http.Request for the GetGraphLicences method
+func NewGetGraphLicencesRequest(server string, owner OwnerParam, repo RepoParam, params *GetGraphLicencesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/licences"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewExportGraphLicencesRequest constructs an http.Request for the ExportGraphLicences method
+func NewExportGraphLicencesRequest(server string, owner OwnerParam, repo RepoParam, params *ExportGraphLicencesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/graph/licences/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Ref != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ref", *params.Ref, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewLookupGraphRequest constructs an http.Request for the LookupGraph method
 func NewLookupGraphRequest(server string, owner OwnerParam, repo RepoParam, params *LookupGraphParams) (*http.Request, error) {
 	var err error
@@ -89918,6 +91061,54 @@ func NewGetPullImpactRequest(server string, owner OwnerParam, repo RepoParam, nu
 	return req, nil
 }
 
+// NewGetPullLicencesRequest constructs an http.Request for the GetPullLicences method
+func NewGetPullLicencesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/licences"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMergePullRequest calls the generic MergePull builder with application/json body
 func NewMergePullRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *MergePullParams, body MergePullJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -99542,6 +100733,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/licence (the `GetLicence` operationId).
 	GetLicenceWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetLicenceResponse, error)
 
+	// DeleteEnterpriseLicencePolicyWithResponse Remove the enterprise's licence policy
+	//
+	// The orgs' own policies, if they have them, still apply.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/licence-policy (the `DeleteEnterpriseLicencePolicy` operationId).
+	DeleteEnterpriseLicencePolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteEnterpriseLicencePolicyResponse, error)
+
+	// GetEnterpriseLicencePolicyWithResponse Get the enterprise's licence policy
+	//
+	// What the licences of the dependencies of every repo of the enterprise may be (docs/design/licence-compliance.md). An org's own policy applies too, and the most restrictive wins: no org can allow what this denies.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/licence-policy (the `GetEnterpriseLicencePolicy` operationId).
+	GetEnterpriseLicencePolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseLicencePolicyResponse, error)
+
+	// SetEnterpriseLicencePolicyWithBodyWithResponse Replace the enterprise's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+	SetEnterpriseLicencePolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseLicencePolicyResponse, error)
+
+	// SetEnterpriseLicencePolicyWithResponse Replace the enterprise's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+	SetEnterpriseLicencePolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseLicencePolicyResponse, error)
+
 	// ListEnterpriseMemberCredentialsWithResponse List a member's credentials
 	//
 	// Their sessions, tokens and SSH keys, and whether they or any is frozen.
@@ -101988,6 +103215,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /orgs/{org}/labels/{label_id} (the `UpdateOrgLabel` operationId).
 	UpdateOrgLabelWithResponse(ctx context.Context, org OrgParam, labelId LabelIDParam, body UpdateOrgLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgLabelResponse, error)
+
+	// DeleteOrgLicencePolicyWithResponse Remove the org's licence policy
+	//
+	// The enterprise's, if it has one, still applies.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/licence-policy (the `DeleteOrgLicencePolicy` operationId).
+	DeleteOrgLicencePolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrgLicencePolicyResponse, error)
+
+	// GetOrgLicencePolicyWithResponse Get the org's licence policy
+	//
+	// What the licences of the dependencies of the org's repos may be (docs/design/licence-compliance.md), with the enterprise's policy beside it when it has one: both apply, and the most restrictive wins.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/licence-policy (the `GetOrgLicencePolicy` operationId).
+	GetOrgLicencePolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgLicencePolicyResponse, error)
+
+	// SetOrgLicencePolicyWithBodyWithResponse Replace the org's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+	SetOrgLicencePolicyWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgLicencePolicyResponse, error)
+
+	// SetOrgLicencePolicyWithResponse Replace the org's licence policy
+	//
+	// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+	SetOrgLicencePolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgLicencePolicyResponse, error)
 
 	// ListOrgMembersWithResponse List an org's members
 	//
@@ -104895,6 +106158,38 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/graph/layout (the `GetGraphLayout` operationId).
 	GetGraphLayoutWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLayoutParams, reqEditors ...RequestEditorFn) (*GetGraphLayoutResponse, error)
 
+	// GetGraphLicencesWithResponse Get a branch's dependency licences, checked against the licence policies
+	//
+	// Every dependency version of the branch, as its code graph found them
+	// (the SBOM's components, getGraphSBOM), with the licence it declares
+	// and what the licence policies that apply to the repo decide: the
+	// enterprise's and the org's (getOrgLicencePolicy), the most restrictive
+	// winning. A denied one says which rule it broke; each says where it
+	// came from: the manifests that declare it, or the chain of dependencies
+	// that brings it in. Licences are only those Hagane has read from the
+	// archives it fetched for the dependency graphs, so a version not fetched
+	// is not known, and the policy's unknown setting decides it.
+	// exportGraphLicences has the same as CSV or JSON.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/licences (the `GetGraphLicences` operationId).
+	GetGraphLicencesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLicencesParams, reqEditors ...RequestEditorFn) (*GetGraphLicencesResponse, error)
+
+	// ExportGraphLicencesWithResponse Download a branch's dependency licences
+	//
+	// getGraphLicences' report as an attachment: `csv` (the default), one
+	// row per dependency version (ecosystem, name, version, licence, action,
+	// decided by, level, rule, reason, direct, scope, manifests, via; lists
+	// joined with spaces, and a cell that a spreadsheet would read as a
+	// formula prefixed with '), or `json`, the report itself.
+	// `<repo>-<commit>-licences.csv` or `.json`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/graph/licences/export (the `ExportGraphLicences` operationId).
+	ExportGraphLicencesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphLicencesParams, reqEditors ...RequestEditorFn) (*ExportGraphLicencesResponse, error)
+
 	// LookupGraphWithResponse Look a name up in a code graph
 	//
 	// Answer a point question in plain text, one line per answer, file:line
@@ -106873,6 +108168,26 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/impact (the `GetPullImpact` operationId).
 	GetPullImpactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *GetPullImpactParams, reqEditors ...RequestEditorFn) (*GetPullImpactResponse, error)
+
+	// GetPullLicencesWithResponse Get the licence changes a pull request brings in
+	//
+	// The dependency versions the head's code graph has and the base's
+	// doesn't, where the dependency is new or its licence differs from the
+	// base's, each decided by the licence policies that apply to the repo
+	// (getGraphLicences). A head that's a fork's is read from the fork's
+	// graph.
+	//
+	// Where a ruleset's licence_compliance rule applies to the base, a
+	// denied licence blocks merging (merge blocker `licences`), and so does a
+	// head whose graph isn't yet of its head commit: Hagane builds every
+	// pushed branch's graph, and the check waits for it. Licences for review
+	// never block. `rulesets` is empty when no rule applies, and then
+	// nothing blocks.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/licences (the `GetPullLicences` operationId).
+	GetPullLicencesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullLicencesResponse, error)
 
 	// MergePullWithBodyWithResponse Merge a pull request
 	//
@@ -114084,6 +115399,171 @@ func (r GetLicenceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetLicenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteEnterpriseLicencePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteEnterpriseLicencePolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteEnterpriseLicencePolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteEnterpriseLicencePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteEnterpriseLicencePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteEnterpriseLicencePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteEnterpriseLicencePolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseLicencePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LicencePolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseLicencePolicyResponse) GetJSON200() *LicencePolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseLicencePolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseLicencePolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseLicencePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseLicencePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseLicencePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseLicencePolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseLicencePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LicencePolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEnterpriseLicencePolicyResponse) GetJSON200() *LicencePolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseLicencePolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseLicencePolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseLicencePolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseLicencePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseLicencePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseLicencePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseLicencePolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -125054,6 +126534,171 @@ func (r UpdateOrgLabelResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrgLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgLicencePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgLicencePolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgLicencePolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgLicencePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgLicencePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgLicencePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgLicencePolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgLicencePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LicencePolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgLicencePolicyResponse) GetJSON200() *LicencePolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgLicencePolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgLicencePolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgLicencePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgLicencePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgLicencePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgLicencePolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgLicencePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LicencePolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgLicencePolicyResponse) GetJSON200() *LicencePolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgLicencePolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgLicencePolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgLicencePolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgLicencePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgLicencePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgLicencePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgLicencePolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -138615,6 +140260,138 @@ func (r GetGraphLayoutResponse) ContentType() string {
 	return ""
 }
 
+// GetGraphLicencesResponse200Headers the declared response headers of an HTTP 200 response for GetGraphLicences
+type GetGraphLicencesResponse200Headers struct {
+	CacheControl *string
+	ETag         *string
+}
+
+// GetGraphLicencesResponse304Headers the declared response headers of an HTTP 304 response for GetGraphLicences
+type GetGraphLicencesResponse304Headers struct {
+	ETag *string
+}
+
+type GetGraphLicencesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LicenceReport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetGraphLicencesResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetGraphLicencesResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGraphLicencesResponse) GetJSON200() *LicenceReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetGraphLicencesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetGraphLicencesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGraphLicencesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGraphLicencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGraphLicencesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGraphLicencesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ExportGraphLicencesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *map[string]any
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportGraphLicencesResponse) GetJSON200() *map[string]any {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportGraphLicencesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportGraphLicencesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ExportGraphLicencesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportGraphLicencesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportGraphLicencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportGraphLicencesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportGraphLicencesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // LookupGraphResponse200Headers the declared response headers of an HTTP 200 response for LookupGraph
 type LookupGraphResponse200Headers struct {
 	CacheControl *string
@@ -148087,6 +149864,61 @@ func (r GetPullImpactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPullImpactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullLicencesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullLicences
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullLicencesResponse) GetJSON200() *PullLicences {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullLicencesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullLicencesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullLicencesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullLicencesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullLicencesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullLicencesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -159438,6 +161270,66 @@ func (c *ClientWithResponses) GetLicenceWithResponse(ctx context.Context, enterp
 	return ParseGetLicenceResponse(rsp)
 }
 
+// DeleteEnterpriseLicencePolicyWithResponse Remove the enterprise's licence policy
+//
+// The orgs' own policies, if they have them, still apply.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/licence-policy (the `DeleteEnterpriseLicencePolicy` operationId).
+func (c *ClientWithResponses) DeleteEnterpriseLicencePolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteEnterpriseLicencePolicyResponse, error) {
+	rsp, err := c.DeleteEnterpriseLicencePolicy(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteEnterpriseLicencePolicyResponse(rsp)
+}
+
+// GetEnterpriseLicencePolicyWithResponse Get the enterprise's licence policy
+//
+// What the licences of the dependencies of every repo of the enterprise may be (docs/design/licence-compliance.md). An org's own policy applies too, and the most restrictive wins: no org can allow what this denies.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/licence-policy (the `GetEnterpriseLicencePolicy` operationId).
+func (c *ClientWithResponses) GetEnterpriseLicencePolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseLicencePolicyResponse, error) {
+	rsp, err := c.GetEnterpriseLicencePolicy(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseLicencePolicyResponse(rsp)
+}
+
+// SetEnterpriseLicencePolicyWithBodyWithResponse Replace the enterprise's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+func (c *ClientWithResponses) SetEnterpriseLicencePolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseLicencePolicyResponse, error) {
+	rsp, err := c.SetEnterpriseLicencePolicyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseLicencePolicyResponse(rsp)
+}
+
+// SetEnterpriseLicencePolicyWithResponse Replace the enterprise's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/licence-policy (the `SetEnterpriseLicencePolicy` operationId).
+func (c *ClientWithResponses) SetEnterpriseLicencePolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseLicencePolicyResponse, error) {
+	rsp, err := c.SetEnterpriseLicencePolicy(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseLicencePolicyResponse(rsp)
+}
+
 // ListEnterpriseMemberCredentialsWithResponse List a member's credentials
 //
 // Their sessions, tokens and SSH keys, and whether they or any is frozen.
@@ -163395,6 +165287,66 @@ func (c *ClientWithResponses) UpdateOrgLabelWithResponse(ctx context.Context, or
 		return nil, err
 	}
 	return ParseUpdateOrgLabelResponse(rsp)
+}
+
+// DeleteOrgLicencePolicyWithResponse Remove the org's licence policy
+//
+// The enterprise's, if it has one, still applies.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/licence-policy (the `DeleteOrgLicencePolicy` operationId).
+func (c *ClientWithResponses) DeleteOrgLicencePolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrgLicencePolicyResponse, error) {
+	rsp, err := c.DeleteOrgLicencePolicy(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgLicencePolicyResponse(rsp)
+}
+
+// GetOrgLicencePolicyWithResponse Get the org's licence policy
+//
+// What the licences of the dependencies of the org's repos may be (docs/design/licence-compliance.md), with the enterprise's policy beside it when it has one: both apply, and the most restrictive wins.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/licence-policy (the `GetOrgLicencePolicy` operationId).
+func (c *ClientWithResponses) GetOrgLicencePolicyWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgLicencePolicyResponse, error) {
+	rsp, err := c.GetOrgLicencePolicy(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgLicencePolicyResponse(rsp)
+}
+
+// SetOrgLicencePolicyWithBodyWithResponse Replace the org's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+func (c *ClientWithResponses) SetOrgLicencePolicyWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgLicencePolicyResponse, error) {
+	rsp, err := c.SetOrgLicencePolicyWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgLicencePolicyResponse(rsp)
+}
+
+// SetOrgLicencePolicyWithResponse Replace the org's licence policy
+//
+// Each rule allows, flags for review or denies a licence; unlisted is for a licence no rule names, unknown for a dependency version whose licence Hagane doesn't know. An OR expression is allowed when any of its choices is, an AND only when all are. A denied licence blocks merging a pull request that brings it in only where a ruleset's licence_compliance rule applies.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/licence-policy (the `SetOrgLicencePolicy` operationId).
+func (c *ClientWithResponses) SetOrgLicencePolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgLicencePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgLicencePolicyResponse, error) {
+	rsp, err := c.SetOrgLicencePolicy(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgLicencePolicyResponse(rsp)
 }
 
 // ListOrgMembersWithResponse List an org's members
@@ -168073,6 +170025,50 @@ func (c *ClientWithResponses) GetGraphLayoutWithResponse(ctx context.Context, ow
 	return ParseGetGraphLayoutResponse(rsp)
 }
 
+// GetGraphLicencesWithResponse Get a branch's dependency licences, checked against the licence policies
+//
+// Every dependency version of the branch, as its code graph found them
+// (the SBOM's components, getGraphSBOM), with the licence it declares
+// and what the licence policies that apply to the repo decide: the
+// enterprise's and the org's (getOrgLicencePolicy), the most restrictive
+// winning. A denied one says which rule it broke; each says where it
+// came from: the manifests that declare it, or the chain of dependencies
+// that brings it in. Licences are only those Hagane has read from the
+// archives it fetched for the dependency graphs, so a version not fetched
+// is not known, and the policy's unknown setting decides it.
+// exportGraphLicences has the same as CSV or JSON.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/licences (the `GetGraphLicences` operationId).
+func (c *ClientWithResponses) GetGraphLicencesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetGraphLicencesParams, reqEditors ...RequestEditorFn) (*GetGraphLicencesResponse, error) {
+	rsp, err := c.GetGraphLicences(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGraphLicencesResponse(rsp)
+}
+
+// ExportGraphLicencesWithResponse Download a branch's dependency licences
+//
+// getGraphLicences' report as an attachment: `csv` (the default), one
+// row per dependency version (ecosystem, name, version, licence, action,
+// decided by, level, rule, reason, direct, scope, manifests, via; lists
+// joined with spaces, and a cell that a spreadsheet would read as a
+// formula prefixed with '), or `json`, the report itself.
+// `<repo>-<commit>-licences.csv` or `.json`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/graph/licences/export (the `ExportGraphLicences` operationId).
+func (c *ClientWithResponses) ExportGraphLicencesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ExportGraphLicencesParams, reqEditors ...RequestEditorFn) (*ExportGraphLicencesResponse, error) {
+	rsp, err := c.ExportGraphLicences(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportGraphLicencesResponse(rsp)
+}
+
 // LookupGraphWithResponse Look a name up in a code graph
 //
 // Answer a point question in plain text, one line per answer, file:line
@@ -171226,6 +173222,32 @@ func (c *ClientWithResponses) GetPullImpactWithResponse(ctx context.Context, own
 		return nil, err
 	}
 	return ParseGetPullImpactResponse(rsp)
+}
+
+// GetPullLicencesWithResponse Get the licence changes a pull request brings in
+//
+// The dependency versions the head's code graph has and the base's
+// doesn't, where the dependency is new or its licence differs from the
+// base's, each decided by the licence policies that apply to the repo
+// (getGraphLicences). A head that's a fork's is read from the fork's
+// graph.
+//
+// Where a ruleset's licence_compliance rule applies to the base, a
+// denied licence blocks merging (merge blocker `licences`), and so does a
+// head whose graph isn't yet of its head commit: Hagane builds every
+// pushed branch's graph, and the check waits for it. Licences for review
+// never block. `rulesets` is empty when no rule applies, and then
+// nothing blocks.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/licences (the `GetPullLicences` operationId).
+func (c *ClientWithResponses) GetPullLicencesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullLicencesResponse, error) {
+	rsp, err := c.GetPullLicences(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullLicencesResponse(rsp)
 }
 
 // MergePullWithBodyWithResponse Merge a pull request
@@ -178471,6 +180493,129 @@ func ParseGetLicenceResponse(rsp *http.Response) (*GetLicenceResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteEnterpriseLicencePolicyResponse parses an HTTP response from a DeleteEnterpriseLicencePolicyWithResponse call
+func ParseDeleteEnterpriseLicencePolicyResponse(rsp *http.Response) (*DeleteEnterpriseLicencePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteEnterpriseLicencePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseLicencePolicyResponse parses an HTTP response from a GetEnterpriseLicencePolicyWithResponse call
+func ParseGetEnterpriseLicencePolicyResponse(rsp *http.Response) (*GetEnterpriseLicencePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseLicencePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LicencePolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseLicencePolicyResponse parses an HTTP response from a SetEnterpriseLicencePolicyWithResponse call
+func ParseSetEnterpriseLicencePolicyResponse(rsp *http.Response) (*SetEnterpriseLicencePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseLicencePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LicencePolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -186877,6 +189022,129 @@ func ParseUpdateOrgLabelResponse(rsp *http.Response) (*UpdateOrgLabelResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgLicencePolicyResponse parses an HTTP response from a DeleteOrgLicencePolicyWithResponse call
+func ParseDeleteOrgLicencePolicyResponse(rsp *http.Response) (*DeleteOrgLicencePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgLicencePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgLicencePolicyResponse parses an HTTP response from a GetOrgLicencePolicyWithResponse call
+func ParseGetOrgLicencePolicyResponse(rsp *http.Response) (*GetOrgLicencePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgLicencePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LicencePolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgLicencePolicyResponse parses an HTTP response from a SetOrgLicencePolicyWithResponse call
+func ParseSetOrgLicencePolicyResponse(rsp *http.Response) (*SetOrgLicencePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgLicencePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LicencePolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -197724,6 +199992,129 @@ func ParseGetGraphLayoutResponse(rsp *http.Response) (*GetGraphLayoutResponse, e
 	return response, nil
 }
 
+// ParseGetGraphLicencesResponse parses an HTTP response from a GetGraphLicencesWithResponse call
+func ParseGetGraphLicencesResponse(rsp *http.Response) (*GetGraphLicencesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGraphLicencesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LicenceReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetGraphLicencesResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetGraphLicencesResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportGraphLicencesResponse parses an HTTP response from a ExportGraphLicencesWithResponse call
+func ParseExportGraphLicencesResponse(rsp *http.Response) (*ExportGraphLicencesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportGraphLicencesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 200:
+		// Content-type (text/csv) unsupported
+
+	}
+
+	return response, nil
+}
+
 // ParseLookupGraphResponse parses an HTTP response from a LookupGraphWithResponse call
 func ParseLookupGraphResponse(rsp *http.Response) (*LookupGraphResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -205397,6 +207788,46 @@ func ParseGetPullImpactResponse(rsp *http.Response) (*GetPullImpactResponse, err
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetPullLicencesResponse parses an HTTP response from a GetPullLicencesWithResponse call
+func ParseGetPullLicencesResponse(rsp *http.Response) (*GetPullLicencesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullLicencesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullLicences
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

@@ -51,11 +51,11 @@ RulesetRule:
     type:
       type: string
       enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks, merge_queue,
-             required_linear_history, required_signatures, workflow_policy, required_workflows, review_tier, workflow_lockfile,
+             required_linear_history, required_signatures, workflow_policy, required_workflows, review_tier, workflow_lockfile, licence_compliance,
              max_file_size, file_path_restriction, file_extension_restriction, max_file_path_length,
              commit_message_pattern, commit_author_email_pattern, committer_email_pattern]
       x-enum-varnames: [Creation, Update, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, RuleMergeQueue,
-                        RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy, RuleRequiredWorkflows, RuleReviewTier, RuleWorkflowLockfile,
+                        RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy, RuleRequiredWorkflows, RuleReviewTier, RuleWorkflowLockfile, RuleLicenceCompliance,
                         RuleMaxFileSize, RuleFilePathRestriction, RuleFileExtensionRestriction, RuleMaxFilePathLength,
                         RuleCommitMessagePattern, RuleCommitAuthorEmailPattern, RuleCommitterEmailPattern]
       description: |
@@ -97,6 +97,10 @@ RulesetRule:
         actors don't exempt runs, and it refuses no push. A workflow the
         lockfile has runs each action at the commit the lockfile records,
         whether or not a rule applies.
+        licence_compliance: a pull request into a matching branch merges
+        only while it brings in no dependency whose licence the licence
+        policies deny (getPullLicences), and only once the head's code
+        graph is of its head commit; it refuses no push.
 
         The push rules read every commit that reaches a matching ref, as
         required_signatures does: pushed, already in the repo, or written by
