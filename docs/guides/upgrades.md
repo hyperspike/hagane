@@ -15,6 +15,15 @@ hagane upgrade check --json     # the same, for tools
 hagane upgrade plan             # only the steps
 ```
 
+`--summary-file FILE` also writes the plan and the results that didn't
+pass, blocks first, as JSON of at most 4 KiB. forge-operator passes
+`/dev/termination-log`, so it reads the answer from the pod's status rather
+than its log.
+
+If OpenBao's certificate is signed by a private CA, set
+`HAGANE_BAO_CA_FILE` to it (a PEM bundle), or the check's Bao probe, and
+serve's secrets, fail.
+
 It only reads. It ends with a plan, also given by the exit code:
 
 | Plan | Exit | What to do |

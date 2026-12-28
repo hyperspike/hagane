@@ -80,7 +80,8 @@ func (None) Name() string { return "none" }
 //   - HAGANE_BAO_ADDR: OpenBao (or Vault) Transit, with the token in
 //     HAGANE_BAO_TOKEN_FILE (read on each use, so an agent can rotate it),
 //     on HAGANE_BAO_TRANSIT_MOUNT (default transit), key
-//     HAGANE_BAO_TRANSIT_KEY (default hagane-secrets);
+//     HAGANE_BAO_TRANSIT_KEY (default hagane-secrets), trusting
+//     HAGANE_BAO_CA_FILE when Bao's certificate is a private CA's;
 //   - else HAGANE_SECRETS_KEY_FILE: a 32-byte key file (hagane secrets
 //     keygen), for development;
 //   - else None.
@@ -90,7 +91,7 @@ func FromEnv() (Sealer, error) {
 		if tf == "" {
 			return nil, errors.New("secrets: HAGANE_BAO_ADDR needs HAGANE_BAO_TOKEN_FILE")
 		}
-		return NewTransit(addr, os.Getenv("HAGANE_BAO_TRANSIT_MOUNT"), os.Getenv("HAGANE_BAO_TRANSIT_KEY"), FileToken(tf)), nil
+		return transitFromEnv(addr, os.Getenv("HAGANE_BAO_TRANSIT_MOUNT"), os.Getenv("HAGANE_BAO_TRANSIT_KEY"), FileToken(tf))
 	}
 	if kf := os.Getenv("HAGANE_SECRETS_KEY_FILE"); kf != "" {
 		k, err := LoadKeyFile(kf)

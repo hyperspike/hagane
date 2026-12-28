@@ -71,6 +71,16 @@ func TestKeyFile(t *testing.T) {
 	if _, err := secrets.LoadKeyFile(path); err == nil {
 		t.Fatal("loaded a world-readable key file")
 	}
+	// A Kubernetes Secret with fsGroup mounts group-readable: allowed.
+	// Group-writable isn't.
+	for mode, ok := range map[os.FileMode]bool{0o440: true, 0o460: false, 0o404: false} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := secrets.LoadKeyFile(path); (err == nil) != ok {
+			t.Errorf("mode %o: %v", mode, err)
+		}
+	}
 }
 
 func TestNone(t *testing.T) {

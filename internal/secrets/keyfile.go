@@ -56,8 +56,11 @@ func LoadKeyFile(path string) (*KeyFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("%s is readable by others (chmod 600)", path)
+	// Group read is allowed: Kubernetes gives a Secret volume's files to
+	// the pod's fsGroup and adds group read, so a 0400 Secret mounts as
+	// 0440. Group write and anything for others are refused.
+	if fi.Mode().Perm()&0o037 != 0 {
+		return nil, fmt.Errorf("%s is writable by its group or open to others (chmod 600, or 440 for a Kubernetes Secret)", path)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

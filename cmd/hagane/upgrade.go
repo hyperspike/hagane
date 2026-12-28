@@ -21,13 +21,14 @@ import (
 	"github.com/hyperspike/hagane/internal/gitdb"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/restore"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/upgrade"
 	"github.com/hyperspike/hagane/internal/version"
 )
 
-const upgradeUsage = `usage: hagane upgrade check [--json] [--allow-no-backup]
+const upgradeUsage = `usage: hagane upgrade check [--json] [--allow-no-backup] [--summary-file FILE]
        hagane upgrade plan [--allow-no-backup]`
 
 // exitError ends the process with its code, having said what it had to.
@@ -47,11 +48,18 @@ func upgradeCmd(ctx context.Context, args []string, out io.Writer) error {
 	fs.SetOutput(io.Discard)
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	noBackup := fs.Bool("allow-no-backup", false, "warn, not block, when the cell can't be restored")
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || (args[0] == "plan" && *asJSON) {
+	summaryFile := fs.String("summary-file", "", "also write the plan and what didn't pass, as JSON of at most 4 KiB, here: "+
+		"/dev/termination-log, for forge-operator to read without pod logs")
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || (args[0] == "plan" && (*asJSON || *summaryFile != "")) {
 		return errors.New(upgradeUsage)
 	}
 	f := gatherUpgrade(ctx, *noBackup)
 	r := upgrade.Check(f, upgrade.This)
+	if *summaryFile != "" {
+		if err := os.WriteFile(*summaryFile, r.Summarize(upgrade.SummaryMax), 0o644); err != nil {
+			return fmt.Errorf("summary: %w", err)
+		}
+	}
 	switch {
 	case *asJSON:
 		enc := json.NewEncoder(out)
@@ -203,11 +211,14 @@ func upgradeServices(ctx context.Context) []upgrade.Service {
 	ping("valkey", "HAGANE_VALKEY", true)
 	ping("valkey (results cache)", "HAGANE_VALKEY_CACHE", false)
 	client := &http.Client{Timeout: 5 * time.Second}
-	reach := func(name, base, path string) {
+	reach := func(name, base, path string, client *http.Client, err error) {
 		if base == "" {
 			return
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+path, nil)
+		var req *http.Request
+		if err == nil {
+			req, err = http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+path, nil)
+		}
 		if err == nil {
 			var resp *http.Response
 			if resp, err = client.Do(req); err == nil {
@@ -216,8 +227,9 @@ func upgradeServices(ctx context.Context) []upgrade.Service {
 		}
 		out = append(out, upgrade.Service{Name: name, Required: true, Err: err})
 	}
-	reach("bao", os.Getenv("HAGANE_BAO_ADDR"), "/v1/sys/health")
-	reach("registry", os.Getenv("HAGANE_REGISTRY_URL"), "/v2/")
+	bao, err := secrets.BaoClient(5 * time.Second)
+	reach("bao", os.Getenv("HAGANE_BAO_ADDR"), "/v1/sys/health", bao, err)
+	reach("registry", os.Getenv("HAGANE_REGISTRY_URL"), "/v2/", client, nil)
 	return out
 }
 

@@ -70,7 +70,11 @@ func NewKVHandoff(addr, prefix string, token func() (string, error)) (*KVHandoff
 	if !ok {
 		return nil, fmt.Errorf("secrets: %q has no path under its mount", prefix)
 	}
-	return &KVHandoff{t: NewTransit(addr, mount, "", token), mount: mount, path: path}, nil
+	t, err := transitFromEnv(addr, mount, "", token)
+	if err != nil {
+		return nil, err
+	}
+	return &KVHandoff{t: t, mount: mount, path: path}, nil
 }
 
 // Put implements Handoff.

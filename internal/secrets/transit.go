@@ -3,6 +3,8 @@ package secrets
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -67,6 +69,43 @@ func NewTransit(addr, mount, key string, token func() (string, error)) *Transit 
 
 // Name implements Sealer.
 func (t *Transit) Name() string { return "transit" }
+
+// BaoClient is an HTTP client for OpenBao that trusts HAGANE_BAO_CA_FILE,
+// a PEM bundle, in place of the system roots when it is set: a Bao whose
+// certificate a private CA signs, such as one in the cluster.
+func BaoClient(timeout time.Duration) (*http.Client, error) {
+	return baoClient(timeout, os.Getenv("HAGANE_BAO_CA_FILE"))
+}
+
+func baoClient(timeout time.Duration, ca string) (*http.Client, error) {
+	c := &http.Client{Timeout: timeout}
+	if ca == "" {
+		return c, nil
+	}
+	pem, err := os.ReadFile(ca)
+	if err != nil {
+		return nil, fmt.Errorf("HAGANE_BAO_CA_FILE: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("HAGANE_BAO_CA_FILE: %s has no PEM certificates", ca)
+	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	c.Transport = t
+	return c, nil
+}
+
+// transitFromEnv is NewTransit with BaoClient's client.
+func transitFromEnv(addr, mount, key string, token func() (string, error)) (*Transit, error) {
+	hc, err := BaoClient(30 * time.Second)
+	if err != nil {
+		return nil, err
+	}
+	t := NewTransit(addr, mount, key, token)
+	t.hc = hc
+	return t, nil
+}
 
 var errNotFound = errors.New("secrets: transit: not found")
 
