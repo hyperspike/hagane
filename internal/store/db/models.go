@@ -261,6 +261,40 @@ type AttachmentLink struct {
 	ChatMessageID *uuid.UUID
 }
 
+type Attestation struct {
+	ID            int64
+	RepoID        uuid.UUID
+	Image         string
+	SubjectName   string
+	SubjectDigest string
+	PredicateType string
+	Source        string
+	State         string
+	ToRegistry    bool
+	Facts         []byte
+	Predicate     []byte
+	Bundle        []byte
+	KeyID         *string
+	Referrer      string
+	Tries         int32
+	NextAt        time.Time
+	Error         string
+	TaskID        *int64
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+	SignedAt      *time.Time
+}
+
+type AttestationKey struct {
+	KeyID      string
+	PublicKey  []byte
+	PrivateKey *string
+	Source     string
+	CreatedAt  time.Time
+	RetiredAt  *time.Time
+	RevokedAt  *time.Time
+}
+
 type AuditAnchor struct {
 	EnterpriseID uuid.UUID
 	Seq          int64

@@ -276,9 +276,16 @@ func registryCmd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Limiter: limiter, Results: results, Maintenance: maint})
+	attestKeys, err := attestKeyring(ctx, seal, pool)
+	if err != nil {
+		return err
+	}
+	srv := server.NewServer(&store.Store{Pool: pool}, nil, server.Options{Issuer: is, SPIFFE: sv, Secrets: seal, BaseURL: base, Registry: o, Attest: attestKeys,
+		Limiter: limiter, Results: results, Maintenance: maint})
+	go srv.RunAttestations(ctx, time.Minute)
 	mux := http.NewServeMux()
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
+	mux.Handle(server.AttestationKeysPath, srv.AttestationKeys())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := pool.Ping(r.Context()); err != nil {
 			http.Error(w, "no database", http.StatusServiceUnavailable)

@@ -1,0 +1,83 @@
+Attestation:
+  type: object
+  required: [id, image, subject_name, subject_digest, predicate_type, source, state, verified, key_id, referrer, tries, error, created_at]
+  properties:
+    id: {type: integer, format: int64}
+    image: {type: string, description: 'The package whose version it is about, when it''s stored as that version''s referrer; empty for the repo''s own, or for a file.'}
+    subject_name: {type: string, description: 'What the statement names: the image''s reference, or the file''s name.'}
+    subject_digest: {type: string, description: 'The sha256 digest it is about.'}
+    predicate_type: {type: string, description: 'Such as https://slsa.dev/provenance/v1.'}
+    source:
+      type: string
+      enum: [push, job]
+      description: 'push: Hagane wrote it for a job''s or an agent''s push. job: a job asked for it (createAttestation).'
+    state:
+      type: string
+      enum: [pending, signed]
+      description: 'pending until it''s signed and, for an image, stored as its referrer; a worker keeps trying.'
+    verified: {type: boolean, description: 'Its signature checks against a key published now. A revoked key''s attestations are false.'}
+    key_id: {type: string, description: 'The key that signed it: the sha256 of its SubjectPublicKeyInfo, hex.'}
+    referrer: {type: string, description: 'The digest of the referrer manifest that holds the bundle; empty for none.'}
+    tries: {type: integer, description: Failed tries so far.}
+    error: {type: string, description: The last try's error.}
+    bundle:
+      type: object
+      additionalProperties: true
+      nullable: true
+      description: The Sigstore bundle (v0.3), as cosign reads it; null while pending.
+    statement:
+      type: object
+      additionalProperties: true
+      nullable: true
+      description: The in-toto statement the bundle signs, decoded.
+    run:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PackageRun'}]
+      description: The run whose job pushed the image, or asked.
+      x-go-type-skip-optional-pointer: false
+    created_by:
+      allOf: [{$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}]
+      description: Who pushed the image, or asked.
+      x-go-type-skip-optional-pointer: false
+    created_at: {type: string, format: date-time}
+    signed_at: {type: string, format: date-time, nullable: true}
+AttestationPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/Attestation'}}
+    next_cursor: {type: string, nullable: true}
+CreateAttestation:
+  type: object
+  required: [subject_name, subject_digest, predicate_type]
+  properties:
+    subject_name: {type: string, minLength: 1, maxLength: 1024, description: 'A name for what it''s about: a file''s name, or an image''s reference.'}
+    subject_digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    predicate_type:
+      type: string
+      minLength: 1
+      maxLength: 512
+      description: >-
+        https://slsa.dev/provenance/v1 for provenance, which Hagane writes from the job's own records; or any other absolute URI, with
+        the job's own predicate. Other SLSA provenance types are refused.
+    predicate:
+      type: object
+      additionalProperties: true
+      description: 'The job''s predicate, at most 1 MiB; only for a predicate type that isn''t provenance.'
+    image: {type: string, description: 'The package, with push_to_registry; empty for the repo''s own.'}
+    push_to_registry: {type: boolean, description: 'Also store it as the referrer of the version subject_digest names in image. Its package must have it.'}
+AttestationKey:
+  type: object
+  required: [key_id, pem, source, signs, created_at]
+  properties:
+    key_id: {type: string}
+    pem: {type: string, description: 'The public key, PEM, as cosign --key reads it.'}
+    source: {type: string, enum: [database, file]}
+    signs: {type: boolean, description: It signs new attestations.}
+    created_at: {type: string, format: date-time}
+    retired_at: {type: string, format: date-time, nullable: true, description: When it stopped signing; it stays published.}
+AttestationKeyList:
+  type: object
+  required: [items, url]
+  properties:
+    items: {type: array, items: {$ref: '#/AttestationKey'}}
+    url: {type: string, description: 'Where the signing key is published, for cosign --key.'}

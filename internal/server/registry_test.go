@@ -26,9 +26,10 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
-	"github.com/hyperspike/hagane/internal/blobstore"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
+	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/server"
@@ -100,6 +101,12 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
 	t.Helper()
 	return newOCIOpts(t, h, quota, bucket, nil)
+}
+
+// newOCIKeys is newOCIWith whose server signs attestations with keys
+// (attest_test.go), when they aren't nil.
+func newOCIKeys(t *testing.T, h *harness, quota int64, bucket string, attestKeys *attest.Keyring) *ociRig {
+	return newOCIOpts(t, h, quota, bucket, func(o *server.Options) { o.Attest = attestKeys })
 }
 
 // newOCIOpts is newOCIWith whose server's options also changes.
@@ -177,6 +184,7 @@ func newOCIOpts(t *testing.T, h *harness, quota int64, bucket string, also func(
 	}
 	o.srv = server.NewServer(&store.Store{Pool: h.srv.DB.App}, h.srv.Git, so)
 	mux.Handle(server.RegistryTokenPath, o.srv.RegistryToken())
+	mux.Handle(server.AttestationKeysPath, o.srv.AttestationKeys())
 	mux.Handle("/api/", checkPerms(t, h.srv.DB, newConformance(t).wrap(server.New(o.srv))))
 	return o
 }

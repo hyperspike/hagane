@@ -25,13 +25,16 @@ var scopes = map[string][2][]string{
 	"actions":       {{"repo.actions.read"}, {"repo.actions.read", "repo.actions.write"}},
 	// The repo's own registry.
 	"packages": {{"repo.packages.read"}, {"repo.packages.read", "repo.packages.write"}},
+	// Hagane's signed attestations (docs/design/attestations.md §5):
+	// createAttestation, for jobs only.
+	"attestations": {{"repo.packages.read"}, {"repo.packages.read", "repo.attestations.write"}},
 	// Code scanning's key: the code graph's findings (SARIF uploads).
 	"security-events": {{"repo.findings.read"}, {"repo.findings.read", "repo.findings.write"}},
 }
 
 // id-token is JobIDToken's.
 var grantsNothing = map[string]bool{
-	"attestations": true, "deployments": true, "discussions": true, "id-token": true, "models": true,
+	"deployments": true, "discussions": true, "id-token": true, "models": true,
 	"pages": true, "repository-projects": true,
 }
 

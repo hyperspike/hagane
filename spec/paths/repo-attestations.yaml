@@ -1,0 +1,58 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listAttestations
+  summary: List attestations
+  description: |
+    Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for
+    what jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.
+  tags: [packages]
+  x-permission: repo.packages.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {name: subject_digest, in: query, schema: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}, description: Only those about this digest.}
+    - {name: image, in: query, schema: {type: string}, description: 'Only those stored as referrers of this package''s versions.'}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of attestations.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AttestationPage'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createAttestation
+  summary: Attest an artifact
+  description: |
+    For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+    and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+    For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+    Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+    version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+  tags: [packages]
+  x-permission: repo.attestations.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: attestation.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAttestation'}
+  responses:
+    '201':
+      description: The attestation, signed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Attestation'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

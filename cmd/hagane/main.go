@@ -430,6 +430,8 @@ func main() {
 		err = registryWindow(ctx, os.Args[2:])
 	case "registry-jwks":
 		err = registryJWKS(ctx)
+	case "attest-key":
+		err = attestKeyCmd(ctx, os.Args[2:], os.Stdout)
 	case "rotate-signing-key":
 		err = rotateKey(ctx, os.Args[2:])
 	case "scim-token":
@@ -1102,6 +1104,10 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	attestKeys, err := attestKeyring(ctx, seal, pool)
+	if err != nil {
+		return err
+	}
 	backupEvery, backupWindow, err := backupConfig()
 	if err != nil {
 		return err
@@ -1153,7 +1159,7 @@ func serve(ctx context.Context, args []string) error {
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds,
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
@@ -1169,6 +1175,7 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	// Each org's npm registry, and later PyPI's and Maven's (docs/design/packages.md).
 	mux.Handle(server.PackagesPrefix, srv.Packages())
+	mux.Handle(server.AttestationKeysPath, srv.AttestationKeys())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
 	oidc := actions.NewOIDCIssuer(pool, base, actionsKeys(seal, pool), nil)
 	if err := oidc.Init(ctx); err != nil {
@@ -1335,6 +1342,7 @@ func serve(ctx context.Context, args []string) error {
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
+	go srv.RunAttestations(ctx, time.Minute)
 	go srv.RunPackageRetention(ctx, time.Hour)
 	go srv.RunLicence(ctx, time.Hour)
 	go srv.RunPackageCollect(ctx, 6*time.Hour)

@@ -288,6 +288,60 @@ func (e ApprovalState) Valid() bool {
 	}
 }
 
+// Defines values for AttestationSource.
+const (
+	AttestationSourceJob  AttestationSource = "job"
+	AttestationSourcePush AttestationSource = "push"
+)
+
+// Valid indicates whether the value is a known member of the AttestationSource enum.
+func (e AttestationSource) Valid() bool {
+	switch e {
+	case AttestationSourceJob:
+		return true
+	case AttestationSourcePush:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AttestationState.
+const (
+	AttestationStatePending AttestationState = "pending"
+	AttestationStateSigned  AttestationState = "signed"
+)
+
+// Valid indicates whether the value is a known member of the AttestationState enum.
+func (e AttestationState) Valid() bool {
+	switch e {
+	case AttestationStatePending:
+		return true
+	case AttestationStateSigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AttestationKeySource.
+const (
+	AttestationKeySourceDatabase AttestationKeySource = "database"
+	AttestationKeySourceFile     AttestationKeySource = "file"
+)
+
+// Valid indicates whether the value is a known member of the AttestationKeySource enum.
+func (e AttestationKeySource) Valid() bool {
+	switch e {
+	case AttestationKeySourceDatabase:
+		return true
+	case AttestationKeySourceFile:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditStreamClass.
 const (
 	ArchiveDownload       AuditStreamClass = "archive.download"
@@ -6892,6 +6946,96 @@ type AttachmentLimits struct {
 	MaxPerPost int `json:"max_per_post"`
 }
 
+// Attestation defines model for Attestation.
+type Attestation struct {
+	// Bundle The Sigstore bundle (v0.3), as cosign reads it; null while pending.
+	Bundle    *map[string]any `json:"bundle"`
+	CreatedAt time.Time       `json:"created_at"`
+
+	// CreatedBy Who pushed the image, or asked.
+	CreatedBy *PrincipalRef `json:"created_by,omitempty"`
+
+	// Error The last try's error.
+	Error string `json:"error"`
+	Id    int64  `json:"id"`
+
+	// Image The package whose version it is about, when it's stored as that version's referrer; empty for the repo's own, or for a file.
+	Image string `json:"image"`
+
+	// KeyId The key that signed it: the sha256 of its SubjectPublicKeyInfo, hex.
+	KeyId string `json:"key_id"`
+
+	// PredicateType Such as https://slsa.dev/provenance/v1.
+	PredicateType string `json:"predicate_type"`
+
+	// Referrer The digest of the referrer manifest that holds the bundle; empty for none.
+	Referrer string `json:"referrer"`
+
+	// Run The run whose job pushed the image, or asked.
+	Run      *PackageRun `json:"run,omitempty"`
+	SignedAt *time.Time  `json:"signed_at"`
+
+	// Source push: Hagane wrote it for a job's or an agent's push. job: a job asked for it (createAttestation).
+	Source AttestationSource `json:"source"`
+
+	// State pending until it's signed and, for an image, stored as its referrer; a worker keeps trying.
+	State AttestationState `json:"state"`
+
+	// Statement The in-toto statement the bundle signs, decoded.
+	Statement *map[string]any `json:"statement"`
+
+	// SubjectDigest The sha256 digest it is about.
+	SubjectDigest string `json:"subject_digest"`
+
+	// SubjectName What the statement names: the image's reference, or the file's name.
+	SubjectName string `json:"subject_name"`
+
+	// Tries Failed tries so far.
+	Tries int `json:"tries"`
+
+	// Verified Its signature checks against a key published now. A revoked key's attestations are false.
+	Verified bool `json:"verified"`
+}
+
+// AttestationSource push: Hagane wrote it for a job's or an agent's push. job: a job asked for it (createAttestation).
+type AttestationSource string
+
+// AttestationState pending until it's signed and, for an image, stored as its referrer; a worker keeps trying.
+type AttestationState string
+
+// AttestationKey defines model for AttestationKey.
+type AttestationKey struct {
+	CreatedAt time.Time `json:"created_at"`
+	KeyId     string    `json:"key_id"`
+
+	// Pem The public key, PEM, as cosign --key reads it.
+	Pem string `json:"pem"`
+
+	// RetiredAt When it stopped signing; it stays published.
+	RetiredAt *time.Time `json:"retired_at"`
+
+	// Signs It signs new attestations.
+	Signs  bool                 `json:"signs"`
+	Source AttestationKeySource `json:"source"`
+}
+
+// AttestationKeySource defines model for AttestationKey.Source.
+type AttestationKeySource string
+
+// AttestationKeyList defines model for AttestationKeyList.
+type AttestationKeyList struct {
+	Items []AttestationKey `json:"items"`
+
+	// Url Where the signing key is published, for cosign --key.
+	Url string `json:"url"`
+}
+
+// AttestationPage defines model for AttestationPage.
+type AttestationPage struct {
+	Items      []Attestation `json:"items"`
+	NextCursor *string       `json:"next_cursor"`
+}
+
 // AuditAnchor defines model for AuditAnchor.
 type AuditAnchor struct {
 	At time.Time `json:"at"`
@@ -8167,6 +8311,25 @@ type CreateAgentTask struct {
 
 	// Prompt What to do: with an issue, more on it; without one, all of it.
 	Prompt *string `json:"prompt,omitempty"`
+}
+
+// CreateAttestation defines model for CreateAttestation.
+type CreateAttestation struct {
+	// Image The package, with push_to_registry; empty for the repo's own.
+	Image *string `json:"image,omitempty"`
+
+	// Predicate The job's predicate, at most 1 MiB; only for a predicate type that isn't provenance.
+	Predicate *map[string]any `json:"predicate,omitempty"`
+
+	// PredicateType https://slsa.dev/provenance/v1 for provenance, which Hagane writes from the job's own records; or any other absolute URI, with the job's own predicate. Other SLSA provenance types are refused.
+	PredicateType string `json:"predicate_type"`
+
+	// PushToRegistry Also store it as the referrer of the version subject_digest names in image. Its package must have it.
+	PushToRegistry *bool  `json:"push_to_registry,omitempty"`
+	SubjectDigest  string `json:"subject_digest"`
+
+	// SubjectName A name for what it's about: a file's name, or an image's reference.
+	SubjectName string `json:"subject_name"`
 }
 
 // CreateAuditStream defines model for CreateAuditStream.
@@ -18368,6 +18531,19 @@ type GetAttachmentParams struct {
 	IfNoneMatch *IfNoneMatchParam `json:"If-None-Match,omitempty"`
 }
 
+// ListAttestationsParams defines parameters for ListAttestations.
+type ListAttestationsParams struct {
+	// SubjectDigest Only those about this digest.
+	SubjectDigest *string `form:"subject_digest,omitempty" json:"subject_digest,omitempty"`
+
+	// Image Only those stored as referrers of this package's versions.
+	Image *string `form:"image,omitempty" json:"image,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetBlameParams defines parameters for GetBlame.
 type GetBlameParams struct {
 	// Ref A branch or tag name, a full ref name or a full commit id; empty is the default branch.
@@ -20526,6 +20702,9 @@ type CompleteRepoAgentTaskJSONRequestBody = CompleteAgentTask
 // ReportRepoAgentTaskUsageJSONRequestBody defines body for ReportRepoAgentTaskUsage for application/json ContentType.
 type ReportRepoAgentTaskUsageJSONRequestBody = AgentTaskUsageReport
 
+// CreateAttestationJSONRequestBody defines body for CreateAttestation for application/json ContentType.
+type CreateAttestationJSONRequestBody = CreateAttestation
+
 // CreateRepoAutolinkJSONRequestBody defines body for CreateRepoAutolink for application/json ContentType.
 type CreateRepoAutolinkJSONRequestBody = CreateAutolink
 
@@ -21113,6 +21292,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 	RejectApproval(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAttestationKeys List the attestation keys
+	//
+	// The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and
+	// the retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also
+	// at /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.
+	//
+	// Corresponds with GET /attestations/keys (the `ListAttestationKeys` operationId).
+	ListAttestationKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteConversation Delete a channel
 	//
@@ -25907,6 +26095,40 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/attachments/{attachment_id} (the `GetAttachment` operationId).
 	GetAttachment(ctx context.Context, owner OwnerParam, repo RepoParam, attachmentId openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAttestations List attestations
+	//
+	// Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for
+	// what jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/attestations (the `ListAttestations` operationId).
+	ListAttestations(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListAttestationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAttestationWithBody Attest an artifact
+	//
+	// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+	// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+	// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+	// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+	// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+	CreateAttestationWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAttestation Attest an artifact
+	//
+	// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+	// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+	// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+	// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+	// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+	CreateAttestation(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateAttestationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRepoAutolinks List a repository's autolinks
 	//
 	// Its own, by prefix. Its org's (listOrgAutolinks) apply too.
@@ -30269,6 +30491,25 @@ func (c *Client) RejectApprovalWithBody(ctx context.Context, approvalId Approval
 // Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 func (c *Client) RejectApproval(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRejectApprovalRequest(c.Server, approvalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAttestationKeys List the attestation keys
+//
+// The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and
+// the retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also
+// at /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.
+//
+// Corresponds with GET /attestations/keys (the `ListAttestationKeys` operationId).
+func (c *Client) ListAttestationKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAttestationKeysRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -40542,6 +40783,70 @@ func (c *Client) GetAttachment(ctx context.Context, owner OwnerParam, repo RepoP
 	return c.Client.Do(req)
 }
 
+// ListAttestations List attestations
+//
+// Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for
+// what jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.
+//
+// Corresponds with GET /repos/{owner}/{repo}/attestations (the `ListAttestations` operationId).
+func (c *Client) ListAttestations(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListAttestationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAttestationsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAttestationWithBody Attest an artifact
+//
+// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+func (c *Client) CreateAttestationWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAttestationRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAttestation Attest an artifact
+//
+// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+func (c *Client) CreateAttestation(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateAttestationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAttestationRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRepoAutolinks List a repository's autolinks
 //
 // Its own, by prefix. Its org's (listOrgAutolinks) apply too.
@@ -49564,6 +49869,33 @@ func NewRejectApprovalRequestWithBody(server string, approvalId ApprovalIDParam,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListAttestationKeysRequest constructs an http.Request for the ListAttestationKeys method
+func NewListAttestationKeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/attestations/keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -70683,6 +71015,164 @@ func NewGetAttachmentRequest(server string, owner OwnerParam, repo RepoParam, at
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewListAttestationsRequest constructs an http.Request for the ListAttestations method
+func NewListAttestationsRequest(server string, owner OwnerParam, repo RepoParam, params *ListAttestationsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/attestations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.SubjectDigest != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "subject_digest", *params.SubjectDigest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Image != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "image", *params.Image, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAttestationRequest calls the generic CreateAttestation builder with application/json body
+func NewCreateAttestationRequest(server string, owner OwnerParam, repo RepoParam, body CreateAttestationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAttestationRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateAttestationRequestWithBody constructs an http.Request for the CreateAttestation method, with any body, and a specified content type
+func NewCreateAttestationRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/attestations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -94032,6 +94522,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /approvals/{approval_id}/reject (the `RejectApproval` operationId).
 	RejectApprovalWithResponse(ctx context.Context, approvalId ApprovalIDParam, body RejectApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectApprovalResponse, error)
 
+	// ListAttestationKeysWithResponse List the attestation keys
+	//
+	// The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and
+	// the retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also
+	// at /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /attestations/keys (the `ListAttestationKeys` operationId).
+	ListAttestationKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAttestationKeysResponse, error)
+
 	// DeleteConversationWithResponse Delete a channel
 	//
 	// Its managers may, the org's owners a private one they can't read too.
@@ -99319,6 +99820,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/attachments/{attachment_id} (the `GetAttachment` operationId).
 	GetAttachmentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, attachmentId openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*GetAttachmentResponse, error)
 
+	// ListAttestationsWithResponse List attestations
+	//
+	// Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for
+	// what jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/attestations (the `ListAttestations` operationId).
+	ListAttestationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListAttestationsParams, reqEditors ...RequestEditorFn) (*ListAttestationsResponse, error)
+
+	// CreateAttestationWithBodyWithResponse Attest an artifact
+	//
+	// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+	// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+	// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+	// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+	// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+	CreateAttestationWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAttestationResponse, error)
+
+	// CreateAttestationWithResponse Attest an artifact
+	//
+	// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+	// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+	// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+	// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+	// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+	CreateAttestationWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateAttestationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAttestationResponse, error)
+
 	// ListRepoAutolinksWithResponse List a repository's autolinks
 	//
 	// Its own, by prefix. Its org's (listOrgAutolinks) apply too.
@@ -104269,6 +104806,61 @@ func (r RejectApprovalResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RejectApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAttestationKeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AttestationKeyList
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAttestationKeysResponse) GetJSON200() *AttestationKeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListAttestationKeysResponse) GetApplicationproblemJSON429() *ErrorResponse {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAttestationKeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAttestationKeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAttestationKeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAttestationKeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAttestationKeysResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -128289,6 +128881,151 @@ func (r GetAttachmentResponse) ContentType() string {
 	return ""
 }
 
+type ListAttestationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AttestationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAttestationsResponse) GetJSON200() *AttestationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListAttestationsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAttestationsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAttestationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAttestationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAttestationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAttestationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAttestationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAttestationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Attestation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAttestationResponse) GetJSON201() *Attestation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateAttestationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateAttestationResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateAttestationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateAttestationResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateAttestationResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAttestationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAttestationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAttestationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAttestationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAttestationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoAutolinksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -150783,6 +151520,23 @@ func (c *ClientWithResponses) RejectApprovalWithResponse(ctx context.Context, ap
 	return ParseRejectApprovalResponse(rsp)
 }
 
+// ListAttestationKeysWithResponse List the attestation keys
+//
+// The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and
+// the retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also
+// at /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /attestations/keys (the `ListAttestationKeys` operationId).
+func (c *ClientWithResponses) ListAttestationKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAttestationKeysResponse, error) {
+	rsp, err := c.ListAttestationKeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAttestationKeysResponse(rsp)
+}
+
 // DeleteConversationWithResponse Delete a channel
 //
 // Its managers may, the org's owners a private one they can't read too.
@@ -159352,6 +160106,60 @@ func (c *ClientWithResponses) GetAttachmentWithResponse(ctx context.Context, own
 	return ParseGetAttachmentResponse(rsp)
 }
 
+// ListAttestationsWithResponse List attestations
+//
+// Signed attestations of the repo's images and files, the newest first (docs/design/attestations.md): the provenance Hagane wrote for
+// what jobs and agents pushed, and what jobs asked for. Each has its Sigstore bundle, and whether it verifies with a key published now.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/attestations (the `ListAttestations` operationId).
+func (c *ClientWithResponses) ListAttestationsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListAttestationsParams, reqEditors ...RequestEditorFn) (*ListAttestationsResponse, error) {
+	rsp, err := c.ListAttestations(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAttestationsResponse(rsp)
+}
+
+// CreateAttestationWithBodyWithResponse Attest an artifact
+//
+// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+func (c *ClientWithResponses) CreateAttestationWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAttestationResponse, error) {
+	rsp, err := c.CreateAttestationWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAttestationResponse(rsp)
+}
+
+// CreateAttestationWithResponse Attest an artifact
+//
+// For an Actions job, with its own token, while it runs, on its own repo: Hagane signs a statement about subject_digest with its key,
+// and keeps it. It needs `attestations: write` in the workflow's `permissions:`; anyone else is refused (403 job_only).
+// For https://slsa.dev/provenance/v1, Hagane writes the provenance from its own records of the run, so the job can't forge it.
+// Other predicate types take the job's own predicate, signed as given. With push_to_registry, it's also stored as the image
+// version's referrer, where cosign verify-attestation finds it. 503 when there's no signing key, or signing failed: retry.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/attestations (the `CreateAttestation` operationId).
+func (c *ClientWithResponses) CreateAttestationWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateAttestationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAttestationResponse, error) {
+	rsp, err := c.CreateAttestation(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAttestationResponse(rsp)
+}
+
 // ListRepoAutolinksWithResponse List a repository's autolinks
 //
 // Its own, by prefix. Its org's (listOrgAutolinks) apply too.
@@ -167021,6 +167829,46 @@ func ParseRejectApprovalResponse(rsp *http.Response) (*RejectApprovalResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAttestationKeysResponse parses an HTTP response from a ListAttestationKeysWithResponse call
+func ParseListAttestationKeysResponse(rsp *http.Response) (*ListAttestationKeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAttestationKeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AttestationKeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -185472,6 +186320,121 @@ func ParseGetAttachmentResponse(rsp *http.Response) (*GetAttachmentResponse, err
 			headers.ETag = &value
 		}
 		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListAttestationsResponse parses an HTTP response from a ListAttestationsWithResponse call
+func ParseListAttestationsResponse(rsp *http.Response) (*ListAttestationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAttestationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AttestationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAttestationResponse parses an HTTP response from a CreateAttestationWithResponse call
+func ParseCreateAttestationResponse(rsp *http.Response) (*CreateAttestationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAttestationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Attestation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

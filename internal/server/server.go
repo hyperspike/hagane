@@ -27,6 +27,7 @@ import (
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/attest"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
@@ -114,6 +115,7 @@ type Server struct {
 	mailLocale string
 	jiraTok    jiraTokens
 	registry   *registry
+	attest     *attest.Keyring
 	lic        licenceCache
 
 	// limiter is the rate limits (RateLimit); nil for none.
@@ -214,6 +216,9 @@ type Options struct {
 	// MavenSnapshotBuilds is how many builds of a Maven SNAPSHOT are kept;
 	// DefaultMavenSnapshotBuilds when it's 0.
 	MavenSnapshotBuilds int
+	// Attest signs attestations (docs/design/attestations.md); without
+	// it, pushes get none and createAttestation is 503.
+	Attest *attest.Keyring
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
 	// Results is the read-through cache; without it, everything is
@@ -290,6 +295,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if s.registry != nil {
 		s.registry.Quota = s.pkg.quota // one quota for a repo's packages
 	}
+	s.attest = opts.Attest
 	if s.clock == nil {
 		s.clock = time.Now
 	}

@@ -1,0 +1,19 @@
+get:
+  operationId: listAttestationKeys
+  summary: List the attestation keys
+  description: |
+    The public keys Hagane's attestations verify with (docs/design/attestations.md §2), the newest first: the one that signs, and
+    the retired ones, which stay published so what they signed still verifies. Revoked keys aren't listed. The signing key is also
+    at /.well-known/hagane/attestation.pub, and each one at /.well-known/hagane/attestation-keys/{key_id}.pub.
+  tags: [packages]
+  x-permission: attestations.keys.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The published keys.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AttestationKeyList'}
+    '429': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
