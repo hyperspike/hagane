@@ -12983,7 +12983,7 @@ type PackageUpstream struct {
 	Alias string `json:"alias"`
 
 	// Blocked Patterns of names never pulled from it, whatever `images` says.
-	Blocked *[]string `json:"blocked,omitempty"`
+	Blocked []string `json:"blocked"`
 
 	// CacheDays How long what nobody pulls is kept.
 	CacheDays int `json:"cache_days"`

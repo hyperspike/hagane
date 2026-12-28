@@ -151,7 +151,7 @@ OrgPackageSettings:
 PackageUpstream:
   type: object
   description: A registry the org's dependency proxy pulls through (docs/design/dependency-proxy.md).
-  required: [alias, format, url, enabled, username, has_password, images, tag_ttl_seconds, cache_days, address, used]
+  required: [alias, format, url, enabled, username, has_password, images, blocked, tag_ttl_seconds, cache_days, address, used]
   properties:
     alias: {type: string, description: 'Its name in the proxy''s addresses.'}
     format: {$ref: '#/PackageUpstreamFormat'}

@@ -19311,7 +19311,7 @@ export interface components {
             /** @description Patterns of the upstream's image or package names that may be pulled (`*` any characters, `?` one); none means any. */
             images: string[];
             /** @description Patterns of names never pulled from it, whatever `images` says. */
-            blocked?: string[];
+            blocked: string[];
             /** @description How long a tag, or a package's document (packument, project page, maven-metadata.xml), is trusted before the upstream is asked again. */
             tag_ttl_seconds: number;
             /** @description How long what nobody pulls is kept. */

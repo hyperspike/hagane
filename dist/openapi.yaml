@@ -37227,6 +37227,7 @@ components:
         - username
         - has_password
         - images
+        - blocked
         - tag_ttl_seconds
         - cache_days
         - address
