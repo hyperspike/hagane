@@ -94,5 +94,5 @@ P1 is one slice on purpose: the flag mustn't exist on main while something still
 
 ## 6. Later
 
-- **Security reports** as a flow of their own, with severity, an embargo date, credit, and a private fork for the fix. It would be built on this flag.
+- **Security reports** as a flow of their own: built as [security advisories](security-advisories.md), a table of their own rather than this flag. An embargo date, credit and a private fork for the fix are still to come.
 - A repo setting that makes new issues confidential unless said otherwise.

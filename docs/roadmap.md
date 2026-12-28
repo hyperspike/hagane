@@ -110,7 +110,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | SBOM export | S | Done, with VEX and declared licences (#14) |
-| Private vulnerability reports, repo advisories | M | Later; confidential issues cover part of it |
+| Private vulnerability reports, repo advisories | M | Built on branch sec-advisories ([design](design/security-advisories.md), 00340): private reporting (off by default), drafts with CVSS 3, CWEs and packages, collaborators, a private conversation, publishing with OSV records and a webhook event, the inbox. Left: a temporary private fork, feeding the code graph, mail, credits, CVSS 4.0 |
 | Licence compliance | M | Later |
 | A security overview across an org | M | Later. The org and enterprise security pages (00174) cover behaviour findings and freezes, not vulnerabilities |
 | Scanners of our own | L | Not planned; SARIF upload takes other tools' results |

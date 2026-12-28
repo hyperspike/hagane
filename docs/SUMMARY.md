@@ -30,6 +30,7 @@
 - [Stacked pull requests](design/stacks.md)
 - [Importers](design/importers.md)
 - [Confidential issues](design/confidential-issues.md)
+- [Security advisories](design/security-advisories.md)
 - [Tools made for Gitea](design/tool-compat.md)
 - [Token policy and rate limits](design/token-policy.md)
 - [Agent tasks](design/agent-tasks.md)
