@@ -35,10 +35,11 @@ var Roles = [3]string{"actor", "on_behalf", "approver"}
 var Unattributed = uuid.Nil
 
 // KeyWrapper wraps the per-person keys under a key-encryption key outside
-// the database. SealerWrapper (OpenBao Transit, or the key file) is the
-// one there is; customer-managed KEKs (ent-kms) are another, choosing the
-// enterprise's or org's KEK from enterprise. A wrapped value names its
-// backend, so keys wrapped before a KEK was configured still open.
+// the database. SealerWrapper is the one there is: with the instance's
+// store (OpenBao Transit, or the key file), or with the KMS keyring
+// (customer-kms.md), which puts an enterprise's people's keys under its
+// DEK, so its own KEK covers them. A wrapped value names its backend, so
+// keys wrapped before a KEK was configured still open.
 type KeyWrapper interface {
 	Wrap(ctx context.Context, enterprise uuid.UUID, dek []byte, aad string) (string, error)
 	Unwrap(ctx context.Context, enterprise uuid.UUID, wrapped, aad string) ([]byte, error)
@@ -50,11 +51,20 @@ func SealerWrapper(s secrets.Sealer) KeyWrapper { return sealerWrapper{s} }
 
 type sealerWrapper struct{ s secrets.Sealer }
 
-func (w sealerWrapper) Wrap(ctx context.Context, _ uuid.UUID, dek []byte, aad string) (string, error) {
+// Wrap seals dek in enterprise's scope: a keyring seals it under the
+// enterprise's DEK when it has a KEK of its own (revoking the KEK then
+// locks every person's key at once), the instance's store otherwise.
+func (w sealerWrapper) Wrap(ctx context.Context, enterprise uuid.UUID, dek []byte, aad string) (string, error) {
+	if enterprise != uuid.Nil {
+		ctx = secrets.ForEnterprise(ctx, enterprise)
+	}
 	return w.s.Seal(ctx, base64.StdEncoding.EncodeToString(dek), aad)
 }
 
-func (w sealerWrapper) Unwrap(ctx context.Context, _ uuid.UUID, wrapped, aad string) ([]byte, error) {
+func (w sealerWrapper) Unwrap(ctx context.Context, enterprise uuid.UUID, wrapped, aad string) ([]byte, error) {
+	if enterprise != uuid.Nil {
+		ctx = secrets.ForEnterprise(ctx, enterprise)
+	}
 	if !secrets.Sealed(wrapped) {
 		return nil, errors.New("auditlog: a person's key isn't sealed")
 	}
