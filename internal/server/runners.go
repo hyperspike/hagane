@@ -251,7 +251,38 @@ func demandLabels(in []string) []string {
 	return out
 }
 
-func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClass, labels []string) (api.RunnerDemand, error) {
+// demandPeers parses a demand query's peers, name|repository|label,...,
+// into the arrays hagane_runner_demand takes: names, repos (empty for the
+// org's own runners) and comma-joined label names.
+func demandPeers(self string, peers []string) (names, repos, labels []string, err error) {
+	names, repos, labels = []string{}, []string{}, []string{}
+	if len(peers) == 0 {
+		return names, repos, labels, nil
+	}
+	if strings.TrimSpace(self) == "" {
+		return nil, nil, nil, invalid("scale_set", "name the scale set asking when it names peers")
+	}
+	if len(peers) > 50 {
+		return nil, nil, nil, invalid("peer", "at most 50 peers")
+	}
+	for _, p := range peers {
+		parts := strings.Split(p, "|")
+		if len(parts) != 3 || strings.TrimSpace(parts[0]) == "" {
+			return nil, nil, nil, invalid("peer", "a peer is name|repository|label,label: "+p)
+		}
+		ls := demandLabels(strings.Split(parts[2], ","))
+		if len(ls) == 0 || len(ls) > 64 {
+			return nil, nil, nil, invalid("peer", "a peer has 1 to 64 labels: "+p)
+		}
+		names = append(names, strings.TrimSpace(parts[0]))
+		repos = append(repos, strings.TrimSpace(parts[1]))
+		labels = append(labels, strings.Join(ls, ","))
+	}
+	return names, repos, labels, nil
+}
+
+func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClass, labels []string, scaleSet string,
+	peers []string) (api.RunnerDemand, error) {
 	if class == "" {
 		class = api.RunnerStandard
 	}
@@ -259,7 +290,12 @@ func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClas
 		return api.RunnerDemand{}, invalid("class", "standard or agent")
 	}
 	names := demandLabels(labels)
-	dp := db.RunnerDemandParams{Class: string(class), Labels: names}
+	pn, pr, pl, err := demandPeers(scaleSet, peers)
+	if err != nil {
+		return api.RunnerDemand{}, err
+	}
+	dp := db.RunnerDemandParams{Class: string(class), Labels: names, ScaleSet: strings.TrimSpace(scaleSet),
+		PeerNames: pn, PeerRepos: pr, PeerLabels: pl}
 	sp := db.RunnerSupplyParams{Class: string(class), Labels: names, OnlineSince: s.now().Add(-runnerOnline)}
 	if l.rid != nil {
 		dp.Repo, sp.Repo = l.rid, l.rid
@@ -280,7 +316,7 @@ func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClas
 		out.Labels = []string{}
 	}
 	for _, r := range rows {
-		set := api.RunnerDemandSet{RunsOn: r.RunsOn, Queued: r.Queued, Held: r.Held, Running: r.Running}
+		set := api.RunnerDemandSet{RunsOn: r.RunsOn, Queued: r.Queued, Held: r.Held, Running: r.Running, Ceded: r.Ceded}
 		if r.Queued > 0 {
 			set.OldestQueuedAt = r.OldestQueuedAt
 			if out.OldestQueuedAt.IsZero() || r.OldestQueuedAt.Before(out.OldestQueuedAt) {
@@ -290,6 +326,7 @@ func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClas
 		out.Queued += r.Queued
 		out.Held += r.Held
 		out.Running += r.Running
+		out.Ceded += r.Ceded
 		out.Sets = append(out.Sets, set)
 	}
 	return out, nil
@@ -366,7 +403,7 @@ func (s *Server) GetOrgRunnerDemand(ctx context.Context, req api.GetOrgRunnerDem
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.runnerDemand(ctx, l, req.Params.Class, req.Params.Label)
+	d, err := s.runnerDemand(ctx, l, req.Params.Class, req.Params.Label, req.Params.ScaleSet, req.Params.Peer)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +411,7 @@ func (s *Server) GetOrgRunnerDemand(ctx context.Context, req api.GetOrgRunnerDem
 }
 
 func (s *Server) GetRepoRunnerDemand(ctx context.Context, req api.GetRepoRunnerDemandRequestObject) (api.GetRepoRunnerDemandResponseObject, error) {
-	d, err := s.runnerDemand(ctx, s.repoLayer(ctx), req.Params.Class, req.Params.Label)
+	d, err := s.runnerDemand(ctx, s.repoLayer(ctx), req.Params.Class, req.Params.Label, req.Params.ScaleSet, req.Params.Peer)
 	if err != nil {
 		return nil, err
 	}

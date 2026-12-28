@@ -709,6 +709,7 @@ type Credential struct {
 	DbscCookieExpires *time.Time
 	DbscPrevHash      []byte
 	DbscPrevExpires   *time.Time
+	RotatedFrom       *uuid.UUID
 }
 
 type DeletedBranch struct {

@@ -1,0 +1,17 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+delete:
+  operationId: revokeRepoScalerPreviousToken
+  summary: Revoke the token the caller's was rotated from, for a repo's scaler
+  description: |
+    As `revokeOrgScalerPreviousToken`, by the repo's runners permission.
+  tags: [actions]
+  x-permission: repo.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaler.token.revoked}
+  responses:
+    '204': {description: Revoked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

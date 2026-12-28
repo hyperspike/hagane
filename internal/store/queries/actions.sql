@@ -466,8 +466,10 @@ FROM hagane_actions_sha_pulls(sqlc.arg(repo)::uuid, sqlc.arg(sha)::text);
 
 -- name: RunnerDemand :many
 SELECT runs_on::text[] AS runs_on, queued::bigint AS queued, held::bigint AS held, running::bigint AS running,
-  coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at -- epoch when none is queued
-FROM hagane_runner_demand(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(class)::text, sqlc.narg(labels)::text[]);
+  coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at, -- epoch when none is queued
+  ceded::bigint AS ceded
+FROM hagane_runner_demand(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(class)::text, sqlc.narg(labels)::text[],
+  sqlc.arg(scale_set)::text, sqlc.arg(peer_names)::text[], sqlc.arg(peer_repos)::text[], sqlc.arg(peer_labels)::text[]);
 
 -- name: RunnerSupply :one
 SELECT busy::bigint AS busy, idle::bigint AS idle, offline::bigint AS offline, unstarted::bigint AS unstarted
@@ -486,3 +488,22 @@ SELECT hagane_delete_idle_runner(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sq
 -- name: ActionsLockfileEvaluated :exec
 SELECT hagane_actions_lockfile_evaluated(sqlc.arg(run)::bigint, sqlc.arg(ruleset)::uuid, sqlc.arg(workflow)::text, sqlc.arg(why)::text,
   sqlc.arg(now)::timestamptz);
+
+-- name: ScalerToken :one
+-- The caller's bot token, by the scope's runners permission.
+SELECT id::uuid AS id, name::text AS name, permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids,
+  created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at,
+  extract(epoch FROM lifetime)::bigint AS lifetime_seconds
+FROM hagane_scaler_token(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(at)::timestamptz);
+
+-- name: RotateScalerToken :one
+SELECT outcome::text AS outcome, coalesce(new_id, '00000000-0000-0000-0000-000000000000')::uuid AS new_id,
+  coalesce(old_id, '00000000-0000-0000-0000-000000000000')::uuid AS old_id,
+  coalesce(old_expires_at, 'epoch')::timestamptz AS old_expires_at,
+  coalesce(replaced, '00000000-0000-0000-0000-000000000000')::uuid AS replaced
+FROM hagane_rotate_scaler_token(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(token_hash)::bytea,
+  sqlc.arg(expires)::timestamptz, sqlc.arg(overlap_until)::timestamptz, sqlc.arg(at)::timestamptz);
+
+-- name: RevokeRotatedToken :one
+SELECT coalesce(hagane_revoke_rotated_token(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(at)::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id;

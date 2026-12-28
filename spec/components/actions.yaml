@@ -56,7 +56,7 @@ RunnerToken:
     expires_at: {type: string, format: date-time}
 RunnerDemand:
   type: object
-  required: [class, labels, queued, held, running, runners, sets]
+  required: [class, labels, queued, held, running, ceded, runners, sets]
   properties:
     class: {$ref: '#/RunnerClass'}
     labels:
@@ -66,6 +66,7 @@ RunnerDemand:
     queued: {type: integer, format: int64, description: 'Jobs queued that a runner could take now.'}
     held: {type: integer, format: int64, description: 'Jobs queued but held by their concurrency group or deployment approval.'}
     running: {type: integer, format: int64}
+    ceded: {type: integer, format: int64, description: 'Jobs queued that these labels fit, but that a peer (peer) fits more specifically, so they are counted for it instead.'}
     oldest_queued_at: {type: string, format: date-time, description: 'When the longest-waiting takeable job was queued; absent when none is.'}
     runners: {$ref: '#/RunnerSupply'}
     sets:
@@ -74,7 +75,7 @@ RunnerDemand:
       items: {$ref: '#/RunnerDemandSet'}
 RunnerDemandSet:
   type: object
-  required: [runs_on, queued, held, running]
+  required: [runs_on, queued, held, running, ceded]
   properties:
     runs_on:
       type: array
@@ -82,6 +83,7 @@ RunnerDemandSet:
     queued: {type: integer, format: int64}
     held: {type: integer, format: int64}
     running: {type: integer, format: int64}
+    ceded: {type: integer, format: int64, description: 'Queued, and counted for a peer instead.'}
     oldest_queued_at: {type: string, format: date-time}
 RunnerSupply:
   type: object
@@ -123,6 +125,26 @@ JitRunner:
       description: 'The labels as given, for one-job --label.'
     start_by: {type: string, format: date-time}
     encoded_jit_config: {type: string, description: 'Base64 of a gitea-runner .runner file for it, ephemeral.'}
+RotateScalerToken:
+  type: object
+  properties:
+    expires_in:
+      type: integer
+      minimum: 3600
+      description: 'Seconds the new token lives: the old one''s lifetime by default, cut to the most a bot''s token (30 days) and the token policies allow.'
+RotatedScalerToken:
+  type: object
+  required: [id, name, token, expires_at, previous_id, previous_expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    token: {type: string, description: 'The new bearer token. It is shown once.'}
+    permissions: {type: array, nullable: true, items: {type: string}}
+    repositories: {type: array, nullable: true, items: {type: string}}
+    expires_at: {type: string, format: date-time}
+    previous_id: {type: string, format: uuid, description: The token it replaces.}
+    previous_expires_at: {type: string, format: date-time, description: 'When the token it replaces stops working, unless it is revoked sooner.'}
+    replaced_id: {type: string, format: uuid, description: 'A new token an earlier rotation made that was never used, revoked now.'}
 WorkflowRunStatus:
   type: string
   description: waiting is a fork pull request's run waiting for approval.

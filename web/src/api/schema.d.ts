@@ -7365,6 +7365,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runners/scaler-token/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the bot token a repo's scaler calls with
+         * @description As `rotateOrgScalerToken`, by the repo's runners permission.
+         */
+        post: operations["rotateRepoScalerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runners/scaler-token/previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke the token the caller's was rotated from, for a repo's scaler
+         * @description As `revokeOrgScalerPreviousToken`, by the repo's runners permission.
+         */
+        delete: operations["revokeRepoScalerPreviousToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/runners/{runner_id}": {
         parameters: {
             query?: never;
@@ -8779,6 +8827,11 @@ export interface paths {
          *     deployment's approval keeps it from any runner. Poll it, or follow the
          *     `workflow_job` webhook events, to scale one-job runners
          *     (`createOrgJitRunner`).
+         *
+         *     Scale sets whose labels overlap split the demand: name yours
+         *     (`scale_set`) and the others (`peer`), and each job is counted for the
+         *     one that fits it most specifically. The jobs given to a peer are
+         *     `ceded`.
          */
         get: operations["getOrgRunnerDemand"];
         put?: never;
@@ -8812,6 +8865,64 @@ export interface paths {
          */
         post: operations["createOrgJitRunner"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners/scaler-token/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the bot token a scaler calls with
+         * @description Swaps the caller's own bot token for a new one with the same name,
+         *     permissions and repositories, so a scaler (forge-operator's
+         *     `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+         *     The new token is shown this once. The old one keeps working for an
+         *     hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+         *     whichever comes first. `expires_in` defaults to the old token's
+         *     lifetime, and is cut to the most a bot's token and the token policies
+         *     allow.
+         *
+         *     Rotating again from the old token while it still works replaces a new
+         *     token that was never used (a scaler that crashed before storing it).
+         *     Once the new token has been used, the old one can't rotate again (409
+         *     `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+         */
+        post: operations["rotateOrgScalerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners/scaler-token/previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke the token the caller's was rotated from
+         * @description Called with the token `rotateOrgScalerToken` made, once the scaler has
+         *     stored it: the token it replaced stops working at once, rather than at
+         *     the end of its hour. 404 when that token is already gone.
+         */
+        delete: operations["revokeOrgScalerPreviousToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -16417,6 +16528,11 @@ export interface components {
             /** Format: int64 */
             running: number;
             /**
+             * Format: int64
+             * @description Jobs queued that these labels fit, but that a peer (peer) fits more specifically, so they are counted for it instead.
+             */
+            ceded: number;
+            /**
              * Format: date-time
              * @description When the longest-waiting takeable job was queued; absent when none is.
              */
@@ -16433,6 +16549,11 @@ export interface components {
             held: number;
             /** Format: int64 */
             running: number;
+            /**
+             * Format: int64
+             * @description Queued, and counted for a peer instead.
+             */
+            ceded: number;
             /** Format: date-time */
             oldest_queued_at?: string;
         };
@@ -16481,6 +16602,36 @@ export interface components {
             start_by: string;
             /** @description Base64 of a gitea-runner .runner file for it, ephemeral. */
             encoded_jit_config: string;
+        };
+        RotateScalerToken: {
+            /** @description Seconds the new token lives: the old one's lifetime by default, cut to the most a bot's token (30 days) and the token policies allow. */
+            expires_in?: number;
+        };
+        RotatedScalerToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The new bearer token. It is shown once. */
+            token: string;
+            permissions?: string[] | null;
+            repositories?: string[] | null;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * Format: uuid
+             * @description The token it replaces.
+             */
+            previous_id: string;
+            /**
+             * Format: date-time
+             * @description When the token it replaces stops working, unless it is revoked sooner.
+             */
+            previous_expires_at: string;
+            /**
+             * Format: uuid
+             * @description A new token an earlier rotation made that was never used, revoked now.
+             */
+            replaced_id?: string;
         };
         WorkflowRun: {
             /**
@@ -25434,6 +25585,16 @@ export interface components {
         RunnerClassParam: components["schemas"]["RunnerClass"];
         /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
         RunnerLabelParam: string[];
+        /** @description The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name. */
+        RunnerScaleSetParam: string;
+        /**
+         * @description Another scale set whose labels may fit the same jobs, as
+         *     name|repository|label,label (repository empty for the org's own
+         *     runners). Each job is counted for one scale set only: a repo's
+         *     before an org's, then the one with the fewest labels, then the
+         *     lowest name, byte by byte. Repeat it for several.
+         */
+        RunnerPeerParam: string[];
         /** @description Only if it isn't running a task. */
         IfIdleParam: boolean;
         /** @description The run's number in the repo. */
@@ -37982,6 +38143,16 @@ export interface operations {
                 class?: components["parameters"]["RunnerClassParam"];
                 /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
                 label?: components["parameters"]["RunnerLabelParam"];
+                /** @description The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name. */
+                scale_set?: components["parameters"]["RunnerScaleSetParam"];
+                /**
+                 * @description Another scale set whose labels may fit the same jobs, as
+                 *     name|repository|label,label (repository empty for the org's own
+                 *     runners). Each job is counted for one scale set only: a repo's
+                 *     before an org's, then the one with the fewest labels, then the
+                 *     lowest name, byte by byte. Repeat it for several.
+                 */
+                peer?: components["parameters"]["RunnerPeerParam"];
             };
             header?: never;
             path: {
@@ -38036,6 +38207,62 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rotateRepoScalerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateScalerToken"];
+            };
+        };
+        responses: {
+            /** @description The new token, shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotatedScalerToken"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeRepoScalerPreviousToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -40092,6 +40319,16 @@ export interface operations {
                 class?: components["parameters"]["RunnerClassParam"];
                 /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
                 label?: components["parameters"]["RunnerLabelParam"];
+                /** @description The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name. */
+                scale_set?: components["parameters"]["RunnerScaleSetParam"];
+                /**
+                 * @description Another scale set whose labels may fit the same jobs, as
+                 *     name|repository|label,label (repository empty for the org's own
+                 *     runners). Each job is counted for one scale set only: a repo's
+                 *     before an org's, then the one with the fewest labels, then the
+                 *     lowest name, byte by byte. Repeat it for several.
+                 */
+                peer?: components["parameters"]["RunnerPeerParam"];
             };
             header?: never;
             path: {
@@ -40142,6 +40379,58 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rotateOrgScalerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateScalerToken"];
+            };
+        };
+        responses: {
+            /** @description The new token, shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotatedScalerToken"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeOrgScalerPreviousToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

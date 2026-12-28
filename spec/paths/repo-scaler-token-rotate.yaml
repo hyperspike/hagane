@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: rotateRepoScalerToken
+  summary: Rotate the bot token a repo's scaler calls with
+  description: |
+    As `rotateOrgScalerToken`, by the repo's runners permission.
+  tags: [actions]
+  x-permission: repo.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaler.token.rotated}
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RotateScalerToken'}
+  responses:
+    '201':
+      description: The new token, shown once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RotatedScalerToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,39 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+post:
+  operationId: rotateOrgScalerToken
+  summary: Rotate the bot token a scaler calls with
+  description: |
+    Swaps the caller's own bot token for a new one with the same name,
+    permissions and repositories, so a scaler (forge-operator's
+    `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+    The new token is shown this once. The old one keeps working for an
+    hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+    whichever comes first. `expires_in` defaults to the old token's
+    lifetime, and is cut to the most a bot's token and the token policies
+    allow.
+
+    Rotating again from the old token while it still works replaces a new
+    token that was never used (a scaler that crashed before storing it).
+    Once the new token has been used, the old one can't rotate again (409
+    `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaler.token.rotated}
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RotateScalerToken'}
+  responses:
+    '201':
+      description: The new token, shown once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RotatedScalerToken'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

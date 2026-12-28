@@ -11,6 +11,11 @@ get:
     deployment's approval keeps it from any runner. Poll it, or follow the
     `workflow_job` webhook events, to scale one-job runners
     (`createOrgJitRunner`).
+
+    Scale sets whose labels overlap split the demand: name yours
+    (`scale_set`) and the others (`peer`), and each job is counted for the
+    one that fits it most specifically. The jobs given to a peer are
+    `ceded`.
   tags: [actions]
   x-permission: org.runners.write
   x-surface: both
@@ -18,6 +23,8 @@ get:
   parameters:
     - {$ref: '../openapi.yaml#/components/parameters/RunnerClassParam'}
     - {$ref: '../openapi.yaml#/components/parameters/RunnerLabelParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerScaleSetParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerPeerParam'}
   responses:
     '200':
       description: The demand, as of now.

@@ -16089,6 +16089,33 @@ type RolePage struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// RotateScalerToken defines model for RotateScalerToken.
+type RotateScalerToken struct {
+	// ExpiresIn Seconds the new token lives: the old one's lifetime by default, cut to the most a bot's token (30 days) and the token policies allow.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+}
+
+// RotatedScalerToken defines model for RotatedScalerToken.
+type RotatedScalerToken struct {
+	ExpiresAt   time.Time          `json:"expires_at"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+	Permissions *[]string          `json:"permissions"`
+
+	// PreviousExpiresAt When the token it replaces stops working, unless it is revoked sooner.
+	PreviousExpiresAt time.Time `json:"previous_expires_at"`
+
+	// PreviousId The token it replaces.
+	PreviousId openapi_types.UUID `json:"previous_id"`
+
+	// ReplacedId A new token an earlier rotation made that was never used, revoked now.
+	ReplacedId   *openapi_types.UUID `json:"replaced_id,omitempty"`
+	Repositories *[]string           `json:"repositories"`
+
+	// Token The new bearer token. It is shown once.
+	Token string `json:"token"`
+}
+
 // Ruleset defines model for Ruleset.
 type Ruleset struct {
 	BypassActors []BypassActor     `json:"bypass_actors"`
@@ -16301,6 +16328,9 @@ type RunnerClass string
 
 // RunnerDemand defines model for RunnerDemand.
 type RunnerDemand struct {
+	// Ceded Jobs queued that these labels fit, but that a peer (peer) fits more specifically, so they are counted for it instead.
+	Ceded int64 `json:"ceded"`
+
 	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
 	Class RunnerClass `json:"class"`
 
@@ -16326,6 +16356,8 @@ type RunnerDemand struct {
 
 // RunnerDemandSet defines model for RunnerDemandSet.
 type RunnerDemandSet struct {
+	// Ceded Queued, and counted for a peer instead.
+	Ceded          int64      `json:"ceded"`
 	Held           int64      `json:"held"`
 	OldestQueuedAt *time.Time `json:"oldest_queued_at,omitempty"`
 	Queued         int64      `json:"queued"`
@@ -19476,6 +19508,12 @@ type RunnerIDParam = int64
 // RunnerLabelParam defines model for RunnerLabelParam.
 type RunnerLabelParam = []string
 
+// RunnerPeerParam defines model for RunnerPeerParam.
+type RunnerPeerParam = []string
+
+// RunnerScaleSetParam defines model for RunnerScaleSetParam.
+type RunnerScaleSetParam = string
+
 // SearchQueryParam defines model for SearchQueryParam.
 type SearchQueryParam = string
 
@@ -19907,6 +19945,16 @@ type GetOrgRunnerDemandParams struct {
 
 	// Label A label a runner carries (its name, before any colon). Repeat it for several.
 	Label *RunnerLabelParam `form:"label,omitempty" json:"label,omitempty"`
+
+	// ScaleSet The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name.
+	ScaleSet *RunnerScaleSetParam `form:"scale_set,omitempty" json:"scale_set,omitempty"`
+
+	// Peer Another scale set whose labels may fit the same jobs, as
+	// name|repository|label,label (repository empty for the org's own
+	// runners). Each job is counted for one scale set only: a repo's
+	// before an org's, then the one with the fewest labels, then the
+	// lowest name, byte by byte. Repeat it for several.
+	Peer *RunnerPeerParam `form:"peer,omitempty" json:"peer,omitempty"`
 }
 
 // DeleteOrgRunnerParams defines parameters for DeleteOrgRunner.
@@ -20390,6 +20438,16 @@ type GetRepoRunnerDemandParams struct {
 
 	// Label A label a runner carries (its name, before any colon). Repeat it for several.
 	Label *RunnerLabelParam `form:"label,omitempty" json:"label,omitempty"`
+
+	// ScaleSet The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name.
+	ScaleSet *RunnerScaleSetParam `form:"scale_set,omitempty" json:"scale_set,omitempty"`
+
+	// Peer Another scale set whose labels may fit the same jobs, as
+	// name|repository|label,label (repository empty for the org's own
+	// runners). Each job is counted for one scale set only: a repo's
+	// before an org's, then the one with the fewest labels, then the
+	// lowest name, byte by byte. Repeat it for several.
+	Peer *RunnerPeerParam `form:"peer,omitempty" json:"peer,omitempty"`
 }
 
 // DeleteRepoRunnerParams defines parameters for DeleteRepoRunner.
@@ -22457,6 +22515,9 @@ type CreateOrgJitRunnerJSONRequestBody = CreateJitRunner
 // CreateOrgRunnerTokenJSONRequestBody defines body for CreateOrgRunnerToken for application/json ContentType.
 type CreateOrgRunnerTokenJSONRequestBody = CreateRunnerToken
 
+// RotateOrgScalerTokenJSONRequestBody defines body for RotateOrgScalerToken for application/json ContentType.
+type RotateOrgScalerTokenJSONRequestBody = RotateScalerToken
+
 // PutOrgSecretJSONRequestBody defines body for PutOrgSecret for application/json ContentType.
 type PutOrgSecretJSONRequestBody = PutActionsSecret
 
@@ -22714,6 +22775,9 @@ type CreateRepoJitRunnerJSONRequestBody = CreateJitRunner
 
 // CreateRepoRunnerTokenJSONRequestBody defines body for CreateRepoRunnerToken for application/json ContentType.
 type CreateRepoRunnerTokenJSONRequestBody = CreateRunnerToken
+
+// RotateRepoScalerTokenJSONRequestBody defines body for RotateRepoScalerToken for application/json ContentType.
+type RotateRepoScalerTokenJSONRequestBody = RotateScalerToken
 
 // ApproveWorkflowRunJSONRequestBody defines body for ApproveWorkflowRun for application/json ContentType.
 type ApproveWorkflowRunJSONRequestBody = ApproveWorkflowRun
@@ -25374,6 +25438,11 @@ type ClientInterface interface {
 	// `workflow_job` webhook events, to scale one-job runners
 	// (`createOrgJitRunner`).
 	//
+	// Scale sets whose labels overlap split the demand: name yours
+	// (`scale_set`) and the others (`peer`), and each job is counted for the
+	// one that fits it most specifically. The jobs given to a peer are
+	// `ceded`.
+	//
 	// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
 	GetOrgRunnerDemand(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -25428,6 +25497,57 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
 	CreateOrgRunnerToken(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeOrgScalerPreviousToken Revoke the token the caller's was rotated from
+	//
+	// Called with the token `rotateOrgScalerToken` made, once the scaler has
+	// stored it: the token it replaced stops working at once, rather than at
+	// the end of its hour. 404 when that token is already gone.
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/runners/scaler-token/previous (the `RevokeOrgScalerPreviousToken` operationId).
+	RevokeOrgScalerPreviousToken(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateOrgScalerTokenWithBody Rotate the bot token a scaler calls with
+	//
+	// Swaps the caller's own bot token for a new one with the same name,
+	// permissions and repositories, so a scaler (forge-operator's
+	// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+	// The new token is shown this once. The old one keeps working for an
+	// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+	// whichever comes first. `expires_in` defaults to the old token's
+	// lifetime, and is cut to the most a bot's token and the token policies
+	// allow.
+	//
+	// Rotating again from the old token while it still works replaces a new
+	// token that was never used (a scaler that crashed before storing it).
+	// Once the new token has been used, the old one can't rotate again (409
+	// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+	RotateOrgScalerTokenWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateOrgScalerToken Rotate the bot token a scaler calls with
+	//
+	// Swaps the caller's own bot token for a new one with the same name,
+	// permissions and repositories, so a scaler (forge-operator's
+	// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+	// The new token is shown this once. The old one keeps working for an
+	// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+	// whichever comes first. `expires_in` defaults to the old token's
+	// lifetime, and is cut to the most a bot's token and the token policies
+	// allow.
+	//
+	// Rotating again from the old token while it still works replaces a new
+	// token that was never used (a scaler that crashed before storing it).
+	// Once the new token has been used, the old one can't rotate again (409
+	// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+	RotateOrgScalerToken(ctx context.Context, org OrgParam, body RotateOrgScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOrgRunner Remove an Actions runner
 	//
@@ -28182,6 +28302,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
 	CreateRepoRunnerToken(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeRepoScalerPreviousToken Revoke the token the caller's was rotated from, for a repo's scaler
+	//
+	// As `revokeOrgScalerPreviousToken`, by the repo's runners permission.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/scaler-token/previous (the `RevokeRepoScalerPreviousToken` operationId).
+	RevokeRepoScalerPreviousToken(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateRepoScalerTokenWithBody Rotate the bot token a repo's scaler calls with
+	//
+	// As `rotateOrgScalerToken`, by the repo's runners permission.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+	RotateRepoScalerTokenWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateRepoScalerToken Rotate the bot token a repo's scaler calls with
+	//
+	// As `rotateOrgScalerToken`, by the repo's runners permission.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+	RotateRepoScalerToken(ctx context.Context, owner OwnerParam, repo RepoParam, body RotateRepoScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteRepoRunner Remove an Actions runner
 	//
@@ -37524,6 +37669,11 @@ func (c *Client) ListOrgRunners(ctx context.Context, org OrgParam, params *ListO
 // `workflow_job` webhook events, to scale one-job runners
 // (`createOrgJitRunner`).
 //
+// Scale sets whose labels overlap split the demand: name yours
+// (`scale_set`) and the others (`peer`), and each job is counted for the
+// one that fits it most specifically. The jobs given to a peer are
+// `ceded`.
+//
 // Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
 func (c *Client) GetOrgRunnerDemand(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOrgRunnerDemandRequest(c.Server, org, params)
@@ -37619,6 +37769,87 @@ func (c *Client) CreateOrgRunnerTokenWithBody(ctx context.Context, org OrgParam,
 // Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
 func (c *Client) CreateOrgRunnerToken(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateOrgRunnerTokenRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeOrgScalerPreviousToken Revoke the token the caller's was rotated from
+//
+// Called with the token `rotateOrgScalerToken` made, once the scaler has
+// stored it: the token it replaced stops working at once, rather than at
+// the end of its hour. 404 when that token is already gone.
+//
+// Corresponds with DELETE /orgs/{org}/actions/runners/scaler-token/previous (the `RevokeOrgScalerPreviousToken` operationId).
+func (c *Client) RevokeOrgScalerPreviousToken(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeOrgScalerPreviousTokenRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateOrgScalerTokenWithBody Rotate the bot token a scaler calls with
+//
+// Swaps the caller's own bot token for a new one with the same name,
+// permissions and repositories, so a scaler (forge-operator's
+// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+// The new token is shown this once. The old one keeps working for an
+// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+// whichever comes first. `expires_in` defaults to the old token's
+// lifetime, and is cut to the most a bot's token and the token policies
+// allow.
+//
+// Rotating again from the old token while it still works replaces a new
+// token that was never used (a scaler that crashed before storing it).
+// Once the new token has been used, the old one can't rotate again (409
+// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+func (c *Client) RotateOrgScalerTokenWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateOrgScalerTokenRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateOrgScalerToken Rotate the bot token a scaler calls with
+//
+// Swaps the caller's own bot token for a new one with the same name,
+// permissions and repositories, so a scaler (forge-operator's
+// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+// The new token is shown this once. The old one keeps working for an
+// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+// whichever comes first. `expires_in` defaults to the old token's
+// lifetime, and is cut to the most a bot's token and the token policies
+// allow.
+//
+// Rotating again from the old token while it still works replaces a new
+// token that was never used (a scaler that crashed before storing it).
+// Once the new token has been used, the old one can't rotate again (409
+// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+func (c *Client) RotateOrgScalerToken(ctx context.Context, org OrgParam, body RotateOrgScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateOrgScalerTokenRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -43553,6 +43784,61 @@ func (c *Client) CreateRepoRunnerTokenWithBody(ctx context.Context, owner OwnerP
 // Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
 func (c *Client) CreateRepoRunnerToken(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateRepoRunnerTokenRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeRepoScalerPreviousToken Revoke the token the caller's was rotated from, for a repo's scaler
+//
+// As `revokeOrgScalerPreviousToken`, by the repo's runners permission.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/scaler-token/previous (the `RevokeRepoScalerPreviousToken` operationId).
+func (c *Client) RevokeRepoScalerPreviousToken(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeRepoScalerPreviousTokenRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateRepoScalerTokenWithBody Rotate the bot token a repo's scaler calls with
+//
+// As `rotateOrgScalerToken`, by the repo's runners permission.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+func (c *Client) RotateRepoScalerTokenWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateRepoScalerTokenRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateRepoScalerToken Rotate the bot token a repo's scaler calls with
+//
+// As `rotateOrgScalerToken`, by the repo's runners permission.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+func (c *Client) RotateRepoScalerToken(ctx context.Context, owner OwnerParam, repo RepoParam, body RotateRepoScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateRepoScalerTokenRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -62429,6 +62715,30 @@ func NewGetOrgRunnerDemandRequest(server string, org OrgParam, params *GetOrgRun
 
 		}
 
+		if params.ScaleSet != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scale_set", *params.ScaleSet, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Peer != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "peer", *params.Peer, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -62518,6 +62828,87 @@ func NewCreateOrgRunnerTokenRequestWithBody(server string, org OrgParam, content
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/actions/runners/registration-token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeOrgScalerPreviousTokenRequest constructs an http.Request for the RevokeOrgScalerPreviousToken method
+func NewRevokeOrgScalerPreviousTokenRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners/scaler-token/previous"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateOrgScalerTokenRequest calls the generic RotateOrgScalerToken builder with application/json body
+func NewRotateOrgScalerTokenRequest(server string, org OrgParam, body RotateOrgScalerTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRotateOrgScalerTokenRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewRotateOrgScalerTokenRequestWithBody constructs an http.Request for the RotateOrgScalerToken method, with any body, and a specified content type
+func NewRotateOrgScalerTokenRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners/scaler-token/rotate"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -74911,6 +75302,30 @@ func NewGetRepoRunnerDemandRequest(server string, owner OwnerParam, repo RepoPar
 
 		}
 
+		if params.ScaleSet != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scale_set", *params.ScaleSet, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Peer != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "peer", *params.Peer, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -75014,6 +75429,101 @@ func NewCreateRepoRunnerTokenRequestWithBody(server string, owner OwnerParam, re
 	}
 
 	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/registration-token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeRepoScalerPreviousTokenRequest constructs an http.Request for the RevokeRepoScalerPreviousToken method
+func NewRevokeRepoScalerPreviousTokenRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/scaler-token/previous"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateRepoScalerTokenRequest calls the generic RotateRepoScalerToken builder with application/json body
+func NewRotateRepoScalerTokenRequest(server string, owner OwnerParam, repo RepoParam, body RotateRepoScalerTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRotateRepoScalerTokenRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewRotateRepoScalerTokenRequestWithBody constructs an http.Request for the RotateRepoScalerToken method, with any body, and a specified content type
+func NewRotateRepoScalerTokenRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/scaler-token/rotate"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -104571,6 +105081,11 @@ type ClientWithResponsesInterface interface {
 	// `workflow_job` webhook events, to scale one-job runners
 	// (`createOrgJitRunner`).
 	//
+	// Scale sets whose labels overlap split the demand: name yours
+	// (`scale_set`) and the others (`peer`), and each job is counted for the
+	// one that fits it most specifically. The jobs given to a peer are
+	// `ceded`.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
@@ -104627,6 +105142,59 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /orgs/{org}/actions/runners/registration-token (the `CreateOrgRunnerToken` operationId).
 	CreateOrgRunnerTokenWithResponse(ctx context.Context, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgRunnerTokenResponse, error)
+
+	// RevokeOrgScalerPreviousTokenWithResponse Revoke the token the caller's was rotated from
+	//
+	// Called with the token `rotateOrgScalerToken` made, once the scaler has
+	// stored it: the token it replaced stops working at once, rather than at
+	// the end of its hour. 404 when that token is already gone.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/runners/scaler-token/previous (the `RevokeOrgScalerPreviousToken` operationId).
+	RevokeOrgScalerPreviousTokenWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*RevokeOrgScalerPreviousTokenResponse, error)
+
+	// RotateOrgScalerTokenWithBodyWithResponse Rotate the bot token a scaler calls with
+	//
+	// Swaps the caller's own bot token for a new one with the same name,
+	// permissions and repositories, so a scaler (forge-operator's
+	// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+	// The new token is shown this once. The old one keeps working for an
+	// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+	// whichever comes first. `expires_in` defaults to the old token's
+	// lifetime, and is cut to the most a bot's token and the token policies
+	// allow.
+	//
+	// Rotating again from the old token while it still works replaces a new
+	// token that was never used (a scaler that crashed before storing it).
+	// Once the new token has been used, the old one can't rotate again (409
+	// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+	RotateOrgScalerTokenWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateOrgScalerTokenResponse, error)
+
+	// RotateOrgScalerTokenWithResponse Rotate the bot token a scaler calls with
+	//
+	// Swaps the caller's own bot token for a new one with the same name,
+	// permissions and repositories, so a scaler (forge-operator's
+	// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+	// The new token is shown this once. The old one keeps working for an
+	// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+	// whichever comes first. `expires_in` defaults to the old token's
+	// lifetime, and is cut to the most a bot's token and the token policies
+	// allow.
+	//
+	// Rotating again from the old token while it still works replaces a new
+	// token that was never used (a scaler that crashed before storing it).
+	// Once the new token has been used, the old one can't rotate again (409
+	// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+	RotateOrgScalerTokenWithResponse(ctx context.Context, org OrgParam, body RotateOrgScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateOrgScalerTokenResponse, error)
 
 	// DeleteOrgRunnerWithResponse Remove an Actions runner
 	//
@@ -107669,6 +108237,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/registration-token (the `CreateRepoRunnerToken` operationId).
 	CreateRepoRunnerTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoRunnerTokenResponse, error)
+
+	// RevokeRepoScalerPreviousTokenWithResponse Revoke the token the caller's was rotated from, for a repo's scaler
+	//
+	// As `revokeOrgScalerPreviousToken`, by the repo's runners permission.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/scaler-token/previous (the `RevokeRepoScalerPreviousToken` operationId).
+	RevokeRepoScalerPreviousTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*RevokeRepoScalerPreviousTokenResponse, error)
+
+	// RotateRepoScalerTokenWithBodyWithResponse Rotate the bot token a repo's scaler calls with
+	//
+	// As `rotateOrgScalerToken`, by the repo's runners permission.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+	RotateRepoScalerTokenWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateRepoScalerTokenResponse, error)
+
+	// RotateRepoScalerTokenWithResponse Rotate the bot token a repo's scaler calls with
+	//
+	// As `rotateOrgScalerToken`, by the repo's runners permission.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+	RotateRepoScalerTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body RotateRepoScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateRepoScalerTokenResponse, error)
 
 	// DeleteRepoRunnerWithResponse Remove an Actions runner
 	//
@@ -123283,6 +123878,123 @@ func (r CreateOrgRunnerTokenResponse) ContentType() string {
 	return ""
 }
 
+type RevokeOrgScalerPreviousTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeOrgScalerPreviousTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeOrgScalerPreviousTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeOrgScalerPreviousTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeOrgScalerPreviousTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeOrgScalerPreviousTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeOrgScalerPreviousTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateOrgScalerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RotatedScalerToken
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RotateOrgScalerTokenResponse) GetJSON201() *RotatedScalerToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RotateOrgScalerTokenResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateOrgScalerTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RotateOrgScalerTokenResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RotateOrgScalerTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateOrgScalerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateOrgScalerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateOrgScalerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateOrgScalerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteOrgRunnerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -137096,6 +137808,123 @@ func (r CreateRepoRunnerTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateRepoRunnerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeRepoScalerPreviousTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeRepoScalerPreviousTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeRepoScalerPreviousTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeRepoScalerPreviousTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeRepoScalerPreviousTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeRepoScalerPreviousTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeRepoScalerPreviousTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateRepoScalerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RotatedScalerToken
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RotateRepoScalerTokenResponse) GetJSON201() *RotatedScalerToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RotateRepoScalerTokenResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateRepoScalerTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RotateRepoScalerTokenResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RotateRepoScalerTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateRepoScalerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateRepoScalerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateRepoScalerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateRepoScalerTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -167257,6 +168086,11 @@ func (c *ClientWithResponses) ListOrgRunnersWithResponse(ctx context.Context, or
 // `workflow_job` webhook events, to scale one-job runners
 // (`createOrgJitRunner`).
 //
+// Scale sets whose labels overlap split the demand: name yours
+// (`scale_set`) and the others (`peer`), and each job is counted for the
+// one that fits it most specifically. The jobs given to a peer are
+// `ceded`.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
@@ -167342,6 +168176,77 @@ func (c *ClientWithResponses) CreateOrgRunnerTokenWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseCreateOrgRunnerTokenResponse(rsp)
+}
+
+// RevokeOrgScalerPreviousTokenWithResponse Revoke the token the caller's was rotated from
+//
+// Called with the token `rotateOrgScalerToken` made, once the scaler has
+// stored it: the token it replaced stops working at once, rather than at
+// the end of its hour. 404 when that token is already gone.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/actions/runners/scaler-token/previous (the `RevokeOrgScalerPreviousToken` operationId).
+func (c *ClientWithResponses) RevokeOrgScalerPreviousTokenWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*RevokeOrgScalerPreviousTokenResponse, error) {
+	rsp, err := c.RevokeOrgScalerPreviousToken(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeOrgScalerPreviousTokenResponse(rsp)
+}
+
+// RotateOrgScalerTokenWithBodyWithResponse Rotate the bot token a scaler calls with
+//
+// Swaps the caller's own bot token for a new one with the same name,
+// permissions and repositories, so a scaler (forge-operator's
+// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+// The new token is shown this once. The old one keeps working for an
+// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+// whichever comes first. `expires_in` defaults to the old token's
+// lifetime, and is cut to the most a bot's token and the token policies
+// allow.
+//
+// Rotating again from the old token while it still works replaces a new
+// token that was never used (a scaler that crashed before storing it).
+// Once the new token has been used, the old one can't rotate again (409
+// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+func (c *ClientWithResponses) RotateOrgScalerTokenWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateOrgScalerTokenResponse, error) {
+	rsp, err := c.RotateOrgScalerTokenWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateOrgScalerTokenResponse(rsp)
+}
+
+// RotateOrgScalerTokenWithResponse Rotate the bot token a scaler calls with
+//
+// Swaps the caller's own bot token for a new one with the same name,
+// permissions and repositories, so a scaler (forge-operator's
+// `HaganeRunnerScaleSet`) keeps its credential without anyone rotating it.
+// The new token is shown this once. The old one keeps working for an
+// hour, or until the new one revokes it (`revokeOrgScalerPreviousToken`),
+// whichever comes first. `expires_in` defaults to the old token's
+// lifetime, and is cut to the most a bot's token and the token policies
+// allow.
+//
+// Rotating again from the old token while it still works replaces a new
+// token that was never used (a scaler that crashed before storing it).
+// Once the new token has been used, the old one can't rotate again (409
+// `superseded`). Only a bot's token rotates (409 `not_rotatable`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runners/scaler-token/rotate (the `RotateOrgScalerToken` operationId).
+func (c *ClientWithResponses) RotateOrgScalerTokenWithResponse(ctx context.Context, org OrgParam, body RotateOrgScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateOrgScalerTokenResponse, error) {
+	rsp, err := c.RotateOrgScalerToken(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateOrgScalerTokenResponse(rsp)
 }
 
 // DeleteOrgRunnerWithResponse Remove an Actions runner
@@ -172292,6 +173197,51 @@ func (c *ClientWithResponses) CreateRepoRunnerTokenWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseCreateRepoRunnerTokenResponse(rsp)
+}
+
+// RevokeRepoScalerPreviousTokenWithResponse Revoke the token the caller's was rotated from, for a repo's scaler
+//
+// As `revokeOrgScalerPreviousToken`, by the repo's runners permission.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/scaler-token/previous (the `RevokeRepoScalerPreviousToken` operationId).
+func (c *ClientWithResponses) RevokeRepoScalerPreviousTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*RevokeRepoScalerPreviousTokenResponse, error) {
+	rsp, err := c.RevokeRepoScalerPreviousToken(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeRepoScalerPreviousTokenResponse(rsp)
+}
+
+// RotateRepoScalerTokenWithBodyWithResponse Rotate the bot token a repo's scaler calls with
+//
+// As `rotateOrgScalerToken`, by the repo's runners permission.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+func (c *ClientWithResponses) RotateRepoScalerTokenWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RotateRepoScalerTokenResponse, error) {
+	rsp, err := c.RotateRepoScalerTokenWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateRepoScalerTokenResponse(rsp)
+}
+
+// RotateRepoScalerTokenWithResponse Rotate the bot token a repo's scaler calls with
+//
+// As `rotateOrgScalerToken`, by the repo's runners permission.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/scaler-token/rotate (the `RotateRepoScalerToken` operationId).
+func (c *ClientWithResponses) RotateRepoScalerTokenWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body RotateRepoScalerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateRepoScalerTokenResponse, error) {
+	rsp, err := c.RotateRepoScalerToken(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateRepoScalerTokenResponse(rsp)
 }
 
 // DeleteRepoRunnerWithResponse Remove an Actions runner
@@ -188878,6 +189828,96 @@ func ParseCreateOrgRunnerTokenResponse(rsp *http.Response) (*CreateOrgRunnerToke
 	return response, nil
 }
 
+// ParseRevokeOrgScalerPreviousTokenResponse parses an HTTP response from a RevokeOrgScalerPreviousTokenWithResponse call
+func ParseRevokeOrgScalerPreviousTokenResponse(rsp *http.Response) (*RevokeOrgScalerPreviousTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeOrgScalerPreviousTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateOrgScalerTokenResponse parses an HTTP response from a RotateOrgScalerTokenWithResponse call
+func ParseRotateOrgScalerTokenResponse(rsp *http.Response) (*RotateOrgScalerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateOrgScalerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RotatedScalerToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteOrgRunnerResponse parses an HTTP response from a DeleteOrgRunnerWithResponse call
 func ParseDeleteOrgRunnerResponse(rsp *http.Response) (*DeleteOrgRunnerResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -199441,6 +200481,96 @@ func ParseCreateRepoRunnerTokenResponse(rsp *http.Response) (*CreateRepoRunnerTo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeRepoScalerPreviousTokenResponse parses an HTTP response from a RevokeRepoScalerPreviousTokenWithResponse call
+func ParseRevokeRepoScalerPreviousTokenResponse(rsp *http.Response) (*RevokeRepoScalerPreviousTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeRepoScalerPreviousTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateRepoScalerTokenResponse parses an HTTP response from a RotateRepoScalerTokenWithResponse call
+func ParseRotateRepoScalerTokenResponse(rsp *http.Response) (*RotateRepoScalerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateRepoScalerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RotatedScalerToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

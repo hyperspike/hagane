@@ -13,6 +13,8 @@ get:
   parameters:
     - {$ref: '../openapi.yaml#/components/parameters/RunnerClassParam'}
     - {$ref: '../openapi.yaml#/components/parameters/RunnerLabelParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerScaleSetParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RunnerPeerParam'}
   responses:
     '200':
       description: The demand, as of now.

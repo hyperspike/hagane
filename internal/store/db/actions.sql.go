@@ -3084,6 +3084,70 @@ func (q *Queries) RepoSchedules(ctx context.Context, repo uuid.UUID) ([]RepoSche
 	return items, nil
 }
 
+const revokeRotatedToken = `-- name: RevokeRotatedToken :one
+SELECT coalesce(hagane_revoke_rotated_token($1::uuid, $2::uuid, $3::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id
+`
+
+type RevokeRotatedTokenParams struct {
+	Org  *uuid.UUID
+	Repo *uuid.UUID
+	At   time.Time
+}
+
+func (q *Queries) RevokeRotatedToken(ctx context.Context, arg RevokeRotatedTokenParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, revokeRotatedToken, arg.Org, arg.Repo, arg.At)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const rotateScalerToken = `-- name: RotateScalerToken :one
+SELECT outcome::text AS outcome, coalesce(new_id, '00000000-0000-0000-0000-000000000000')::uuid AS new_id,
+  coalesce(old_id, '00000000-0000-0000-0000-000000000000')::uuid AS old_id,
+  coalesce(old_expires_at, 'epoch')::timestamptz AS old_expires_at,
+  coalesce(replaced, '00000000-0000-0000-0000-000000000000')::uuid AS replaced
+FROM hagane_rotate_scaler_token($1::uuid, $2::uuid, $3::bytea,
+  $4::timestamptz, $5::timestamptz, $6::timestamptz)
+`
+
+type RotateScalerTokenParams struct {
+	Org          *uuid.UUID
+	Repo         *uuid.UUID
+	TokenHash    []byte
+	Expires      time.Time
+	OverlapUntil time.Time
+	At           time.Time
+}
+
+type RotateScalerTokenRow struct {
+	Outcome      string
+	NewID        uuid.UUID
+	OldID        uuid.UUID
+	OldExpiresAt time.Time
+	Replaced     uuid.UUID
+}
+
+func (q *Queries) RotateScalerToken(ctx context.Context, arg RotateScalerTokenParams) (RotateScalerTokenRow, error) {
+	row := q.db.QueryRow(ctx, rotateScalerToken,
+		arg.Org,
+		arg.Repo,
+		arg.TokenHash,
+		arg.Expires,
+		arg.OverlapUntil,
+		arg.At,
+	)
+	var i RotateScalerTokenRow
+	err := row.Scan(
+		&i.Outcome,
+		&i.NewID,
+		&i.OldID,
+		&i.OldExpiresAt,
+		&i.Replaced,
+	)
+	return i, err
+}
+
 const runArtifacts = `-- name: RunArtifacts :many
 SELECT id, name, size, content_type, attempt, job_id, hash, created_at, expires_at FROM workflow_artifacts
 WHERE run_id = $1 AND status = 'uploaded' AND expires_at > $2
@@ -3207,15 +3271,21 @@ func (q *Queries) RunnerDeclare(ctx context.Context, arg RunnerDeclareParams) er
 
 const runnerDemand = `-- name: RunnerDemand :many
 SELECT runs_on::text[] AS runs_on, queued::bigint AS queued, held::bigint AS held, running::bigint AS running,
-  coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at -- epoch when none is queued
-FROM hagane_runner_demand($1::uuid, $2::uuid, $3::text, $4::text[])
+  coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at, -- epoch when none is queued
+  ceded::bigint AS ceded
+FROM hagane_runner_demand($1::uuid, $2::uuid, $3::text, $4::text[],
+  $5::text, $6::text[], $7::text[], $8::text[])
 `
 
 type RunnerDemandParams struct {
-	Org    *uuid.UUID
-	Repo   *uuid.UUID
-	Class  string
-	Labels []string
+	Org        *uuid.UUID
+	Repo       *uuid.UUID
+	Class      string
+	Labels     []string
+	ScaleSet   string
+	PeerNames  []string
+	PeerRepos  []string
+	PeerLabels []string
 }
 
 type RunnerDemandRow struct {
@@ -3224,6 +3294,7 @@ type RunnerDemandRow struct {
 	Held           int64
 	Running        int64
 	OldestQueuedAt time.Time
+	Ceded          int64
 }
 
 func (q *Queries) RunnerDemand(ctx context.Context, arg RunnerDemandParams) ([]RunnerDemandRow, error) {
@@ -3232,6 +3303,10 @@ func (q *Queries) RunnerDemand(ctx context.Context, arg RunnerDemandParams) ([]R
 		arg.Repo,
 		arg.Class,
 		arg.Labels,
+		arg.ScaleSet,
+		arg.PeerNames,
+		arg.PeerRepos,
+		arg.PeerLabels,
 	)
 	if err != nil {
 		return nil, err
@@ -3246,6 +3321,7 @@ func (q *Queries) RunnerDemand(ctx context.Context, arg RunnerDemandParams) ([]R
 			&i.Held,
 			&i.Running,
 			&i.OldestQueuedAt,
+			&i.Ceded,
 		); err != nil {
 			return nil, err
 		}
@@ -3540,6 +3616,45 @@ func (q *Queries) RunnerUpdateTask(ctx context.Context, arg RunnerUpdateTaskPara
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const scalerToken = `-- name: ScalerToken :one
+SELECT id::uuid AS id, name::text AS name, permissions::text[] AS permissions, repo_ids::uuid[] AS repo_ids,
+  created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at,
+  extract(epoch FROM lifetime)::bigint AS lifetime_seconds
+FROM hagane_scaler_token($1::uuid, $2::uuid, $3::timestamptz)
+`
+
+type ScalerTokenParams struct {
+	Org  *uuid.UUID
+	Repo *uuid.UUID
+	At   time.Time
+}
+
+type ScalerTokenRow struct {
+	ID              uuid.UUID
+	Name            string
+	Permissions     []string
+	RepoIds         []uuid.UUID
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	LifetimeSeconds int64
+}
+
+// The caller's bot token, by the scope's runners permission.
+func (q *Queries) ScalerToken(ctx context.Context, arg ScalerTokenParams) (ScalerTokenRow, error) {
+	row := q.db.QueryRow(ctx, scalerToken, arg.Org, arg.Repo, arg.At)
+	var i ScalerTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Permissions,
+		&i.RepoIds,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LifetimeSeconds,
+	)
+	return i, err
 }
 
 const taskEvent = `-- name: TaskEvent :one

@@ -1,0 +1,18 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+delete:
+  operationId: revokeOrgScalerPreviousToken
+  summary: Revoke the token the caller's was rotated from
+  description: |
+    Called with the token `rotateOrgScalerToken` made, once the scaler has
+    stored it: the token it replaced stops working at once, rather than at
+    the end of its hour. 404 when that token is already gone.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaler.token.revoked}
+  responses:
+    '204': {description: Revoked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

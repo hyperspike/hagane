@@ -18,8 +18,41 @@ work:
    repo's runners). The token can list, make and remove runners and read
    their demand, and nothing else.
 
-Bot tokens expire within 30 days, so rotate the token before then. Agents
-can't use any of these operations.
+Agents can't use any of these operations.
+
+### Rotating it
+
+The token rotates itself, so nobody needs to rotate it by hand. With the
+token:
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  https://hagane.example.com/api/v1/orgs/acme/actions/runners/scaler-token/rotate \
+  -d '{"expires_in": 604800}'
+```
+
+The answer holds the new token, shown this once, and when the old one
+stops working: an hour from now. Store the new token, then revoke the old
+one with it:
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $NEW_TOKEN" \
+  https://hagane.example.com/api/v1/orgs/acme/actions/runners/scaler-token/previous
+```
+
+- The new token has the old one's name, scopes and repositories.
+  `expires_in` defaults to the old one's lifetime, and is cut to 30 days
+  and to the org's token policy.
+- If you lose the new token before storing it, rotate again with the old
+  one while it still works: the lost one is revoked.
+- Once the new token has been used, the old one can't rotate again (409
+  `superseded`).
+- Only a bot's token rotates (409 `not_rotatable`).
+- Both are audited, as `runner.scaler.token.rotated` and
+  `runner.scaler.token.revoked`.
+
+Rotate well before the token expires, so a failure leaves time to notice.
+forge-operator rotates daily, with tokens that live a week.
 
 ## Demand
 
@@ -42,6 +75,24 @@ The answer counts the jobs a runner carrying those labels could take:
 Without `label`, every job is counted. `class=agent` asks about agent
 runners. The repo's demand is at
 `/repos/{owner}/{repo}/actions/runners/demand`.
+
+### Scale sets whose labels overlap
+
+If you run several scale sets that could fit the same job, name yours and
+the others, so each job is counted for one of them:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" \
+  "https://hagane.example.com/api/v1/orgs/acme/actions/runners/demand?label=linux&label=gpu&scale_set=ci/gpu&peer=ci/linux%7C%7Clinux&peer=ci/widgets%7Cwidgets%7Clinux,big"
+```
+
+A `peer` is `name|repository|label,label`, with the repository empty for
+the org's own runners. Each job goes to the scale set that fits it most
+specifically: a repository's before the org's, then the one with the
+fewest labels, then the lowest name. The jobs given to a peer aren't in
+`queued`; they're in `ceded`. Every scale set must name the same peers
+for the counts to add up, which a scaler running all of them does. A
+runner still takes any job its labels fit.
 
 Poll it every 15 seconds or so. An org webhook with `workflow_job` events
 tells you as soon as a job is queued (`workflow_job.queued`, with its

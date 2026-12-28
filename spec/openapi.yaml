@@ -732,6 +732,10 @@ paths:
     $ref: paths/repo-runner-demand.yaml
   /repos/{owner}/{repo}/actions/runners/generate-jitconfig:
     $ref: paths/repo-runner-jit.yaml
+  /repos/{owner}/{repo}/actions/runners/scaler-token/rotate:
+    $ref: paths/repo-scaler-token-rotate.yaml
+  /repos/{owner}/{repo}/actions/runners/scaler-token/previous:
+    $ref: paths/repo-scaler-token-previous.yaml
   /repos/{owner}/{repo}/actions/runners/{runner_id}:
     $ref: paths/repo-runner.yaml
   /orgs/{org}/actions/runners:
@@ -844,6 +848,10 @@ paths:
     $ref: paths/org-runner-demand.yaml
   /orgs/{org}/actions/runners/generate-jitconfig:
     $ref: paths/org-runner-jit.yaml
+  /orgs/{org}/actions/runners/scaler-token/rotate:
+    $ref: paths/org-scaler-token-rotate.yaml
+  /orgs/{org}/actions/runners/scaler-token/previous:
+    $ref: paths/org-scaler-token-previous.yaml
   /orgs/{org}/actions/runners/{runner_id}:
     $ref: paths/org-runner.yaml
   /orgs/{org}/hooks:
@@ -1988,6 +1996,26 @@ components:
       explode: true
       description: 'A label a runner carries (its name, before any colon). Repeat it for several.'
       schema: {type: array, maxItems: 64, items: {type: string, minLength: 1, maxLength: 255}}
+    RunnerScaleSetParam:
+      name: scale_set
+      in: query
+      description: 'The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name.'
+      schema: {type: string, minLength: 1, maxLength: 253, pattern: '^[^|]+$'}
+    RunnerPeerParam:
+      name: peer
+      in: query
+      style: form
+      explode: true
+      description: |
+        Another scale set whose labels may fit the same jobs, as
+        name|repository|label,label (repository empty for the org's own
+        runners). Each job is counted for one scale set only: a repo's
+        before an org's, then the one with the fewest labels, then the
+        lowest name, byte by byte. Repeat it for several.
+      schema:
+        type: array
+        maxItems: 50
+        items: {type: string, minLength: 3, maxLength: 4096, pattern: '^[^|]+\|[^|]*\|[^|]+$'}
     IfIdleParam:
       name: if_idle
       in: query
@@ -2337,6 +2365,10 @@ components:
       $ref: components/actions.yaml#/CreateJitRunner
     JitRunner:
       $ref: components/actions.yaml#/JitRunner
+    RotateScalerToken:
+      $ref: components/actions.yaml#/RotateScalerToken
+    RotatedScalerToken:
+      $ref: components/actions.yaml#/RotatedScalerToken
     WorkflowRun:
       $ref: components/actions.yaml#/WorkflowRun
     WorkflowRunStatus:
