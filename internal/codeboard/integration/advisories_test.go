@@ -80,8 +80,10 @@ func TestAdvisories(t *testing.T) {
 	}
 
 	sel := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
-	// The fetched version's licence file says its licence, for the SBOM.
-	if _, deps, _, err := f.graphs.Dependencies(ctx, f.writer, sel); err != nil || len(deps) != 1 || deps[0].Licences["v1.4.1"] != "ISC" {
+	// The fetched version's licence file says its licence, for the SBOM,
+	// and the manifest declaring it, for licence compliance.
+	if _, deps, _, err := f.graphs.Dependencies(ctx, f.writer, sel); err != nil || len(deps) != 1 || deps[0].Licences["v1.4.1"] != "ISC" ||
+		!slices.Equal(deps[0].Manifests, []string{"go.mod"}) {
 		t.Fatalf("licences: %+v %v", deps, err)
 	}
 	// The tier holds the package the uses name and the module's packages

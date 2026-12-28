@@ -66,7 +66,7 @@ func cycloneDX(d Doc, format string, vulns *[]cdxVuln) ([]byte, error) {
 		out.Metadata.(map[string]any)["properties"] = []prop{{"hagane:vulnerabilities-truncated", "true"}}
 	}
 	for _, c := range comps {
-		x := comp{Type: "library", BOMRef: c.ref, Name: c.name, Version: c.version, Scope: scope(c.dep), PURL: c.purl}
+		x := comp{Type: "library", BOMRef: c.ref, Name: c.name, Version: c.version, Scope: Scope(c.dep), PURL: c.purl}
 		if c.dep.Ecosystem == "maven" {
 			if g, a, ok := strings.Cut(c.name, ":"); ok {
 				x.Group, x.Name = g, a
@@ -103,7 +103,7 @@ func cycloneDX(d Doc, format string, vulns *[]cdxVuln) ([]byte, error) {
 	// dependencies, not which version needs which).
 	on := map[string][]string{}
 	for _, c := range comps {
-		if c.dep.Direct && scope(c.dep) != "excluded" {
+		if c.dep.Direct && Scope(c.dep) != "excluded" {
 			on[root.BOMRef] = append(on[root.BOMRef], c.ref)
 		}
 	}

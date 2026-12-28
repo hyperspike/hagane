@@ -37,6 +37,9 @@ type SBOMDependency struct {
 	// the reference worker read them from what it fetched; a version it
 	// hasn't fetched has none.
 	Licences map[string]string
+	// Manifests are the manifests of the repo that declare it, sorted;
+	// none for a dependency only lockfiles name.
+	Manifests []string
 }
 
 // SBOMEdge says dependency From depends on To, by key.
@@ -71,6 +74,9 @@ func (s *Service) Dependencies(ctx context.Context, p access.Caller, ref GraphRe
 					}
 				}
 				d.Scopes = slices.Sorted(maps.Keys(set))
+			}
+			if dc, ok := attrs["declared"].(map[string]any); ok {
+				d.Manifests = slices.Sorted(maps.Keys(dc))
 			}
 			for _, v := range versionsOf(eco, attrs, nil) {
 				d.Versions = append(d.Versions, v.version)

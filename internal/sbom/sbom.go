@@ -52,6 +52,8 @@ type Dep struct {
 	// declares, as the reference worker read it. One not there isn't
 	// known.
 	Licences map[string]string
+	// Manifests are the repo's manifests that declare it.
+	Manifests []string
 }
 
 // Edge says From depends on To, by Dep.Key.
@@ -98,10 +100,10 @@ func (d *Doc) components() ([]component, map[string][]int) {
 	return out, byKey
 }
 
-// scope is CycloneDX's scope for a dependency: excluded when only BOMs
+// Scope is CycloneDX's scope for a dependency: excluded when only BOMs
 // and parents name it (they manage versions and ship no code), optional
 // when it's only for development or the build, else required.
-func scope(d *Dep) string {
+func Scope(d *Dep) string {
 	if len(d.Scopes) == 0 {
 		return "required"
 	}

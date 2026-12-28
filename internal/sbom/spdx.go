@@ -94,7 +94,7 @@ func SPDX(d Doc) ([]byte, error) {
 		if !c.dep.Direct {
 			continue
 		}
-		switch scope(c.dep) {
+		switch Scope(c.dep) {
 		case "required":
 			rels = append(rels, rel{root.ID, "DEPENDS_ON", ids[i]})
 		case "optional":
