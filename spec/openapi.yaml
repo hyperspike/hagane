@@ -428,6 +428,8 @@ paths:
     $ref: paths/enterprise-idps.yaml
   /enterprises/{enterprise}/identity-providers/{idp}:
     $ref: paths/enterprise-idp.yaml
+  /enterprises/{enterprise}/identity-providers/{idp}/ssf:
+    $ref: paths/enterprise-idp-ssf.yaml
   /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
     $ref: paths/enterprise-idp-saml-rotate.yaml
   /enterprises/{enterprise}/import-connections:
@@ -3481,6 +3483,10 @@ components:
       $ref: components/signals.yaml#/SignalSettings
     SessionSettings:
       $ref: components/sso.yaml#/SessionSettings
+    SSFReceiver:
+      $ref: components/sso.yaml#/SSFReceiver
+    SetSSFReceiver:
+      $ref: components/sso.yaml#/SetSSFReceiver
     UpdateSessionSettings:
       $ref: components/sso.yaml#/UpdateSessionSettings
     UpdateSignalSettings:

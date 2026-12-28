@@ -169,3 +169,23 @@ UpdateSessionSettings:
   minProperties: 1
   properties:
     step_up_max_age: {type: integer, minimum: 60, maximum: 86400, x-go-type-skip-optional-pointer: false}
+SSFReceiver:
+  type: object
+  required: [issuer, jwks_uri, audience, push_url, delivery_method, created_at, updated_at]
+  properties:
+    issuer: {type: string, description: 'The transmitter''s issuer: each SET''s iss.'}
+    jwks_uri: {type: string, description: 'Where its signing keys are; "" to read them from its /.well-known/ssf-configuration.'}
+    audience: {type: string, description: 'What each SET''s aud must include.'}
+    push_url: {type: string, description: 'The endpoint_url to give the transmitter''s stream.'}
+    delivery_method: {type: string, description: 'urn:ietf:rfc:8935, push.'}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    last_event_at: {type: string, format: date-time, description: 'When the last SET was taken.'}
+    last_verified_at: {type: string, format: date-time, description: 'When the last verification event was taken.'}
+SetSSFReceiver:
+  type: object
+  required: [issuer]
+  properties:
+    issuer: {type: string, pattern: '^https://', maxLength: 500}
+    jwks_uri: {type: string, pattern: '^(https://.*)?$', maxLength: 500}
+    audience: {type: string, minLength: 1, maxLength: 500, description: 'push_url by default.'}

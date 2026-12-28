@@ -57,6 +57,17 @@ func (q *Queries) CreateIdp(ctx context.Context, arg CreateIdpParams) (uuid.UUID
 	return id, err
 }
 
+const deleteSSFReceiver = `-- name: DeleteSSFReceiver :one
+SELECT hagane_ssf_receiver_delete($1::text)::boolean AS ok
+`
+
+func (q *Queries) DeleteSSFReceiver(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteSSFReceiver, slug)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const enterpriseIdps = `-- name: EnterpriseIdps :many
 
 SELECT id::uuid AS id, slug::text AS slug, kind::text AS kind, issuer::text AS issuer, tenant_id::text AS tenant_id,
@@ -155,6 +166,39 @@ func (q *Queries) EnterpriseIdpsSAML(ctx context.Context, enterpriseID uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const getSSFReceiver = `-- name: GetSSFReceiver :one
+SELECT issuer::text AS issuer, jwks_uri::text AS jwks_uri, audience::text AS audience,
+  created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
+  coalesce(last_event_at, 'epoch')::timestamptz AS last_event_at,
+  coalesce(last_verified_at, 'epoch')::timestamptz AS last_verified_at
+FROM hagane_ssf_receiver_get($1::text)
+`
+
+type GetSSFReceiverRow struct {
+	Issuer         string
+	JwksUri        string
+	Audience       string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	LastEventAt    time.Time
+	LastVerifiedAt time.Time
+}
+
+func (q *Queries) GetSSFReceiver(ctx context.Context, slug string) (GetSSFReceiverRow, error) {
+	row := q.db.QueryRow(ctx, getSSFReceiver, slug)
+	var i GetSSFReceiverRow
+	err := row.Scan(
+		&i.Issuer,
+		&i.JwksUri,
+		&i.Audience,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastEventAt,
+		&i.LastVerifiedAt,
+	)
+	return i, err
 }
 
 const idpSAMLKeys = `-- name: IdpSAMLKeys :many
@@ -349,6 +393,32 @@ func (q *Queries) SetSAMLOptions(ctx context.Context, arg SetSAMLOptionsParams) 
 	var problem string
 	err := row.Scan(&problem)
 	return problem, err
+}
+
+const setSSFReceiver = `-- name: SetSSFReceiver :one
+SELECT hagane_ssf_receiver_set($1::text, $2::text, $3::text,
+  $4::text, $5::timestamptz)::boolean AS ok
+`
+
+type SetSSFReceiverParams struct {
+	Slug     string
+	Issuer   string
+	JwksUri  string
+	Audience string
+	At       time.Time
+}
+
+func (q *Queries) SetSSFReceiver(ctx context.Context, arg SetSSFReceiverParams) (bool, error) {
+	row := q.db.QueryRow(ctx, setSSFReceiver,
+		arg.Slug,
+		arg.Issuer,
+		arg.JwksUri,
+		arg.Audience,
+		arg.At,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
 }
 
 const updateIdp = `-- name: UpdateIdp :one

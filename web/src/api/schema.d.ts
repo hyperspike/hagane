@@ -3319,6 +3319,41 @@ export interface paths {
         patch: operations["updateEnterpriseIdentityProvider"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/identity-providers/{idp}/ssf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get an identity provider's Shared Signals receiver
+         * @description Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+         *     RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+         */
+        get: operations["getIdentityProviderSsf"];
+        /**
+         * Receive an identity provider's Shared Signals
+         * @description Takes Security Event Tokens the transmitter pushes to push_url (RFC
+         *     8935), signed with a key in its JWKS. Session-revoked ends the person's
+         *     sessions from this provider; credential-change, a lowered assurance
+         *     level and credential-compromise ask them to sign in again; RISC
+         *     account-disabled and account-purged freeze them. The stream itself is
+         *     made at the transmitter, with push_url as its endpoint.
+         */
+        put: operations["setIdentityProviderSsf"];
+        post?: never;
+        /** Stop receiving an identity provider's Shared Signals */
+        delete: operations["deleteIdentityProviderSsf"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key": {
         parameters: {
             query?: never;
@@ -22784,6 +22819,38 @@ export interface components {
             /** @description Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there. */
             step_up_max_age: number;
         };
+        SSFReceiver: {
+            /** @description The transmitter's issuer: each SET's iss. */
+            issuer: string;
+            /** @description Where its signing keys are; "" to read them from its /.well-known/ssf-configuration. */
+            jwks_uri: string;
+            /** @description What each SET's aud must include. */
+            audience: string;
+            /** @description The endpoint_url to give the transmitter's stream. */
+            push_url: string;
+            /** @description urn:ietf:rfc:8935, push. */
+            delivery_method: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: date-time
+             * @description When the last SET was taken.
+             */
+            last_event_at?: string;
+            /**
+             * Format: date-time
+             * @description When the last verification event was taken.
+             */
+            last_verified_at?: string;
+        };
+        SetSSFReceiver: {
+            issuer: string;
+            jwks_uri?: string;
+            /** @description push_url by default. */
+            audience?: string;
+        };
         UpdateSessionSettings: {
             step_up_max_age?: number;
         };
@@ -30723,6 +30790,87 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getIdentityProviderSsf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receiver. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFReceiver"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setIdentityProviderSsf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSSFReceiver"];
+            };
+        };
+        responses: {
+            /** @description The receiver, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFReceiver"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteIdentityProviderSsf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                idp: components["parameters"]["IdpParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its pushes are refused from now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

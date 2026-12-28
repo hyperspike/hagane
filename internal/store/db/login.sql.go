@@ -477,6 +477,75 @@ func (q *Queries) SAMLSPKeys(ctx context.Context, arg SAMLSPKeysParams) ([]SAMLS
 	return items, nil
 }
 
+const sSFApply = `-- name: SSFApply :one
+SELECT outcome::text AS outcome, login::text AS login
+FROM hagane_ssf_apply($1::uuid, $2::bytea, $3::text,
+  $4::text, $5::text, $6::text, $7::jsonb,
+  $8::timestamptz)
+`
+
+type SSFApplyParams struct {
+	ProviderID  uuid.UUID
+	JtiHash     []byte
+	Event       string
+	SubjectKind string
+	Subject     string
+	Action      string
+	Detail      []byte
+	At          time.Time
+}
+
+type SSFApplyRow struct {
+	Outcome string
+	Login   string
+}
+
+func (q *Queries) SSFApply(ctx context.Context, arg SSFApplyParams) (SSFApplyRow, error) {
+	row := q.db.QueryRow(ctx, sSFApply,
+		arg.ProviderID,
+		arg.JtiHash,
+		arg.Event,
+		arg.SubjectKind,
+		arg.Subject,
+		arg.Action,
+		arg.Detail,
+		arg.At,
+	)
+	var i SSFApplyRow
+	err := row.Scan(&i.Outcome, &i.Login)
+	return i, err
+}
+
+const sSFReceiver = `-- name: SSFReceiver :one
+SELECT provider_id::uuid AS provider_id, enterprise_id::uuid AS enterprise_id, provider_issuer::text AS provider_issuer,
+  issuer::text AS issuer, jwks_uri::text AS jwks_uri, audience::text AS audience
+FROM hagane_ssf_receiver($1::text)
+`
+
+type SSFReceiverRow struct {
+	ProviderID     uuid.UUID
+	EnterpriseID   uuid.UUID
+	ProviderIssuer string
+	Issuer         string
+	JwksUri        string
+	Audience       string
+}
+
+// The receiver a push is for (00365), by its provider's slug.
+func (q *Queries) SSFReceiver(ctx context.Context, slug string) (SSFReceiverRow, error) {
+	row := q.db.QueryRow(ctx, sSFReceiver, slug)
+	var i SSFReceiverRow
+	err := row.Scan(
+		&i.ProviderID,
+		&i.EnterpriseID,
+		&i.ProviderIssuer,
+		&i.Issuer,
+		&i.JwksUri,
+		&i.Audience,
+	)
+	return i, err
+}
+
 const sessionAuthenticated = `-- name: SessionAuthenticated :exec
 SELECT hagane_session_authenticated($1::uuid, $2::timestamptz)
 `

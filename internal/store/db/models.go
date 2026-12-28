@@ -2833,6 +2833,24 @@ type SpiffeTrustDomain struct {
 	UpdatedAt      time.Time
 }
 
+type SsfJti struct {
+	ProviderID uuid.UUID
+	JtiHash    []byte
+	ExpiresAt  time.Time
+}
+
+type SsfReceiver struct {
+	ProviderID     uuid.UUID
+	EnterpriseID   uuid.UUID
+	Issuer         string
+	JwksUri        string
+	Audience       string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	LastEventAt    *time.Time
+	LastVerifiedAt *time.Time
+}
+
 type SshCa struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

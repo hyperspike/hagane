@@ -1,0 +1,64 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/IdpParam'
+get:
+  operationId: getIdentityProviderSsf
+  summary: Get an identity provider's Shared Signals receiver
+  description: |
+    Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+    RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+  tags: [users]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The receiver.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFReceiver'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setIdentityProviderSsf
+  summary: Receive an identity provider's Shared Signals
+  description: |
+    Takes Security Event Tokens the transmitter pushes to push_url (RFC
+    8935), signed with a key in its JWKS. Session-revoked ends the person's
+    sessions from this provider; credential-change, a lowered assurance
+    level and credential-compromise ask them to sign in again; RISC
+    account-disabled and account-purged freeze them. The stream itself is
+    made at the transmitter, with push_url as its endpoint.
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: idp.ssf.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetSSFReceiver'}
+  responses:
+    '200':
+      description: The receiver, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFReceiver'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteIdentityProviderSsf
+  summary: Stop receiving an identity provider's Shared Signals
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: idp.ssf.deleted}
+  responses:
+    '204': {description: Its pushes are refused from now.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

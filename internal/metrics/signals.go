@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -56,3 +57,24 @@ func SecurityRefused(reason string) { securityRefused.WithLabelValues(reason).In
 
 // DetectLag sets the detector's lag.
 func DetectLag(d time.Duration) { detectLag.Set(d.Seconds()) }
+
+var ssfEvents = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "ssf_events_total",
+	Help: "Security Event Tokens pushed to the Shared Signals receiver, by event (the type's last part) and outcome."},
+	[]string{"event", "outcome"})
+
+func init() { Registry.MustRegister(ssfEvents) }
+
+// SSFEvent counts a SET of event type (a URI) taken or refused, with what came of it.
+func SSFEvent(event, outcome string) {
+	short := event
+	if i := strings.LastIndexByte(event, '/'); i >= 0 {
+		short = event[i+1:]
+	}
+	switch short {
+	case "", "session-revoked", "sessions-revoked", "credential-change", "assurance-level-change", "credential-compromise",
+		"account-disabled", "account-purged", "account-enabled", "verification":
+	default:
+		short = "other"
+	}
+	ssfEvents.WithLabelValues(short, outcome).Inc()
+}

@@ -116,3 +116,14 @@ SELECT hagane_step_up(sqlc.arg(credential_id)::uuid, sqlc.arg(provider_id)::uuid
 -- name: SessionAuthenticated :exec
 SELECT hagane_session_authenticated(sqlc.arg(credential_id)::uuid, sqlc.arg(auth_at)::timestamptz);
 
+-- name: SSFReceiver :one
+-- The receiver a push is for (00365), by its provider's slug.
+SELECT provider_id::uuid AS provider_id, enterprise_id::uuid AS enterprise_id, provider_issuer::text AS provider_issuer,
+  issuer::text AS issuer, jwks_uri::text AS jwks_uri, audience::text AS audience
+FROM hagane_ssf_receiver(sqlc.arg(slug)::text);
+
+-- name: SSFApply :one
+SELECT outcome::text AS outcome, login::text AS login
+FROM hagane_ssf_apply(sqlc.arg(provider_id)::uuid, sqlc.arg(jti_hash)::bytea, sqlc.arg(event)::text,
+  sqlc.arg(subject_kind)::text, sqlc.arg(subject)::text, sqlc.arg(action)::text, sqlc.arg(detail)::jsonb,
+  sqlc.arg(at)::timestamptz);

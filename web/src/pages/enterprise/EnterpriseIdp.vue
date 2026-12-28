@@ -13,6 +13,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
+import IdpSharedSignals from "@/components/security/IdpSharedSignals.vue";
 import Loading from "@/components/Loading.vue";
 import { useEnterprise } from "@/lib/enterprise";
 import { param } from "@/lib/links";
@@ -325,6 +326,7 @@ async function rotate() {
         <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
       </fieldset>
     </form>
+    <IdpSharedSignals v-if="!isNew && idp.data" :enterprise="slug" :idp="id" :write="write" />
   </div>
 </template>
 

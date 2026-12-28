@@ -388,6 +388,7 @@ import (
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signals"
+	"github.com/hyperspike/hagane/internal/ssf"
 	"github.com/hyperspike/hagane/internal/slack"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/spiffe"
@@ -1197,6 +1198,9 @@ func serve(ctx context.Context, args []string) error {
 		so.Gitdb = g
 	}
 	scim.New(pool, so).Register(mux)
+	// The IdPs' Shared Signals (CAEP, RISC): their keys are fetched as any
+	// other outside URL is.
+	ssf.New(pool, ssf.Options{BaseURL: base, HTTPClient: egress.Client(false, 10*time.Second), Refusing: signInRefused(maint)}).Register(mux)
 	is.Register(mux)
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)})
 	if err != nil {

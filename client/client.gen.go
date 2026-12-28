@@ -16240,6 +16240,32 @@ type RunnerToken struct {
 	Token     string      `json:"token"`
 }
 
+// SSFReceiver defines model for SSFReceiver.
+type SSFReceiver struct {
+	// Audience What each SET's aud must include.
+	Audience  string    `json:"audience"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeliveryMethod urn:ietf:rfc:8935, push.
+	DeliveryMethod string `json:"delivery_method"`
+
+	// Issuer The transmitter's issuer: each SET's iss.
+	Issuer string `json:"issuer"`
+
+	// JwksUri Where its signing keys are; "" to read them from its /.well-known/ssf-configuration.
+	JwksUri string `json:"jwks_uri"`
+
+	// LastEventAt When the last SET was taken.
+	LastEventAt *time.Time `json:"last_event_at,omitempty"`
+
+	// LastVerifiedAt When the last verification event was taken.
+	LastVerifiedAt *time.Time `json:"last_verified_at,omitempty"`
+
+	// PushUrl The endpoint_url to give the transmitter's stream.
+	PushUrl   string    `json:"push_url"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // SSHCertificateAuthority defines model for SSHCertificateAuthority.
 type SSHCertificateAuthority struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -16903,6 +16929,14 @@ type SetRateLimits struct {
 
 	// Exempt Logins of the enterprise's users, bots and agents.
 	Exempt []string `json:"exempt"`
+}
+
+// SetSSFReceiver defines model for SetSSFReceiver.
+type SetSSFReceiver struct {
+	// Audience push_url by default.
+	Audience *string `json:"audience,omitempty"`
+	Issuer   string  `json:"issuer"`
+	JwksUri  *string `json:"jwks_uri,omitempty"`
 }
 
 // SetTeamMember defines model for SetTeamMember.
@@ -22131,6 +22165,9 @@ type CreateEnterpriseIdentityProviderJSONRequestBody = CreateEnterpriseIdentityP
 // UpdateEnterpriseIdentityProviderJSONRequestBody defines body for UpdateEnterpriseIdentityProvider for application/json ContentType.
 type UpdateEnterpriseIdentityProviderJSONRequestBody = UpdateEnterpriseIdentityProvider
 
+// SetIdentityProviderSsfJSONRequestBody defines body for SetIdentityProviderSsf for application/json ContentType.
+type SetIdentityProviderSsfJSONRequestBody = SetSSFReceiver
+
 // CreateImportConnectionJSONRequestBody defines body for CreateImportConnection for application/json ContentType.
 type CreateImportConnectionJSONRequestBody = CreateImportConnection
 
@@ -23807,6 +23844,47 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
 	RotateEnterpriseIdpSamlKey(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteIdentityProviderSsf Stop receiving an identity provider's Shared Signals
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `DeleteIdentityProviderSsf` operationId).
+	DeleteIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIdentityProviderSsf Get an identity provider's Shared Signals receiver
+	//
+	// Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+	// RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `GetIdentityProviderSsf` operationId).
+	GetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetIdentityProviderSsfWithBody Receive an identity provider's Shared Signals
+	//
+	// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+	// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+	// sessions from this provider; credential-change, a lowered assurance
+	// level and credential-compromise ask them to sign in again; RISC
+	// account-disabled and account-purged freeze them. The stream itself is
+	// made at the transmitter, with push_url as its endpoint.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+	SetIdentityProviderSsfWithBody(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetIdentityProviderSsf Receive an identity provider's Shared Signals
+	//
+	// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+	// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+	// sessions from this provider; credential-change, a lowered assurance
+	// level and credential-compromise ask them to sign in again; RISC
+	// account-disabled and account-purged freeze them. The stream itself is
+	// made at the transmitter, with push_url as its endpoint.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+	SetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListImportConnections List the enterprise's connections to other forges
 	//
@@ -34298,6 +34376,87 @@ func (c *Client) UpdateEnterpriseIdentityProvider(ctx context.Context, enterpris
 // Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
 func (c *Client) RotateEnterpriseIdpSamlKey(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRotateEnterpriseIdpSamlKeyRequest(c.Server, enterprise, idp)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteIdentityProviderSsf Stop receiving an identity provider's Shared Signals
+//
+// Corresponds with DELETE /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `DeleteIdentityProviderSsf` operationId).
+func (c *Client) DeleteIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteIdentityProviderSsfRequest(c.Server, enterprise, idp)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIdentityProviderSsf Get an identity provider's Shared Signals receiver
+//
+// Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+// RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+//
+// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `GetIdentityProviderSsf` operationId).
+func (c *Client) GetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIdentityProviderSsfRequest(c.Server, enterprise, idp)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetIdentityProviderSsfWithBody Receive an identity provider's Shared Signals
+//
+// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+// sessions from this provider; credential-change, a lowered assurance
+// level and credential-compromise ask them to sign in again; RISC
+// account-disabled and account-purged freeze them. The stream itself is
+// made at the transmitter, with push_url as its endpoint.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+func (c *Client) SetIdentityProviderSsfWithBody(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetIdentityProviderSsfRequestWithBody(c.Server, enterprise, idp, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetIdentityProviderSsf Receive an identity provider's Shared Signals
+//
+// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+// sessions from this provider; credential-change, a lowered assurance
+// level and credential-compromise ask them to sign in again; RISC
+// account-disabled and account-purged freeze them. The stream itself is
+// made at the transmitter, with push_url as its endpoint.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+func (c *Client) SetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetIdentityProviderSsfRequest(c.Server, enterprise, idp, body)
 	if err != nil {
 		return nil, err
 	}
@@ -56259,6 +56418,142 @@ func NewRotateEnterpriseIdpSamlKeyRequest(server string, enterprise EnterprisePa
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewDeleteIdentityProviderSsfRequest constructs an http.Request for the DeleteIdentityProviderSsf method
+func NewDeleteIdentityProviderSsfRequest(server string, enterprise EnterpriseParam, idp IdpParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idp", idp, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers/" + pathParam1 + "/ssf"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetIdentityProviderSsfRequest constructs an http.Request for the GetIdentityProviderSsf method
+func NewGetIdentityProviderSsfRequest(server string, enterprise EnterpriseParam, idp IdpParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idp", idp, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers/" + pathParam1 + "/ssf"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetIdentityProviderSsfRequest calls the generic SetIdentityProviderSsf builder with application/json body
+func NewSetIdentityProviderSsfRequest(server string, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetIdentityProviderSsfRequestWithBody(server, enterprise, idp, "application/json", bodyReader)
+}
+
+// NewSetIdentityProviderSsfRequestWithBody constructs an http.Request for the SetIdentityProviderSsf method, with any body, and a specified content type
+func NewSetIdentityProviderSsfRequestWithBody(server string, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idp", idp, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/identity-providers/" + pathParam1 + "/ssf"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -101717,6 +102012,51 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key (the `RotateEnterpriseIdpSamlKey` operationId).
 	RotateEnterpriseIdpSamlKeyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*RotateEnterpriseIdpSamlKeyResponse, error)
 
+	// DeleteIdentityProviderSsfWithResponse Stop receiving an identity provider's Shared Signals
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `DeleteIdentityProviderSsf` operationId).
+	DeleteIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*DeleteIdentityProviderSsfResponse, error)
+
+	// GetIdentityProviderSsfWithResponse Get an identity provider's Shared Signals receiver
+	//
+	// Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+	// RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `GetIdentityProviderSsf` operationId).
+	GetIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*GetIdentityProviderSsfResponse, error)
+
+	// SetIdentityProviderSsfWithBodyWithResponse Receive an identity provider's Shared Signals
+	//
+	// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+	// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+	// sessions from this provider; credential-change, a lowered assurance
+	// level and credential-compromise ask them to sign in again; RISC
+	// account-disabled and account-purged freeze them. The stream itself is
+	// made at the transmitter, with push_url as its endpoint.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+	SetIdentityProviderSsfWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetIdentityProviderSsfResponse, error)
+
+	// SetIdentityProviderSsfWithResponse Receive an identity provider's Shared Signals
+	//
+	// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+	// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+	// sessions from this provider; credential-change, a lowered assurance
+	// level and credential-compromise ask them to sign in again; RISC
+	// account-disabled and account-purged freeze them. The stream itself is
+	// made at the transmitter, with push_url as its endpoint.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+	SetIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIdentityProviderSsfResponse, error)
+
 	// ListImportConnectionsWithResponse List the enterprise's connections to other forges
 	//
 	// Never their secrets.
@@ -115279,6 +115619,171 @@ func (r RotateEnterpriseIdpSamlKeyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RotateEnterpriseIdpSamlKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteIdentityProviderSsfResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteIdentityProviderSsfResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteIdentityProviderSsfResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteIdentityProviderSsfResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteIdentityProviderSsfResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteIdentityProviderSsfResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteIdentityProviderSsfResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetIdentityProviderSsfResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSFReceiver
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIdentityProviderSsfResponse) GetJSON200() *SSFReceiver {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIdentityProviderSsfResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIdentityProviderSsfResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIdentityProviderSsfResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIdentityProviderSsfResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIdentityProviderSsfResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIdentityProviderSsfResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetIdentityProviderSsfResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSFReceiver
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetIdentityProviderSsfResponse) GetJSON200() *SSFReceiver {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetIdentityProviderSsfResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetIdentityProviderSsfResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetIdentityProviderSsfResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetIdentityProviderSsfResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetIdentityProviderSsfResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetIdentityProviderSsfResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetIdentityProviderSsfResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -162485,6 +162990,75 @@ func (c *ClientWithResponses) RotateEnterpriseIdpSamlKeyWithResponse(ctx context
 	return ParseRotateEnterpriseIdpSamlKeyResponse(rsp)
 }
 
+// DeleteIdentityProviderSsfWithResponse Stop receiving an identity provider's Shared Signals
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `DeleteIdentityProviderSsf` operationId).
+func (c *ClientWithResponses) DeleteIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*DeleteIdentityProviderSsfResponse, error) {
+	rsp, err := c.DeleteIdentityProviderSsf(ctx, enterprise, idp, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteIdentityProviderSsfResponse(rsp)
+}
+
+// GetIdentityProviderSsfWithResponse Get an identity provider's Shared Signals receiver
+//
+// Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+// RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `GetIdentityProviderSsf` operationId).
+func (c *ClientWithResponses) GetIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, reqEditors ...RequestEditorFn) (*GetIdentityProviderSsfResponse, error) {
+	rsp, err := c.GetIdentityProviderSsf(ctx, enterprise, idp, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIdentityProviderSsfResponse(rsp)
+}
+
+// SetIdentityProviderSsfWithBodyWithResponse Receive an identity provider's Shared Signals
+//
+// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+// sessions from this provider; credential-change, a lowered assurance
+// level and credential-compromise ask them to sign in again; RISC
+// account-disabled and account-purged freeze them. The stream itself is
+// made at the transmitter, with push_url as its endpoint.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+func (c *ClientWithResponses) SetIdentityProviderSsfWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetIdentityProviderSsfResponse, error) {
+	rsp, err := c.SetIdentityProviderSsfWithBody(ctx, enterprise, idp, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetIdentityProviderSsfResponse(rsp)
+}
+
+// SetIdentityProviderSsfWithResponse Receive an identity provider's Shared Signals
+//
+// Takes Security Event Tokens the transmitter pushes to push_url (RFC
+// 8935), signed with a key in its JWKS. Session-revoked ends the person's
+// sessions from this provider; credential-change, a lowered assurance
+// level and credential-compromise ask them to sign in again; RISC
+// account-disabled and account-purged freeze them. The stream itself is
+// made at the transmitter, with push_url as its endpoint.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
+func (c *ClientWithResponses) SetIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIdentityProviderSsfResponse, error) {
+	rsp, err := c.SetIdentityProviderSsf(ctx, enterprise, idp, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetIdentityProviderSsfResponse(rsp)
+}
+
 // ListImportConnectionsWithResponse List the enterprise's connections to other forges
 //
 // Never their secrets.
@@ -181226,6 +181800,129 @@ func ParseRotateEnterpriseIdpSamlKeyResponse(rsp *http.Response) (*RotateEnterpr
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteIdentityProviderSsfResponse parses an HTTP response from a DeleteIdentityProviderSsfWithResponse call
+func ParseDeleteIdentityProviderSsfResponse(rsp *http.Response) (*DeleteIdentityProviderSsfResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteIdentityProviderSsfResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIdentityProviderSsfResponse parses an HTTP response from a GetIdentityProviderSsfWithResponse call
+func ParseGetIdentityProviderSsfResponse(rsp *http.Response) (*GetIdentityProviderSsfResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIdentityProviderSsfResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSFReceiver
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetIdentityProviderSsfResponse parses an HTTP response from a SetIdentityProviderSsfWithResponse call
+func ParseSetIdentityProviderSsfResponse(rsp *http.Response) (*SetIdentityProviderSsfResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetIdentityProviderSsfResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSFReceiver
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

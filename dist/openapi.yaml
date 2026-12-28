@@ -6183,6 +6183,87 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/identity-providers/{idp}/ssf:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/IdpParam'
+    get:
+      operationId: getIdentityProviderSsf
+      summary: Get an identity provider's Shared Signals receiver
+      description: |
+        Hagane as an OpenID Shared Signals receiver of the provider's CAEP and
+        RISC events (docs/design/step-up-ssf-dbsc.md §2). 404 when it has none.
+      tags:
+        - users
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The receiver.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFReceiver'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setIdentityProviderSsf
+      summary: Receive an identity provider's Shared Signals
+      description: |
+        Takes Security Event Tokens the transmitter pushes to push_url (RFC
+        8935), signed with a key in its JWKS. Session-revoked ends the person's
+        sessions from this provider; credential-change, a lowered assurance
+        level and credential-compromise ask them to sign in again; RISC
+        account-disabled and account-purged freeze them. The stream itself is
+        made at the transmitter, with push_url as its endpoint.
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: idp.ssf.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetSSFReceiver'
+      responses:
+        '200':
+          description: The receiver, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFReceiver'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteIdentityProviderSsf
+      summary: Stop receiving an identity provider's Shared Signals
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: idp.ssf.deleted
+      responses:
+        '204':
+          description: Its pushes are refused from now.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -44754,6 +44835,64 @@ components:
         step_up_max_age:
           type: integer
           description: Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there.
+    SSFReceiver:
+      type: object
+      required:
+        - issuer
+        - jwks_uri
+        - audience
+        - push_url
+        - delivery_method
+        - created_at
+        - updated_at
+      properties:
+        issuer:
+          type: string
+          description: 'The transmitter''s issuer: each SET''s iss.'
+        jwks_uri:
+          type: string
+          description: Where its signing keys are; "" to read them from its /.well-known/ssf-configuration.
+        audience:
+          type: string
+          description: What each SET's aud must include.
+        push_url:
+          type: string
+          description: The endpoint_url to give the transmitter's stream.
+        delivery_method:
+          type: string
+          description: urn:ietf:rfc:8935, push.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_event_at:
+          type: string
+          format: date-time
+          description: When the last SET was taken.
+        last_verified_at:
+          type: string
+          format: date-time
+          description: When the last verification event was taken.
+    SetSSFReceiver:
+      type: object
+      required:
+        - issuer
+      properties:
+        issuer:
+          type: string
+          pattern: ^https://
+          maxLength: 500
+        jwks_uri:
+          type: string
+          pattern: ^(https://.*)?$
+          maxLength: 500
+        audience:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: push_url by default.
     UpdateSessionSettings:
       type: object
       minProperties: 1
