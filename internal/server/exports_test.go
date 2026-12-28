@@ -282,6 +282,8 @@ func (h exportHarness) seedEveryday() {
 		VALUES ($2, 'PROJ-', 'https://jira.example.com/browse/PROJ-<num>', true, $5, $4)`,
 		`INSERT INTO autolinks (repo_id, key_prefix, url_template, alphanumeric, created_by, created_at)
 		VALUES ($3, 'TICKET-', 'https://tracker.example.com/t/<num>', false, $5, $4)`,
+		`INSERT INTO agent_hidden_paths (org_id, patterns, updated_by, updated_at) VALUES ($2, '{*.pem}', $5, $4)`,
+		`INSERT INTO agent_hidden_paths (repo_id, patterns, updated_by, updated_at) VALUES ($3, '{secret/}', $5, $4)`,
 		`INSERT INTO issue_edits (repo_id, issue_id, body, edited_by, at) SELECT $3, id, 'the first draft', $6, $4 FROM issues WHERE repo_id = $3 AND number = $7`,
 		`INSERT INTO issue_edits (repo_id, issue_id, body, edited_by, at, deleted_at, deleted_by)
 		SELECT $3, id, NULL, $6, $4 + interval '1 minute', $4 + interval '2 minutes', $5 FROM issues WHERE repo_id = $3 AND number = $7`,
@@ -897,6 +899,7 @@ func TestOrgExportRoundTrip(t *testing.T) {
 		t.Errorf("compared %d files", compared)
 	}
 	for _, p := range []string{"labels.jsonl", "cadences.jsonl", "autolinks.jsonl", "repos/widgets/autolinks.jsonl", "repos/widgets/edits.jsonl",
+		"agent_hidden_paths.jsonl", "repos/widgets/agent_hidden_paths.jsonl",
 		"repos/widgets/pins.jsonl", "repos/widgets/forwards.jsonl", "repos/widgets/estimates.jsonl", "repos/widgets/time_entries.jsonl",
 		"repos/widgets/mirrors.jsonl", "repos/widgets/wiki.bundle",
 		"variables.jsonl", "rulesets.jsonl", "avatar", "projects/1/items.jsonl", "projects/1/views.jsonl",
@@ -1158,6 +1161,7 @@ func (h exportHarness) exported(c *client.ClientWithResponses, org string) expor
 func roundTrips(p string) bool {
 	switch p {
 	case "roles.jsonl", "members.jsonl", "teams.jsonl", "variables.jsonl", "rulesets.jsonl", "avatar", "labels.jsonl", "cadences.jsonl", "autolinks.jsonl",
+		"agent_hidden_paths.jsonl",
 		"chat/conversations.jsonl", "chat/attachments.jsonl", "security/findings.jsonl":
 		return true
 	}
@@ -1173,7 +1177,8 @@ func roundTrips(p string) bool {
 	case "repo.json", "git.bundle", "labels.jsonl", "milestones.jsonl", "issues.jsonl", "comments.jsonl", "events.jsonl", "refs.jsonl",
 		"reactions.jsonl", "reviews.jsonl", "review_comments.jsonl", "releases.jsonl", "assets.jsonl", "attachments.jsonl", "lfs.jsonl",
 		"variables.jsonl", "rulesets.jsonl", "environments.jsonl", "statuses.jsonl", "checks.jsonl", "workflows.jsonl", "trusted.jsonl",
-		"wiki.bundle", "autolinks.jsonl", "edits.jsonl", "pins.jsonl", "forwards.jsonl", "estimates.jsonl", "time_entries.jsonl", "mirrors.jsonl":
+		"wiki.bundle", "autolinks.jsonl", "edits.jsonl", "pins.jsonl", "forwards.jsonl", "estimates.jsonl", "time_entries.jsonl", "mirrors.jsonl",
+		"agent_hidden_paths.jsonl":
 		return true
 	}
 	return false

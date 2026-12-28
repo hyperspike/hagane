@@ -97,6 +97,15 @@ func (s *Server) GetRepoTemplates(ctx context.Context, req api.GetRepoTemplatesR
 	if err != nil {
 		return nil, err
 	}
+	// An agent isn't shown a template the repo hides from it.
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	files, _ = dropHidden(hid, files, func(e api.TreeEntry) []string { return []string{e.Path} })
+	if hid.Hidden(pull) {
+		pull = ""
+	}
 	out.CommitId = tip
 	html := func(src string) (string, error) {
 		if req.Params.Render != "html" || strings.TrimSpace(src) == "" {

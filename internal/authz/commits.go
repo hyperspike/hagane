@@ -105,7 +105,7 @@ func (c commitCheck) checkHidden(ctx context.Context, u *hookv1.RefUpdate) (stri
 		}
 		for _, ch := range cm.changes {
 			if c.hidden.Hidden(ch.path) {
-				return fmt.Sprintf("%s changes %s, which is hidden from agents: an agent can't change it", cm.short, ch.path), nil
+				return fmt.Sprintf("%s changes a file hidden from agents: an agent can't change one", cm.short), nil
 			}
 		}
 		return "", nil

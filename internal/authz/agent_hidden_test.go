@@ -13,6 +13,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	authzv1 "github.com/hyperspike/gitdb/api/gen/gitdb/authz/v1"
+
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/actions"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
@@ -158,14 +160,30 @@ func TestAgentHiddenGit(t *testing.T) {
 	if _, out, err := clone(jobHTTPS); err == nil || !strings.Contains(out, "hides files from agents") {
 		t.Errorf("the agent's run checked out: %v %s", err, out)
 	}
+	var orgP, repoP []string
+	if err := su.QueryRow(ctx, `SELECT org_patterns, repo_patterns FROM hagane_gitdb_agent_hidden($1, (SELECT gitdb_id FROM repos WHERE id = $2))`,
+		agentGitdb, rid).Scan(&orgP, &repoP); err != nil || len(repoP) != 1 {
+		t.Fatalf("what gitdb's checks see: %v %v %v", orgP, repoP, err)
+	}
+	var repoGitdb int64
+	_ = su.QueryRow(ctx, `SELECT gitdb_id FROM repos WHERE id = $1`, rid).Scan(&repoGitdb)
+	if a, err := st.prov.Check(ctx, &authzv1.CheckRequest{PrincipalId: agentGitdb, RepositoryId: repoGitdb, Op: authzv1.Op_OP_READ, AuthMethod: "ssh_key", CredentialId: kid}); err != nil || a.Allow {
+		t.Errorf("Check of the agent's read: %v %v", a, err)
+	}
 	var out string
 	waitFor(t, "SSH to refuse the agent", func() bool {
 		var err error
 		out, err = sshGit(t, key, sshDir, "fetch", "-q", "origin")
 		return err != nil
 	})
-	if !strings.Contains(out, authz.AgentHiddenRefusal) {
+	// gitdb says no more over SSH than that the repo isn't there, as for
+	// any refused read; the reason is in Hagane's answer to it.
+	if !strings.Contains(out, "repository not found") {
 		t.Errorf("the agent's SSH fetch: %s", out)
+	}
+	if a, err := st.prov.Check(ctx, &authzv1.CheckRequest{PrincipalId: agentGitdb, RepositoryId: repoGitdb, Op: authzv1.Op_OP_WRITE,
+		AuthMethod: "ssh_key", CredentialId: kid}); err != nil || a.Allow || a.Reason != authz.AgentHiddenRefusal {
+		t.Errorf("Check of the agent's write: %v %v", a, err)
 	}
 	if err := lsRemote(t, key, sshURL); err == nil {
 		t.Error("the agent's ls-remote over SSH")
@@ -174,31 +192,48 @@ func TestAgentHiddenGit(t *testing.T) {
 		t.Errorf("alice clones: %v %s", err, out)
 	}
 
-	// A push of the agent's own that changes a hidden path is refused by
-	// the policy hook (when gitdb lets the push in without a read).
-	write := func(path string) {
+	// Nor push, over SSH.
+	if out, err := sshGit(t, key, sshDir, "push", "-q", "origin", "HEAD:refs/heads/agent/agent-bob/1"); err == nil {
+		t.Errorf("the agent pushed over SSH: %s", out)
+	}
+
+	// What Hagane writes for the agent goes through the policy hook: a
+	// rebase that makes new commits changing a hidden path is refused; a
+	// merge whose own commit changes none goes through.
+	hd, out, err := clone(https("bob", fixture.TokenBob))
+	if err != nil {
+		t.Fatalf("bob clones: %v %s", err, out)
+	}
+	commit := func(path, branch string) {
 		t.Helper()
-		p := filepath.Join(sshDir, path)
+		p := filepath.Join(hd, path)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(p, []byte(path+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := sshGit(t, key, sshDir, "add", "-A"); err != nil {
-			t.Fatal(out)
-		}
-		if out, err := sshGit(t, key, sshDir, "commit", "-q", "-m", path); err != nil {
-			t.Fatal(out)
+		for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", path}, {"push", "-q", "origin", "HEAD:refs/heads/" + branch}} {
+			mustOut(t)(run(hd, nil, args...))
 		}
 	}
-	write("secret/key.txt")
-	if out, err := sshGit(t, key, sshDir, "push", "-q", "origin", "HEAD:refs/heads/agent/agent-bob/1"); err == nil {
-		t.Errorf("the agent pushed a hidden path: %s", out)
-	} else if !strings.Contains(out, "hidden from agents") && !strings.Contains(out, authz.AgentHiddenRefusal) {
-		t.Errorf("the push's refusal: %s", out)
-	} else {
-		t.Logf("refused: %s", strings.TrimSpace(out))
+	mustOut(t)(run(hd, nil, "checkout", "-q", "-b", "feature"))
+	commit("secret/key.txt", "feature")
+	mustOut(t)(run(hd, nil, "checkout", "-q", "main"))
+	commit("keep.txt", "main")
+	pr, err := bob.CreatePullWithResponse(ctx, "acme", "gadgets", client.CreatePull{Base: "main", Head: "feature", Title: "f"})
+	if err != nil || pr.JSON201 == nil {
+		t.Fatalf("a pull: %v %s", err, pr.Body)
+	}
+	agent := st.client(t, fixture.TokenAgentBob)
+	rebase, merge := client.UpdateByRebase, client.UpdateByMerge
+	if r, err := agent.UpdatePullBranchWithResponse(ctx, "acme", "gadgets", pr.JSON201.Number, client.UpdatePullBranch{Method: &rebase}); err != nil || r.StatusCode() < 400 {
+		t.Errorf("the agent rebased commits changing a hidden path: %v %d %s", err, r.StatusCode(), r.Body)
+	} else if !strings.Contains(string(r.Body), "hidden from agents") {
+		t.Errorf("the rebase's refusal: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, err := agent.UpdatePullBranchWithResponse(ctx, "acme", "gadgets", pr.JSON201.Number, client.UpdatePullBranch{Method: &merge}); err != nil || r.StatusCode() != 200 {
+		t.Errorf("the agent's merge of main: %v %d %s", err, r.StatusCode(), r.Body)
 	}
 
 	// Without patterns, the agent clones again.

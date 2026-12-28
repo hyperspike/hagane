@@ -75,6 +75,29 @@ func hiddenWrite() error {
 	return problem(http.StatusForbidden, "hidden_from_agents", "This path is hidden from agents, so an agent can't change it.")
 }
 
+// hiddenRange refuses a write Hagane would make for an agent that brings
+// onto a branch a change to a path repo hides from it: what head changes
+// since its merge base with base. gitdb's policy hook can't see these
+// writes as the agent's, since Hagane acts for the agent's person, so
+// Hagane checks them itself, before writing.
+func (s *Server) hiddenRange(ctx context.Context, repo *repoRow, base, head string) error {
+	m, err := s.hiddenFor(ctx, repo.ID)
+	if m == nil || err != nil {
+		return err
+	}
+	view, _, err := s.git.CompareView(ctx, repo.key(), base, head, true, false)
+	if err != nil {
+		return gitError(err)
+	}
+	for _, f := range view.Files {
+		if m.Any(f.Path, f.OldPath) {
+			return problem(http.StatusForbidden, "hidden_from_agents",
+				"This would change a file hidden from agents, so an agent can't do it: ask a person.")
+		}
+	}
+	return nil
+}
+
 // dropHidden removes from list the items whose paths m hides, and says
 // how many it removed.
 func dropHidden[T any](m *agenthide.Matcher, list []T, paths func(T) []string) ([]T, int) {

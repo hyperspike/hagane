@@ -245,11 +245,14 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 				Ttl: durationpb.New(p.opt.TTL)}, nil
 		}
 	}
-	// An agent can't clone or fetch a repo that hides files from agents
+	// An agent can't use git on a repo that hides files from agents
 	// (docs/design/agent-hidden-files.md): a clone can't leave files out
-	// and keep its commits' ids. Hagane's own reads for an agent filter
-	// what they return, so they go on.
-	if req.GetOp() == authzv1.Op_OP_READ && !viaHagane && from.RepoFound {
+	// and keep its commits' ids. gitdb learns a caller's role by asking
+	// for admin, then write, each of which grants reading, so every op
+	// is refused, a push's too. Hagane's own reads and writes for an agent
+	// (viaHagane) filter what they return and are checked by the policy
+	// hook, so they go on.
+	if !viaHagane && from.RepoFound {
 		hid, err := p.agentHidden(ctx, who, req.GetRepositoryId())
 		if err != nil {
 			slog.Error("authz: agent-hidden files", "err", err)
@@ -378,9 +381,9 @@ func (p *Provider) rulesets(ctx context.Context, who, repoID int64, row db.Gitdb
 	return sets, rules.Repo{Name: rows[0].RepoName, DefaultBranch: row.DefaultBranch}, nil
 }
 
-// AgentHiddenRefusal is what git tells an agent that may not clone or
-// fetch a repo.
-const AgentHiddenRefusal = "this repository hides files from agents, so an agent can't clone or fetch it: use Hagane's API or MCP"
+// AgentHiddenRefusal is what git tells an agent that may not use git on
+// a repo.
+const AgentHiddenRefusal = "this repository hides files from agents, so an agent can't clone, fetch or push it: use Hagane's API or MCP"
 
 // agentHidden is what repo (gitdb's id) hides from gitdb principal who:
 // nil unless who is an agent and the repo hides files.

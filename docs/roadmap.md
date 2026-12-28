@@ -147,7 +147,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Concurrency and budget limits per agent and org | M | Done (00162) |
 | A built-in reviewer agent | M | Later; agent tasks can run one on Actions, but none ships. Today agents review through the API and the MCP `review-branch` prompt |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
-| Hiding chosen files from agents, in the API and MCP | M | Later |
+| Hiding chosen files from agents, in the API and MCP | M | Built (00460): [agent-hidden-files](design/agent-hidden-files.md) |
 | Allowlists of models and providers | S | Later |
 
 ## Built, but not tried for real

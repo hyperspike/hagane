@@ -229,6 +229,17 @@ func (s *Server) rebaseHead(ctx context.Context, sc scope, number int64, p db.Pu
 		}
 		return rebased{}, err
 	}
+	from := upstream
+	if from == "" {
+		from = onto
+	}
+	if err := s.hiddenRange(ctx, sc.repo, from, head); err != nil {
+		var prob *Problem
+		if errors.As(err, &prob) && prob.Status < 500 {
+			return rebased{reason: prob.Detail}, nil
+		}
+		return rebased{}, err
+	}
 	m := Merge{Target: p.HeadRef, ExpectedTarget: head, Source: onto, Method: "rebase_onto_source", Upstream: upstream}
 	if hr.ID != sc.repo.ID {
 		if ok, err := s.canPush(ctx, sc, hr); err != nil {
