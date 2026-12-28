@@ -217,9 +217,19 @@ Pushes' audit records (`package.published`) are as before. Webhooks aren't told:
 
 ## 12. Checked
 
-See the report of A1–A3: Go tests verify every produced bundle by rebuilding DSSE's PAE and checking ECDSA independently of the signer's code, refuse a forged statement and a forged envelope, refuse a job without `attestations: write`, name the agent and its person in an agent run's provenance, keep an old key's attestations verifiable across a rotation, and retry a push whose signing failed. `cosign verify-attestation --key` (cosign v3.1.7) is run against the door and distribution v3.1.5 when cosign is on `PATH`.
+On 2026-12-27, with distribution v3.1.5 behind the door, in `internal/server/attest_test.go` and `internal/attest/attest_test.go`:
 
-**Not checked:** a real runner pushing (the tests run a job's token through the runner protocol by hand), Kyverno and policy-controller, and OpenBao Transit sealing of the key (the tests use the key-file sealer).
+- A job's push, with its token from the runner protocol: the bundle fetched as a client would (the referrers API, the manifest, the blob), the key from `/.well-known/hagane/attestation.pub`, and DSSE's PAE rebuilt by hand, not with `internal/attest`. The statement names the image, the workflow, the ref, the commit, the job, the runner and the run's page.
+- A forged statement under the real signature fails, both by hand and with Hagane's own verifier; so does another key's signature claiming Hagane's key id.
+- A job without `attestations: write`, a person and an agent are refused `createAttestation` (403). Job-written provenance, and the old provenance type, are 400. `push_to_registry` for a digest the package hasn't got is 422.
+- A job attests a file, and an SBOM of its own that's stored as the image's second referrer.
+- An agent's run names the agent as `actor` and its person as `on_behalf_of`. An agent's own push gets the push buildType, naming the agent and its person.
+- After a rotation, both keys are published, and the old key's attestation still verifies with the old key and not with the new one. After revocation, the API says it isn't verified, and the key isn't served.
+- With the secret store failing, the push still gets its 201. The row is pending with its error; the worker signs it once the store is back, and the retry is audited.
+- `HAGANE_ATTEST_KEY`'s key signs, is published beside the database's, and its private half isn't in the database.
+- **`cosign verify-attestation --key`** (cosign v3.1.7, `--rekor-threshold=0 --timestamp-threshold=0`) passes against the door, and fails with another key. The first try found the signature but no match: the envelope's signature carried a `keyid`, which cosign compares with its own (§1).
+
+**Not checked:** a real runner pushing (the tests take a job's token through the runner protocol by hand), Kyverno and policy-controller, sigstore-go's verifier itself, OpenBao Transit sealing of the key (the tests use the key-file sealer), and S3 behind distribution.
 
 ## Decided (Dan, 2026-12-27)
 
