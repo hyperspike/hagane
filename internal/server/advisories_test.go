@@ -135,6 +135,19 @@ func TestPrivateVulnerabilityReports(t *testing.T) {
 	if got := advisoryInbox(t, dave); len(got) != 0 {
 		t.Fatalf("dave told of his own report: %+v", got)
 	}
+	// A manager may route them to their Hagane conversation.
+	chs, err := alice.GetChatSettingsWithResponse(ctx)
+	want(t, "alice's chat settings", chs, err, 200)
+	set := *chs.JSON200
+	set.ChatReasons = &[]client.NotificationReason{client.ReasonSecurity}
+	us, err := alice.SetChatSettingsWithResponse(ctx, set)
+	want(t, "route security to chat", us, err, 200)
+	route := client.ListNotificationsParamsRouteRouteChat
+	ch, err := alice.ListNotificationsWithResponse(ctx, &client.ListNotificationsParams{Route: &route})
+	want(t, "alice's Hagane conversation", ch, err, 200)
+	if len(ch.JSON200.Items) != 1 || deref(ch.JSON200.Items[0].AdvisoryGhsaId) != id {
+		t.Fatalf("alice's Hagane conversation: %+v", ch.JSON200.Items)
+	}
 
 	// The conversation, and who may do what.
 	c, err := alice.CreateSecurityAdvisoryCommentWithResponse(ctx, "acme", "site", id, client.CreateSecurityAdvisoryComment{Body: "Thanks, confirmed."})

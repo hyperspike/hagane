@@ -105,7 +105,7 @@ Choices made here, following GitHub where it has an answer, that Dan may want ot
 5. **The reporter and collaborators edit the text** until it is published; only managers change state, and only managers edit a published one.
 6. **Reopening** a closed advisory is allowed (to `draft`, or `triage` for a report never accepted). GitHub allows it too.
 7. **No webhook event before publishing**, and only `repository_advisory.published` after.
-8. **Inbox only, never mailed**, with a new notification reason `security` for managers.
+8. **Inbox only, never mailed**, with a new notification reason `security` for managers. `security` can be routed to your Hagane chat conversation (off by default), which reads the inbox under the same policies; email is left out because a mail leaves the forge.
 9. **The id is `HGSA-xxxx-xxxx-xxxx`**, GHSA's alphabet, random, unique per installation (not across installations).
 10. **Version ranges** take GitHub's syntax but only the forms OSV can say exactly: `= v`, or an optional `>= v` with an optional `< v` or `<= v`. A `>` lower bound is refused.
 11. **Severity** comes from the CVSS vector when there is one (a vector scoring 0.0 has none); a severity given beside a vector must agree with it.

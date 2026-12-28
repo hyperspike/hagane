@@ -33,6 +33,7 @@ const ROUTABLE: { reason: Reason; label: string }[] = [
   { reason: "participating", label: "Activity where you took part" },
   { reason: "subscribed", label: "Activity on what you subscribed to" },
   { reason: "watching", label: "Activity in repositories you watch" },
+  { reason: "security", label: "Security advisories and vulnerability reports of repositories you manage" },
 ];
 const form = ref({ busy: false, error: "", done: false });
 async function save() {

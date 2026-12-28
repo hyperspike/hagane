@@ -208,6 +208,12 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_subject
 ALTER TABLE notifications ALTER COLUMN subject
   SET EXPRESSION AS (coalesce(issue_id, conversation_id, access_org_id, access_team_id, access_repo_id, access_agent_id, access_token_approval_id, release_id, advisory_id));
 CREATE INDEX notifications_advisory ON notifications (advisory_id) WHERE advisory_id IS NOT NULL;
+-- Managers' entries (reason security) may be routed to your Hagane
+-- conversation, which reads the inbox under the same policies.
+ALTER TABLE chat_user_settings DROP CONSTRAINT chat_user_settings_chat_reasons_check;
+ALTER TABLE chat_user_settings ADD CONSTRAINT chat_user_settings_chat_reasons_check
+  CHECK (chat_reasons <@ ARRAY['mention', 'team_mention', 'direct', 'review_requested', 'assigned', 'access', 'channel', 'here', 'author',
+                               'participating', 'subscribed', 'watching', 'security']);
 
 -- +goose StatementBegin
 -- Tells advisory aid's insiders, all but the caller, that event happened:
@@ -249,6 +255,11 @@ GRANT EXECUTE ON FUNCTION hagane_advisory_notify(uuid, text, timestamptz) TO hag
 -- +goose Down
 DROP FUNCTION hagane_advisory_notify(uuid, text, timestamptz);
 DELETE FROM notifications WHERE advisory_id IS NOT NULL;
+UPDATE chat_user_settings SET chat_reasons = array_remove(chat_reasons, 'security') WHERE 'security' = ANY(chat_reasons);
+ALTER TABLE chat_user_settings DROP CONSTRAINT chat_user_settings_chat_reasons_check;
+ALTER TABLE chat_user_settings ADD CONSTRAINT chat_user_settings_chat_reasons_check
+  CHECK (chat_reasons <@ ARRAY['mention', 'team_mention', 'direct', 'review_requested', 'assigned', 'access', 'channel', 'here', 'author',
+                               'participating', 'subscribed', 'watching']);
 ALTER TABLE notifications ALTER COLUMN subject
   SET EXPRESSION AS (coalesce(issue_id, conversation_id, access_org_id, access_team_id, access_repo_id, access_agent_id, access_token_approval_id, release_id));
 ALTER TABLE notifications DROP CONSTRAINT notifications_subject;

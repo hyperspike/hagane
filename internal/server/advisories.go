@@ -297,15 +297,10 @@ func (s *Server) insertAdvisory(ctx context.Context, sc scope, b api.CreateSecur
 	arg := db.InsertSecurityAdvisoryParams{EnterpriseID: uuid.MustParse(sc.repo.Enterprise), RepoID: sc.rid, State: state, Reported: reported,
 		Summary: f.summary, Description: f.description, Severity: f.severity, CvssVector: f.vector, CvssScore: f.score, CweIds: f.cwes,
 		Vulnerabilities: f.vulnerabilities, AuthorID: uuidPtr(sc.p.ID), At: s.now()}
-	for range 3 {
-		arg.GhsaID = newGhsaID()
-		a, err := q(ctx).InsertSecurityAdvisory(ctx, arg)
-		if store.IsConstraint(err, "security_advisories_ghsa_id_key") {
-			continue // one in 20^12: try another
-		}
-		return a, err
-	}
-	return db.SecurityAdvisory{}, internalError(nil)
+	// One in 20^12 is already taken. Then the request fails: after a unique
+	// violation its transaction can't try another.
+	arg.GhsaID = newGhsaID()
+	return q(ctx).InsertSecurityAdvisory(ctx, arg)
 }
 
 // advisoryAudited records which advisory a write was about, never its
@@ -574,9 +569,6 @@ func (s *Server) UpdateSecurityAdvisory(ctx context.Context, req api.UpdateSecur
 			return nil, err
 		}
 		return api.UpdateSecurityAdvisory200JSONResponse(out), nil
-	}
-	if state == "published" && len(f.summary) == 0 {
-		return nil, invalid("summary", "A published advisory needs a summary.")
 	}
 	n, err := q(ctx).UpdateSecurityAdvisory(ctx, db.UpdateSecurityAdvisoryParams{ID: a.ID, State: state, Summary: f.summary, Description: f.description,
 		Severity: f.severity, CvssVector: f.vector, CvssScore: f.score, CweIds: f.cwes, Vulnerabilities: f.vulnerabilities, At: s.now()})
